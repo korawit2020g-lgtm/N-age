@@ -1,0 +1,1 @@
+SET NOCOUNT ON; SELECT prob,minMoney,maxMoney,gop FROM dbo.NpcDrop WHERE itemid=3001;

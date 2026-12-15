@@ -1,0 +1,1 @@
+ALTER TABLE dbo.NpcDrop ALTER COLUMN prob bigint NOT NULL;

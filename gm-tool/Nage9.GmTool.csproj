@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <AssemblyName>Nage9-GMTool</AssemblyName>
+    <Version>3.3.0</Version>
+    <Description>Nage9 GMTool - Direct SQL and GMToolConfig</Description>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
+    <NoWarn>$(NoWarn);CS0618</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Data.SqlClient" Version="4.9.0" />
+    <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="10.0.0" />
+    <PackageReference Include="System.Management" Version="10.0.0" />
+    <Compile Include="../web-admin/Db.cs" Link="SqlCore/Db.cs" />
+    <Compile Include="../web-admin/PackedDb.cs" Link="SqlCore/PackedDb.cs" />
+    <Compile Include="../web-admin/PackedCodec.cs" Link="SqlCore/PackedCodec.cs" />
+    <Compile Include="../web-admin/ContentDb.cs" Link="SqlCore/ContentDb.cs" />
+    <Compile Include="../web-admin/Settings.cs" Link="SqlCore/Settings.cs" />
+    <EmbeddedResource Include="../web-admin/sql/AdminSchema.sql" LogicalName="NageGmTool.AdminSchema.sql" />
+    <EmbeddedResource Include="../web-admin/sql/ContentSchema.sql" LogicalName="NageGmTool.ContentSchema.sql" />
+    <EmbeddedResource Include="localization/ThaiItems.json" LogicalName="NageGmTool.ThaiItems.json" />
+  </ItemGroup>
+</Project>

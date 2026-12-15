@@ -1,0 +1,1 @@
+UPDATE dbo.npcinfo SET norm_drop=1 WHERE propid=900;

@@ -1,0 +1,1 @@
+INSERT dbo.npcinfo(propid,k_name,e_name,level,attribute,norm_drop,spec_drop,Normal_YN) VALUES(103,'Unreviewed','Unreviewed',1,0,1,0,1);

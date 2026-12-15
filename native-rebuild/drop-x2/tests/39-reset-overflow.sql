@@ -1,0 +1,12 @@
+SET NOCOUNT ON;
+IF OBJECT_ID(N'dbo.NageNpcDropX2Rows',N'U') IS NOT NULL DROP TABLE dbo.NageNpcDropX2Rows;
+IF OBJECT_ID(N'dbo.NageNpcDropX2Batches',N'U') IS NOT NULL DROP TABLE dbo.NageNpcDropX2Batches;
+TRUNCATE TABLE dbo.NpcDrop;
+DELETE dbo.npcinfo;
+DELETE dbo.BossQuest;
+INSERT dbo.npcinfo(propid,k_name,e_name,level,attribute,norm_drop,spec_drop,Normal_YN) VALUES(101,'Normal-A','Normal-A',1,0,1,0,1);
+INSERT dbo.npcinfo(propid,k_name,e_name,level,attribute,norm_drop,spec_drop,Normal_YN) VALUES(102,'Normal-B','Normal-B',1,0,2,0,1);
+INSERT dbo.npcinfo(propid,k_name,e_name,level,attribute,norm_drop,spec_drop,Normal_YN) VALUES(900,'ProtectedBoss','ProtectedBoss',99,0,3,0,0);
+INSERT dbo.BossQuest(npcpropid,map,npc_cnt) VALUES(900,1,1);
+INSERT dbo.NpcDrop(dropid,npcName,itemid,prob,minMoney,maxMoney,gop) VALUES(1,'A',1001,3000000,1,2,3);
+INSERT dbo.NpcDrop(dropid,npcName,itemid,prob,minMoney,maxMoney,gop) VALUES(1,'B',1002,3000000,1,2,3);

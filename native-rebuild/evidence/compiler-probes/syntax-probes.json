@@ -1,0 +1,140 @@
+{
+  "toolchain_env": "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Auxiliary\\Build\\vcvarsall.bat",
+  "compiler": "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\bin\\Hostx64\\x86\\cl.exe",
+  "target": "x86 via x64_x86",
+  "probes": [
+    {
+      "name": "client",
+      "source": "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\client\\decompiled\\c\\functions-0001.c",
+      "header": "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\client\\decompiled\\inferred-types.h",
+      "command": "\"C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\bin\\Hostx64\\x86\\cl.exe\" /nologo /Zs /TC /diagnostics:classic /FIC:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\client\\decompiled\\inferred-types.h C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\client\\decompiled\\c\\functions-0001.c",
+      "exit_code": 2,
+      "error_diagnostic_count": 102,
+      "error_codes": {
+        "C1003": 1,
+        "C2016": 74,
+        "C2059": 7,
+        "C2061": 1,
+        "C2079": 7,
+        "C2143": 4,
+        "C2628": 2,
+        "C3856": 6
+      },
+      "first_error_lines": [
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\client\\decompiled\\inferred-types.h(7): error C2061: syntax error: identifier 'ImageBaseOffset32'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\client\\decompiled\\inferred-types.h(7): error C2059: syntax error: ';'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\client\\decompiled\\inferred-types.h(175): error C2079: 'ftCreationTime' uses undefined struct '_FILETIME'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\client\\decompiled\\inferred-types.h(176): error C2079: 'ftLastAccessTime' uses undefined struct '_FILETIME'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\client\\decompiled\\inferred-types.h(177): error C2079: 'ftLastWriteTime' uses undefined struct '_FILETIME'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\client\\decompiled\\inferred-types.h(280): error C2079: 'FloatSave' uses undefined struct '_FLOATING_SAVE_AREA'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\client\\decompiled\\inferred-types.h(349): error C2079: 'ProcessLocksList' uses undefined struct '_LIST_ENTRY'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\client\\decompiled\\inferred-types.h(457): error C2079: 'pt' uses undefined struct 'tagPOINT'"
+      ],
+      "log": "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\.staging\\nage9-native-rebuild-audit\\client-syntax.log",
+      "vcvars_log": "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\.staging\\nage9-native-rebuild-audit\\client-vcvars.log",
+      "source_and_header_hashes_unchanged": true,
+      "native_game_executed": false,
+      "syntax_only": true
+    },
+    {
+      "name": "INetwork",
+      "source": "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\INetwork\\c\\functions-0001.c",
+      "header": "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\INetwork\\inferred-types.h",
+      "command": "\"C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\bin\\Hostx64\\x86\\cl.exe\" /nologo /Zs /TC /diagnostics:classic /FIC:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\INetwork\\inferred-types.h C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\INetwork\\c\\functions-0001.c",
+      "exit_code": 2,
+      "error_diagnostic_count": 102,
+      "error_codes": {
+        "C1003": 1,
+        "C2011": 3,
+        "C2016": 27,
+        "C2054": 2,
+        "C2059": 31,
+        "C2061": 23,
+        "C2065": 7,
+        "C2079": 6,
+        "C2143": 2
+      },
+      "first_error_lines": [
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\INetwork\\inferred-types.h(8): error C2061: syntax error: identifier 'ImageBaseOffset32'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\INetwork\\inferred-types.h(8): error C2059: syntax error: ';'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\INetwork\\inferred-types.h(304): error C2079: 'FloatSave' uses undefined struct '_FLOATING_SAVE_AREA'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\INetwork\\inferred-types.h(373): error C2079: 'ProcessLocksList' uses undefined struct '_LIST_ENTRY'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\INetwork\\inferred-types.h(457): error C2079: 'lc_category' uses undefined struct 'localerefcount'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\INetwork\\inferred-types.h(709): error C2061: syntax error: identifier 'ImageBaseOffset32'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\INetwork\\inferred-types.h(710): error C2061: syntax error: identifier 'BaseOfCode'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\INetwork\\inferred-types.h(710): error C2059: syntax error: ';'"
+      ],
+      "log": "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\.staging\\nage9-native-rebuild-audit\\INetwork-syntax.log",
+      "vcvars_log": "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\.staging\\nage9-native-rebuild-audit\\INetwork-vcvars.log",
+      "source_and_header_hashes_unchanged": true,
+      "native_game_executed": false,
+      "syntax_only": true
+    },
+    {
+      "name": "map_server",
+      "source": "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\map_server\\c\\functions-0001.c",
+      "header": "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\map_server\\inferred-types.h",
+      "command": "\"C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\bin\\Hostx64\\x86\\cl.exe\" /nologo /Zs /TC /diagnostics:classic /FIC:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\map_server\\inferred-types.h C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\map_server\\c\\functions-0001.c",
+      "exit_code": 2,
+      "error_diagnostic_count": 102,
+      "error_codes": {
+        "C1003": 1,
+        "C2011": 3,
+        "C2059": 34,
+        "C2061": 22,
+        "C2065": 30,
+        "C2079": 6,
+        "C2224": 6
+      },
+      "first_error_lines": [
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\map_server\\inferred-types.h(7): error C2061: syntax error: identifier 'ImageBaseOffset32'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\map_server\\inferred-types.h(7): error C2059: syntax error: ';'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\map_server\\inferred-types.h(193): error C2079: 'ProcessLocksList' uses undefined struct '_LIST_ENTRY'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\map_server\\inferred-types.h(224): error C2079: 'FloatSave' uses undefined struct '_FLOATING_SAVE_AREA'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\map_server\\inferred-types.h(341): error C2079: 'pt' uses undefined struct 'tagPOINT'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\map_server\\inferred-types.h(537): error C2061: syntax error: identifier 'ImageBaseOffset32'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\map_server\\inferred-types.h(538): error C2061: syntax error: identifier 'BaseOfCode'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\map_server\\inferred-types.h(538): error C2059: syntax error: ';'"
+      ],
+      "log": "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\.staging\\nage9-native-rebuild-audit\\map_server-syntax.log",
+      "vcvars_log": "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\.staging\\nage9-native-rebuild-audit\\map_server-vcvars.log",
+      "source_and_header_hashes_unchanged": true,
+      "native_game_executed": false,
+      "syntax_only": true
+    },
+    {
+      "name": "system_server",
+      "source": "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\system_server\\c\\functions-0001.c",
+      "header": "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\system_server\\inferred-types.h",
+      "command": "\"C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\bin\\Hostx64\\x86\\cl.exe\" /nologo /Zs /TC /diagnostics:classic /FIC:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\system_server\\inferred-types.h C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\system_server\\c\\functions-0001.c",
+      "exit_code": 2,
+      "error_diagnostic_count": 102,
+      "error_codes": {
+        "C1003": 1,
+        "C2054": 1,
+        "C2059": 37,
+        "C2061": 34,
+        "C2079": 3,
+        "C2085": 22,
+        "C2143": 3,
+        "C2146": 1
+      },
+      "first_error_lines": [
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\system_server\\inferred-types.h(7): error C2054: expected '(' to follow 'float10'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\system_server\\inferred-types.h(8): error C2085: 'GUID': not in formal parameter list",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\system_server\\inferred-types.h(9): error C2085: 'pointer32': not in formal parameter list",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\system_server\\inferred-types.h(9): error C2146: syntax error: missing ',' before identifier 'ImageBaseOffset32'",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\system_server\\inferred-types.h(11): error C2085: 'longlong': not in formal parameter list",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\system_server\\inferred-types.h(12): error C2085: 'uchar': not in formal parameter list",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\system_server\\inferred-types.h(13): error C2085: 'uint': not in formal parameter list",
+        "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\deliverables\\Nage9-Recovered-Source\\server\\decompiled\\system_server\\inferred-types.h(14): error C2085: 'ulong': not in formal parameter list"
+      ],
+      "log": "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\.staging\\nage9-native-rebuild-audit\\system_server-syntax.log",
+      "vcvars_log": "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\.staging\\nage9-native-rebuild-audit\\system_server-vcvars.log",
+      "source_and_header_hashes_unchanged": true,
+      "native_game_executed": false,
+      "syntax_only": true
+    }
+  ],
+  "scope": "Four original first chunks with original inferred headers; cl/Zs syntax-only. No dummy stubs, sanitization or source edits. Diagnostic counts are emitted compiler messages, not a count of all underlying rebuild problems."
+}

@@ -1,0 +1,41 @@
+{
+  "sourceSha256": "7d376d27349c54c5109ef9803f0a44c1e3c1b55349b49f588a8f6393f10b1630",
+  "sourceLength": 47157760,
+  "patchedSha256": "9ae24e65def43c2d1d0f6fafe3dc692b70c5213891afb85aa0e6ee97db2791ba",
+  "patchedLength": 47157760,
+  "helperFile": "Nage9-Register.exe",
+  "signupHandlerVa": "005450B0",
+  "signupButtonObjectOffset": "1A58",
+  "signupButtonBaseRect": {
+    "x": 349,
+    "y": 259,
+    "width": 91,
+    "height": 26
+  },
+  "callPatch": {
+    "va": "00545364",
+    "offset": 1332068,
+    "before": "ff1508646c00",
+    "after": "e89707180090"
+  },
+  "helperPatch": {
+    "va": "006C5B00",
+    "offset": 2906880,
+    "length": 136,
+    "before": "all zero",
+    "after": "558bec81ec400200005356578d9dc0fdffffc6032268000200008d4301506a00ff1514666c0085c0743f3d0002000073388d73018d140633ff3bf2730f8a06463c5c74043c2f75f18bfeebed85ff7419be745b6c00b914000000fcf3a4ff750c53ff1508646c00eb0233c05f5e5b8be55dc208004e616765392d52656769737465722e6578652200"
+  },
+  "importReferences": {
+    "WinExec": "006C6408",
+    "GetModuleFileNameA": "006C6614"
+  },
+  "officialWebsiteCallVaPreserved": "00545449",
+  "changes": "Only the signup call-site and empty helper cave. No section/import/layout/network changes.",
+  "limits": [
+    "Native game has not been run by this tool.",
+    "Helper filename must be beside the game EXE.",
+    "WinExec/GetModuleFileNameA retain legacy ANSI path limitations.",
+    "Registration helper/API must be separately configured and tested."
+  ],
+  "action": "audit"
+}

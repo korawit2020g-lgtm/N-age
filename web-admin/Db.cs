@@ -1,0 +1,255 @@
+using System.Data;
+using System.Data.SqlClient;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace NageWeb;
+public sealed partial class Db(IDbSettings s)
+{
+    public string G => "[" + s.GameDatabase + "].dbo.";
+    public string M => "[" + s.MemberDatabase + "].dbo.";
+    public string W => "[" + s.AdminDatabase + "].dbo.";
+    public static SqlParameter P(string key, object? value, SqlDbType type = SqlDbType.NVarChar, int size = 0)
+    { var p = new SqlParameter(key, type) { Value = value ?? DBNull.Value }; if (size != 0) p.Size = size; return p; }
+    public async Task<SqlConnection> Open()
+    {
+        var c = new SqlConnection(s.ConnectionString);
+        try
+        {
+            await c.OpenAsync();
+            if (s.Testing && s.TestSqlLogin != "") { using var impersonate = new SqlCommand("EXECUTE AS LOGIN='" + s.TestSqlLogin + "'", c); await impersonate.ExecuteNonQueryAsync(); }
+            return c;
+        }
+        catch { c.Dispose(); throw; }
+    }
+    public static SqlCommand Cmd(SqlConnection c, string text, SqlTransaction? tx = null, params SqlParameter[] ps)
+    { var q = new SqlCommand(text, c, tx) { CommandTimeout = 15 }; q.Parameters.AddRange(ps); return q; }
+    public static async Task<List<Dictionary<string, object?>>> Rows(SqlCommand q)
+    {
+        var rows = new List<Dictionary<string, object?>>();
+        using var r = await q.ExecuteReaderAsync();
+        while (await r.ReadAsync())
+        {
+            var row = new Dictionary<string, object?>();
+            for (var i = 0; i < r.FieldCount; i++)
+            {
+                object? v = r.IsDBNull(i) ? null : r.GetValue(i);
+                if (v is string st) v = st.TrimEnd(' ');
+                if (v is DateTime dt && r.GetName(i).EndsWith("Utc", StringComparison.Ordinal)) v = DateTime.SpecifyKind(dt, DateTimeKind.Utc);
+                if (v is long l) v = l.ToString(CultureInfo.InvariantCulture); // preserve bigint precision in JS
+                if (v is byte[] b) v = Convert.ToBase64String(b);
+                row[r.GetName(i)] = v;
+            }
+            rows.Add(row);
+        }
+        return rows;
+    }
+    public async Task<List<Dictionary<string, object?>>> Query(string sql, params SqlParameter[] p)
+    { using var c = await Open(); using var q = Cmd(c, sql, null, p); return await Rows(q); }
+    public async Task Check()
+    {
+        using var c = await Open();
+        using var q = Cmd(c, "SELECT CONVERT(varchar(40),SERVERPROPERTY('ProductVersion'))");
+        var v = Version.Parse((string)(await q.ExecuteScalarAsync())!);
+        if (!s.Testing && (v.Major != 12 || v < new Version(12, 0, 6024, 0))) throw new Exception("SQL Server 2014 SP3 instance NAGE is required.");
+        foreach (var sql in new[] { $"SELECT TOP 0 {CharacterFields} FROM {G}CharInfo", $"SELECT TOP 0 {PackedColumns} FROM {G}CharInfo", $"SELECT TOP 0 BackupId FROM {W}PackedBackups", $"SELECT TOP 0 mindex,mpropid,mlogin_id FROM {G}manage", $"SELECT TOP 0 propid,id_loginid FROM {M}chr_log_info", $"SELECT TOP 0 propid FROM {M}LoginTable", $"SELECT TOP 0 Id FROM {W}AdminUsers", $"SELECT TOP 0 Id FROM {W}AdminAuditLog" })
+        { using var check = Cmd(c, sql); using var reader = await check.ExecuteReaderAsync(); }
+    }
+    public static void GameLogin(string name)
+    { if (!Regex.IsMatch(name ?? "", @"\A[A-Za-z0-9_]{3,15}\z")) throw new ApiError(400, "ชื่อบัญชีต้องเป็น A–Z, 0–9 หรือ _ จำนวน 3–15 ตัว"); }
+    public static void GamePassword(string? password)
+    { if (password == null || !Regex.IsMatch(password, @"\A[A-Za-z0-9!@#$%^&*()_+\-=.?]{6,15}\z")) throw new ApiError(400, "รหัสเกมใช้ 6–15 ตัว: อังกฤษ ตัวเลข หรือ !@#$%^&*()_+-=.? เพื่อให้เข้ากับเกมเดิม"); }
+    public static void Reason(string r)
+    { if (string.IsNullOrWhiteSpace(r) || r.Trim().Length < 5 || r.Length > 250) throw new ApiError(400, "กรุณาระบุเหตุผล 5–250 ตัวอักษร"); }
+    public async Task Register(RegisterRequest r)
+    {
+        GameLogin(r.Login); GamePassword(r.Password);
+        if (r.Password != r.ConfirmPassword) throw new ApiError(400, "รหัสผ่านยืนยันไม่ตรงกัน");
+        if (!string.IsNullOrEmpty(r.Website)) throw new ApiError(400, "ไม่สามารถสมัครได้");
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        string registerStage = "allocate";
+        try
+        {
+            using var lockq = Cmd(c, $"SELECT ISNULL(MAX(CONVERT(bigint,propid)),100000)+1 FROM {M}chr_log_info WITH(TABLOCKX,HOLDLOCK)", tx);
+            long id = Convert.ToInt64(await lockq.ExecuteScalarAsync()); id = Math.Max(id, 100001);
+            if (id > int.MaxValue) throw new ApiError(409, "รหัสบัญชีเต็ม กรุณาติดต่อผู้ดูแล");
+            registerStage = "duplicate-check";
+            using var exists = Cmd(c, $"SELECT COUNT(*) FROM {M}chr_log_info WHERE id_loginid=@login", tx, P("@login", r.Login, SqlDbType.VarChar, 15));
+            if (Convert.ToInt32(await exists.ExecuteScalarAsync()) != 0) throw new ApiError(409, "ชื่อบัญชีนี้ถูกใช้แล้ว");
+            registerStage = "registration-one";
+            using var one = Cmd(c, "EXEC " + M + "sp_member_regist @propid=@propid,@login_id=@login_id,@passwd=@passwd", tx, P("@propid", (int)id, SqlDbType.Int), P("@login_id", r.Login, SqlDbType.VarChar, 15), P("@passwd", r.Password, SqlDbType.VarChar, 15));
+            await one.ExecuteNonQueryAsync();
+            registerStage = "registration-two";
+            using var two = Cmd(c, "EXEC " + M + "sp_member_regist2 @login_id=@login_id,@name=@name,@jumin=@jumin,@tel=@tel,@zip=@zip,@address=@address,@email=@email,@mail_check=@mail_check,@Userip=@Userip,@Userlang=@Userlang", tx,
+                P("@login_id", r.Login, SqlDbType.VarChar, 15), P("@name", r.Login[..Math.Min(10, r.Login.Length)], SqlDbType.VarChar, 10),
+                P("@jumin", "", SqlDbType.VarChar, 16), P("@tel", "", SqlDbType.VarChar, 14), P("@zip", "", SqlDbType.Char, 7),
+                P("@address", "", SqlDbType.VarChar, 50), P("@email", "", SqlDbType.VarChar, 50), P("@mail_check", "0", SqlDbType.Char, 2),
+                P("@Userip", "127.0.0.1", SqlDbType.VarChar, 15), P("@Userlang", "CHN", SqlDbType.VarChar, 5));
+            await two.ExecuteNonQueryAsync();
+            registerStage = "commit"; tx.Commit();
+        }
+        catch (Exception e) { try { tx.Rollback(); } catch { } if (s.Testing && e is not ApiError) throw new ApiError(503, registerStage + ": " + e.Message); throw; }
+    }
+    public async Task<AdminUser?> FindAdmin(string? name = null, int? id = null, SqlConnection? c = null, SqlTransaction? tx = null)
+    {
+        bool own = c == null; c ??= await Open();
+        try
+        {
+            using var q = Cmd(c, $"SELECT Id,UserName,PasswordHash,Role,Enabled,SecurityStamp,FailedLogins,LockedUntil FROM {W}AdminUsers WHERE " + (id != null ? "Id=@id" : "UserName=@name"), tx, id != null ? P("@id", id, SqlDbType.Int) : P("@name", name, SqlDbType.VarChar, 32));
+            using var r = await q.ExecuteReaderAsync(); if (!await r.ReadAsync()) return null;
+            return new AdminUser(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetString(3), r.GetBoolean(4), r.GetString(5), r.GetInt32(6), r.IsDBNull(7) ? null : r.GetDateTime(7));
+        }
+        finally { if (own) c.Dispose(); }
+    }
+    public async Task Audit(SqlConnection c, SqlTransaction tx, Actor a, string action, string target, string reason, object? before, object? after)
+    {
+        using var q = Cmd(c, $"INSERT {W}AdminAuditLog(ActorId,Actor,Action,Target,Reason,BeforeJson,AfterJson,Ip,CreatedUtc) VALUES(@id,@actor,@action,@target,@reason,@before,@after,@ip,GETUTCDATE())", tx,
+            P("@id", a.Id, SqlDbType.Int), P("@actor", a.Name, SqlDbType.VarChar, 32), P("@action", action, SqlDbType.VarChar, 64), P("@target", target, SqlDbType.NVarChar, 100),
+            P("@reason", reason, SqlDbType.NVarChar, 250), P("@before", before == null ? null : JsonSerializer.Serialize(before), SqlDbType.NVarChar, -1),
+            P("@after", after == null ? null : JsonSerializer.Serialize(after), SqlDbType.NVarChar, -1), P("@ip", a.Ip, SqlDbType.VarChar, 64));
+        await q.ExecuteNonQueryAsync();
+    }
+    public static string Token(Dictionary<string, object?> row) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(row))));
+    public static string Like(string q) => "%" + q.Replace("~", "~~").Replace("%", "~%").Replace("_", "~_").Replace("[", "~[") + "%";
+    public const string CharacterFields = "charPropID,charName,used,Lv,Exp,ecLv,ecExp,HP,SP,STM,Str,Dex,Esp,Spt,Int,money,bankmoney,lvpoint,skpoint,ccity,cmap,x,z,struct,layer,glogin,glogout";
+    public async Task<Dictionary<string, object?>> Character(int id, SqlConnection? c = null, SqlTransaction? tx = null)
+    {
+        bool own = c == null; c ??= await Open();
+        try
+        {
+            using var q = Cmd(c, $"SELECT {CharacterFields} FROM {G}CharInfo " + (tx != null ? "WITH(UPDLOCK,HOLDLOCK) " : "") + "WHERE charPropID=@id", tx, P("@id", id, SqlDbType.Int));
+            var rows = await Rows(q); if (rows.Count != 1) throw new ApiError(404, "ไม่พบตัวละคร"); return rows[0];
+        }
+        finally { if (own) c.Dispose(); }
+    }
+    public async Task<List<int>> AccountIds(SqlConnection c, SqlTransaction? tx, int charId)
+    {
+        // In this package only charname_1 contains account propid. Tables 2..4
+        // contain character names only, so they cannot establish ownership.
+        var sql = $"SELECT DISTINCT propid FROM {M}charname_1 WHERE charpropid=@id";
+        using var q = Cmd(c, sql, tx, P("@id", charId, SqlDbType.Int)); using var r = await q.ExecuteReaderAsync();
+        var ids = new List<int>(); while (await r.ReadAsync()) ids.Add(Convert.ToInt32(r[0])); return ids.Distinct().ToList();
+    }
+    public static readonly Dictionary<string, (long min, long max, SqlDbType type)> Limits = new(StringComparer.Ordinal)
+    {
+        ["Lv"]=(1,350,SqlDbType.SmallInt),["Exp"]=(0,long.MaxValue,SqlDbType.BigInt),["ecLv"]=(0,255,SqlDbType.TinyInt),["ecExp"]=(0,int.MaxValue,SqlDbType.Int),
+        ["HP"]=(0,65535,SqlDbType.Int),["SP"]=(0,65535,SqlDbType.Int),["STM"]=(0,65535,SqlDbType.Int),
+        ["Str"]=(0,10000,SqlDbType.Int),["Dex"]=(0,10000,SqlDbType.Int),["Esp"]=(0,10000,SqlDbType.Int),["Spt"]=(0,10000,SqlDbType.Int),["Int"]=(0,10000,SqlDbType.Int),
+        ["lvpoint"]=(0,100000,SqlDbType.Int),["skpoint"]=(0,255,SqlDbType.TinyInt),["money"]=(0,int.MaxValue,SqlDbType.Int),["bankmoney"]=(0,int.MaxValue,SqlDbType.Int),
+        ["ccity"]=(0,255,SqlDbType.TinyInt),["cmap"]=(1,31,SqlDbType.TinyInt),["x"]=(short.MinValue,short.MaxValue,SqlDbType.SmallInt),["z"]=(short.MinValue,short.MaxValue,SqlDbType.SmallInt),["struct"]=(short.MinValue,short.MaxValue,SqlDbType.SmallInt),["layer"]=(0,255,SqlDbType.TinyInt)
+    };
+    public static readonly Dictionary<string, string[]> Groups = new()
+    {
+        ["stats"]=["Lv","Exp","ecLv","ecExp","HP","SP","STM","Str","Dex","Esp","Spt","Int","lvpoint","skpoint"],
+        ["money"]=["money","bankmoney"]
+    };
+    public async Task ChangeCharacter(int id, CharacterChange r, Actor a)
+    {
+        Reason(r.Reason);
+        if (string.IsNullOrEmpty(r.Group) || r.Values == null || !Groups.TryGetValue(r.Group, out var allowed) || r.Values.Count == 0 || r.Values.Keys.Any(k => !allowed.Contains(k))) throw new ApiError(400, "พบช่องข้อมูลที่ไม่ได้รับอนุญาต");
+        var values = new Dictionary<string, object?>();
+        foreach (var kv in r.Values)
+        {
+            var lim = Limits[kv.Key];
+            if (!long.TryParse(kv.Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long n) || n < lim.min || n > lim.max) throw new ApiError(400, "ค่า " + kv.Key + " อยู่นอกช่วงที่อนุญาต");
+            values[kv.Key] = lim.type switch { SqlDbType.BigInt => n, SqlDbType.TinyInt => (object)(byte)n, SqlDbType.SmallInt => (short)n, _ => (int)n };
+        }
+        if (r.Group == "location" && allowed.Any(x => !r.Values.ContainsKey(x))) throw new ApiError(400, "การย้ายต้องส่งตำแหน่งครบทั้ง 6 ช่อง");
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            // Serialize against native login inserts while checking offline status.
+            using var sessions = Cmd(c, $"SELECT propid FROM {M}LoginTable WITH(TABLOCKX,HOLDLOCK)", tx);
+            var online = await Rows(sessions);
+            var before = await Character(id, c, tx);
+            if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(Token(before)), Encoding.ASCII.GetBytes(r.EditToken ?? ""))) throw new ApiError(409, "ข้อมูลเปลี่ยนแล้ว กรุณาโหลดตัวละครใหม่");
+            if (Convert.ToByte(before["used"]) != 1) throw new ApiError(409, "ตัวละครนี้ไม่ได้อยู่ในสถานะใช้งาน");
+            if (s.GameRunning())
+            {
+                var ids = await AccountIds(c, tx, id);
+                if (ids.Count != 1) throw new ApiError(409, "ยังยืนยันบัญชีเจ้าของไม่ได้ ต้องหยุดเซิร์ฟเวอร์เกมก่อนแก้ตัวละครนี้");
+                if (online.Any(x => Convert.ToInt32(x["propid"]) == ids[0])) throw new ApiError(409, "บัญชีนี้ออนไลน์อยู่ ให้ออกจากเกมก่อน");
+                if (before["glogout"] is not DateTime logout || logout > DateTime.Now.AddSeconds(-30) || before["glogin"] is DateTime login && login > logout)
+                    throw new ApiError(409, "ต้องออกจากเกมและรออย่างน้อย 30 วินาที หรือหยุดเซิร์ฟเวอร์ก่อนแก้");
+            }
+            if (r.Group == "location")
+            {
+                using var mapq = Cmd(c, $"SELECT COUNT(*) FROM {G}mapprop WHERE mid=@map AND city=@city", tx, P("@map", values["cmap"], SqlDbType.Int), P("@city", values["ccity"], SqlDbType.Int));
+                if (Convert.ToInt32(await mapq.ExecuteScalarAsync()) != 1) throw new ApiError(400, "เมืองและแผนที่ไม่ตรงกับ mapprop");
+            }
+            var ps = new List<SqlParameter> { P("@id", id, SqlDbType.Int) }; var set = new List<string>();
+            foreach (var kv in values) { set.Add("[" + kv.Key + "]=@v" + ps.Count); ps.Add(P("@v" + ps.Count, kv.Value, Limits[kv.Key].type)); }
+            using var update = Cmd(c, $"UPDATE {G}CharInfo SET " + string.Join(",", set) + " WHERE charPropID=@id", tx, ps.ToArray());
+            if (await update.ExecuteNonQueryAsync() != 1) throw new ApiError(409, "จำนวนตัวละครที่แก้ไม่ถูกต้อง");
+            var after = await Character(id, c, tx);
+            await Audit(c, tx, a, "character." + r.Group, id.ToString(), r.Reason.Trim(), before, after); tx.Commit();
+        }
+        catch { tx.Rollback(); throw; }
+    }
+    public async Task<List<Dictionary<string, object?>>> Gms(SqlConnection? c = null, SqlTransaction? tx = null)
+    {
+        bool own = c == null; c ??= await Open();
+        try
+        {
+            using var q = Cmd(c, $"SELECT mindex,mpropid,mlogin_id,ip,port,ac_1,ac_2,ac_3,ac_4,ac_5 FROM {G}manage " + (tx != null ? "WITH(TABLOCKX,HOLDLOCK) " : "") + "ORDER BY mpropid", tx);
+            return await Rows(q);
+        }
+        finally { if (own) c.Dispose(); }
+    }
+    public async Task ChangeGm(int? id, GmChange r, Actor a, bool delete = false)
+    {
+        Reason(r.Reason); if (s.GameRunning()) throw new ApiError(409, "หยุดเซิร์ฟเวอร์เกมก่อนเปลี่ยนบัญชี GM แล้วเปิดใหม่เพื่อโหลดสิทธิ์");
+        if (!delete) { GameLogin(r.Login); if (id == null || !string.IsNullOrEmpty(r.Password)) GamePassword(r.Password); }
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            var rows = await Gms(c, tx); Dictionary<string, object?>? before = null;
+            if (id != null)
+            {
+                var matches = rows.Where(x => Convert.ToInt32(x["mpropid"]) == id).ToList();
+                if (matches.Count != 1) throw new ApiError(409, "รหัส GM ไม่เป็นเอกลักษณ์หรือไม่พบ"); before = matches[0];
+                if (Token(before) != r.EditToken) throw new ApiError(409, "ข้อมูล GM เปลี่ยนแล้ว กรุณาโหลดใหม่");
+                if (delete && rows.Count <= 1) throw new ApiError(409, "ไม่อนุญาตให้ลบ GM คนสุดท้าย");
+            }
+            if (delete)
+            {
+                using var del = Cmd(c, $"DELETE FROM {G}manage WHERE mpropid=@id", tx, P("@id", id, SqlDbType.Int));
+                if (await del.ExecuteNonQueryAsync() != 1) throw new ApiError(409, "ลบไม่สำเร็จ");
+                await Audit(c, tx, a, "gm.delete", id.ToString()!, r.Reason, before, null);
+            }
+            else
+            {
+                if (rows.Any(x => Convert.ToInt32(x["mpropid"]) != id && string.Equals((string?)x["mlogin_id"], r.Login, StringComparison.OrdinalIgnoreCase))) throw new ApiError(409, "ชื่อ GM นี้ถูกใช้แล้ว");
+                Dictionary<string, object?>? template = null;
+                if (id == null)
+                {
+                    template = rows.SingleOrDefault(x => Convert.ToInt32(x["mpropid"]) == r.TemplateId);
+                    if (template == null) throw new ApiError(400, "ต้องเลือก GM ต้นแบบที่มีอยู่จริง เพื่อไม่เดาค่าสิทธิ์");
+                    var occupied = rows.Select(x => Convert.ToInt32(x["mpropid"])).ToHashSet();
+                    var validIds = occupied.Where(x => x > 0 && x < 100000).ToArray();
+                    int next = validIds.Length == 0 ? 10000 : validIds.Max() + 1;
+                    if (next >= 100000) next = Enumerable.Range(10000, 90000).FirstOrDefault(x => !occupied.Contains(x));
+                    if (next <= 0 || occupied.Contains(next)) throw new ApiError(409, "ช่วงรหัส GM เต็มหรือไม่ตรงกับ native client");
+                    id = next;
+                    using var ins = Cmd(c, $"INSERT {G}manage(mindex,mpropid,mlogin_id,mlogin_pw,ip,port,ac_1,ac_2,ac_3,ac_4,ac_5) SELECT @index,@id,@login,@password,ip,port,ac_1,ac_2,ac_3,ac_4,ac_5 FROM {G}manage WHERE mpropid=@template", tx,
+                        P("@index", rows.Max(x => Convert.ToInt32(x["mindex"])) + 1, SqlDbType.Int), P("@id", id, SqlDbType.Int), P("@login", r.Login, SqlDbType.VarChar, 15), P("@password", r.Password, SqlDbType.VarChar, 15), P("@template", r.TemplateId, SqlDbType.Int));
+                    if (await ins.ExecuteNonQueryAsync() != 1) throw new ApiError(409, "GM ต้นแบบมีรหัสซ้ำ");
+                }
+                else
+                {
+                    using var update = Cmd(c, $"UPDATE {G}manage SET mlogin_id=@login" + (!string.IsNullOrEmpty(r.Password) ? ",mlogin_pw=@password" : "") + " WHERE mpropid=@id", tx,
+                        P("@id", id, SqlDbType.Int), P("@login", r.Login, SqlDbType.VarChar, 15), P("@password", r.Password, SqlDbType.VarChar, 15));
+                    if (await update.ExecuteNonQueryAsync() != 1) throw new ApiError(409, "แก้ GM ไม่สำเร็จ");
+                }
+                var after = (await Gms(c, tx)).Single(x => Convert.ToInt32(x["mpropid"]) == id);
+                await Audit(c, tx, a, before == null ? "gm.create" : "gm.update", id.ToString()!, r.Reason, before, new { account = after, passwordChanged = !string.IsNullOrEmpty(r.Password), template = template?["mpropid"] });
+            }
+            if (s.GameRunning()) throw new ApiError(409, "เกมเริ่มทำงานระหว่างแก้ GM จึงยกเลิกการเปลี่ยน");
+            tx.Commit();
+        }
+        catch { tx.Rollback(); throw; }
+    }
+}

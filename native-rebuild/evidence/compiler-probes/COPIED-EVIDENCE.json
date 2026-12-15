@@ -1,0 +1,42 @@
+{
+  "files": [
+    {
+      "file": "client-syntax.log",
+      "sha256": "5df41967a709665759717b4cff4f8dc949d699de71cdb82f0d98beb8fbb7399a"
+    },
+    {
+      "file": "client-vcvars.log",
+      "sha256": "234f33c5c593472b5ef8657e38590660c02889ab22fd9f5f5153922a0c7596e8"
+    },
+    {
+      "file": "INetwork-syntax.log",
+      "sha256": "f2dcaf13251b9fc148982c366a271e7be252209aa7fefaed39371569bdec877d"
+    },
+    {
+      "file": "INetwork-vcvars.log",
+      "sha256": "234f33c5c593472b5ef8657e38590660c02889ab22fd9f5f5153922a0c7596e8"
+    },
+    {
+      "file": "map_server-syntax.log",
+      "sha256": "ea9a1afafae0cb0e74226166269b9b038466d3f34884fd4b886787167e2bc9d9"
+    },
+    {
+      "file": "map_server-vcvars.log",
+      "sha256": "234f33c5c593472b5ef8657e38590660c02889ab22fd9f5f5153922a0c7596e8"
+    },
+    {
+      "file": "syntax-probes.json",
+      "sha256": "4c3a5df7ffc52c22daf80031e3f6fb5433e85ee1c0f2303e6221b1d172bb5a5d"
+    },
+    {
+      "file": "system_server-syntax.log",
+      "sha256": "934231d97b031cdef68a85d6d60870494d19ed2ff5d870f7cdfbf6b339277555"
+    },
+    {
+      "file": "system_server-vcvars.log",
+      "sha256": "234f33c5c593472b5ef8657e38590660c02889ab22fd9f5f5153922a0c7596e8"
+    }
+  ],
+  "source": "C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\.staging\\nage9-native-rebuild-audit",
+  "copies_match": true
+}

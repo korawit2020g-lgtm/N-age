@@ -1,0 +1,139 @@
+{
+  "database": "NageDropX2_QA_20261116_115512_883dfc74",
+  "instance": ".\\SQLEXPRESS",
+  "actual_server": "DESKTOP-S75RB4E\\SQLEXPRESS",
+  "engine_version": "9.00.3042.00",
+  "scope": "New isolated synthetic QA database only; game databases never opened/read/modified.",
+  "production_sql_files_unchanged": true,
+  "created_QA_database_dropped": true,
+  "tests": [
+    {
+      "test": "Unmodified production SQL refuses non-NAGE QA database",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Exact instance guard refuses wrong instance",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Valid plan includes exactly10million boundary and50-entry group",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Read-only discovery returns actual synthetic scope and protected ID",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Missing reviewed normal NPC scope is blocked",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Actual apply transaction succeeds",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Non-class90 doubles; both class90 rows and money/gop remain exact",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Unselected protected boss group is unchanged",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "One active batch prevents repeat multiplication",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Rollback refuses a later npcName edit",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Rollback refuses a later gop edit",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Rollback refuses a later probability edit",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Rollback restores exact baseline probabilities and all row bytes",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Repeat rollback is refused",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "A new apply after exact rollback yields x2, not x4",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Blocked overflow plan does not change rows",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Blocked negative plan does not change rows",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Blocked invalid_item plan does not change rows",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Blocked invalid_group plan does not change rows",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "51-entry group is blocked, never truncated",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Group shared with a non-allowlisted NPC is blocked",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Group referenced by BossQuest NPC is blocked",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "BossQuest NPC cannot be added to normal allowlist",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Schema mismatch is blocked",
+      "passed": true,
+      "detail": ""
+    }
+  ],
+  "passed_tests": 24,
+  "source_sha256": {
+    "Preview.sql": "b65d560886085e4ab3fd09c5ebe5765cbddf4ccc98f100962bf281fbaf627488",
+    "Apply.sql": "23420946181b148f5ab6da64a333e4b9e569c786f9c8546ba63b6e3cbd22e9d1",
+    "Rollback.sql": "3ad157dc96f941f3b5456beee54f769576626bdab43b0dd03a12aa47268012a3",
+    "DiscoverScope.sql": "a0afd73f14af25d0067d05fd054d64b19f61002fa8096946aa88d3b6075aa950"
+  },
+  "compatibility_limit": "Executed on local SQL Server2005 Express, a stricter older T-SQL subset. SQL2014 production schema/data not accessed; still requires target-instance preview/review."
+}

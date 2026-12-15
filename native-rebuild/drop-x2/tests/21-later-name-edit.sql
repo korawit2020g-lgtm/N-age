@@ -1,0 +1,1 @@
+UPDATE dbo.NpcDrop SET npcName='LATER-NAME' WHERE di=1;

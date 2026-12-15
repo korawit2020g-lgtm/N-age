@@ -1,0 +1,22 @@
+{
+  "Version": 1,
+  "ProfileId": "9c299a514349437891b9c6253c7f6ab08",
+  "Mode": "DirectSql",
+  "Host": "140.99.98.145",
+  "Port": 1290,
+  "Authentication": "SqlPassword",
+  "SqlUser": "",
+  "GameDatabase": "NAGE",
+  "MemberDatabase": "NageMember",
+  "AdminDatabase": "NageWebAdmin",
+  "Encrypt": true,
+  "TrustServerCertificate": false,
+  "GameHost": "",
+  "WindowsUser": "",
+  "RememberSqlPassword": false,
+  "RememberWindowsPassword": false,
+  "AdminName": "",
+  "WebServer": "https://140.99.98.145:8443",
+  "CertificateFile": "",
+  "CertificateSha256": ""
+}

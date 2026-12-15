@@ -1,0 +1,207 @@
+using System.Buffers.Binary;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Net.WebSockets;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.DependencyInjection;
+using NageOfflineShop.Gateway;
+
+var checks=new List<string>();
+void Check(bool ok,string message){if(!ok)throw new Exception(message);checks.Add(message);}
+void Reject(Action action,string message){try{action();}catch(InvalidOperationException){Check(true,message);return;}throw new Exception(message);}
+byte[] Frame(ushort opcode,int payloadBytes=2)
+{
+    var b=new byte[payloadBytes+2];BinaryPrimitives.WriteUInt16LittleEndian(b,(ushort)payloadBytes);BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(2),opcode);return b;
+}
+using var all=new CancellationTokenSource(TimeSpan.FromSeconds(45));
+var ct=all.Token;
+string? previous=Environment.GetEnvironmentVariable("NAGE_OFFLINE_SHOP_TEST_MODE");
+Environment.SetEnvironmentVariable("NAGE_OFFLINE_SHOP_TEST_MODE",null);
+Reject(()=>new GatewaySettings{Testing=true,ListenUrl="http://127.0.0.1:0"}.Validate(),"HTTP fixture rejected without explicit environment gate");
+Reject(()=>new GatewaySettings{ListenUrl="http://127.0.0.1:0"}.Validate(),"production HTTP is rejected");
+Environment.SetEnvironmentVariable("NAGE_OFFLINE_SHOP_TEST_MODE","1");
+Reject(()=>new GatewaySettings{Testing=true,ListenUrl="http://0.0.0.0:7443"}.Validate(),"testing wildcard HTTP is rejected");
+Reject(()=>new GatewaySettings{Testing=true,ListenUrl="http://127.0.0.1:0",UpstreamHost="203.0.113.77"}.Validate(),"remote upstream address rejected");
+var parser=new NativeFrames(64);
+var success=Frame(0x2a7e);
+for(int n=0;n<success.Length-1;n++)Check(parser.Feed(success.AsSpan(n,1)).Count==0,"partial native success frame remains incomplete at byte"+n);
+Check(parser.Feed(success.AsSpan(success.Length-1)).SequenceEqual(new[]{true}),"split header/payload recognizes exact success ACK");
+Check(parser.Feed(Frame(0x2a7f,4)).Count==0,"create failure does not arm shop");
+Check(parser.Feed(Frame(0x2a7e,4)).Count==0,"wrong-sized success opcode does not arm shop");
+Check(parser.Feed(Frame(0x2a80,6)).Count==0,"unidentified world shop-close broadcast is ignored");
+Check(parser.Feed(Frame(0x2a82)).SequenceEqual(new[]{false}),"exact own close ACK clears shop");
+bool invalid=false;try{new NativeFrames(64).Feed(new byte[]{65,0});}catch(InvalidDataException){invalid=true;}Check(invalid,"oversized native frame rejected before payload allocation");
+var shortFrames=new NativeFrames(64);
+Check(shortFrames.Feed(new byte[]{0,0}).Count==0&&shortFrames.Count==1&&shortFrames.LastOpcode==null,"zero-payload native frame is valid and has no opcode");
+Check(shortFrames.Feed(new byte[]{1,0}).Count==0&&shortFrames.Count==1,"one-byte native payload waits for its byte");
+Check(shortFrames.Feed(new byte[]{0xab}.Concat(success).ToArray()).SequenceEqual(new[]{true})&&shortFrames.Count==3&&shortFrames.LastOpcode==0x2a7e,"short native frames preserve alignment of a following exact shop ACK");
+var clock=new TestClock();var history=new ClosedSessionHistory(clock);
+GatewaySessionStatus ClosedStatus()=>new("safe-id","closed",false,true,false,clock.GetUtcNow(),null,clock.GetUtcNow(),"upstream-eof",3,4,2,"2A82");
+for(int n=0;n<=ClosedSessionHistory.Capacity;n++)history.Remember(n.ToString("X64"),ClosedStatus());
+Check(history.Count==1000,"closed-session history remains bounded at 1000 entries");
+Check(history.Find(0.ToString("X64"))==null&&history.Find(1000.ToString("X64"))!=null,"history cap removes oldest diagnostics while retaining newest");
+clock.Advance(TimeSpan.FromMinutes(15)-TimeSpan.FromTicks(1));
+Check(history.Find(1000.ToString("X64"))?.CloseReason=="upstream-eof","closed diagnostics survive until the 15-minute boundary");
+clock.Advance(TimeSpan.FromTicks(1));
+Check(history.Find(1000.ToString("X64"))==null&&history.Count==0,"closed diagnostics expire at 15 minutes");
+
+var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();
+int port=((IPEndPoint)listener.LocalEndpoint).Port;
+var settings=new GatewaySettings{Testing=true,ListenUrl="http://127.0.0.1:0",UpstreamPort=port,MaxSessions=2,MaxClientMessageBytes=1024,MaxServerPayloadBytes=64};
+await using var app=GatewayApplication.Build(settings);
+var peers=new List<TcpClient>();var sockets=new List<ClientWebSocket>();
+try
+{
+    await app.StartAsync(ct);
+    string url=app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+    using var http=new HttpClient{BaseAddress=new Uri(url)};
+    var hub=app.Services.GetRequiredService<SessionHub>();
+    async Task<(ClientWebSocket ws,TcpClient peer,string token)> Connect()
+    {
+        var accept=listener.AcceptTcpClientAsync(ct).AsTask();var ws=new ClientWebSocket();sockets.Add(ws);
+        await ws.ConnectAsync(new Uri(url.Replace("http:","ws:",StringComparison.Ordinal)+"/tunnel"),ct);
+        var peer=await accept;peer.NoDelay=true;peers.Add(peer);
+        var ready=await Text(ws);
+        Check(ready["type"]!.ToString()=="ready"&&ready["token"]!.ToString().Length==43,"connection gets its own one-time ready bearer token");
+        return(ws,peer,ready["token"]!.ToString());
+    }
+    async Task<JsonNode> Text(ClientWebSocket ws)
+    {
+        while(true)
+        {
+            var m=await Message(ws);
+            if(m.type==WebSocketMessageType.Close)throw new Exception("Unexpected WebSocket close before control response");
+            if(m.type==WebSocketMessageType.Text)return JsonNode.Parse(m.bytes)!;
+        }
+    }
+    async Task<(WebSocketMessageType type,byte[] bytes)> Message(ClientWebSocket ws)
+    {
+        var b=new byte[8192];using var memory=new MemoryStream();WebSocketReceiveResult r;
+        do{r=await ws.ReceiveAsync(b,ct);memory.Write(b,0,r.Count);}while(!r.EndOfMessage);
+        return(r.MessageType,memory.ToArray());
+    }
+    async Task<HttpResponseMessage> Request(string path,string token,HttpMethod? method=null)
+    {
+        using var request=new HttpRequestMessage(method??HttpMethod.Get,path);request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
+        return await http.SendAsync(request,ct);
+    }
+    async Task<JsonNode> Status(string token)
+    {
+        using var response=await Request("/session/status",token);Check(response.IsSuccessStatusCode,"own token authorizes only own status");
+        return JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
+    }
+    async Task SendControl(ClientWebSocket ws)=>await ws.SendAsync(Encoding.UTF8.GetBytes("{\"type\":\"detach\"}"),WebSocketMessageType.Text,true,ct);
+    async Task Eof(TcpClient peer,string description)
+    {
+        var b=new byte[1];int n=await peer.GetStream().ReadAsync(b,ct);Check(n==0,description);
+    }
+    async Task NoBytes(TcpClient peer,string description)
+    {
+        using var timeout=new CancellationTokenSource(180);bool none=false;
+        try
+        {
+            var b=new byte[1];int n=await peer.GetStream().ReadAsync(b,timeout.Token);
+            if(n==0)throw new EndOfStreamException("Expected retained upstream is closed.");
+            throw new InvalidDataException("Unexpected client bytes reached retained upstream.");
+        }
+        catch(OperationCanceledException){none=true;}
+        Check(none,description);
+    }
+    async Task Until(Func<bool> ready)
+    {for(int n=0;n<100&&!ready();n++)await Task.Delay(10,ct);Check(ready(),"session accounting reaches expected state");}
+    async Task Arm((ClientWebSocket ws,TcpClient peer,string token) s)
+    {
+        var frame=Frame(0x2a7e);await s.peer.GetStream().WriteAsync(frame,ct);
+        var received=new List<byte>();while(received.Count<frame.Length){var m=await Message(s.ws);Check(m.type==WebSocketMessageType.Binary,"native frames remain raw binary tunnel data");received.AddRange(m.bytes);}
+        Check(received.SequenceEqual(frame),"server native bytes forwarded without rewriting");
+        Check((await Status(s.token))["shopActive"]!.GetValue<bool>(),"native success ACK arms only its own session");
+    }
+
+    var a=await Connect();var b=await Connect();
+    Check(hub.Count==2,"session cap counts active tunnels");
+    using(var capped=new HttpRequestMessage(HttpMethod.Get,"/tunnel"))
+    {
+        capped.Headers.TryAddWithoutValidation("Connection","Upgrade");capped.Headers.TryAddWithoutValidation("Upgrade","websocket");
+        capped.Headers.TryAddWithoutValidation("Sec-WebSocket-Version","13");capped.Headers.TryAddWithoutValidation("Sec-WebSocket-Key",Convert.ToBase64String(new byte[16]));
+        using var response=await http.SendAsync(capped,ct);Check(response.StatusCode==HttpStatusCode.TooManyRequests,"session cap rejects before another upstream connection");
+        Check(!listener.Pending(),"cap refusal opens no extra native socket");
+    }
+    using(var wrong=await Request("/session/status",new string('A',43)))Check(wrong.StatusCode==HttpStatusCode.Unauthorized,"wrong bearer cannot inspect another session");
+    await SendControl(a.ws);Check((await Text(a.ws))["type"]!.ToString()=="detach-rejected","detach rejected before native shop success");
+    byte[] clientBytes=[0x91,0x55,0xff,0,0x33,0x22];await a.ws.SendAsync(clientBytes,WebSocketMessageType.Binary,true,ct);
+    var raw=new byte[clientBytes.Length];await a.peer.GetStream().ReadExactlyAsync(raw,ct);Check(raw.SequenceEqual(clientBytes),"client encrypted bytes forwarded exactly without injection/decryption");
+    await a.peer.GetStream().WriteAsync(Frame(0x2a7f,4),ct);await Message(a.ws);Check(!(await Status(a.token))["shopActive"]!.GetValue<bool>(),"failed create leaves live session unarmed");
+    await a.peer.GetStream().WriteAsync(success.AsMemory(0,1),ct);Check(!(await Status(a.token))["shopActive"]!.GetValue<bool>(),"partial prefix does not arm actual tunnel");
+    await a.peer.GetStream().WriteAsync(success.AsMemory(1,2),ct);Check(!(await Status(a.token))["shopActive"]!.GetValue<bool>(),"partial payload does not arm actual tunnel");
+    await a.peer.GetStream().WriteAsync(success.AsMemory(3),ct);
+    int collected=0;while(collected<success.Length)collected+=(await Message(a.ws)).bytes.Length;
+    Check((await Status(a.token))["shopActive"]!.GetValue<bool>(),"actual fragmented success ACK arms session after completion");
+    Check(!(await Status(b.token))["shopActive"]!.GetValue<bool>(),"another connected session is not armed");
+    await SendControl(a.ws);
+    try{await a.ws.SendAsync(new byte[]{0xde,0xad,0xbe,0xef},WebSocketMessageType.Binary,true,ct);}catch(WebSocketException){}
+    Check((await Text(a.ws))["type"]!.ToString()=="detached","explicit detach receives acceptance before WebSocket closes");
+    await NoBytes(a.peer,"all client bytes after detach intent are dropped");
+    var offline=await Status(a.token);Check(offline["state"]!.ToString()=="detached"&&offline["shopActive"]!.GetValue<bool>(),"upstream survives downstream detachment");
+    await a.peer.GetStream().WriteAsync(Frame(0x2a8d,15),ct);
+    Check((await Status(a.token))["state"]!.ToString()=="detached","mock native trade traffic is read/drained while offline");
+    using(var wrong=await Request("/session/close",new string('B',43),HttpMethod.Post))Check(wrong.StatusCode==HttpStatusCode.Unauthorized,"wrong bearer cannot close another shop");
+    Check((await Status(a.token))["state"]!.ToString()=="detached","wrong close token leaves owner session retained");
+    using(var closed=await Request("/session/close",a.token,HttpMethod.Post))Check(closed.IsSuccessStatusCode,"own bearer closes exactly its retained upstream");
+    await Eof(a.peer,"owner close reaches native socket EOF");
+    var ownerClosed=await Status(a.token);
+    Check(ownerClosed["state"]!.ToString()=="closed"&&ownerClosed["closeReason"]!.ToString()=="explicit-owner-close"&&ownerClosed["closedUtc"]!=null,"owner can inspect its closed session and explicit reason after socket teardown");
+    Check(!ownerClosed.ToJsonString().Contains(a.token,StringComparison.Ordinal)&&ownerClosed["token"]==null&&ownerClosed["tokenHash"]==null,"closed status does not expose bearer tokens or token hashes");
+    Check(ownerClosed["bytesClientToServer"]!.GetValue<long>()==clientBytes.Length&&ownerClosed["bytesServerToClient"]!.GetValue<long>()==27&&ownerClosed["serverFrames"]!.GetValue<long>()==3&&ownerClosed["lastServerOpcode"]!.ToString()=="2A8D","closed status preserves only byte/frame counters and safe last opcode");
+    using(var closedAgain=await Request("/session/close",a.token,HttpMethod.Post))Check(closedAgain.IsSuccessStatusCode,"owner close remains idempotent for retained closed diagnostics");
+    using(var wrongClosed=await Request("/session/status",new string('C',43)))Check(wrongClosed.StatusCode==HttpStatusCode.Unauthorized,"different bearer cannot inspect closed diagnostics");
+    using(var wrongClose=await Request("/session/close",new string('C',43),HttpMethod.Post))Check(wrongClose.StatusCode==HttpStatusCode.Unauthorized,"different bearer cannot close or enumerate closed diagnostics");
+    Check((await Status(b.token))["state"]!.ToString()=="attached","owner close does not affect another tunnel");
+    b.ws.Abort();await Eof(b.peer,"unexpected disconnect closes upstream without offline intent");await Until(()=>hub.Count==0);
+    Check((await Status(b.token))["closeReason"]!.ToString()=="unexpected-client-disconnect","unexpected client loss retains its explicit diagnostic reason");
+    var c=await Connect();await Arm(c);c.ws.Abort();await Eof(c.peer,"shop ACK alone never retains an unexpectedly lost client");await Until(()=>hub.Count==0);
+    var d=await Connect();await Arm(d);await SendControl(d.ws);await Text(d.ws);await d.peer.GetStream().WriteAsync(Frame(0x2a82),ct);
+    await Eof(d.peer,"native own shop-close ACK tears down retained session");await Until(()=>hub.Count==0);
+    var shopClosed=await Status(d.token);
+    Check(shopClosed["state"]!.ToString()=="closed"&&shopClosed["closeReason"]!.ToString()=="shop-close-ack"&&shopClosed["lastServerOpcode"]!.ToString()=="2A82"&&shopClosed["serverFrames"]!.GetValue<long>()==2,"retained shop-close ACK is distinguishable from transport failure");
+    var compatible=await Connect();byte[] shortNative=[0,0,1,0,0xab];await compatible.peer.GetStream().WriteAsync(shortNative,ct);
+    var forwarded=new List<byte>();while(forwarded.Count<shortNative.Length)forwarded.AddRange((await Message(compatible.ws)).bytes);
+    Check(forwarded.SequenceEqual(shortNative),"zero/one-byte native frames pass through a real tunnel byte-for-byte");
+    Check((await Status(compatible.token))["state"]!.ToString()=="attached"&&!(await Status(compatible.token))["shopActive"]!.GetValue<bool>(),"short native frames leave tunnel open without arming shop");
+    await Arm(compatible);await SendControl(compatible.ws);await Text(compatible.ws);await NoBytes(compatible.peer,"short native frames do not prevent subsequent shop retention");
+    await compatible.peer.GetStream().WriteAsync(shortNative,ct);await NoBytes(compatible.peer,"zero/one-byte native frames remain valid after downstream detach");
+    var shortRetained=await Status(compatible.token);
+    Check(shortRetained["state"]!.ToString()=="detached"&&shortRetained["shopActive"]!.GetValue<bool>()&&shortRetained["serverFrames"]!.GetValue<long>()==5&&shortRetained["lastServerOpcode"]!.ToString()=="2A7E","detached short frames are drained without losing shop state or last real opcode");
+    compatible.peer.Client.Shutdown(SocketShutdown.Send);await Until(()=>hub.Count==0);
+    var eofClosed=await Status(compatible.token);
+    Check(eofClosed["state"]!.ToString()=="closed"&&eofClosed["closeReason"]!.ToString()=="upstream-eof"&&eofClosed["serverFrames"]!.GetValue<long>()==5,"retained upstream EOF preserves its reason and short-frame counters");
+    var malformed=await Connect();await malformed.peer.GetStream().WriteAsync(new byte[]{65,0},ct);await Eof(malformed.peer,"oversized native frame closes its tunnel within bounds");await Until(()=>hub.Count==0);
+    Check((await Status(malformed.token))["closeReason"]!.ToString()=="native-frame-invalid","invalid native frame diagnostics remain available after close");
+    var textBound=await Connect();await textBound.ws.SendAsync(Encoding.UTF8.GetBytes(new string('x',1025)),WebSocketMessageType.Text,true,ct);await Eof(textBound.peer,"oversized control message closes only its own upstream");await Until(()=>hub.Count==0);
+    var oversized=await Connect();await oversized.ws.SendAsync(new byte[768],WebSocketMessageType.Binary,false,ct);
+    var acceptedPart=new byte[768];await oversized.peer.GetStream().ReadExactlyAsync(acceptedPart,ct);
+    await oversized.ws.SendAsync(new byte[768],WebSocketMessageType.Binary,true,ct);await Eof(oversized.peer,"oversized fragmented client message closes rather than buffering without bound");await Until(()=>hub.Count==0);
+    var online=await Connect();var retained=await Connect();await Arm(retained);await SendControl(retained.ws);await Text(retained.ws);
+    await app.StopAsync(ct);await Eof(online.peer,"service stop closes attached native sockets");await Eof(retained.peer,"service stop closes retained native sockets");Check(hub.Count==0,"service stop removes every bearer/session reservation");
+    Check(hub.Status("Bearer "+online.token)?.CloseReason=="gateway-stopping"&&hub.Status("Bearer "+retained.token)?.CloseReason=="gateway-stopping","service stop records its reason for attached and retained owners");
+
+    var report=new{status="PASS",checks=checks.Count,passed=checks,scope="real loopback HTTP/WebSocket and synthetic TCP backend only",nativeGameExecuted=false,sqlReadOrWritten=false,productionTlsPlaytested=false,actualEnginePlaytested=false};
+    string output=args.Length>0?Path.GetFullPath(args[0]):Path.Combine(Environment.CurrentDirectory,".staging/offline-shop-gateway-qa.json");
+    Directory.CreateDirectory(Path.GetDirectoryName(output)!);await File.WriteAllTextAsync(output,JsonSerializer.Serialize(report,new JsonSerializerOptions{WriteIndented=true}));
+    Console.WriteLine($"PASS {checks.Count} checks. No native game or SQL execution.");
+}
+finally
+{
+    await app.StopAsync(CancellationToken.None);foreach(var ws in sockets)ws.Dispose();foreach(var peer in peers)peer.Dispose();listener.Stop();
+    Environment.SetEnvironmentVariable("NAGE_OFFLINE_SHOP_TEST_MODE",previous);
+}
+sealed class TestClock:TimeProvider
+{
+    DateTimeOffset now=new(2026,11,16,0,0,0,TimeSpan.Zero);
+    public override DateTimeOffset GetUtcNow()=>now;
+    public void Advance(TimeSpan elapsed)=>now+=elapsed;
+}

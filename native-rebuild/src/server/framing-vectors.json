@@ -1,0 +1,1440 @@
+{
+  "status": "PASS",
+  "source_sha256": "25505e1ef7712060c0165ce11a3c0486b14ab922d6e4981046fe8ae1af41649d",
+  "source_function_va": "0x60001495",
+  "source_body_bytes": 152,
+  "source_body_sha256": "e7bb4a6fb7bef4896e4caa3982573c8121d791aadb88c35ead57a881a8d8fcf6",
+  "original_abi": "x86 ECX=this; 5 stack arguments; RET0x14; output uint32 length/pointer pairs",
+  "api_abi": "New standalone C Lab API; natural host pointer layout; not binary-compatible replacement for INetwork COM",
+  "original_instruction_emulation_cases": 76,
+  "native_calls_or_game_execution": false,
+  "cases": [
+    {
+      "name": "empty",
+      "input_hex": "",
+      "packet_capacity": 4,
+      "already_buffered": 0,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": ""
+      }
+    },
+    {
+      "name": "single_header_byte",
+      "input_hex": "03",
+      "packet_capacity": 4,
+      "already_buffered": 0,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "03"
+      }
+    },
+    {
+      "name": "header_without_payload",
+      "input_hex": "0300",
+      "packet_capacity": 4,
+      "already_buffered": 0,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "0300"
+      }
+    },
+    {
+      "name": "incomplete_payload",
+      "input_hex": "05004142",
+      "packet_capacity": 4,
+      "already_buffered": 0,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "05004142"
+      }
+    },
+    {
+      "name": "one_packet",
+      "input_hex": "0300414243",
+      "packet_capacity": 4,
+      "already_buffered": 0,
+      "expected": {
+        "consumed_bytes": 5,
+        "payload_bytes": 3,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 3,
+            "payload_offset": 2,
+            "payload_hex": "414243"
+          }
+        ],
+        "remaining_hex": ""
+      }
+    },
+    {
+      "name": "two_packets_unaligned_second_header",
+      "input_hex": "030041424302004445",
+      "packet_capacity": 4,
+      "already_buffered": 0,
+      "expected": {
+        "consumed_bytes": 9,
+        "payload_bytes": 5,
+        "packet_count": 2,
+        "frames": [
+          {
+            "payload_size": 3,
+            "payload_offset": 2,
+            "payload_hex": "414243"
+          },
+          {
+            "payload_size": 2,
+            "payload_offset": 7,
+            "payload_hex": "4445"
+          }
+        ],
+        "remaining_hex": ""
+      }
+    },
+    {
+      "name": "capacity_limit",
+      "input_hex": "030041424302004445",
+      "packet_capacity": 1,
+      "already_buffered": 0,
+      "expected": {
+        "consumed_bytes": 5,
+        "payload_bytes": 3,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 3,
+            "payload_offset": 2,
+            "payload_hex": "414243"
+          }
+        ],
+        "remaining_hex": "02004445"
+      }
+    },
+    {
+      "name": "no_output_capacity",
+      "input_hex": "0300414243",
+      "packet_capacity": 0,
+      "already_buffered": 0,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "0300414243"
+      }
+    },
+    {
+      "name": "zero_payload_header_only",
+      "input_hex": "0000",
+      "packet_capacity": 4,
+      "already_buffered": 0,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "0000"
+      }
+    },
+    {
+      "name": "zero_payload_with_following_byte",
+      "input_hex": "000058",
+      "packet_capacity": 4,
+      "already_buffered": 0,
+      "expected": {
+        "consumed_bytes": 2,
+        "payload_bytes": 0,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 0,
+            "payload_offset": 2,
+            "payload_hex": ""
+          }
+        ],
+        "remaining_hex": "58"
+      }
+    },
+    {
+      "name": "maximum_prefix_incomplete",
+      "input_hex": "ffff58",
+      "packet_capacity": 4,
+      "already_buffered": 0,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "ffff58"
+      }
+    },
+    {
+      "name": "partial_receive_accounting",
+      "input_hex": "0300414243",
+      "packet_capacity": 4,
+      "already_buffered": 2,
+      "expected": {
+        "consumed_bytes": 5,
+        "payload_bytes": 3,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 3,
+            "payload_offset": 2,
+            "payload_hex": "414243"
+          }
+        ],
+        "remaining_hex": ""
+      }
+    },
+    {
+      "name": "deterministic_stream_0",
+      "input_hex": "08000024dba7",
+      "packet_capacity": 4,
+      "already_buffered": 5,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "08000024dba7"
+      }
+    },
+    {
+      "name": "deterministic_stream_1",
+      "input_hex": "11003d",
+      "packet_capacity": 0,
+      "already_buffered": 3,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "11003d"
+      }
+    },
+    {
+      "name": "deterministic_stream_2",
+      "input_hex": "110057ba75",
+      "packet_capacity": 0,
+      "already_buffered": 3,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "110057ba75"
+      }
+    },
+    {
+      "name": "deterministic_stream_3",
+      "input_hex": "10001691b3fdb31a409e321bc1aacba9bbc6030014307f18002b44a85107ed72455b2252ac9df7cbd2d1e91eb76febebc208",
+      "packet_capacity": 5,
+      "already_buffered": 46,
+      "expected": {
+        "consumed_bytes": 49,
+        "payload_bytes": 43,
+        "packet_count": 3,
+        "frames": [
+          {
+            "payload_size": 16,
+            "payload_offset": 2,
+            "payload_hex": "1691b3fdb31a409e321bc1aacba9bbc6"
+          },
+          {
+            "payload_size": 3,
+            "payload_offset": 20,
+            "payload_hex": "14307f"
+          },
+          {
+            "payload_size": 24,
+            "payload_offset": 25,
+            "payload_hex": "2b44a85107ed72455b2252ac9df7cbd2d1e91eb76febebc2"
+          }
+        ],
+        "remaining_hex": "08"
+      }
+    },
+    {
+      "name": "deterministic_stream_4",
+      "input_hex": "0300c91863090030ec9de977e6b716d3",
+      "packet_capacity": 3,
+      "already_buffered": 15,
+      "expected": {
+        "consumed_bytes": 16,
+        "payload_bytes": 12,
+        "packet_count": 2,
+        "frames": [
+          {
+            "payload_size": 3,
+            "payload_offset": 2,
+            "payload_hex": "c91863"
+          },
+          {
+            "payload_size": 9,
+            "payload_offset": 7,
+            "payload_hex": "30ec9de977e6b716d3"
+          }
+        ],
+        "remaining_hex": ""
+      }
+    },
+    {
+      "name": "deterministic_stream_5",
+      "input_hex": "1800a05912decccc622533d6cb31ec140dc6",
+      "packet_capacity": 5,
+      "already_buffered": 14,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "1800a05912decccc622533d6cb31ec140dc6"
+      }
+    },
+    {
+      "name": "deterministic_stream_6",
+      "input_hex": "0d007c0375a91c88971d941b458b890900677bbebe28cb260c56180021293f61f4728dfecf79b70874713e3b25",
+      "packet_capacity": 5,
+      "already_buffered": 17,
+      "expected": {
+        "consumed_bytes": 26,
+        "payload_bytes": 22,
+        "packet_count": 2,
+        "frames": [
+          {
+            "payload_size": 13,
+            "payload_offset": 2,
+            "payload_hex": "7c0375a91c88971d941b458b89"
+          },
+          {
+            "payload_size": 9,
+            "payload_offset": 17,
+            "payload_hex": "677bbebe28cb260c56"
+          }
+        ],
+        "remaining_hex": "180021293f61f4728dfecf79b70874713e3b25"
+      }
+    },
+    {
+      "name": "deterministic_stream_7",
+      "input_hex": "0c0027f81a15a518a957834c72d714004950f44847dc",
+      "packet_capacity": 5,
+      "already_buffered": 20,
+      "expected": {
+        "consumed_bytes": 14,
+        "payload_bytes": 12,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 12,
+            "payload_offset": 2,
+            "payload_hex": "27f81a15a518a957834c72d7"
+          }
+        ],
+        "remaining_hex": "14004950f44847dc"
+      }
+    },
+    {
+      "name": "deterministic_stream_8",
+      "input_hex": "0500bc7f66",
+      "packet_capacity": 3,
+      "already_buffered": 5,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "0500bc7f66"
+      }
+    },
+    {
+      "name": "deterministic_stream_9",
+      "input_hex": "040059483f261400bdb0d3b0c1a60418ac307d4d2660070905d609a50c00823876f7db89e58524377f9309003a5e5213591cc5fafd180048a078310742c72214e37d7b56261973c7e70c48dbbcfd1c15006462cabe93431e16357dcc9035b687e6b5dcfec5b618007f7d46b4b6e5dfae7d",
+      "packet_capacity": 1,
+      "already_buffered": 70,
+      "expected": {
+        "consumed_bytes": 6,
+        "payload_bytes": 4,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 4,
+            "payload_offset": 2,
+            "payload_hex": "59483f26"
+          }
+        ],
+        "remaining_hex": "1400bdb0d3b0c1a60418ac307d4d2660070905d609a50c00823876f7db89e58524377f9309003a5e5213591cc5fafd180048a078310742c72214e37d7b56261973c7e70c48dbbcfd1c15006462cabe93431e16357dcc9035b687e6b5dcfec5b618007f7d46b4b6e5dfae7d"
+      }
+    },
+    {
+      "name": "deterministic_stream_10",
+      "input_hex": "120050b4d33f4194cb4181d94efc26f954c235e8080044dca46f974d",
+      "packet_capacity": 5,
+      "already_buffered": 9,
+      "expected": {
+        "consumed_bytes": 20,
+        "payload_bytes": 18,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 18,
+            "payload_offset": 2,
+            "payload_hex": "50b4d33f4194cb4181d94efc26f954c235e8"
+          }
+        ],
+        "remaining_hex": "080044dca46f974d"
+      }
+    },
+    {
+      "name": "deterministic_stream_11",
+      "input_hex": "0a0072b5b2e8d90fa11c",
+      "packet_capacity": 4,
+      "already_buffered": 10,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "0a0072b5b2e8d90fa11c"
+      }
+    },
+    {
+      "name": "deterministic_stream_12",
+      "input_hex": "0d0086ec9f8281895b2c0b3498fb3900000d00a641083554e1b980a1d3205a",
+      "packet_capacity": 4,
+      "already_buffered": 26,
+      "expected": {
+        "consumed_bytes": 17,
+        "payload_bytes": 13,
+        "packet_count": 2,
+        "frames": [
+          {
+            "payload_size": 13,
+            "payload_offset": 2,
+            "payload_hex": "86ec9f8281895b2c0b3498fb39"
+          },
+          {
+            "payload_size": 0,
+            "payload_offset": 17,
+            "payload_hex": ""
+          }
+        ],
+        "remaining_hex": "0d00a641083554e1b980a1d3205a"
+      }
+    },
+    {
+      "name": "deterministic_stream_13",
+      "input_hex": "07008d5b51950b52f0170087693aa39cc98fa3a30ffa06f97b959978a8f16162dcfe14006a491bf20c",
+      "packet_capacity": 5,
+      "already_buffered": 14,
+      "expected": {
+        "consumed_bytes": 34,
+        "payload_bytes": 30,
+        "packet_count": 2,
+        "frames": [
+          {
+            "payload_size": 7,
+            "payload_offset": 2,
+            "payload_hex": "8d5b51950b52f0"
+          },
+          {
+            "payload_size": 23,
+            "payload_offset": 11,
+            "payload_hex": "87693aa39cc98fa3a30ffa06f97b959978a8f16162dcfe"
+          }
+        ],
+        "remaining_hex": "14006a491bf20c"
+      }
+    },
+    {
+      "name": "deterministic_stream_14",
+      "input_hex": "110039cbd62db0d1",
+      "packet_capacity": 3,
+      "already_buffered": 3,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "110039cbd62db0d1"
+      }
+    },
+    {
+      "name": "deterministic_stream_15",
+      "input_hex": "0c00aae6a305240a6c11946207721000969cfd3d66d4ebf447129ba500e4d1ad09005a834c9081b907c6",
+      "packet_capacity": 5,
+      "already_buffered": 15,
+      "expected": {
+        "consumed_bytes": 32,
+        "payload_bytes": 28,
+        "packet_count": 2,
+        "frames": [
+          {
+            "payload_size": 12,
+            "payload_offset": 2,
+            "payload_hex": "aae6a305240a6c1194620772"
+          },
+          {
+            "payload_size": 16,
+            "payload_offset": 16,
+            "payload_hex": "969cfd3d66d4ebf447129ba500e4d1ad"
+          }
+        ],
+        "remaining_hex": "09005a834c9081b907c6"
+      }
+    },
+    {
+      "name": "deterministic_stream_16",
+      "input_hex": "01",
+      "packet_capacity": 2,
+      "already_buffered": 0,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "01"
+      }
+    },
+    {
+      "name": "deterministic_stream_17",
+      "input_hex": "0500efc45496591400d0c8b57fbfdec6f2d20a59bf53e1da748aa81e6311002fe2456f88d36ae137cb0a4ce1b04d12940400437bb1880900179d57bcff261dacb01200e99705629ec2fba0135249",
+      "packet_capacity": 1,
+      "already_buffered": 44,
+      "expected": {
+        "consumed_bytes": 7,
+        "payload_bytes": 5,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 5,
+            "payload_offset": 2,
+            "payload_hex": "efc4549659"
+          }
+        ],
+        "remaining_hex": "1400d0c8b57fbfdec6f2d20a59bf53e1da748aa81e6311002fe2456f88d36ae137cb0a4ce1b04d12940400437bb1880900179d57bcff261dacb01200e99705629ec2fba0135249"
+      }
+    },
+    {
+      "name": "deterministic_stream_18",
+      "input_hex": "18000f04b7f17097a7668988b5b141471047295010",
+      "packet_capacity": 2,
+      "already_buffered": 17,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "18000f04b7f17097a7668988b5b141471047295010"
+      }
+    },
+    {
+      "name": "deterministic_stream_19",
+      "input_hex": "000010000fe1d39b04a5441f3674c365dac7a6a81100579109cbb1695a1e96d48d1dc27f4bf92a1700bcbdb10ca56d676ea35f614febbd6fe7cc1a383e4bd31412009ca9",
+      "packet_capacity": 3,
+      "already_buffered": 54,
+      "expected": {
+        "consumed_bytes": 39,
+        "payload_bytes": 33,
+        "packet_count": 3,
+        "frames": [
+          {
+            "payload_size": 0,
+            "payload_offset": 2,
+            "payload_hex": ""
+          },
+          {
+            "payload_size": 16,
+            "payload_offset": 4,
+            "payload_hex": "0fe1d39b04a5441f3674c365dac7a6a8"
+          },
+          {
+            "payload_size": 17,
+            "payload_offset": 22,
+            "payload_hex": "579109cbb1695a1e96d48d1dc27f4bf92a"
+          }
+        ],
+        "remaining_hex": "1700bcbdb10ca56d676ea35f614febbd6fe7cc1a383e4bd31412009ca9"
+      }
+    },
+    {
+      "name": "deterministic_stream_20",
+      "input_hex": "13008afa7b1c82aef70adf31f00673b1d062e8965802007d",
+      "packet_capacity": 1,
+      "already_buffered": 24,
+      "expected": {
+        "consumed_bytes": 21,
+        "payload_bytes": 19,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 19,
+            "payload_offset": 2,
+            "payload_hex": "8afa7b1c82aef70adf31f00673b1d062e89658"
+          }
+        ],
+        "remaining_hex": "02007d"
+      }
+    },
+    {
+      "name": "deterministic_stream_21",
+      "input_hex": "18006e5a21e9b67d7c889a7296be4c15b13c5f3bfaf155d08d040300",
+      "packet_capacity": 5,
+      "already_buffered": 12,
+      "expected": {
+        "consumed_bytes": 26,
+        "payload_bytes": 24,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 24,
+            "payload_offset": 2,
+            "payload_hex": "6e5a21e9b67d7c889a7296be4c15b13c5f3bfaf155d08d04"
+          }
+        ],
+        "remaining_hex": "0300"
+      }
+    },
+    {
+      "name": "deterministic_stream_22",
+      "input_hex": "0a00f2a7e818ef89c7e927d11300f2408cac0935227ac000e7bc81636719a0e50514004c9109376048ed84a4fe0be5ec81c85e3b7dc028090028ff2d37b53856a7ce",
+      "packet_capacity": 6,
+      "already_buffered": 51,
+      "expected": {
+        "consumed_bytes": 66,
+        "payload_bytes": 58,
+        "packet_count": 4,
+        "frames": [
+          {
+            "payload_size": 10,
+            "payload_offset": 2,
+            "payload_hex": "f2a7e818ef89c7e927d1"
+          },
+          {
+            "payload_size": 19,
+            "payload_offset": 14,
+            "payload_hex": "f2408cac0935227ac000e7bc81636719a0e505"
+          },
+          {
+            "payload_size": 20,
+            "payload_offset": 35,
+            "payload_hex": "4c9109376048ed84a4fe0be5ec81c85e3b7dc028"
+          },
+          {
+            "payload_size": 9,
+            "payload_offset": 57,
+            "payload_hex": "28ff2d37b53856a7ce"
+          }
+        ],
+        "remaining_hex": ""
+      }
+    },
+    {
+      "name": "deterministic_stream_23",
+      "input_hex": "17006e8140d6342776",
+      "packet_capacity": 3,
+      "already_buffered": 1,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "17006e8140d6342776"
+      }
+    },
+    {
+      "name": "deterministic_stream_24",
+      "input_hex": "07008a51a40c8c28220900d6db815f0b9c00c82c180021d35a8979d5",
+      "packet_capacity": 4,
+      "already_buffered": 6,
+      "expected": {
+        "consumed_bytes": 20,
+        "payload_bytes": 16,
+        "packet_count": 2,
+        "frames": [
+          {
+            "payload_size": 7,
+            "payload_offset": 2,
+            "payload_hex": "8a51a40c8c2822"
+          },
+          {
+            "payload_size": 9,
+            "payload_offset": 11,
+            "payload_hex": "d6db815f0b9c00c82c"
+          }
+        ],
+        "remaining_hex": "180021d35a8979d5"
+      }
+    },
+    {
+      "name": "deterministic_stream_25",
+      "input_hex": "0b00",
+      "packet_capacity": 6,
+      "already_buffered": 0,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "0b00"
+      }
+    },
+    {
+      "name": "deterministic_stream_26",
+      "input_hex": "0c00f3",
+      "packet_capacity": 5,
+      "already_buffered": 0,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "0c00f3"
+      }
+    },
+    {
+      "name": "deterministic_stream_27",
+      "input_hex": "1200963445e8210b574ecd50bd61e657c9b3aaff0b00ce20e63e5dd6fde4bf6baf0b008b8f56a970562cd881f8790300331af014006c98694370fbdeba665b12f3a7a32cdea95a86b3",
+      "packet_capacity": 5,
+      "already_buffered": 67,
+      "expected": {
+        "consumed_bytes": 73,
+        "payload_bytes": 63,
+        "packet_count": 5,
+        "frames": [
+          {
+            "payload_size": 18,
+            "payload_offset": 2,
+            "payload_hex": "963445e8210b574ecd50bd61e657c9b3aaff"
+          },
+          {
+            "payload_size": 11,
+            "payload_offset": 22,
+            "payload_hex": "ce20e63e5dd6fde4bf6baf"
+          },
+          {
+            "payload_size": 11,
+            "payload_offset": 35,
+            "payload_hex": "8b8f56a970562cd881f879"
+          },
+          {
+            "payload_size": 3,
+            "payload_offset": 48,
+            "payload_hex": "331af0"
+          },
+          {
+            "payload_size": 20,
+            "payload_offset": 53,
+            "payload_hex": "6c98694370fbdeba665b12f3a7a32cdea95a86b3"
+          }
+        ],
+        "remaining_hex": ""
+      }
+    },
+    {
+      "name": "deterministic_stream_28",
+      "input_hex": "11006afb1dce23d5403a3cb3c2c69a6fd2102b0b003d491aaf569be9dc46a27303002830f106",
+      "packet_capacity": 2,
+      "already_buffered": 2,
+      "expected": {
+        "consumed_bytes": 32,
+        "payload_bytes": 28,
+        "packet_count": 2,
+        "frames": [
+          {
+            "payload_size": 17,
+            "payload_offset": 2,
+            "payload_hex": "6afb1dce23d5403a3cb3c2c69a6fd2102b"
+          },
+          {
+            "payload_size": 11,
+            "payload_offset": 21,
+            "payload_hex": "3d491aaf569be9dc46a273"
+          }
+        ],
+        "remaining_hex": "03002830f106"
+      }
+    },
+    {
+      "name": "deterministic_stream_29",
+      "input_hex": "0b009912f11f3020cf23",
+      "packet_capacity": 3,
+      "already_buffered": 9,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "0b009912f11f3020cf23"
+      }
+    },
+    {
+      "name": "deterministic_stream_30",
+      "input_hex": "10006a8609b7efbb4946f19f76d65c61bd590600856e9a7534381800bc7ed0",
+      "packet_capacity": 2,
+      "already_buffered": 9,
+      "expected": {
+        "consumed_bytes": 26,
+        "payload_bytes": 22,
+        "packet_count": 2,
+        "frames": [
+          {
+            "payload_size": 16,
+            "payload_offset": 2,
+            "payload_hex": "6a8609b7efbb4946f19f76d65c61bd59"
+          },
+          {
+            "payload_size": 6,
+            "payload_offset": 20,
+            "payload_hex": "856e9a753438"
+          }
+        ],
+        "remaining_hex": "1800bc7ed0"
+      }
+    },
+    {
+      "name": "deterministic_stream_31",
+      "input_hex": "11001d531fd43a3e96cb9c00c71c2d58156b3903000942231700f9fcddd8fe8a686d0d745915cf9c24",
+      "packet_capacity": 1,
+      "already_buffered": 30,
+      "expected": {
+        "consumed_bytes": 19,
+        "payload_bytes": 17,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 17,
+            "payload_offset": 2,
+            "payload_hex": "1d531fd43a3e96cb9c00c71c2d58156b39"
+          }
+        ],
+        "remaining_hex": "03000942231700f9fcddd8fe8a686d0d745915cf9c24"
+      }
+    },
+    {
+      "name": "deterministic_stream_32",
+      "input_hex": "170005ef86781d790c57",
+      "packet_capacity": 4,
+      "already_buffered": 6,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "170005ef86781d790c57"
+      }
+    },
+    {
+      "name": "deterministic_stream_33",
+      "input_hex": "0a00cf8d42152aff98c011720500e590485def0400380e92a612006c6384841d3dfebfe7440e4ad85a0d4fd5001800c0282c066b318dc1228aaa78066eee060401363b",
+      "packet_capacity": 5,
+      "already_buffered": 47,
+      "expected": {
+        "consumed_bytes": 45,
+        "payload_bytes": 37,
+        "packet_count": 4,
+        "frames": [
+          {
+            "payload_size": 10,
+            "payload_offset": 2,
+            "payload_hex": "cf8d42152aff98c01172"
+          },
+          {
+            "payload_size": 5,
+            "payload_offset": 14,
+            "payload_hex": "e590485def"
+          },
+          {
+            "payload_size": 4,
+            "payload_offset": 21,
+            "payload_hex": "380e92a6"
+          },
+          {
+            "payload_size": 18,
+            "payload_offset": 27,
+            "payload_hex": "6c6384841d3dfebfe7440e4ad85a0d4fd500"
+          }
+        ],
+        "remaining_hex": "1800c0282c066b318dc1228aaa78066eee060401363b"
+      }
+    },
+    {
+      "name": "deterministic_stream_34",
+      "input_hex": "01",
+      "packet_capacity": 3,
+      "already_buffered": 1,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "01"
+      }
+    },
+    {
+      "name": "deterministic_stream_35",
+      "input_hex": "090077ef36e77d1c8511f31100baad4d15d6d6043a8ea71b010f687e4c1a0c006ade4c581eae21f2d8e47c840e002b88c629f2a606283ff6",
+      "packet_capacity": 1,
+      "already_buffered": 50,
+      "expected": {
+        "consumed_bytes": 11,
+        "payload_bytes": 9,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 9,
+            "payload_offset": 2,
+            "payload_hex": "77ef36e77d1c8511f3"
+          }
+        ],
+        "remaining_hex": "1100baad4d15d6d6043a8ea71b010f687e4c1a0c006ade4c581eae21f2d8e47c840e002b88c629f2a606283ff6"
+      }
+    },
+    {
+      "name": "deterministic_stream_36",
+      "input_hex": "14001ee47e",
+      "packet_capacity": 2,
+      "already_buffered": 4,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "14001ee47e"
+      }
+    },
+    {
+      "name": "deterministic_stream_37",
+      "input_hex": "0e0031a2e68d2b5445935b79b3510d",
+      "packet_capacity": 6,
+      "already_buffered": 4,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "0e0031a2e68d2b5445935b79b3510d"
+      }
+    },
+    {
+      "name": "deterministic_stream_38",
+      "input_hex": "",
+      "packet_capacity": 6,
+      "already_buffered": 0,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": ""
+      }
+    },
+    {
+      "name": "deterministic_stream_39",
+      "input_hex": "100036b7f41e0570078a54cfd567118fc10b02004bbb1600760b40dbdef50019533b2784758c06166c3017c9b9a10a00a1962a6c24ad770be8",
+      "packet_capacity": 4,
+      "already_buffered": 30,
+      "expected": {
+        "consumed_bytes": 46,
+        "payload_bytes": 40,
+        "packet_count": 3,
+        "frames": [
+          {
+            "payload_size": 16,
+            "payload_offset": 2,
+            "payload_hex": "36b7f41e0570078a54cfd567118fc10b"
+          },
+          {
+            "payload_size": 2,
+            "payload_offset": 20,
+            "payload_hex": "4bbb"
+          },
+          {
+            "payload_size": 22,
+            "payload_offset": 24,
+            "payload_hex": "760b40dbdef50019533b2784758c06166c3017c9b9a1"
+          }
+        ],
+        "remaining_hex": "0a00a1962a6c24ad770be8"
+      }
+    },
+    {
+      "name": "deterministic_stream_40",
+      "input_hex": "070064367a2078136d0c",
+      "packet_capacity": 4,
+      "already_buffered": 7,
+      "expected": {
+        "consumed_bytes": 9,
+        "payload_bytes": 7,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 7,
+            "payload_offset": 2,
+            "payload_hex": "64367a2078136d"
+          }
+        ],
+        "remaining_hex": "0c"
+      }
+    },
+    {
+      "name": "deterministic_stream_41",
+      "input_hex": "16002fcc822d81f73b25e8a078c205678393a73d2225301b0400e733",
+      "packet_capacity": 1,
+      "already_buffered": 23,
+      "expected": {
+        "consumed_bytes": 24,
+        "payload_bytes": 22,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 22,
+            "payload_offset": 2,
+            "payload_hex": "2fcc822d81f73b25e8a078c205678393a73d2225301b"
+          }
+        ],
+        "remaining_hex": "0400e733"
+      }
+    },
+    {
+      "name": "deterministic_stream_42",
+      "input_hex": "0a0086bd78f84e787eea852004000a4c230411006c3ac4df48d9cfe07833b4b0",
+      "packet_capacity": 2,
+      "already_buffered": 31,
+      "expected": {
+        "consumed_bytes": 18,
+        "payload_bytes": 14,
+        "packet_count": 2,
+        "frames": [
+          {
+            "payload_size": 10,
+            "payload_offset": 2,
+            "payload_hex": "86bd78f84e787eea8520"
+          },
+          {
+            "payload_size": 4,
+            "payload_offset": 14,
+            "payload_hex": "0a4c2304"
+          }
+        ],
+        "remaining_hex": "11006c3ac4df48d9cfe07833b4b0"
+      }
+    },
+    {
+      "name": "deterministic_stream_43",
+      "input_hex": "1800102554b22cceb7abf893007d447318e6ea0fbc24e1ebe6de03000fb7",
+      "packet_capacity": 4,
+      "already_buffered": 27,
+      "expected": {
+        "consumed_bytes": 26,
+        "payload_bytes": 24,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 24,
+            "payload_offset": 2,
+            "payload_hex": "102554b22cceb7abf893007d447318e6ea0fbc24e1ebe6de"
+          }
+        ],
+        "remaining_hex": "03000fb7"
+      }
+    },
+    {
+      "name": "deterministic_stream_44",
+      "input_hex": "0600fdaef005249714",
+      "packet_capacity": 3,
+      "already_buffered": 9,
+      "expected": {
+        "consumed_bytes": 8,
+        "payload_bytes": 6,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 6,
+            "payload_offset": 2,
+            "payload_hex": "fdaef0052497"
+          }
+        ],
+        "remaining_hex": "14"
+      }
+    },
+    {
+      "name": "deterministic_stream_45",
+      "input_hex": "0900d429337fae69fa148800001800dbc21614d4dfb0",
+      "packet_capacity": 0,
+      "already_buffered": 13,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "0900d429337fae69fa148800001800dbc21614d4dfb0"
+      }
+    },
+    {
+      "name": "deterministic_stream_46",
+      "input_hex": "18001f56185bdd60db1af302c4e1d6a4813a401f466001211fcd0b00dfa2246bf8c8e43ea84091000010007b1d971e",
+      "packet_capacity": 5,
+      "already_buffered": 38,
+      "expected": {
+        "consumed_bytes": 41,
+        "payload_bytes": 35,
+        "packet_count": 3,
+        "frames": [
+          {
+            "payload_size": 24,
+            "payload_offset": 2,
+            "payload_hex": "1f56185bdd60db1af302c4e1d6a4813a401f466001211fcd"
+          },
+          {
+            "payload_size": 11,
+            "payload_offset": 28,
+            "payload_hex": "dfa2246bf8c8e43ea84091"
+          },
+          {
+            "payload_size": 0,
+            "payload_offset": 41,
+            "payload_hex": ""
+          }
+        ],
+        "remaining_hex": "10007b1d971e"
+      }
+    },
+    {
+      "name": "deterministic_stream_47",
+      "input_hex": "03002580960200a5b409",
+      "packet_capacity": 6,
+      "already_buffered": 3,
+      "expected": {
+        "consumed_bytes": 9,
+        "payload_bytes": 5,
+        "packet_count": 2,
+        "frames": [
+          {
+            "payload_size": 3,
+            "payload_offset": 2,
+            "payload_hex": "258096"
+          },
+          {
+            "payload_size": 2,
+            "payload_offset": 7,
+            "payload_hex": "a5b4"
+          }
+        ],
+        "remaining_hex": "09"
+      }
+    },
+    {
+      "name": "deterministic_stream_48",
+      "input_hex": "0100d80100a80800ab0484e4ee45d7",
+      "packet_capacity": 3,
+      "already_buffered": 0,
+      "expected": {
+        "consumed_bytes": 6,
+        "payload_bytes": 2,
+        "packet_count": 2,
+        "frames": [
+          {
+            "payload_size": 1,
+            "payload_offset": 2,
+            "payload_hex": "d8"
+          },
+          {
+            "payload_size": 1,
+            "payload_offset": 5,
+            "payload_hex": "a8"
+          }
+        ],
+        "remaining_hex": "0800ab0484e4ee45d7"
+      }
+    },
+    {
+      "name": "deterministic_stream_49",
+      "input_hex": "1700900d38ea16e19f1a7d324283f7407071562ea1583abdb51400001768ec9cb9befb2f967345aa94",
+      "packet_capacity": 2,
+      "already_buffered": 41,
+      "expected": {
+        "consumed_bytes": 25,
+        "payload_bytes": 23,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 23,
+            "payload_offset": 2,
+            "payload_hex": "900d38ea16e19f1a7d324283f7407071562ea1583abdb5"
+          }
+        ],
+        "remaining_hex": "1400001768ec9cb9befb2f967345aa94"
+      }
+    },
+    {
+      "name": "deterministic_stream_50",
+      "input_hex": "0d00d1a296fe8bcded2e6f2bce02be1400607b7182a861e661e5fbd21bcab74d8719b7b2690600c20af8eba4370800e89a2c99a621963f16007b78b616687da87fcf56e974f9c3e8522072450f",
+      "packet_capacity": 6,
+      "already_buffered": 74,
+      "expected": {
+        "consumed_bytes": 55,
+        "payload_bytes": 47,
+        "packet_count": 4,
+        "frames": [
+          {
+            "payload_size": 13,
+            "payload_offset": 2,
+            "payload_hex": "d1a296fe8bcded2e6f2bce02be"
+          },
+          {
+            "payload_size": 20,
+            "payload_offset": 17,
+            "payload_hex": "607b7182a861e661e5fbd21bcab74d8719b7b269"
+          },
+          {
+            "payload_size": 6,
+            "payload_offset": 39,
+            "payload_hex": "c20af8eba437"
+          },
+          {
+            "payload_size": 8,
+            "payload_offset": 47,
+            "payload_hex": "e89a2c99a621963f"
+          }
+        ],
+        "remaining_hex": "16007b78b616687da87fcf56e974f9c3e8522072450f"
+      }
+    },
+    {
+      "name": "deterministic_stream_51",
+      "input_hex": "09",
+      "packet_capacity": 5,
+      "already_buffered": 1,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "09"
+      }
+    },
+    {
+      "name": "deterministic_stream_52",
+      "input_hex": "04002b2307b61000c74798353f5b92c3730b26e9371b",
+      "packet_capacity": 4,
+      "already_buffered": 15,
+      "expected": {
+        "consumed_bytes": 6,
+        "payload_bytes": 4,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 4,
+            "payload_offset": 2,
+            "payload_hex": "2b2307b6"
+          }
+        ],
+        "remaining_hex": "1000c74798353f5b92c3730b26e9371b"
+      }
+    },
+    {
+      "name": "deterministic_stream_53",
+      "input_hex": "1200ae930b4d1f0c6746b3f4c7d36fd5140f312d01003a1200145e03b45c05433810034e",
+      "packet_capacity": 1,
+      "already_buffered": 18,
+      "expected": {
+        "consumed_bytes": 20,
+        "payload_bytes": 18,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 18,
+            "payload_offset": 2,
+            "payload_hex": "ae930b4d1f0c6746b3f4c7d36fd5140f312d"
+          }
+        ],
+        "remaining_hex": "01003a1200145e03b45c05433810034e"
+      }
+    },
+    {
+      "name": "deterministic_stream_54",
+      "input_hex": "0700068714f71135120c00fd83617e70fef2f04e88108301001b0c003185b004ce666176a1",
+      "packet_capacity": 3,
+      "already_buffered": 24,
+      "expected": {
+        "consumed_bytes": 26,
+        "payload_bytes": 20,
+        "packet_count": 3,
+        "frames": [
+          {
+            "payload_size": 7,
+            "payload_offset": 2,
+            "payload_hex": "068714f7113512"
+          },
+          {
+            "payload_size": 12,
+            "payload_offset": 11,
+            "payload_hex": "fd83617e70fef2f04e881083"
+          },
+          {
+            "payload_size": 1,
+            "payload_offset": 25,
+            "payload_hex": "1b"
+          }
+        ],
+        "remaining_hex": "0c003185b004ce666176a1"
+      }
+    },
+    {
+      "name": "deterministic_stream_55",
+      "input_hex": "16002691231343f66f0f441ab57facd1ae3cabbf380e19310e00d8dc29ff8006e929ae7541d0c416",
+      "packet_capacity": 0,
+      "already_buffered": 5,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "16002691231343f66f0f441ab57facd1ae3cabbf380e19310e00d8dc29ff8006e929ae7541d0c416"
+      }
+    },
+    {
+      "name": "deterministic_stream_56",
+      "input_hex": "1400a826e5e7bd062ec4",
+      "packet_capacity": 5,
+      "already_buffered": 1,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "1400a826e5e7bd062ec4"
+      }
+    },
+    {
+      "name": "deterministic_stream_57",
+      "input_hex": "140052b9df04eced1dca53fae9f58560603bae2f6da70100ba0e0035059ac16a38929c64d4ec7d5add130058cc6cc6435cb5f6108264",
+      "packet_capacity": 1,
+      "already_buffered": 8,
+      "expected": {
+        "consumed_bytes": 22,
+        "payload_bytes": 20,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 20,
+            "payload_offset": 2,
+            "payload_hex": "52b9df04eced1dca53fae9f58560603bae2f6da7"
+          }
+        ],
+        "remaining_hex": "0100ba0e0035059ac16a38929c64d4ec7d5add130058cc6cc6435cb5f6108264"
+      }
+    },
+    {
+      "name": "deterministic_stream_58",
+      "input_hex": "0e006858299f03a8edc77437026b8cea0800fc3054b551",
+      "packet_capacity": 2,
+      "already_buffered": 13,
+      "expected": {
+        "consumed_bytes": 16,
+        "payload_bytes": 14,
+        "packet_count": 1,
+        "frames": [
+          {
+            "payload_size": 14,
+            "payload_offset": 2,
+            "payload_hex": "6858299f03a8edc77437026b8cea"
+          }
+        ],
+        "remaining_hex": "0800fc3054b551"
+      }
+    },
+    {
+      "name": "deterministic_stream_59",
+      "input_hex": "080078f419a6c2d7d3",
+      "packet_capacity": 3,
+      "already_buffered": 6,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "080078f419a6c2d7d3"
+      }
+    },
+    {
+      "name": "deterministic_stream_60",
+      "input_hex": "09000bd2484ee1ce62f4cc0a003cb5f3628437eca8229518002460636f8c5b557907e2f47b169a03cc96f52e9a8eb629dd16002c0f",
+      "packet_capacity": 2,
+      "already_buffered": 25,
+      "expected": {
+        "consumed_bytes": 23,
+        "payload_bytes": 19,
+        "packet_count": 2,
+        "frames": [
+          {
+            "payload_size": 9,
+            "payload_offset": 2,
+            "payload_hex": "0bd2484ee1ce62f4cc"
+          },
+          {
+            "payload_size": 10,
+            "payload_offset": 13,
+            "payload_hex": "3cb5f3628437eca82295"
+          }
+        ],
+        "remaining_hex": "18002460636f8c5b557907e2f47b169a03cc96f52e9a8eb629dd16002c0f"
+      }
+    },
+    {
+      "name": "deterministic_stream_61",
+      "input_hex": "1500",
+      "packet_capacity": 4,
+      "already_buffered": 2,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "1500"
+      }
+    },
+    {
+      "name": "deterministic_stream_62",
+      "input_hex": "0f003de24a8a469ecdfae469f379d9ca8d020098ef180074132a79bcdcc0c152f888732439574f241237a17d5c5e431600048c9764a3fa5b7daf67da",
+      "packet_capacity": 0,
+      "already_buffered": 60,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "0f003de24a8a469ecdfae469f379d9ca8d020098ef180074132a79bcdcc0c152f888732439574f241237a17d5c5e431600048c9764a3fa5b7daf67da"
+      }
+    },
+    {
+      "name": "deterministic_stream_63",
+      "input_hex": "0f00a6c4e98a6b4f45c9731e3840",
+      "packet_capacity": 2,
+      "already_buffered": 11,
+      "expected": {
+        "consumed_bytes": 0,
+        "payload_bytes": 0,
+        "packet_count": 0,
+        "frames": [],
+        "remaining_hex": "0f00a6c4e98a6b4f45c9731e3840"
+      }
+    }
+  ],
+  "unverified": "Compiled C must still be run against these vectors by the Lab build/test harness; original invalid pointer/input behavior was not emulated."
+}

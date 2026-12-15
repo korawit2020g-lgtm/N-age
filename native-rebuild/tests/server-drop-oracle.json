@@ -1,0 +1,7281 @@
+{
+  "status": "PASS",
+  "source_sha256": "e9722a2f8a9db5c16e7112247474b0eba81300a008affd28d4c16c7ba5e979fa",
+  "original_rng": {
+    "va": "0x42f740",
+    "body_bytes": 112,
+    "body_sha256": "6ca8a061bc5a2728d367af983086b99ff97efb693fca3eeb2a9ea27171ef67d0"
+  },
+  "original_picker": {
+    "va": "0x42a990",
+    "body_bytes": 326,
+    "body_sha256": "aefeba1293c51af424fee1c14ed9294d8c7e5da3f8d2c1e06a2ee34fd42afe01"
+  },
+  "debug_stack_check": {
+    "module_sha256": "db39f55c12069c366e4d1ce73dc42fb76cd5587468182048cc11ecfedd518b9a",
+    "va": "0x102315e0",
+    "success_path_bytes": "7501c3"
+  },
+  "native_calls_or_game_execution": false,
+  "denominator": 10000000,
+  "provenance": "RNG/pick expected outputs captured from original x86 instructions in Unicorn with synthetic state. Microsoft CRT valid stack path emulated. No game process, native DLL load, network or SQL operation.",
+  "limits": "New API validation, entry_index/item_id zeroing and x2 preparation are Lab contracts. Native no-match leaves caller item word untouched. x2 policy fixtures are new-policy expected values, not native oracle results. Original RNG source offsets/group addressing are outside new API.",
+  "rng_cases": [
+    {
+      "name": "native_rng_0",
+      "seed": 0,
+      "expected": {
+        "raw_draw": 0,
+        "seed_after": 69070
+      }
+    },
+    {
+      "name": "native_rng_1",
+      "seed": 1,
+      "expected": {
+        "raw_draw": 1,
+        "seed_after": 475628535
+      }
+    },
+    {
+      "name": "native_rng_2",
+      "seed": 65535,
+      "expected": {
+        "raw_draw": 3531,
+        "seed_after": 1506908069
+      }
+    },
+    {
+      "name": "native_rng_3",
+      "seed": 65536,
+      "expected": {
+        "raw_draw": 69069,
+        "seed_after": 1982467534
+      }
+    },
+    {
+      "name": "native_rng_4",
+      "seed": 2147483647,
+      "expected": {
+        "raw_draw": 2147450878,
+        "seed_after": 1671993253
+      }
+    },
+    {
+      "name": "native_rng_5",
+      "seed": 2147483648,
+      "expected": {
+        "raw_draw": 2147516416,
+        "seed_after": 2147552718
+      }
+    },
+    {
+      "name": "native_rng_6",
+      "seed": 4294967294,
+      "expected": {
+        "raw_draw": 4294967293,
+        "seed_after": 3343917436
+      }
+    },
+    {
+      "name": "native_rng_7",
+      "seed": 4294967295,
+      "expected": {
+        "raw_draw": 4294967294,
+        "seed_after": 3819476901
+      }
+    },
+    {
+      "name": "native_rng_8",
+      "seed": 2358395143,
+      "expected": {
+        "raw_draw": 2358394738,
+        "seed_after": 198095341
+      }
+    },
+    {
+      "name": "native_rng_9",
+      "seed": 2857964054,
+      "expected": {
+        "raw_draw": 2857959764,
+        "seed_after": 4130019156
+      }
+    },
+    {
+      "name": "native_rng_10",
+      "seed": 3881143967,
+      "expected": {
+        "raw_draw": 3881117280,
+        "seed_after": 3877252933
+      }
+    },
+    {
+      "name": "native_rng_11",
+      "seed": 102610208,
+      "expected": {
+        "raw_draw": 102571292,
+        "seed_after": 1866452974
+      }
+    },
+    {
+      "name": "native_rng_12",
+      "seed": 1628176491,
+      "expected": {
+        "raw_draw": 1628197644,
+        "seed_after": 3957747953
+      }
+    },
+    {
+      "name": "native_rng_13",
+      "seed": 1618418608,
+      "expected": {
+        "raw_draw": 1618438009,
+        "seed_after": 509058302
+      }
+    },
+    {
+      "name": "native_rng_14",
+      "seed": 4226424559,
+      "expected": {
+        "raw_draw": 4226465019,
+        "seed_after": 149564437
+      }
+    },
+    {
+      "name": "native_rng_15",
+      "seed": 194897988,
+      "expected": {
+        "raw_draw": 194853506,
+        "seed_after": 3971651762
+      }
+    },
+    {
+      "name": "native_rng_16",
+      "seed": 3346631390,
+      "expected": {
+        "raw_draw": 3346625343,
+        "seed_after": 4241137500
+      }
+    },
+    {
+      "name": "native_rng_17",
+      "seed": 2579810343,
+      "expected": {
+        "raw_draw": 2579818725,
+        "seed_after": 1714361869
+      }
+    },
+    {
+      "name": "native_rng_18",
+      "seed": 3261931003,
+      "expected": {
+        "raw_draw": 3261946337,
+        "seed_after": 831819009
+      }
+    },
+    {
+      "name": "native_rng_19",
+      "seed": 4053836309,
+      "expected": {
+        "raw_draw": 4053813233,
+        "seed_after": 3232280875
+      }
+    }
+  ],
+  "pick_cases": [
+    {
+      "name": "empty_group_0",
+      "seed": 0,
+      "native_rng_source": "this",
+      "entries": [],
+      "expected": {
+        "raw_draw": 0,
+        "roll": 0,
+        "seed_after": 69070,
+        "matched": 0,
+        "entry_index": 4294967295,
+        "item_id": 0
+      }
+    },
+    {
+      "name": "zero_weights_0",
+      "seed": 0,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 0
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 0
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 0
+        }
+      ],
+      "expected": {
+        "raw_draw": 0,
+        "roll": 0,
+        "seed_after": 69070,
+        "matched": 0,
+        "entry_index": 4294967295,
+        "item_id": 0
+      }
+    },
+    {
+      "name": "full_denominator_0",
+      "seed": 0,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 10000000
+        }
+      ],
+      "expected": {
+        "raw_draw": 0,
+        "roll": 0,
+        "seed_after": 69070,
+        "matched": 1,
+        "entry_index": 0,
+        "item_id": 100
+      }
+    },
+    {
+      "name": "threshold_equal_roll_0",
+      "seed": 0,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 0
+        }
+      ],
+      "expected": {
+        "raw_draw": 0,
+        "roll": 0,
+        "seed_after": 69070,
+        "matched": 0,
+        "entry_index": 4294967295,
+        "item_id": 0
+      }
+    },
+    {
+      "name": "threshold_roll_plus_one_0",
+      "seed": 0,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 1
+        }
+      ],
+      "expected": {
+        "raw_draw": 0,
+        "roll": 0,
+        "seed_after": 69070,
+        "matched": 1,
+        "entry_index": 0,
+        "item_id": 100
+      }
+    },
+    {
+      "name": "first_match_strict_boundary_0",
+      "seed": 0,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 0
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 0
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 10000000
+        }
+      ],
+      "expected": {
+        "raw_draw": 0,
+        "roll": 0,
+        "seed_after": 69070,
+        "matched": 1,
+        "entry_index": 2,
+        "item_id": 102
+      }
+    },
+    {
+      "name": "empty_group_1",
+      "seed": 1,
+      "native_rng_source": "this",
+      "entries": [],
+      "expected": {
+        "raw_draw": 1,
+        "roll": 1,
+        "seed_after": 475628535,
+        "matched": 0,
+        "entry_index": 4294967295,
+        "item_id": 0
+      }
+    },
+    {
+      "name": "zero_weights_1",
+      "seed": 1,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 0
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 0
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 0
+        }
+      ],
+      "expected": {
+        "raw_draw": 1,
+        "roll": 1,
+        "seed_after": 475628535,
+        "matched": 0,
+        "entry_index": 4294967295,
+        "item_id": 0
+      }
+    },
+    {
+      "name": "full_denominator_1",
+      "seed": 1,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 10000000
+        }
+      ],
+      "expected": {
+        "raw_draw": 1,
+        "roll": 1,
+        "seed_after": 475628535,
+        "matched": 1,
+        "entry_index": 0,
+        "item_id": 100
+      }
+    },
+    {
+      "name": "threshold_equal_roll_1",
+      "seed": 1,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 1
+        }
+      ],
+      "expected": {
+        "raw_draw": 1,
+        "roll": 1,
+        "seed_after": 475628535,
+        "matched": 0,
+        "entry_index": 4294967295,
+        "item_id": 0
+      }
+    },
+    {
+      "name": "threshold_roll_plus_one_1",
+      "seed": 1,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 2
+        }
+      ],
+      "expected": {
+        "raw_draw": 1,
+        "roll": 1,
+        "seed_after": 475628535,
+        "matched": 1,
+        "entry_index": 0,
+        "item_id": 100
+      }
+    },
+    {
+      "name": "first_match_strict_boundary_1",
+      "seed": 1,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 1
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 1
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 2
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 10000000
+        }
+      ],
+      "expected": {
+        "raw_draw": 1,
+        "roll": 1,
+        "seed_after": 475628535,
+        "matched": 1,
+        "entry_index": 2,
+        "item_id": 102
+      }
+    },
+    {
+      "name": "empty_group_4294967295",
+      "seed": 4294967295,
+      "native_rng_source": "this",
+      "entries": [],
+      "expected": {
+        "raw_draw": 4294967294,
+        "roll": 4967294,
+        "seed_after": 3819476901,
+        "matched": 0,
+        "entry_index": 4294967295,
+        "item_id": 0
+      }
+    },
+    {
+      "name": "zero_weights_4294967295",
+      "seed": 4294967295,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 0
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 0
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 0
+        }
+      ],
+      "expected": {
+        "raw_draw": 4294967294,
+        "roll": 4967294,
+        "seed_after": 3819476901,
+        "matched": 0,
+        "entry_index": 4294967295,
+        "item_id": 0
+      }
+    },
+    {
+      "name": "full_denominator_4294967295",
+      "seed": 4294967295,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 10000000
+        }
+      ],
+      "expected": {
+        "raw_draw": 4294967294,
+        "roll": 4967294,
+        "seed_after": 3819476901,
+        "matched": 1,
+        "entry_index": 0,
+        "item_id": 100
+      }
+    },
+    {
+      "name": "threshold_equal_roll_4294967295",
+      "seed": 4294967295,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 4967294
+        }
+      ],
+      "expected": {
+        "raw_draw": 4294967294,
+        "roll": 4967294,
+        "seed_after": 3819476901,
+        "matched": 0,
+        "entry_index": 4294967295,
+        "item_id": 0
+      }
+    },
+    {
+      "name": "threshold_roll_plus_one_4294967295",
+      "seed": 4294967295,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 4967295
+        }
+      ],
+      "expected": {
+        "raw_draw": 4294967294,
+        "roll": 4967294,
+        "seed_after": 3819476901,
+        "matched": 1,
+        "entry_index": 0,
+        "item_id": 100
+      }
+    },
+    {
+      "name": "first_match_strict_boundary_4294967295",
+      "seed": 4294967295,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 4967294
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 4967294
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 4967295
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 10000000
+        }
+      ],
+      "expected": {
+        "raw_draw": 4294967294,
+        "roll": 4967294,
+        "seed_after": 3819476901,
+        "matched": 1,
+        "entry_index": 2,
+        "item_id": 102
+      }
+    },
+    {
+      "name": "fifty_entries",
+      "seed": 305419896,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 200000
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 400000
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 600000
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 800000
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 1000000
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 1200000
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 1400000
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 1600000
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 1800000
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 2000000
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 2200000
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 2400000
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 2600000
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 2800000
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 3000000
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 3200000
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 3400000
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 3600000
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 3800000
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 4000000
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 4200000
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 4400000
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 4600000
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 4800000
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 5000000
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 5200000
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 5400000
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 5600000
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 5800000
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 6000000
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 6200000
+        },
+        {
+          "item_id": 131,
+          "cumulative_weight": 6400000
+        },
+        {
+          "item_id": 132,
+          "cumulative_weight": 6600000
+        },
+        {
+          "item_id": 133,
+          "cumulative_weight": 6800000
+        },
+        {
+          "item_id": 134,
+          "cumulative_weight": 7000000
+        },
+        {
+          "item_id": 135,
+          "cumulative_weight": 7200000
+        },
+        {
+          "item_id": 136,
+          "cumulative_weight": 7400000
+        },
+        {
+          "item_id": 137,
+          "cumulative_weight": 7600000
+        },
+        {
+          "item_id": 138,
+          "cumulative_weight": 7800000
+        },
+        {
+          "item_id": 139,
+          "cumulative_weight": 8000000
+        },
+        {
+          "item_id": 140,
+          "cumulative_weight": 8200000
+        },
+        {
+          "item_id": 141,
+          "cumulative_weight": 8400000
+        },
+        {
+          "item_id": 142,
+          "cumulative_weight": 8600000
+        },
+        {
+          "item_id": 143,
+          "cumulative_weight": 8800000
+        },
+        {
+          "item_id": 144,
+          "cumulative_weight": 9000000
+        },
+        {
+          "item_id": 145,
+          "cumulative_weight": 9200000
+        },
+        {
+          "item_id": 146,
+          "cumulative_weight": 9400000
+        },
+        {
+          "item_id": 147,
+          "cumulative_weight": 9600000
+        },
+        {
+          "item_id": 148,
+          "cumulative_weight": 9800000
+        },
+        {
+          "item_id": 149,
+          "cumulative_weight": 10000000
+        }
+      ],
+      "expected": {
+        "raw_draw": 305435333,
+        "roll": 5435333,
+        "seed_after": 3816699654,
+        "matched": 1,
+        "entry_index": 27,
+        "item_id": 127
+      }
+    },
+    {
+      "name": "zero_followed_by_full",
+      "seed": 2147483648,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 0
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 10000000
+        }
+      ],
+      "expected": {
+        "raw_draw": 2147516416,
+        "roll": 7516416,
+        "seed_after": 2147552718,
+        "matched": 1,
+        "entry_index": 1,
+        "item_id": 101
+      }
+    },
+    {
+      "name": "random_group_0",
+      "seed": 3908649188,
+      "native_rng_source": "this",
+      "entries": [],
+      "expected": {
+        "raw_draw": 3908663496,
+        "roll": 8663496,
+        "seed_after": 1916111442,
+        "matched": 0,
+        "entry_index": 4294967295,
+        "item_id": 0
+      }
+    },
+    {
+      "name": "random_group_1",
+      "seed": 241055163,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 1476927
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 1495119
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1819096
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 3240800
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 3502325
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 4348298
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 5122154
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 5315607
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 5723856
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 5999374
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 6404973
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 6528281
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 6645633
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 6904242
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 7039588
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 7926931
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 8393866
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 8436702
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 8585464
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 8725326
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 9531801
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 9858733
+        }
+      ],
+      "expected": {
+        "raw_draw": 241074150,
+        "roll": 1074150,
+        "seed_after": 2787367617,
+        "matched": 1,
+        "entry_index": 0,
+        "item_id": 100
+      }
+    },
+    {
+      "name": "random_group_2",
+      "seed": 3878749012,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 489629
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 560934
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 653447
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 872769
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 1316596
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 1507812
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 1709173
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 1762685
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 1843925
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 2065398
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 2205266
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 2234308
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 2265473
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 3147255
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 3328504
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 3447366
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 3464876
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 3658499
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 3891156
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 3983874
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 4044650
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 4099531
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 4344834
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 4642471
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 5186551
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 5310441
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 5889993
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 5985466
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 5987827
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 6207171
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 6245112
+        },
+        {
+          "item_id": 131,
+          "cumulative_weight": 6345014
+        },
+        {
+          "item_id": 132,
+          "cumulative_weight": 6347346
+        },
+        {
+          "item_id": 133,
+          "cumulative_weight": 6960245
+        },
+        {
+          "item_id": 134,
+          "cumulative_weight": 6974964
+        },
+        {
+          "item_id": 135,
+          "cumulative_weight": 7132828
+        },
+        {
+          "item_id": 136,
+          "cumulative_weight": 7706069
+        },
+        {
+          "item_id": 137,
+          "cumulative_weight": 7955774
+        },
+        {
+          "item_id": 138,
+          "cumulative_weight": 8267261
+        },
+        {
+          "item_id": 139,
+          "cumulative_weight": 8286064
+        },
+        {
+          "item_id": 140,
+          "cumulative_weight": 8507710
+        },
+        {
+          "item_id": 141,
+          "cumulative_weight": 8814106
+        },
+        {
+          "item_id": 142,
+          "cumulative_weight": 8947289
+        },
+        {
+          "item_id": 143,
+          "cumulative_weight": 9157190
+        },
+        {
+          "item_id": 144,
+          "cumulative_weight": 9183754
+        },
+        {
+          "item_id": 145,
+          "cumulative_weight": 9235881
+        },
+        {
+          "item_id": 146,
+          "cumulative_weight": 9637469
+        },
+        {
+          "item_id": 147,
+          "cumulative_weight": 9903103
+        }
+      ],
+      "expected": {
+        "raw_draw": 3878789822,
+        "roll": 8789822,
+        "seed_after": 4081274434,
+        "matched": 1,
+        "entry_index": 41,
+        "item_id": 141
+      }
+    },
+    {
+      "name": "random_group_3",
+      "seed": 2427066947,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 60799
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 741349
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 2747823
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 3026551
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 3507980
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 3898725
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 4717939
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 5499137
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 5597528
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 6103575
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 6188240
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 6761268
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 7471100
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 8316534
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 9061455
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 9932855
+        }
+      ],
+      "expected": {
+        "raw_draw": 2427098575,
+        "roll": 7098575,
+        "seed_after": 3999409289,
+        "matched": 1,
+        "entry_index": 12,
+        "item_id": 112
+      }
+    },
+    {
+      "name": "random_group_4",
+      "seed": 3766757537,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 5700441
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 7637637
+        }
+      ],
+      "expected": {
+        "raw_draw": 3766790277,
+        "roll": 6790277,
+        "seed_after": 1933428119,
+        "matched": 1,
+        "entry_index": 1,
+        "item_id": 101
+      }
+    },
+    {
+      "name": "random_group_5",
+      "seed": 78492224,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 806544
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 4422070
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 5064488
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 7059022
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 7568631
+        }
+      ],
+      "expected": {
+        "raw_draw": 78463844,
+        "roll": 8463844,
+        "seed_after": 368843278,
+        "matched": 0,
+        "entry_index": 4294967295,
+        "item_id": 0
+      }
+    },
+    {
+      "name": "random_group_6",
+      "seed": 4220525980,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 16051
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 107911
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 272183
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 653294
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 986494
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 1263138
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 1744260
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 1880956
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 1908351
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 1909390
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 2390664
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 2856283
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 2860273
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 3531316
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 3605208
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 3677007
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 4147689
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 4199554
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 4557978
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 5729433
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 5819045
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 5868898
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 5974741
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 6001672
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 6207734
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 6258164
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 6332498
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 6899728
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 7520314
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 7848276
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 8342998
+        },
+        {
+          "item_id": 131,
+          "cumulative_weight": 8786462
+        },
+        {
+          "item_id": 132,
+          "cumulative_weight": 9187945
+        },
+        {
+          "item_id": 133,
+          "cumulative_weight": 9885765
+        }
+      ],
+      "expected": {
+        "raw_draw": 4220576132,
+        "roll": 576132,
+        "seed_after": 4116427722,
+        "matched": 1,
+        "entry_index": 3,
+        "item_id": 103
+      }
+    },
+    {
+      "name": "random_group_7",
+      "seed": 3965916261,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 43733
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 403835
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 610348
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 1332893
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 1613266
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 1972794
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 2033931
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 2214980
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 2452279
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 2504201
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 2565523
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 2712416
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 2769420
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 2924872
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 2987779
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 3575506
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 3824323
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 4044345
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 4072404
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 4415009
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 4441855
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 4514855
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 4597815
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 4742353
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 4827681
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 5377798
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 6222126
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 6320020
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 6813152
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 6968140
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 7480557
+        },
+        {
+          "item_id": 131,
+          "cumulative_weight": 7561482
+        },
+        {
+          "item_id": 132,
+          "cumulative_weight": 7777209
+        },
+        {
+          "item_id": 133,
+          "cumulative_weight": 8048632
+        },
+        {
+          "item_id": 134,
+          "cumulative_weight": 8100633
+        },
+        {
+          "item_id": 135,
+          "cumulative_weight": 8348180
+        },
+        {
+          "item_id": 136,
+          "cumulative_weight": 8737343
+        },
+        {
+          "item_id": 137,
+          "cumulative_weight": 8878547
+        },
+        {
+          "item_id": 138,
+          "cumulative_weight": 8953335
+        }
+      ],
+      "expected": {
+        "raw_draw": 3965937605,
+        "roll": 5937605,
+        "seed_after": 2516443131,
+        "matched": 1,
+        "entry_index": 26,
+        "item_id": 126
+      }
+    },
+    {
+      "name": "random_group_8",
+      "seed": 117680012,
+      "native_rng_source": "this",
+      "entries": [],
+      "expected": {
+        "raw_draw": 117667067,
+        "roll": 7667067,
+        "seed_after": 3069274938,
+        "matched": 0,
+        "entry_index": 4294967295,
+        "item_id": 0
+      }
+    },
+    {
+      "name": "random_group_9",
+      "seed": 3036645419,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 63625
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 168520
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 175058
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 189552
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 280495
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 368014
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 590657
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 650705
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 662302
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 1307575
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 1385204
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 1694454
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 1847250
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 2074624
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 2280164
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 2336659
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 2639979
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 2875861
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 2953822
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 2964897
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 3548001
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 3562149
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 3686997
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 3799909
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 4751933
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 5585512
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 5704366
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 6113957
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 6266358
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 6415892
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 6589526
+        },
+        {
+          "item_id": 131,
+          "cumulative_weight": 6656136
+        },
+        {
+          "item_id": 132,
+          "cumulative_weight": 6987788
+        },
+        {
+          "item_id": 133,
+          "cumulative_weight": 8062253
+        },
+        {
+          "item_id": 134,
+          "cumulative_weight": 8237762
+        },
+        {
+          "item_id": 135,
+          "cumulative_weight": 8402674
+        },
+        {
+          "item_id": 136,
+          "cumulative_weight": 8430831
+        },
+        {
+          "item_id": 137,
+          "cumulative_weight": 8557075
+        },
+        {
+          "item_id": 138,
+          "cumulative_weight": 8986632
+        },
+        {
+          "item_id": 139,
+          "cumulative_weight": 9032491
+        },
+        {
+          "item_id": 140,
+          "cumulative_weight": 9265581
+        },
+        {
+          "item_id": 141,
+          "cumulative_weight": 9336064
+        },
+        {
+          "item_id": 142,
+          "cumulative_weight": 9448648
+        }
+      ],
+      "expected": {
+        "raw_draw": 3036639925,
+        "roll": 6639925,
+        "seed_after": 1215934129,
+        "matched": 1,
+        "entry_index": 31,
+        "item_id": 131
+      }
+    },
+    {
+      "name": "random_group_10",
+      "seed": 1342973516,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 344115
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 1235132
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1465182
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 1837915
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 1914275
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 2435703
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 2871606
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 3102462
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 3714926
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 4305737
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 4571889
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 4777696
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 5219317
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 5304623
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 5505715
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 5556218
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 6060657
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 6324584
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 6494047
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 6934652
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 6973901
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 6978726
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 7296960
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 7593012
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 7806605
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 7926224
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 8093969
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 8134129
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 8136930
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 8244170
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 8576290
+        },
+        {
+          "item_id": 131,
+          "cumulative_weight": 9047069
+        },
+        {
+          "item_id": 132,
+          "cumulative_weight": 9116659
+        },
+        {
+          "item_id": 133,
+          "cumulative_weight": 9862236
+        }
+      ],
+      "expected": {
+        "raw_draw": 1343020536,
+        "roll": 3020536,
+        "seed_after": 3854186490,
+        "matched": 1,
+        "entry_index": 7,
+        "item_id": 107
+      }
+    },
+    {
+      "name": "random_group_11",
+      "seed": 2230613881,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 755021
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 1666768
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1939120
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 3532637
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 4655784
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 7322629
+        }
+      ],
+      "expected": {
+        "raw_draw": 2230606157,
+        "roll": 606157,
+        "seed_after": 1204942383,
+        "matched": 1,
+        "entry_index": 0,
+        "item_id": 100
+      }
+    },
+    {
+      "name": "random_group_12",
+      "seed": 715728724,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 601874
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 1010157
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1223479
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 1405842
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 1443545
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 1788369
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 1958881
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 3214459
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 3604332
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 3796475
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 4109318
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 4941350
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 4978157
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 5239361
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 5449786
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 5478484
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 5632615
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 5672365
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 5726667
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 5854995
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 6813407
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 6992343
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 7100221
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 7289576
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 7386912
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 7400611
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 7625517
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 7861104
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 8481405
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 8549187
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 8787216
+        }
+      ],
+      "expected": {
+        "raw_draw": 715777991,
+        "roll": 5777991,
+        "seed_after": 2182681154,
+        "matched": 1,
+        "entry_index": 19,
+        "item_id": 119
+      }
+    },
+    {
+      "name": "random_group_13",
+      "seed": 578642142,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 415952
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 440196
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1098640
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 1244191
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 1454247
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 1644705
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 1698365
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 1736480
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 1743833
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 2770061
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 3053661
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 3170969
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 3513886
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 3578194
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 3764555
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 3869475
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 4289710
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 4554515
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 4595324
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 4654636
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 4712207
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 4745526
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 5372648
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 5943057
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 6114364
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 6197210
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 6660289
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 6881159
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 7710449
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 7990315
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 8549594
+        },
+        {
+          "item_id": 131,
+          "cumulative_weight": 8978107
+        },
+        {
+          "item_id": 132,
+          "cumulative_weight": 9199372
+        },
+        {
+          "item_id": 133,
+          "cumulative_weight": 9597013
+        },
+        {
+          "item_id": 134,
+          "cumulative_weight": 9724732
+        }
+      ],
+      "expected": {
+        "raw_draw": 578641199,
+        "roll": 8641199,
+        "seed_after": 3842762076,
+        "matched": 1,
+        "entry_index": 31,
+        "item_id": 131
+      }
+    },
+    {
+      "name": "random_group_14",
+      "seed": 2804955354,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 453856
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 1473879
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1658318
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 2101618
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 3097764
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 3132399
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 4297161
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 4843410
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 4923627
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 5051564
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 5292164
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 6424651
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 6932214
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 7716537
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 8267345
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 9186834
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 9578806
+        }
+      ],
+      "expected": {
+        "raw_draw": 2804976986,
+        "roll": 4976986,
+        "seed_after": 1675535544,
+        "matched": 1,
+        "entry_index": 9,
+        "item_id": 109
+      }
+    },
+    {
+      "name": "random_group_15",
+      "seed": 154031140,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 318497
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 2503430
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 2645265
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 3143767
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 3740806
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 4811660
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 7193377
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 7595282
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 7979482
+        }
+      ],
+      "expected": {
+        "raw_draw": 154011779,
+        "roll": 4011779,
+        "seed_after": 2945785746,
+        "matched": 1,
+        "entry_index": 5,
+        "item_id": 105
+      }
+    },
+    {
+      "name": "random_group_16",
+      "seed": 1379067006,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 14016
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 93772
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 988304
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 1514907
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 1760300
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 2364798
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 2872028
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 3941476
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 4173178
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 5270072
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 5455384
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 6143511
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 6244400
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 6375350
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 6489858
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 7003444
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 8262723
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 8468768
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 8687589
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 9185348
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 9949931
+        }
+      ],
+      "expected": {
+        "raw_draw": 1379028185,
+        "roll": 9028185,
+        "seed_after": 4073306620,
+        "matched": 1,
+        "entry_index": 19,
+        "item_id": 119
+      }
+    },
+    {
+      "name": "random_group_17",
+      "seed": 501951066,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 475272
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 546669
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 645001
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 834519
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 1658544
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 1897512
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 2095506
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 2244819
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 2253502
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 2368795
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 2444069
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 2794517
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 2852294
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 3125862
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 3355091
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 3593774
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 3936169
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 4643320
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 4655569
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 5039310
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 5089519
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 5330199
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 5470708
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 6155302
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 6485864
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 7097271
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 7192510
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 7209381
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 7369292
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 7388867
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 7784958
+        },
+        {
+          "item_id": 131,
+          "cumulative_weight": 8039604
+        },
+        {
+          "item_id": 132,
+          "cumulative_weight": 8053555
+        },
+        {
+          "item_id": 133,
+          "cumulative_weight": 8204324
+        },
+        {
+          "item_id": 134,
+          "cumulative_weight": 8546998
+        },
+        {
+          "item_id": 135,
+          "cumulative_weight": 8589585
+        },
+        {
+          "item_id": 136,
+          "cumulative_weight": 9109389
+        },
+        {
+          "item_id": 137,
+          "cumulative_weight": 9134736
+        },
+        {
+          "item_id": 138,
+          "cumulative_weight": 9288359
+        },
+        {
+          "item_id": 139,
+          "cumulative_weight": 9702513
+        },
+        {
+          "item_id": 140,
+          "cumulative_weight": 9842830
+        },
+        {
+          "item_id": 141,
+          "cumulative_weight": 9854104
+        },
+        {
+          "item_id": 142,
+          "cumulative_weight": 9945361
+        }
+      ],
+      "expected": {
+        "raw_draw": 501944529,
+        "roll": 1944529,
+        "seed_after": 2535477816,
+        "matched": 1,
+        "entry_index": 6,
+        "item_id": 106
+      }
+    },
+    {
+      "name": "random_group_18",
+      "seed": 2076595253,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 454726
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 573107
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 673077
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 735587
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 1007516
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 1319294
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 1344786
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 1501773
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 1643107
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 1910028
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 2109735
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 2190707
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 2421534
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 2538817
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 3245772
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 3374449
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 3680534
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 3961181
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 4754490
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 4904815
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 5049385
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 5145920
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 5190846
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 5478765
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 5696335
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 6320705
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 6456343
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 6488031
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 6643959
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 6898473
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 7123540
+        },
+        {
+          "item_id": 131,
+          "cumulative_weight": 7149819
+        },
+        {
+          "item_id": 132,
+          "cumulative_weight": 7402848
+        },
+        {
+          "item_id": 133,
+          "cumulative_weight": 7560210
+        },
+        {
+          "item_id": 134,
+          "cumulative_weight": 7892424
+        },
+        {
+          "item_id": 135,
+          "cumulative_weight": 8047626
+        },
+        {
+          "item_id": 136,
+          "cumulative_weight": 8104003
+        },
+        {
+          "item_id": 137,
+          "cumulative_weight": 8446492
+        },
+        {
+          "item_id": 138,
+          "cumulative_weight": 8654823
+        },
+        {
+          "item_id": 139,
+          "cumulative_weight": 9217128
+        },
+        {
+          "item_id": 140,
+          "cumulative_weight": 9389271
+        },
+        {
+          "item_id": 141,
+          "cumulative_weight": 9879509
+        },
+        {
+          "item_id": 142,
+          "cumulative_weight": 9952681
+        }
+      ],
+      "expected": {
+        "raw_draw": 2076607565,
+        "roll": 6607565,
+        "seed_after": 4224514123,
+        "matched": 1,
+        "entry_index": 28,
+        "item_id": 128
+      }
+    },
+    {
+      "name": "random_group_19",
+      "seed": 3568171941,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 357216
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 1452657
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1528036
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 5777722
+        }
+      ],
+      "expected": {
+        "raw_draw": 3568115902,
+        "roll": 8115902,
+        "seed_after": 3465832763,
+        "matched": 0,
+        "entry_index": 4294967295,
+        "item_id": 0
+      }
+    },
+    {
+      "name": "random_group_20",
+      "seed": 304715466,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 272662
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 310372
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 592943
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 672031
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 706467
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 881724
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 1035568
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 1541806
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 1858848
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 1900811
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 1954833
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 2720834
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 2806072
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 3140033
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 3153123
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 3476404
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 3585169
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 3930844
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 4356762
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 4426070
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 4663372
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 5760294
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 6003675
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 6449631
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 6867050
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 7405518
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 7704086
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 8190635
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 8206361
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 8296304
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 8956237
+        },
+        {
+          "item_id": 131,
+          "cumulative_weight": 9027060
+        },
+        {
+          "item_id": 132,
+          "cumulative_weight": 9453478
+        },
+        {
+          "item_id": 133,
+          "cumulative_weight": 9490070
+        }
+      ],
+      "expected": {
+        "raw_draw": 304692928,
+        "roll": 4692928,
+        "seed_after": 26955816,
+        "matched": 1,
+        "entry_index": 21,
+        "item_id": 121
+      }
+    },
+    {
+      "name": "random_group_21",
+      "seed": 1479302801,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 4013784
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 4130665
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 4279946
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 4993871
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 5910844
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 6036287
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 6586119
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 8371748
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 8978448
+        }
+      ],
+      "expected": {
+        "raw_draw": 1479293670,
+        "roll": 9293670,
+        "seed_after": 4035643655,
+        "matched": 0,
+        "entry_index": 4294967295,
+        "item_id": 0
+      }
+    },
+    {
+      "name": "random_group_22",
+      "seed": 3578823654,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 1807556
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 2615853
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 3330565
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 5635874
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 6687597
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 6738745
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 7099624
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 8990812
+        }
+      ],
+      "expected": {
+        "raw_draw": 3578817554,
+        "roll": 8817554,
+        "seed_after": 3317838244,
+        "matched": 1,
+        "entry_index": 7,
+        "item_id": 107
+      }
+    },
+    {
+      "name": "random_group_23",
+      "seed": 2642724264,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 835699
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 1095760
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1353095
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 2503461
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 3265025
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 3735827
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 4139003
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 5046321
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 5185406
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 5262468
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 5315015
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 5483672
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 5631093
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 6033322
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 6161730
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 6400675
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 6446816
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 6825125
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 7393764
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 7531457
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 7824239
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 7911174
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 8138149
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 8457040
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 8877121
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 9128590
+        }
+      ],
+      "expected": {
+        "raw_draw": 2642716419,
+        "roll": 2716419,
+        "seed_after": 3206555062,
+        "matched": 1,
+        "entry_index": 4,
+        "item_id": 104
+      }
+    },
+    {
+      "name": "random_group_24",
+      "seed": 3833312069,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 482190
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 593168
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 927056
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 1094720
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 1633403
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 1666628
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 1841694
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 2066537
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 2288099
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 2706785
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 2765998
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 3823455
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 3839978
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 4084344
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 4389953
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 4678879
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 5168856
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 6220047
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 6402026
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 6561048
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 6844686
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 8821853
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 9337795
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 9355268
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 9805884
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 9946510
+        }
+      ],
+      "expected": {
+        "raw_draw": 3833328238,
+        "roll": 3328238,
+        "seed_after": 3358233051,
+        "matched": 1,
+        "entry_index": 11,
+        "item_id": 111
+      }
+    },
+    {
+      "name": "random_group_25",
+      "seed": 553844859,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 886053
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 2177488
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 2270399
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 2463899
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 2702124
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 3382665
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 3776360
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 3905947
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 3941265
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 4023435
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 4872932
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 4889241
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 6267946
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 7123076
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 7373169
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 7860709
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 8343217
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 8505683
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 8745063
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 9450922
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 9452581
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 9754678
+        }
+      ],
+      "expected": {
+        "raw_draw": 553883368,
+        "roll": 3883368,
+        "seed_after": 1241305985,
+        "matched": 1,
+        "entry_index": 7,
+        "item_id": 107
+      }
+    },
+    {
+      "name": "random_group_26",
+      "seed": 2157121968,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 787105
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 820809
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1089200
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 1182143
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 1384199
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 1543018
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 2316432
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 3434187
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 4274835
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 4359088
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 5315631
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 5890768
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 6094052
+        }
+      ],
+      "expected": {
+        "raw_draw": 2157150043,
+        "roll": 7150043,
+        "seed_after": 3056993022,
+        "matched": 0,
+        "entry_index": 4294967295,
+        "item_id": 0
+      }
+    },
+    {
+      "name": "random_group_27",
+      "seed": 4269862866,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 851054
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 1158011
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 2208639
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 3573306
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 3595462
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 3993791
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 4478907
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 4682276
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 4684137
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 4950528
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 5282746
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 5297044
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 5345589
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 5540503
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 5600387
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 5620802
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 5934761
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 6048977
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 6329296
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 6412987
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 6676090
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 6949266
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 7474245
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 7614794
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 7753157
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 8046949
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 8108412
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 8283103
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 8821565
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 8860290
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 8862722
+        },
+        {
+          "item_id": 131,
+          "cumulative_weight": 8909103
+        },
+        {
+          "item_id": 132,
+          "cumulative_weight": 8918567
+        },
+        {
+          "item_id": 133,
+          "cumulative_weight": 8981161
+        },
+        {
+          "item_id": 134,
+          "cumulative_weight": 9026392
+        },
+        {
+          "item_id": 135,
+          "cumulative_weight": 9417580
+        },
+        {
+          "item_id": 136,
+          "cumulative_weight": 9819289
+        },
+        {
+          "item_id": 137,
+          "cumulative_weight": 9867150
+        },
+        {
+          "item_id": 138,
+          "cumulative_weight": 9966950
+        },
+        {
+          "item_id": 139,
+          "cumulative_weight": 9997936
+        }
+      ],
+      "expected": {
+        "raw_draw": 4269820223,
+        "roll": 9820223,
+        "seed_after": 2573353584,
+        "matched": 1,
+        "entry_index": 37,
+        "item_id": 137
+      }
+    },
+    {
+      "name": "random_group_28",
+      "seed": 1460633809,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 805024
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 3524618
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 7293316
+        }
+      ],
+      "expected": {
+        "raw_draw": 1460601285,
+        "roll": 601285,
+        "seed_after": 984941895,
+        "matched": 1,
+        "entry_index": 0,
+        "item_id": 100
+      }
+    },
+    {
+      "name": "random_group_29",
+      "seed": 1397115986,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 156594
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 277713
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 644393
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 902509
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 962087
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 1176649
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 1394881
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 1593290
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 1899700
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 2715195
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 2797201
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 3579249
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 3601054
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 3747589
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 4013677
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 4301492
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 4434386
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 4452185
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 4572439
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 4748242
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 5077791
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 5996504
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 6739630
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 7314872
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 7445569
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 7505321
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 8486517
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 8557473
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 8946243
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 9510860
+        }
+      ],
+      "expected": {
+        "raw_draw": 1397132669,
+        "roll": 7132669,
+        "seed_after": 4053865200,
+        "matched": 1,
+        "entry_index": 23,
+        "item_id": 123
+      }
+    },
+    {
+      "name": "random_group_30",
+      "seed": 2915524024,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 230838
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 369205
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 403307
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 525601
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 1228725
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 1251639
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 1921619
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 2436797
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 2876390
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 3465899
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 3517061
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 3766374
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 4107339
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 4146179
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 4285989
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 4365987
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 4413477
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 4745813
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 4897147
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 4897499
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 5442149
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 5610476
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 5717714
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 5752288
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 6074925
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 6530400
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 6561479
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 7114598
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 7204487
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 7410115
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 7556334
+        },
+        {
+          "item_id": 131,
+          "cumulative_weight": 7661385
+        },
+        {
+          "item_id": 132,
+          "cumulative_weight": 8024072
+        },
+        {
+          "item_id": 133,
+          "cumulative_weight": 8054916
+        },
+        {
+          "item_id": 134,
+          "cumulative_weight": 8620699
+        },
+        {
+          "item_id": 135,
+          "cumulative_weight": 8672223
+        },
+        {
+          "item_id": 136,
+          "cumulative_weight": 8728462
+        },
+        {
+          "item_id": 137,
+          "cumulative_weight": 8731580
+        },
+        {
+          "item_id": 138,
+          "cumulative_weight": 9011094
+        },
+        {
+          "item_id": 139,
+          "cumulative_weight": 9060010
+        },
+        {
+          "item_id": 140,
+          "cumulative_weight": 9151690
+        },
+        {
+          "item_id": 141,
+          "cumulative_weight": 9448898
+        },
+        {
+          "item_id": 142,
+          "cumulative_weight": 9621762
+        },
+        {
+          "item_id": 143,
+          "cumulative_weight": 9736901
+        },
+        {
+          "item_id": 144,
+          "cumulative_weight": 9777827
+        },
+        {
+          "item_id": 145,
+          "cumulative_weight": 9780562
+        },
+        {
+          "item_id": 146,
+          "cumulative_weight": 9952130
+        }
+      ],
+      "expected": {
+        "raw_draw": 2915542560,
+        "roll": 5542560,
+        "seed_after": 291627078,
+        "matched": 1,
+        "entry_index": 21,
+        "item_id": 121
+      }
+    },
+    {
+      "name": "random_group_31",
+      "seed": 1955597349,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 98372
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 426567
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 684665
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 773413
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 1039523
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 1528772
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 1698919
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 1830098
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 1954581
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 2011156
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 2085362
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 2636296
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 3275388
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 3785187
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 4021771
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 4121476
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 4469732
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 4499990
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 4517104
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 4621461
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 5123099
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 5432441
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 5454286
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 5743241
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 6011661
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 6091217
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 6242908
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 6770495
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 6777177
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 6786479
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 7202789
+        },
+        {
+          "item_id": 131,
+          "cumulative_weight": 7891998
+        },
+        {
+          "item_id": 132,
+          "cumulative_weight": 7903922
+        },
+        {
+          "item_id": 133,
+          "cumulative_weight": 7916006
+        },
+        {
+          "item_id": 134,
+          "cumulative_weight": 8065034
+        },
+        {
+          "item_id": 135,
+          "cumulative_weight": 8219961
+        },
+        {
+          "item_id": 136,
+          "cumulative_weight": 8414408
+        },
+        {
+          "item_id": 137,
+          "cumulative_weight": 8685230
+        },
+        {
+          "item_id": 138,
+          "cumulative_weight": 8788888
+        },
+        {
+          "item_id": 139,
+          "cumulative_weight": 8850877
+        },
+        {
+          "item_id": 140,
+          "cumulative_weight": 9072557
+        },
+        {
+          "item_id": 141,
+          "cumulative_weight": 9167643
+        },
+        {
+          "item_id": 142,
+          "cumulative_weight": 9387437
+        },
+        {
+          "item_id": 143,
+          "cumulative_weight": 9429337
+        },
+        {
+          "item_id": 144,
+          "cumulative_weight": 9452077
+        },
+        {
+          "item_id": 145,
+          "cumulative_weight": 9884410
+        }
+      ],
+      "expected": {
+        "raw_draw": 1955640348,
+        "roll": 5640348,
+        "seed_after": 1231293883,
+        "matched": 1,
+        "entry_index": 23,
+        "item_id": 123
+      }
+    },
+    {
+      "name": "random_group_32",
+      "seed": 452483899,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 294126
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 2366676
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 2403193
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 2448393
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 2729611
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 4419031
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 5226601
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 5393607
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 5700533
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 5862017
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 6323223
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 6500727
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 6660809
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 7397207
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 7667571
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 7717684
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 7744104
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 8114322
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 8350082
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 8463863
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 8799133
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 9091567
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 9451087
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 9608984
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 9950793
+        }
+      ],
+      "expected": {
+        "raw_draw": 452497598,
+        "roll": 2497598,
+        "seed_after": 2619137089,
+        "matched": 1,
+        "entry_index": 4,
+        "item_id": 104
+      }
+    },
+    {
+      "name": "random_group_33",
+      "seed": 2536202227,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 8391
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 51259
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 270969
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 917811
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 1443954
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 2426253
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 3270353
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 3745477
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 3771150
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 4008916
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 4063346
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 4374130
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 5053015
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 5655084
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 6029410
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 6314703
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 6398194
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 6988195
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 7117125
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 8543060
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 9147703
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 9281644
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 9495375
+        }
+      ],
+      "expected": {
+        "raw_draw": 2536219022,
+        "roll": 6219022,
+        "seed_after": 3283447225,
+        "matched": 1,
+        "entry_index": 15,
+        "item_id": 115
+      }
+    },
+    {
+      "name": "random_group_34",
+      "seed": 3601918954,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 499434
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 1126143
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1189038
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 1912393
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 2443108
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 2688515
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 2711281
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 3018101
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 3119183
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 3290064
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 3754049
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 3786232
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 4547270
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 4667161
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 4787087
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 4981044
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 5141477
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 5531364
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 5636054
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 6032552
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 6561027
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 6907451
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 7667517
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 7752026
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 8728412
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 9395579
+        }
+      ],
+      "expected": {
+        "raw_draw": 3601912721,
+        "roll": 1912721,
+        "seed_after": 2676273736,
+        "matched": 1,
+        "entry_index": 4,
+        "item_id": 104
+      }
+    },
+    {
+      "name": "random_group_35",
+      "seed": 3122398451,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 310461
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 778614
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1075759
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 1127746
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 1230949
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 1316683
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 2299509
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 2505697
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 2660737
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 2709135
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 2840412
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 3347493
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 3788700
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 3903285
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 3908002
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 4358750
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 5668685
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 6175973
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 6222442
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 6559121
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 6729655
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 7497905
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 8858363
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 9719336
+        }
+      ],
+      "expected": {
+        "raw_draw": 3122428323,
+        "roll": 2428323,
+        "seed_after": 5102265,
+        "matched": 1,
+        "entry_index": 7,
+        "item_id": 107
+      }
+    },
+    {
+      "name": "random_group_36",
+      "seed": 1744116108,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 18777
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 63890
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 189606
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 286137
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 633709
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 684132
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 1011536
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 1663060
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 1763196
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 2198329
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 2326848
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 2639353
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 2660901
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 2680487
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 3389463
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 3471125
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 3940826
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 4201671
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 5019855
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 5176342
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 5230070
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 5890164
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 5969451
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 6342405
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 6390095
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 6868739
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 6901021
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 7180943
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 7324204
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 7434611
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 7547037
+        },
+        {
+          "item_id": 131,
+          "cumulative_weight": 7691198
+        },
+        {
+          "item_id": 132,
+          "cumulative_weight": 8002460
+        },
+        {
+          "item_id": 133,
+          "cumulative_weight": 8268295
+        },
+        {
+          "item_id": 134,
+          "cumulative_weight": 8897504
+        },
+        {
+          "item_id": 135,
+          "cumulative_weight": 9341551
+        },
+        {
+          "item_id": 136,
+          "cumulative_weight": 9347550
+        },
+        {
+          "item_id": 137,
+          "cumulative_weight": 9579225
+        }
+      ],
+      "expected": {
+        "raw_draw": 1744161565,
+        "roll": 4161565,
+        "seed_after": 3089673530,
+        "matched": 1,
+        "entry_index": 17,
+        "item_id": 117
+      }
+    },
+    {
+      "name": "random_group_37",
+      "seed": 675356847,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 420181
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 447967
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 624560
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 818413
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 923632
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 1625830
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 1713695
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 1717237
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 1944090
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 2182083
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 2219613
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 2260212
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 2352878
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 2366667
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 2392282
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 2728907
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 3428733
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 3914317
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 4042751
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 4374660
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 4566990
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 4960951
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 5402906
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 5561810
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 5603980
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 5640743
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 6460896
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 7023397
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 7184325
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 7443330
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 7539990
+        },
+        {
+          "item_id": 131,
+          "cumulative_weight": 7625873
+        },
+        {
+          "item_id": 132,
+          "cumulative_weight": 7659687
+        },
+        {
+          "item_id": 133,
+          "cumulative_weight": 8085206
+        },
+        {
+          "item_id": 134,
+          "cumulative_weight": 8134325
+        },
+        {
+          "item_id": 135,
+          "cumulative_weight": 8759998
+        },
+        {
+          "item_id": 136,
+          "cumulative_weight": 8793542
+        },
+        {
+          "item_id": 137,
+          "cumulative_weight": 8950180
+        },
+        {
+          "item_id": 138,
+          "cumulative_weight": 8950515
+        },
+        {
+          "item_id": 139,
+          "cumulative_weight": 9154297
+        },
+        {
+          "item_id": 140,
+          "cumulative_weight": 9369629
+        },
+        {
+          "item_id": 141,
+          "cumulative_weight": 9397403
+        },
+        {
+          "item_id": 142,
+          "cumulative_weight": 9741565
+        },
+        {
+          "item_id": 143,
+          "cumulative_weight": 9851225
+        }
+      ],
+      "expected": {
+        "raw_draw": 675392383,
+        "roll": 5392383,
+        "seed_after": 3618108373,
+        "matched": 1,
+        "entry_index": 22,
+        "item_id": 122
+      }
+    },
+    {
+      "name": "random_group_38",
+      "seed": 2421928143,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 66875
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 456565
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1496391
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 1621995
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 2482041
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 5113666
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 5445133
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 7130385
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 7299203
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 7531795
+        }
+      ],
+      "expected": {
+        "raw_draw": 2421944886,
+        "roll": 1944886,
+        "seed_after": 3445082357,
+        "matched": 1,
+        "entry_index": 4,
+        "item_id": 104
+      }
+    },
+    {
+      "name": "random_group_39",
+      "seed": 2643286774,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 236982
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 391050
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 818042
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 877465
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 933978
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 951086
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 1035270
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 3640537
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 3686064
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 4240456
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 4345446
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 4986440
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 5056240
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 5250734
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 5331579
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 5713787
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 5941959
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 6117643
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 6535944
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 6582239
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 6650551
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 6819753
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 7212443
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 7496899
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 7635087
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 7654126
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 7671215
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 7872942
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 7884781
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 8114220
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 8167668
+        },
+        {
+          "item_id": 131,
+          "cumulative_weight": 9232941
+        },
+        {
+          "item_id": 132,
+          "cumulative_weight": 9316837
+        },
+        {
+          "item_id": 133,
+          "cumulative_weight": 9403145
+        },
+        {
+          "item_id": 134,
+          "cumulative_weight": 9765774
+        },
+        {
+          "item_id": 135,
+          "cumulative_weight": 9976802
+        }
+      ],
+      "expected": {
+        "raw_draw": 2643309254,
+        "roll": 3309254,
+        "seed_after": 2418148148,
+        "matched": 1,
+        "entry_index": 7,
+        "item_id": 107
+      }
+    },
+    {
+      "name": "random_group_40",
+      "seed": 1809779707,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 864534
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 991615
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1023554
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 1512247
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 1922547
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 2207597
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 2237129
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 2780327
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 3663881
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 3741650
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 4059418
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 4294392
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 5863146
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 5940180
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 6009059
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 6260325
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 6338445
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 6374152
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 6591446
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 6905023
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 8517975
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 8863144
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 9774093
+        }
+      ],
+      "expected": {
+        "raw_draw": 1809826099,
+        "roll": 9826099,
+        "seed_after": 2827463425,
+        "matched": 0,
+        "entry_index": 4294967295,
+        "item_id": 0
+      }
+    },
+    {
+      "name": "random_group_41",
+      "seed": 1882612653,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 4531
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 151123
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1149659
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 1518103
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 2279525
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 2291495
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 2307234
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 2874420
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 5791972
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 6093849
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 6631825
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 7770659
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 7989604
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 9521413
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 9593472
+        }
+      ],
+      "expected": {
+        "raw_draw": 1882587722,
+        "roll": 2587722,
+        "seed_after": 975225475,
+        "matched": 1,
+        "entry_index": 7,
+        "item_id": 107
+      }
+    },
+    {
+      "name": "random_group_42",
+      "seed": 3480130929,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 66231
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 593253
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1030527
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 1033016
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 2723833
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 2835878
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 2856958
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 2864279
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 2920106
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 3070629
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 4089500
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 4169680
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 5075009
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 5142827
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 5466216
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 6261323
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 6310640
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 6328447
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 6516484
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 7527934
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 7791898
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 8100594
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 8825990
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 8871751
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 9741329
+        }
+      ],
+      "expected": {
+        "raw_draw": 3480112789,
+        "roll": 112789,
+        "seed_after": 3966833383,
+        "matched": 1,
+        "entry_index": 1,
+        "item_id": 101
+      }
+    },
+    {
+      "name": "random_group_43",
+      "seed": 1001970217,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 268707
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 1110289
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1388733
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 1460732
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 1974295
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 1978806
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 2102677
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 2174443
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 2176186
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 3034586
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 3193907
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 3218464
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 3278485
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 3601580
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 4041066
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 4042397
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 4052332
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 4202430
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 4240453
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 4513470
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 4694738
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 5619744
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 5697925
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 5813711
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 5859067
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 5916668
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 6058147
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 6061245
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 6429005
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 6660136
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 6889959
+        },
+        {
+          "item_id": 131,
+          "cumulative_weight": 8367999
+        },
+        {
+          "item_id": 132,
+          "cumulative_weight": 8509231
+        },
+        {
+          "item_id": 133,
+          "cumulative_weight": 8880038
+        },
+        {
+          "item_id": 134,
+          "cumulative_weight": 8925563
+        },
+        {
+          "item_id": 135,
+          "cumulative_weight": 9358639
+        },
+        {
+          "item_id": 136,
+          "cumulative_weight": 9521223
+        },
+        {
+          "item_id": 137,
+          "cumulative_weight": 9555573
+        },
+        {
+          "item_id": 138,
+          "cumulative_weight": 9587827
+        },
+        {
+          "item_id": 139,
+          "cumulative_weight": 9693652
+        },
+        {
+          "item_id": 140,
+          "cumulative_weight": 9751891
+        },
+        {
+          "item_id": 141,
+          "cumulative_weight": 9797955
+        }
+      ],
+      "expected": {
+        "raw_draw": 1001918531,
+        "roll": 1918531,
+        "seed_after": 1061348447,
+        "matched": 1,
+        "entry_index": 4,
+        "item_id": 104
+      }
+    },
+    {
+      "name": "random_group_44",
+      "seed": 2408009640,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 210553
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 902782
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1181663
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 1455566
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 1951953
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 2082073
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 2208087
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 2335491
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 2643708
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 2703071
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 2933376
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 3295148
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 3295843
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 3331798
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 3736928
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 4031708
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 4231287
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 4241368
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 4639513
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 4851760
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 4891180
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 4940892
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 6060164
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 6090811
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 6273315
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 6389610
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 6570377
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 6878088
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 6950893
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 7415272
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 7418213
+        },
+        {
+          "item_id": 131,
+          "cumulative_weight": 7455556
+        },
+        {
+          "item_id": 132,
+          "cumulative_weight": 8259341
+        },
+        {
+          "item_id": 133,
+          "cumulative_weight": 8277263
+        },
+        {
+          "item_id": 134,
+          "cumulative_weight": 8439463
+        },
+        {
+          "item_id": 135,
+          "cumulative_weight": 8439893
+        },
+        {
+          "item_id": 136,
+          "cumulative_weight": 8530219
+        },
+        {
+          "item_id": 137,
+          "cumulative_weight": 8627272
+        },
+        {
+          "item_id": 138,
+          "cumulative_weight": 8637338
+        },
+        {
+          "item_id": 139,
+          "cumulative_weight": 8892991
+        },
+        {
+          "item_id": 140,
+          "cumulative_weight": 8971601
+        },
+        {
+          "item_id": 141,
+          "cumulative_weight": 9118532
+        },
+        {
+          "item_id": 142,
+          "cumulative_weight": 9824253
+        }
+      ],
+      "expected": {
+        "raw_draw": 2407996942,
+        "roll": 7996942,
+        "seed_after": 488914870,
+        "matched": 1,
+        "entry_index": 32,
+        "item_id": 132
+      }
+    },
+    {
+      "name": "random_group_45",
+      "seed": 2345919092,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 127312
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 1292173
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1592680
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 1712620
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 2186123
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 2192534
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 3222727
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 3584531
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 3762026
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 4500743
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 4566743
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 5535751
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 5893085
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 6130481
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 6181277
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 7474683
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 8083066
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 8850764
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 9845658
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 9944109
+        }
+      ],
+      "expected": {
+        "raw_draw": 2345901472,
+        "roll": 5901472,
+        "seed_after": 2536622690,
+        "matched": 1,
+        "entry_index": 13,
+        "item_id": 113
+      }
+    },
+    {
+      "name": "random_group_46",
+      "seed": 2915333505,
+      "native_rng_source": "this",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 225279
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 259886
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 431279
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 570713
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 828010
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 1132700
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 1219081
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 1301186
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 1424225
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 1503432
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 1509927
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 1770252
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 1798048
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 2092676
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 2363586
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 2446739
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 2752072
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 2944340
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 3073565
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 3216523
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 3664382
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 3756414
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 3813518
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 4195929
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 4238619
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 4442843
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 4783119
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 5096059
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 5278060
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 5442168
+        },
+        {
+          "item_id": 130,
+          "cumulative_weight": 5531088
+        },
+        {
+          "item_id": 131,
+          "cumulative_weight": 5647369
+        },
+        {
+          "item_id": 132,
+          "cumulative_weight": 6040502
+        },
+        {
+          "item_id": 133,
+          "cumulative_weight": 6208731
+        },
+        {
+          "item_id": 134,
+          "cumulative_weight": 6728287
+        },
+        {
+          "item_id": 135,
+          "cumulative_weight": 6745858
+        },
+        {
+          "item_id": 136,
+          "cumulative_weight": 7081498
+        },
+        {
+          "item_id": 137,
+          "cumulative_weight": 7152293
+        },
+        {
+          "item_id": 138,
+          "cumulative_weight": 7219536
+        },
+        {
+          "item_id": 139,
+          "cumulative_weight": 7655973
+        },
+        {
+          "item_id": 140,
+          "cumulative_weight": 7805310
+        },
+        {
+          "item_id": 141,
+          "cumulative_weight": 8082735
+        },
+        {
+          "item_id": 142,
+          "cumulative_weight": 8085498
+        },
+        {
+          "item_id": 143,
+          "cumulative_weight": 8108922
+        },
+        {
+          "item_id": 144,
+          "cumulative_weight": 8116447
+        },
+        {
+          "item_id": 145,
+          "cumulative_weight": 8297270
+        },
+        {
+          "item_id": 146,
+          "cumulative_weight": 8620043
+        },
+        {
+          "item_id": 147,
+          "cumulative_weight": 8777066
+        },
+        {
+          "item_id": 148,
+          "cumulative_weight": 8987815
+        },
+        {
+          "item_id": 149,
+          "cumulative_weight": 9101863
+        }
+      ],
+      "expected": {
+        "raw_draw": 2915341770,
+        "roll": 5341770,
+        "seed_after": 3807991159,
+        "matched": 1,
+        "entry_index": 29,
+        "item_id": 129
+      }
+    },
+    {
+      "name": "random_group_47",
+      "seed": 638356535,
+      "native_rng_source": "actor+0x24f0",
+      "entries": [
+        {
+          "item_id": 100,
+          "cumulative_weight": 99263
+        },
+        {
+          "item_id": 101,
+          "cumulative_weight": 723667
+        },
+        {
+          "item_id": 102,
+          "cumulative_weight": 1603710
+        },
+        {
+          "item_id": 103,
+          "cumulative_weight": 1731960
+        },
+        {
+          "item_id": 104,
+          "cumulative_weight": 1816557
+        },
+        {
+          "item_id": 105,
+          "cumulative_weight": 2154709
+        },
+        {
+          "item_id": 106,
+          "cumulative_weight": 3196388
+        },
+        {
+          "item_id": 107,
+          "cumulative_weight": 3425766
+        },
+        {
+          "item_id": 108,
+          "cumulative_weight": 3445477
+        },
+        {
+          "item_id": 109,
+          "cumulative_weight": 3609210
+        },
+        {
+          "item_id": 110,
+          "cumulative_weight": 4053689
+        },
+        {
+          "item_id": 111,
+          "cumulative_weight": 4162903
+        },
+        {
+          "item_id": 112,
+          "cumulative_weight": 4204981
+        },
+        {
+          "item_id": 113,
+          "cumulative_weight": 4623054
+        },
+        {
+          "item_id": 114,
+          "cumulative_weight": 5175579
+        },
+        {
+          "item_id": 115,
+          "cumulative_weight": 5379912
+        },
+        {
+          "item_id": 116,
+          "cumulative_weight": 5586154
+        },
+        {
+          "item_id": 117,
+          "cumulative_weight": 5650208
+        },
+        {
+          "item_id": 118,
+          "cumulative_weight": 5721168
+        },
+        {
+          "item_id": 119,
+          "cumulative_weight": 5797210
+        },
+        {
+          "item_id": 120,
+          "cumulative_weight": 5913074
+        },
+        {
+          "item_id": 121,
+          "cumulative_weight": 6085696
+        },
+        {
+          "item_id": 122,
+          "cumulative_weight": 6365248
+        },
+        {
+          "item_id": 123,
+          "cumulative_weight": 6944065
+        },
+        {
+          "item_id": 124,
+          "cumulative_weight": 7900728
+        },
+        {
+          "item_id": 125,
+          "cumulative_weight": 8005328
+        },
+        {
+          "item_id": 126,
+          "cumulative_weight": 8106324
+        },
+        {
+          "item_id": 127,
+          "cumulative_weight": 8893989
+        },
+        {
+          "item_id": 128,
+          "cumulative_weight": 9225705
+        },
+        {
+          "item_id": 129,
+          "cumulative_weight": 9605782
+        }
+      ],
+      "expected": {
+        "raw_draw": 638363490,
+        "roll": 8363490,
+        "seed_after": 395107485,
+        "matched": 1,
+        "entry_index": 27,
+        "item_id": 127
+      }
+    }
+  ],
+  "x2_policy_cases": [
+    {
+      "name": "empty",
+      "weights": [],
+      "expected": {
+        "status": 0,
+        "total_weight": 0,
+        "entries": []
+      }
+    },
+    {
+      "name": "single_item",
+      "weights": [
+        {
+          "item_id": 123,
+          "weight": 1000000
+        }
+      ],
+      "expected": {
+        "status": 0,
+        "total_weight": 2000000,
+        "entries": [
+          {
+            "item_id": 123,
+            "cumulative_weight": 2000000
+          }
+        ]
+      }
+    },
+    {
+      "name": "money_45001",
+      "weights": [
+        {
+          "item_id": 45001,
+          "weight": 9000000
+        }
+      ],
+      "expected": {
+        "status": 0,
+        "total_weight": 9000000,
+        "entries": [
+          {
+            "item_id": 45001,
+            "cumulative_weight": 9000000
+          }
+        ]
+      }
+    },
+    {
+      "name": "class90_bounds",
+      "weights": [
+        {
+          "item_id": 44999,
+          "weight": 1
+        },
+        {
+          "item_id": 45000,
+          "weight": 1
+        },
+        {
+          "item_id": 45499,
+          "weight": 1
+        },
+        {
+          "item_id": 45500,
+          "weight": 1
+        }
+      ],
+      "expected": {
+        "status": 0,
+        "total_weight": 6,
+        "entries": [
+          {
+            "item_id": 44999,
+            "cumulative_weight": 2
+          },
+          {
+            "item_id": 45000,
+            "cumulative_weight": 3
+          },
+          {
+            "item_id": 45499,
+            "cumulative_weight": 4
+          },
+          {
+            "item_id": 45500,
+            "cumulative_weight": 6
+          }
+        ]
+      }
+    },
+    {
+      "name": "mixed_money_item",
+      "weights": [
+        {
+          "item_id": 45001,
+          "weight": 1000000
+        },
+        {
+          "item_id": 123,
+          "weight": 2000000
+        },
+        {
+          "item_id": 124,
+          "weight": 0
+        }
+      ],
+      "expected": {
+        "status": 0,
+        "total_weight": 5000000,
+        "entries": [
+          {
+            "item_id": 45001,
+            "cumulative_weight": 1000000
+          },
+          {
+            "item_id": 123,
+            "cumulative_weight": 5000000
+          },
+          {
+            "item_id": 124,
+            "cumulative_weight": 5000000
+          }
+        ]
+      }
+    },
+    {
+      "name": "exact_limit",
+      "weights": [
+        {
+          "item_id": 123,
+          "weight": 5000000
+        }
+      ],
+      "expected": {
+        "status": 0,
+        "total_weight": 10000000,
+        "entries": [
+          {
+            "item_id": 123,
+            "cumulative_weight": 10000000
+          }
+        ]
+      }
+    },
+    {
+      "name": "one_over_limit",
+      "weights": [
+        {
+          "item_id": 123,
+          "weight": 5000001
+        }
+      ],
+      "expected": {
+        "status": -2,
+        "total_weight": 0,
+        "entries": []
+      }
+    },
+    {
+      "name": "overflow_uint32_input",
+      "weights": [
+        {
+          "item_id": 123,
+          "weight": 4294967295
+        }
+      ],
+      "expected": {
+        "status": -2,
+        "total_weight": 0,
+        "entries": []
+      }
+    },
+    {
+      "name": "money_over_limit",
+      "weights": [
+        {
+          "item_id": 45001,
+          "weight": 10000001
+        }
+      ],
+      "expected": {
+        "status": -2,
+        "total_weight": 0,
+        "entries": []
+      }
+    },
+    {
+      "name": "combined_over_limit",
+      "weights": [
+        {
+          "item_id": 45001,
+          "weight": 1000000
+        },
+        {
+          "item_id": 123,
+          "weight": 4500001
+        }
+      ],
+      "expected": {
+        "status": -2,
+        "total_weight": 0,
+        "entries": []
+      }
+    },
+    {
+      "name": "fifty_entries",
+      "weights": [
+        {
+          "item_id": 1,
+          "weight": 100000
+        },
+        {
+          "item_id": 2,
+          "weight": 100000
+        },
+        {
+          "item_id": 3,
+          "weight": 100000
+        },
+        {
+          "item_id": 4,
+          "weight": 100000
+        },
+        {
+          "item_id": 5,
+          "weight": 100000
+        },
+        {
+          "item_id": 6,
+          "weight": 100000
+        },
+        {
+          "item_id": 7,
+          "weight": 100000
+        },
+        {
+          "item_id": 8,
+          "weight": 100000
+        },
+        {
+          "item_id": 9,
+          "weight": 100000
+        },
+        {
+          "item_id": 10,
+          "weight": 100000
+        },
+        {
+          "item_id": 11,
+          "weight": 100000
+        },
+        {
+          "item_id": 12,
+          "weight": 100000
+        },
+        {
+          "item_id": 13,
+          "weight": 100000
+        },
+        {
+          "item_id": 14,
+          "weight": 100000
+        },
+        {
+          "item_id": 15,
+          "weight": 100000
+        },
+        {
+          "item_id": 16,
+          "weight": 100000
+        },
+        {
+          "item_id": 17,
+          "weight": 100000
+        },
+        {
+          "item_id": 18,
+          "weight": 100000
+        },
+        {
+          "item_id": 19,
+          "weight": 100000
+        },
+        {
+          "item_id": 20,
+          "weight": 100000
+        },
+        {
+          "item_id": 21,
+          "weight": 100000
+        },
+        {
+          "item_id": 22,
+          "weight": 100000
+        },
+        {
+          "item_id": 23,
+          "weight": 100000
+        },
+        {
+          "item_id": 24,
+          "weight": 100000
+        },
+        {
+          "item_id": 25,
+          "weight": 100000
+        },
+        {
+          "item_id": 26,
+          "weight": 100000
+        },
+        {
+          "item_id": 27,
+          "weight": 100000
+        },
+        {
+          "item_id": 28,
+          "weight": 100000
+        },
+        {
+          "item_id": 29,
+          "weight": 100000
+        },
+        {
+          "item_id": 30,
+          "weight": 100000
+        },
+        {
+          "item_id": 31,
+          "weight": 100000
+        },
+        {
+          "item_id": 32,
+          "weight": 100000
+        },
+        {
+          "item_id": 33,
+          "weight": 100000
+        },
+        {
+          "item_id": 34,
+          "weight": 100000
+        },
+        {
+          "item_id": 35,
+          "weight": 100000
+        },
+        {
+          "item_id": 36,
+          "weight": 100000
+        },
+        {
+          "item_id": 37,
+          "weight": 100000
+        },
+        {
+          "item_id": 38,
+          "weight": 100000
+        },
+        {
+          "item_id": 39,
+          "weight": 100000
+        },
+        {
+          "item_id": 40,
+          "weight": 100000
+        },
+        {
+          "item_id": 41,
+          "weight": 100000
+        },
+        {
+          "item_id": 42,
+          "weight": 100000
+        },
+        {
+          "item_id": 43,
+          "weight": 100000
+        },
+        {
+          "item_id": 44,
+          "weight": 100000
+        },
+        {
+          "item_id": 45,
+          "weight": 100000
+        },
+        {
+          "item_id": 46,
+          "weight": 100000
+        },
+        {
+          "item_id": 47,
+          "weight": 100000
+        },
+        {
+          "item_id": 48,
+          "weight": 100000
+        },
+        {
+          "item_id": 49,
+          "weight": 100000
+        },
+        {
+          "item_id": 50,
+          "weight": 100000
+        }
+      ],
+      "expected": {
+        "status": 0,
+        "total_weight": 10000000,
+        "entries": [
+          {
+            "item_id": 1,
+            "cumulative_weight": 200000
+          },
+          {
+            "item_id": 2,
+            "cumulative_weight": 400000
+          },
+          {
+            "item_id": 3,
+            "cumulative_weight": 600000
+          },
+          {
+            "item_id": 4,
+            "cumulative_weight": 800000
+          },
+          {
+            "item_id": 5,
+            "cumulative_weight": 1000000
+          },
+          {
+            "item_id": 6,
+            "cumulative_weight": 1200000
+          },
+          {
+            "item_id": 7,
+            "cumulative_weight": 1400000
+          },
+          {
+            "item_id": 8,
+            "cumulative_weight": 1600000
+          },
+          {
+            "item_id": 9,
+            "cumulative_weight": 1800000
+          },
+          {
+            "item_id": 10,
+            "cumulative_weight": 2000000
+          },
+          {
+            "item_id": 11,
+            "cumulative_weight": 2200000
+          },
+          {
+            "item_id": 12,
+            "cumulative_weight": 2400000
+          },
+          {
+            "item_id": 13,
+            "cumulative_weight": 2600000
+          },
+          {
+            "item_id": 14,
+            "cumulative_weight": 2800000
+          },
+          {
+            "item_id": 15,
+            "cumulative_weight": 3000000
+          },
+          {
+            "item_id": 16,
+            "cumulative_weight": 3200000
+          },
+          {
+            "item_id": 17,
+            "cumulative_weight": 3400000
+          },
+          {
+            "item_id": 18,
+            "cumulative_weight": 3600000
+          },
+          {
+            "item_id": 19,
+            "cumulative_weight": 3800000
+          },
+          {
+            "item_id": 20,
+            "cumulative_weight": 4000000
+          },
+          {
+            "item_id": 21,
+            "cumulative_weight": 4200000
+          },
+          {
+            "item_id": 22,
+            "cumulative_weight": 4400000
+          },
+          {
+            "item_id": 23,
+            "cumulative_weight": 4600000
+          },
+          {
+            "item_id": 24,
+            "cumulative_weight": 4800000
+          },
+          {
+            "item_id": 25,
+            "cumulative_weight": 5000000
+          },
+          {
+            "item_id": 26,
+            "cumulative_weight": 5200000
+          },
+          {
+            "item_id": 27,
+            "cumulative_weight": 5400000
+          },
+          {
+            "item_id": 28,
+            "cumulative_weight": 5600000
+          },
+          {
+            "item_id": 29,
+            "cumulative_weight": 5800000
+          },
+          {
+            "item_id": 30,
+            "cumulative_weight": 6000000
+          },
+          {
+            "item_id": 31,
+            "cumulative_weight": 6200000
+          },
+          {
+            "item_id": 32,
+            "cumulative_weight": 6400000
+          },
+          {
+            "item_id": 33,
+            "cumulative_weight": 6600000
+          },
+          {
+            "item_id": 34,
+            "cumulative_weight": 6800000
+          },
+          {
+            "item_id": 35,
+            "cumulative_weight": 7000000
+          },
+          {
+            "item_id": 36,
+            "cumulative_weight": 7200000
+          },
+          {
+            "item_id": 37,
+            "cumulative_weight": 7400000
+          },
+          {
+            "item_id": 38,
+            "cumulative_weight": 7600000
+          },
+          {
+            "item_id": 39,
+            "cumulative_weight": 7800000
+          },
+          {
+            "item_id": 40,
+            "cumulative_weight": 8000000
+          },
+          {
+            "item_id": 41,
+            "cumulative_weight": 8200000
+          },
+          {
+            "item_id": 42,
+            "cumulative_weight": 8400000
+          },
+          {
+            "item_id": 43,
+            "cumulative_weight": 8600000
+          },
+          {
+            "item_id": 44,
+            "cumulative_weight": 8800000
+          },
+          {
+            "item_id": 45,
+            "cumulative_weight": 9000000
+          },
+          {
+            "item_id": 46,
+            "cumulative_weight": 9200000
+          },
+          {
+            "item_id": 47,
+            "cumulative_weight": 9400000
+          },
+          {
+            "item_id": 48,
+            "cumulative_weight": 9600000
+          },
+          {
+            "item_id": 49,
+            "cumulative_weight": 9800000
+          },
+          {
+            "item_id": 50,
+            "cumulative_weight": 10000000
+          }
+        ]
+      }
+    },
+    {
+      "name": "fifty_one_entries",
+      "weights": [
+        {
+          "item_id": 1,
+          "weight": 1
+        },
+        {
+          "item_id": 2,
+          "weight": 1
+        },
+        {
+          "item_id": 3,
+          "weight": 1
+        },
+        {
+          "item_id": 4,
+          "weight": 1
+        },
+        {
+          "item_id": 5,
+          "weight": 1
+        },
+        {
+          "item_id": 6,
+          "weight": 1
+        },
+        {
+          "item_id": 7,
+          "weight": 1
+        },
+        {
+          "item_id": 8,
+          "weight": 1
+        },
+        {
+          "item_id": 9,
+          "weight": 1
+        },
+        {
+          "item_id": 10,
+          "weight": 1
+        },
+        {
+          "item_id": 11,
+          "weight": 1
+        },
+        {
+          "item_id": 12,
+          "weight": 1
+        },
+        {
+          "item_id": 13,
+          "weight": 1
+        },
+        {
+          "item_id": 14,
+          "weight": 1
+        },
+        {
+          "item_id": 15,
+          "weight": 1
+        },
+        {
+          "item_id": 16,
+          "weight": 1
+        },
+        {
+          "item_id": 17,
+          "weight": 1
+        },
+        {
+          "item_id": 18,
+          "weight": 1
+        },
+        {
+          "item_id": 19,
+          "weight": 1
+        },
+        {
+          "item_id": 20,
+          "weight": 1
+        },
+        {
+          "item_id": 21,
+          "weight": 1
+        },
+        {
+          "item_id": 22,
+          "weight": 1
+        },
+        {
+          "item_id": 23,
+          "weight": 1
+        },
+        {
+          "item_id": 24,
+          "weight": 1
+        },
+        {
+          "item_id": 25,
+          "weight": 1
+        },
+        {
+          "item_id": 26,
+          "weight": 1
+        },
+        {
+          "item_id": 27,
+          "weight": 1
+        },
+        {
+          "item_id": 28,
+          "weight": 1
+        },
+        {
+          "item_id": 29,
+          "weight": 1
+        },
+        {
+          "item_id": 30,
+          "weight": 1
+        },
+        {
+          "item_id": 31,
+          "weight": 1
+        },
+        {
+          "item_id": 32,
+          "weight": 1
+        },
+        {
+          "item_id": 33,
+          "weight": 1
+        },
+        {
+          "item_id": 34,
+          "weight": 1
+        },
+        {
+          "item_id": 35,
+          "weight": 1
+        },
+        {
+          "item_id": 36,
+          "weight": 1
+        },
+        {
+          "item_id": 37,
+          "weight": 1
+        },
+        {
+          "item_id": 38,
+          "weight": 1
+        },
+        {
+          "item_id": 39,
+          "weight": 1
+        },
+        {
+          "item_id": 40,
+          "weight": 1
+        },
+        {
+          "item_id": 41,
+          "weight": 1
+        },
+        {
+          "item_id": 42,
+          "weight": 1
+        },
+        {
+          "item_id": 43,
+          "weight": 1
+        },
+        {
+          "item_id": 44,
+          "weight": 1
+        },
+        {
+          "item_id": 45,
+          "weight": 1
+        },
+        {
+          "item_id": 46,
+          "weight": 1
+        },
+        {
+          "item_id": 47,
+          "weight": 1
+        },
+        {
+          "item_id": 48,
+          "weight": 1
+        },
+        {
+          "item_id": 49,
+          "weight": 1
+        },
+        {
+          "item_id": 50,
+          "weight": 1
+        },
+        {
+          "item_id": 51,
+          "weight": 1
+        }
+      ],
+      "expected": {
+        "status": -1,
+        "total_weight": 0,
+        "entries": []
+      }
+    }
+  ]
+}

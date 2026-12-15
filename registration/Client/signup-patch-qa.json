@@ -1,0 +1,226 @@
+{
+  "passed": true,
+  "checks": 24,
+  "emulatedCases": [
+    {
+      "name": "normal sibling",
+      "passed": true,
+      "apiCalls": [
+        "GetModuleFileNameA",
+        "WinExec"
+      ],
+      "capturedCommand": [
+        "\"C:\\N-age\\Nage9-Register.exe\""
+      ],
+      "eax": 33,
+      "stackBytesConsumed": 8,
+      "preservedNonvolatileRegisters": true
+    },
+    {
+      "name": "spaces stay quoted",
+      "passed": true,
+      "apiCalls": [
+        "GetModuleFileNameA",
+        "WinExec"
+      ],
+      "capturedCommand": [
+        "\"C:\\Program Files\\Nage9 TH\\Nage9-Register.exe\""
+      ],
+      "eax": 33,
+      "stackBytesConsumed": 8,
+      "preservedNonvolatileRegisters": true
+    },
+    {
+      "name": "UNC sibling",
+      "passed": true,
+      "apiCalls": [
+        "GetModuleFileNameA",
+        "WinExec"
+      ],
+      "capturedCommand": [
+        "\"\\\\server\\share\\game\\Nage9-Register.exe\""
+      ],
+      "eax": 33,
+      "stackBytesConsumed": 8,
+      "preservedNonvolatileRegisters": true
+    },
+    {
+      "name": "slash separator",
+      "passed": true,
+      "apiCalls": [
+        "GetModuleFileNameA",
+        "WinExec"
+      ],
+      "capturedCommand": [
+        "\"D:/games/Nage9-Register.exe\""
+      ],
+      "eax": 33,
+      "stackBytesConsumed": 8,
+      "preservedNonvolatileRegisters": true
+    },
+    {
+      "name": "root directory",
+      "passed": true,
+      "apiCalls": [
+        "GetModuleFileNameA",
+        "WinExec"
+      ],
+      "capturedCommand": [
+        "\"D:\\Nage9-Register.exe\""
+      ],
+      "eax": 33,
+      "stackBytesConsumed": 8,
+      "preservedNonvolatileRegisters": true
+    },
+    {
+      "name": "GetModuleFileName failure",
+      "passed": true,
+      "apiCalls": [
+        "GetModuleFileNameA"
+      ],
+      "capturedCommand": [],
+      "eax": 0,
+      "stackBytesConsumed": 8,
+      "preservedNonvolatileRegisters": true
+    },
+    {
+      "name": "unexpected no directory",
+      "passed": true,
+      "apiCalls": [
+        "GetModuleFileNameA"
+      ],
+      "capturedCommand": [],
+      "eax": 0,
+      "stackBytesConsumed": 8,
+      "preservedNonvolatileRegisters": true
+    },
+    {
+      "name": "truncated path rejected",
+      "passed": true,
+      "apiCalls": [
+        "GetModuleFileNameA"
+      ],
+      "capturedCommand": [],
+      "eax": 0,
+      "stackBytesConsumed": 8,
+      "preservedNonvolatileRegisters": true
+    },
+    {
+      "name": "longer than buffer rejected",
+      "passed": true,
+      "apiCalls": [
+        "GetModuleFileNameA"
+      ],
+      "capturedCommand": [],
+      "eax": 0,
+      "stackBytesConsumed": 8,
+      "preservedNonvolatileRegisters": true
+    },
+    {
+      "name": "WinExec error preserved",
+      "passed": true,
+      "apiCalls": [
+        "GetModuleFileNameA",
+        "WinExec"
+      ],
+      "capturedCommand": [
+        "\"C:\\Game\\Nage9-Register.exe\""
+      ],
+      "eax": 2,
+      "stackBytesConsumed": 8,
+      "preservedNonvolatileRegisters": true
+    },
+    {
+      "name": "bounded path length 32",
+      "passed": true,
+      "apiCalls": [
+        "GetModuleFileNameA",
+        "WinExec"
+      ],
+      "capturedCommand": [
+        "\"C:\\dddddddddddddddddddd\\Nage9-Register.exe\""
+      ],
+      "eax": 33,
+      "stackBytesConsumed": 8,
+      "preservedNonvolatileRegisters": true
+    },
+    {
+      "name": "bounded path length 128",
+      "passed": true,
+      "apiCalls": [
+        "GetModuleFileNameA",
+        "WinExec"
+      ],
+      "capturedCommand": [
+        "\"C:\\dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\\Nage9-Register.exe\""
+      ],
+      "eax": 33,
+      "stackBytesConsumed": 8,
+      "preservedNonvolatileRegisters": true
+    },
+    {
+      "name": "bounded path length 259",
+      "passed": true,
+      "apiCalls": [
+        "GetModuleFileNameA",
+        "WinExec"
+      ],
+      "capturedCommand": [
+        "\"C:\\ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\\Nage9-Register.exe\""
+      ],
+      "eax": 33,
+      "stackBytesConsumed": 8,
+      "preservedNonvolatileRegisters": true
+    },
+    {
+      "name": "bounded path length 260",
+      "passed": true,
+      "apiCalls": [
+        "GetModuleFileNameA",
+        "WinExec"
+      ],
+      "capturedCommand": [
+        "\"C:\\dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\\Nage9-Register.exe\""
+      ],
+      "eax": 33,
+      "stackBytesConsumed": 8,
+      "preservedNonvolatileRegisters": true
+    },
+    {
+      "name": "bounded path length 500",
+      "passed": true,
+      "apiCalls": [
+        "GetModuleFileNameA",
+        "WinExec"
+      ],
+      "capturedCommand": [
+        "\"C:\\dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\\Nage9-Register.exe\""
+      ],
+      "eax": 33,
+      "stackBytesConsumed": 8,
+      "preservedNonvolatileRegisters": true
+    },
+    {
+      "name": "bounded path length 511",
+      "passed": true,
+      "apiCalls": [
+        "GetModuleFileNameA",
+        "WinExec"
+      ],
+      "capturedCommand": [
+        "\"C:\\ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\\Nage9-Register.exe\""
+      ],
+      "eax": 33,
+      "stackBytesConsumed": 8,
+      "preservedNonvolatileRegisters": true
+    }
+  ],
+  "sourceSha256": "7d376d27349c54c5109ef9803f0a44c1e3c1b55349b49f588a8f6393f10b1630",
+  "patchedSha256": "9ae24e65def43c2d1d0f6fafe3dc692b70c5213891afb85aa0e6ee97db2791ba",
+  "limitedToTwoPatchSpans": true,
+  "sourceHashGuard": true,
+  "reversibleByteForByte": true,
+  "noNativeProcessExecuted": true,
+  "reportCannotOverwriteInputOrOutputBinary": true,
+  "limits": "Only own helper/call-site emulated with fake Win32 APIs. No claim of live game/signup API integration."
+}

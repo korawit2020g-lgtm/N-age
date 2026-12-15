@@ -1,0 +1,1 @@
+UPDATE dbo.NpcDrop SET prob=2000000 WHERE di=1;

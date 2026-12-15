@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "patchId": "Nage9-MapShopTimeout-state10-v1",
+  "originalSha256": "e9722a2f8a9db5c16e7112247474b0eba81300a008affd28d4c16c7ba5e979fa",
+  "patchedSha256": "6de4d26a434d7559926b335717b2332dcf25746f5aa8c5f058066e08ca449546",
+  "fileLength": 1560576,
+  "hookVA": "0x4594af",
+  "resumeVA": "0x4594b5",
+  "epilogueVA": "0x459556",
+  "caveVA": "0x4e1000",
+  "chunks": [
+    {
+      "offset": 365743,
+      "originalHex": "8b55088b450c",
+      "patchedHex": "e94c7b080090"
+    },
+    {
+      "offset": 921600,
+      "originalHex": "cccccccccccccccccccccccccccccccccccccccccccccccc",
+      "patchedHex": "8b550880baa00100000a0f844685f7ff8b450ce99d84f7ff"
+    }
+  ],
+  "mapPaths": [
+    "map\\map1\\[1]map_borbon.exe",
+    "map\\map10\\[10]map_dungeon1-1.exe",
+    "map\\map11\\[11]map_dungeon1-2.exe",
+    "map\\map12\\[12]map_dungeon2-1.exe",
+    "map\\map13\\[13]map_dungeon3-1.exe",
+    "map\\map14\\[14]map_dungeon3-2.exe",
+    "map\\map15\\[15]map_twall1.exe",
+    "map\\map16\\[16]map_twall2.exe",
+    "map\\map17\\[17]map_twall3.exe",
+    "map\\map18\\[18]map_UnionBattle1.exe",
+    "map\\map19\\[19]map_twall4.exe",
+    "map\\map2\\[2]map_Prison.exe",
+    "map\\map20\\[20]map_twallboss.exe",
+    "map\\map21\\[21]map_twallb1.exe",
+    "map\\map22\\[22]map_twallb2.exe",
+    "map\\map23\\[23]map_ServerMap.exe",
+    "map\\map24\\[24]map_islandk1.exe",
+    "map\\map25\\[25]map_islandk2.exe",
+    "map\\map26\\[26]map_islandk3.exe",
+    "map\\map27\\[27]map_islandk4.exe",
+    "map\\map28\\[28]map_islandk5.exe",
+    "map\\map29\\[29]map_cv.exe",
+    "map\\map3\\[3]map_libertyland.exe",
+    "map\\map30\\[30]map_cv_f01.exe",
+    "map\\map31\\[31]map_cv_f02.exe",
+    "map\\map4\\[4]map_field1.exe",
+    "map\\map5\\[5]map_lostcity1.exe",
+    "map\\map6\\[6]map_lostcity2.exe",
+    "map\\map7\\[7]map_crime.exe",
+    "map\\map8\\[8]map_airbonne.exe",
+    "map\\map9\\[9]map_fforest.exe"
+  ]
+}

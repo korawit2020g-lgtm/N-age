@@ -1,0 +1,1 @@
+UPDATE dbo.NpcDrop SET gop=3,prob=prob+1 WHERE di=1;

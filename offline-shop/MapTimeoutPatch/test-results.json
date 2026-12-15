@@ -1,0 +1,193 @@
+{
+  "status": "PASS",
+  "tests": 36,
+  "nativeFunction": "00459450",
+  "hook": "004594AF",
+  "abi": "Original prologue and eligibility gates unchanged; callee RET8; preserved EBX/ESI/EDI/EBP",
+  "shopStateWidth": "BYTE at Player+1A0; native0042E726 C681A00100000A writes10",
+  "originalSha256": "e9722a2f8a9db5c16e7112247474b0eba81300a008affd28d4c16c7ba5e979fa",
+  "patchedSha256": "6de4d26a434d7559926b335717b2332dcf25746f5aa8c5f058066e08ca449546",
+  "cases": [
+    {
+      "state": 0,
+      "elapsedMs": 0,
+      "originalKicks": 0,
+      "patchedKicks": 0
+    },
+    {
+      "state": 0,
+      "elapsedMs": 29999,
+      "originalKicks": 0,
+      "patchedKicks": 0
+    },
+    {
+      "state": 0,
+      "elapsedMs": 30000,
+      "originalKicks": 1,
+      "patchedKicks": 1
+    },
+    {
+      "state": 0,
+      "elapsedMs": 30001,
+      "originalKicks": 1,
+      "patchedKicks": 1
+    },
+    {
+      "state": 0,
+      "elapsedMs": 60000,
+      "originalKicks": 1,
+      "patchedKicks": 1
+    },
+    {
+      "state": 1,
+      "elapsedMs": 0,
+      "originalKicks": 0,
+      "patchedKicks": 0
+    },
+    {
+      "state": 1,
+      "elapsedMs": 29999,
+      "originalKicks": 0,
+      "patchedKicks": 0
+    },
+    {
+      "state": 1,
+      "elapsedMs": 30000,
+      "originalKicks": 1,
+      "patchedKicks": 1
+    },
+    {
+      "state": 1,
+      "elapsedMs": 30001,
+      "originalKicks": 1,
+      "patchedKicks": 1
+    },
+    {
+      "state": 1,
+      "elapsedMs": 60000,
+      "originalKicks": 1,
+      "patchedKicks": 1
+    },
+    {
+      "state": 9,
+      "elapsedMs": 0,
+      "originalKicks": 0,
+      "patchedKicks": 0
+    },
+    {
+      "state": 9,
+      "elapsedMs": 29999,
+      "originalKicks": 0,
+      "patchedKicks": 0
+    },
+    {
+      "state": 9,
+      "elapsedMs": 30000,
+      "originalKicks": 1,
+      "patchedKicks": 1
+    },
+    {
+      "state": 9,
+      "elapsedMs": 30001,
+      "originalKicks": 1,
+      "patchedKicks": 1
+    },
+    {
+      "state": 9,
+      "elapsedMs": 60000,
+      "originalKicks": 1,
+      "patchedKicks": 1
+    },
+    {
+      "state": 10,
+      "elapsedMs": 0,
+      "originalKicks": 0,
+      "patchedKicks": 0
+    },
+    {
+      "state": 10,
+      "elapsedMs": 29999,
+      "originalKicks": 0,
+      "patchedKicks": 0
+    },
+    {
+      "state": 10,
+      "elapsedMs": 30000,
+      "originalKicks": 1,
+      "patchedKicks": 0
+    },
+    {
+      "state": 10,
+      "elapsedMs": 30001,
+      "originalKicks": 1,
+      "patchedKicks": 0
+    },
+    {
+      "state": 10,
+      "elapsedMs": 60000,
+      "originalKicks": 1,
+      "patchedKicks": 0
+    },
+    {
+      "state": 11,
+      "elapsedMs": 0,
+      "originalKicks": 0,
+      "patchedKicks": 0
+    },
+    {
+      "state": 11,
+      "elapsedMs": 29999,
+      "originalKicks": 0,
+      "patchedKicks": 0
+    },
+    {
+      "state": 11,
+      "elapsedMs": 30000,
+      "originalKicks": 1,
+      "patchedKicks": 1
+    },
+    {
+      "state": 11,
+      "elapsedMs": 30001,
+      "originalKicks": 1,
+      "patchedKicks": 1
+    },
+    {
+      "state": 11,
+      "elapsedMs": 60000,
+      "originalKicks": 1,
+      "patchedKicks": 1
+    },
+    {
+      "state": 12,
+      "elapsedMs": 0,
+      "originalKicks": 0,
+      "patchedKicks": 0
+    },
+    {
+      "state": 12,
+      "elapsedMs": 29999,
+      "originalKicks": 0,
+      "patchedKicks": 0
+    },
+    {
+      "state": 12,
+      "elapsedMs": 30000,
+      "originalKicks": 1,
+      "patchedKicks": 1
+    },
+    {
+      "state": 12,
+      "elapsedMs": 30001,
+      "originalKicks": 1,
+      "patchedKicks": 1
+    },
+    {
+      "state": 12,
+      "elapsedMs": 60000,
+      "originalKicks": 1,
+      "patchedKicks": 1
+    }
+  ],
+  "limitation": "Static/Unicorn proof only; actual two-account sale after detach still required"
+}

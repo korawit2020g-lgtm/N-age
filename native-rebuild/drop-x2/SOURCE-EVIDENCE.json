@@ -1,0 +1,224 @@
+{
+  "scope": "Prepared normal NPC item drop x2 only; no production SQL read/write or game execution by this task.",
+  "schema_source": "Original-backup metadata catalog; actual target data/schema must be exported with DiscoverScope.sql.",
+  "native_inputs": {
+    "system_server_sha256": "48b429084e05961411dba7d31b1b031b09481affe7e92bfda7e43272e697a841",
+    "map_server_sha256": "e9722a2f8a9db5c16e7112247474b0eba81300a008affd28d4c16c7ba5e979fa"
+  },
+  "fields": {
+    "NAGE.dbo.BossQuest": [
+      {
+        "name": "npcpropid",
+        "type": "int",
+        "max_length": 4,
+        "is_nullable": false,
+        "is_identity": false
+      },
+      {
+        "name": "npc_cnt",
+        "type": "int",
+        "max_length": 4,
+        "is_nullable": false,
+        "is_identity": false
+      },
+      {
+        "name": "map",
+        "type": "int",
+        "max_length": 4,
+        "is_nullable": false,
+        "is_identity": false
+      }
+    ],
+    "NAGE.dbo.NpcDrop": [
+      {
+        "name": "di",
+        "type": "int",
+        "max_length": 4,
+        "is_nullable": false,
+        "is_identity": true
+      },
+      {
+        "name": "dropid",
+        "type": "int",
+        "max_length": 4,
+        "is_nullable": false,
+        "is_identity": false
+      },
+      {
+        "name": "npcName",
+        "type": "char",
+        "max_length": 16,
+        "is_nullable": false,
+        "is_identity": false
+      },
+      {
+        "name": "itemid",
+        "type": "int",
+        "max_length": 4,
+        "is_nullable": false,
+        "is_identity": false
+      },
+      {
+        "name": "prob",
+        "type": "int",
+        "max_length": 4,
+        "is_nullable": false,
+        "is_identity": false
+      },
+      {
+        "name": "minMoney",
+        "type": "int",
+        "max_length": 4,
+        "is_nullable": false,
+        "is_identity": false
+      },
+      {
+        "name": "maxMoney",
+        "type": "int",
+        "max_length": 4,
+        "is_nullable": false,
+        "is_identity": false
+      },
+      {
+        "name": "gop",
+        "type": "int",
+        "max_length": 4,
+        "is_nullable": false,
+        "is_identity": false
+      }
+    ],
+    "NAGE.dbo.npcinfo": [
+      {
+        "name": "nindex",
+        "type": "int",
+        "max_length": 4,
+        "is_nullable": false,
+        "is_identity": false
+      },
+      {
+        "name": "propid",
+        "type": "int",
+        "max_length": 4,
+        "is_nullable": false,
+        "is_identity": false
+      },
+      {
+        "name": "k_name",
+        "type": "char",
+        "max_length": 16,
+        "is_nullable": false,
+        "is_identity": false
+      },
+      {
+        "name": "e_name",
+        "type": "char",
+        "max_length": 16,
+        "is_nullable": false,
+        "is_identity": false
+      },
+      {
+        "name": "attribute",
+        "type": "int",
+        "max_length": 4,
+        "is_nullable": false,
+        "is_identity": false
+      },
+      {
+        "name": "level",
+        "type": "int",
+        "max_length": 4,
+        "is_nullable": false,
+        "is_identity": false
+      },
+      {
+        "name": "norm_drop",
+        "type": "int",
+        "max_length": 4,
+        "is_nullable": false,
+        "is_identity": false
+      },
+      {
+        "name": "spec_drop",
+        "type": "int",
+        "max_length": 4,
+        "is_nullable": false,
+        "is_identity": false
+      },
+      {
+        "name": "Normal_YN",
+        "type": "int",
+        "max_length": 4,
+        "is_nullable": false,
+        "is_identity": false
+      }
+    ]
+  },
+  "native_evidence": [
+    {
+      "module": "System",
+      "address": "00434550",
+      "fact": "Executes GetNpcDrop, binds six int columns, validates item ID, copies class90 money payload and appends itemid+prob."
+    },
+    {
+      "module": "System",
+      "address": "00434B70",
+      "fact": "Appends packed6-byte {uint16itemid,uint32prob}, maximum50 entries."
+    },
+    {
+      "module": "System",
+      "address": "00434B10",
+      "fact": "Copies9-byte minMoney/maxMoney/gop-lowbyte payload to group+12D."
+    },
+    {
+      "module": "Map",
+      "address": "0042A7A0",
+      "fact": "Accumulates raw per-item weights into cumulative uint32 thresholds."
+    },
+    {
+      "module": "Map",
+      "address": "0042A990",
+      "fact": "Roll from native RNG modulo10000000, first unsigned threshold greater than roll wins; group is uint8."
+    },
+    {
+      "module": "Map",
+      "address": "004608D0",
+      "fact": "Normal drop caller uses NPC runtime+160 group; selected45001 follows money path."
+    },
+    {
+      "module": "SystemToMap",
+      "address": "GetNpcInfoAll ordinal32",
+      "fact": "norm_drop->rawA4->template47->NPC160; ordinal33 spec_drop->rawA5->template48->NPC161. Normal_YN is not the normal/Boss branch test."
+    },
+    {
+      "module": "SystemToMap",
+      "address": "BossQuest.npcpropid -> opcodeED5 -> Map0040D300 -> getter00466DD0",
+      "fact": "Verified protected NPC ID source used by death dispatcher004600E0; explicit reviewed normal allowlist still required for broader boss meaning."
+    }
+  ],
+  "policy": {
+    "normal_npc_allowlist": "Empty by default; must come from actual read-only server scope data and review. No invented IDs.",
+    "shared_group_guard": "Block every selected group referenced by any NPC outside allowlist and every BossQuest NPC norm_drop group.",
+    "class90_exclusion": "Conservative new preparation policy45000..45499. Does not claim all are identical to native moneyID45001.",
+    "opaque_unchanged": [
+      "minMoney",
+      "maxMoney",
+      "gop",
+      "npcName"
+    ],
+    "limits": [
+      "native max50 entries/group",
+      "native uint8 group1..255",
+      "native nonzero uint16itemid1..65535",
+      "nonnegative weights",
+      "proposed group total<=10000000"
+    ],
+    "production_data_known": false
+  },
+  "sql_files_sha256": {
+    "Apply.sql": "23420946181b148f5ab6da64a333e4b9e569c786f9c8546ba63b6e3cbd22e9d1",
+    "DiscoverScope.sql": "a0afd73f14af25d0067d05fd054d64b19f61002fa8096946aa88d3b6075aa950",
+    "Preview.sql": "b65d560886085e4ab3fd09c5ebe5765cbddf4ccc98f100962bf281fbaf627488",
+    "Rollback.sql": "3ad157dc96f941f3b5456beee54f769576626bdab43b0dd03a12aa47268012a3"
+  },
+  "qa_results": "tests/results.json"
+}

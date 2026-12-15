@@ -1,0 +1,13 @@
+{
+  "SqlServer": ".\\NAGE",
+  "GameDatabase": "NAGE",
+  "MemberDatabase": "NageMember",
+  "AdminDatabase": "NageWebAdmin",
+  "ServerRoot": "C:\\N-age\\Server\\GameServer",
+  "ListenUrl": "http://127.0.0.1:8090",
+  "PublicOrigin": "http://127.0.0.1:8090",
+  "EncryptSql": true,
+  "CertificatePath": "",
+  "ProtectedCertificatePassword": "",
+  "Testing": false
+}

@@ -1,0 +1,1 @@
+INSERT dbo.NpcDrop(dropid,npcName,itemid,prob,minMoney,maxMoney,gop) VALUES(2,'Entry51',2100,1,1,2,3);

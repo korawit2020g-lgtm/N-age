@@ -1,0 +1,49 @@
+# Packaged deliverables, release zips/rars, DB backups, and Ghidra projects (~8.7 GB)
+deliverables/
+.staging/
+
+# .NET / Visual Studio build outputs
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Native C/C++ build outputs and compiled binaries
+native-rebuild/build/
+offline-shop/MapTimeoutPatch/candidate/
+*.exe
+*.dll
+*.pdb
+*.ilk
+*.exp
+*.lib
+
+# Python cache
+**/__pycache__/
+*.py[cod]
+
+# Local secrets, certificates, and runtime data
+*.pfx
+*.p12
+*.key
+*.pem
+*.cer
+*.crt
+.env
+.env.*
+gm-tool/GMToolConfig.json
+web-admin/data/
+
+# Archives, backups, logs, and OS files
+*.zip
+*.rar
+*.7z
+*.bak
+*.log
+*.tmp
+Thumbs.db
+Desktop.ini
+.DS_Store

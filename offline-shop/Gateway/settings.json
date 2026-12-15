@@ -1,0 +1,12 @@
+{
+  "ListenUrl": "https://0.0.0.0:7443",
+  "LocalMachineThumbprint": "",
+  "UpstreamHost": "127.0.0.1",
+  "UpstreamPort": 100,
+  "MaxSessions": 200,
+  "MaxServerPayloadBytes": 65535,
+  "MaxClientMessageBytes": 65536,
+  "ConnectTimeoutSeconds": 5,
+  "Testing": false,
+  "Logging": {"LogLevel":{"Default":"Warning","Microsoft.AspNetCore":"Warning"}}
+}

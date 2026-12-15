@@ -1,0 +1,1 @@
+UPDATE dbo.NpcDrop SET npcName='Item-A',gop=123 WHERE di=1;
