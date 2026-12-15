@@ -91,20 +91,30 @@ switch($Mode){
  'Setup'{
   if($taskSvc -and $taskSvc.State -eq 'Running'){throw 'Stop only Nage9OfflineShop before rerunning setup. Retained shops close when the Gateway stops.'}
   Assert-GatewayAppManifest $taskRoot
-  # Resolve the key and grant every ACL BEFORE creating the service or writing
-  # settings.json, so a key/ACL failure leaves no half-configured service.
+  # Validate the TLS private key file BEFORE creating the service.
+  # Windows only maps NT SERVICE\Nage9OfflineShop (S-1-5-80-...) after the service
+  # exists in SCM, so create the service first and roll it back if ACL setup fails.
   $taskKeyFile=Get-TlsPrivateKeyFile $taskCert
   if(-not (Test-Path -LiteralPath $taskKeyFile -PathType Leaf)){throw ('TLS private key file was not found: '+$taskKeyFile)}
-  $taskSid='*'+(Get-GatewayServiceSid $taskService)
-  # icacls edits only the DACL (the PowerShell ACL cmdlets also rewrite the owner
-  # of SYSTEM-owned MachineKeys files and fail on PowerShell 5.1).
-  & icacls.exe $taskKeyFile /grant ($taskSid+':(R)') | Out-Null
-  if($LASTEXITCODE){throw 'TLS private key permission failed'}
-  & icacls.exe $taskRoot /grant ($taskSid+':(OI)(CI)(RX)') /T | Out-Null
-  if($LASTEXITCODE){throw 'Gateway folder permission failed'}
+  $taskCreatedNow=$false
   if(-not $taskSvc){
    $taskCreated=Invoke-CimMethod -ClassName Win32_Service -MethodName Create -Arguments @{Name=$taskService;DisplayName='N-age Offline Shop Gateway (TEST)';PathName=$taskBinary;ServiceType=[byte]16;ErrorControl=[byte]1;StartMode='Manual';DesktopInteract=$false;StartName=$taskAccount}
    if($taskCreated.ReturnValue -ne 0){throw ('Gateway service creation failed: '+$taskCreated.ReturnValue)}
+   $taskCreatedNow=$true
+  }
+  try{
+   # icacls edits only the DACL (the PowerShell ACL cmdlets also rewrite the owner
+   # of SYSTEM-owned MachineKeys files and fail on PowerShell 5.1).
+   & icacls.exe $taskKeyFile /grant ($taskAccount+':(R)') | Out-Null
+   if($LASTEXITCODE){throw 'TLS private key permission failed'}
+   & icacls.exe $taskRoot /grant ($taskAccount+':(OI)(CI)(RX)') /T | Out-Null
+   if($LASTEXITCODE){throw 'Gateway folder permission failed'}
+  }catch{
+   if($taskCreatedNow){
+    $taskRollback=Get-CimInstance Win32_Service -Filter "Name='$taskService'" -ErrorAction SilentlyContinue
+    if($taskRollback){try{[void](Invoke-CimMethod -InputObject $taskRollback -MethodName Delete)}catch{}}
+   }
+   throw
   }
   if(Test-Path -LiteralPath $taskSettingsPath){$taskBackup=Join-Path $taskRoot ('settings.before-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N').Substring(0,6)+'.json');Copy-Item -LiteralPath $taskSettingsPath -Destination $taskBackup}
   $taskConfig | ConvertTo-Json | Set-Content -LiteralPath $taskSettingsPath -Encoding UTF8
