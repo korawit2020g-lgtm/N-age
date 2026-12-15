@@ -12,7 +12,7 @@
 | `Nage9-GMTool-3.3` | `3.3.1.0` | `Nage9-GMTool.exe` / `GMToolConfig.exe` | `d159459c136ee075b814dc7768a3dd1924f4f70d3eca0fdaae7e6359bc443137` |
 | `Nage9-Player-Registration-v1` | `1.0.1.0` | `Nage9-Register.exe` | `b939586238fa3835d9338eebb93aab618341c722613ffa5de89b58e75c5084a3` |
 | `Nage9-Offline-Shop-Lab` / `Nage9-OfflineShop-Fix-v2` | `0.1.2.0` | `NageOfflineShopGateway.exe` | `d478b94cf57df75729225289226556e0ba0c66e1ac7d9d14fead97db1dc0f5b3` |
-| `Nage9-Offline-Shop-Lab` / `Nage9-OfflineShop-Fix-v2` | `0.1.2.0` | `Nage9-Offline-Shop.exe` | `80585ea6ec4518401e521b8616c8c000c1a1fab0dfdc25501895cf2c0a1093ce` |
+| `Nage9-Offline-Shop-Lab` / `Nage9-OfflineShop-Fix-v2` | `0.1.2.0` | `Nage9-Offline-Shop.exe` | `7fba60e6af8037de2f7854e6574b174067d61e976518a5e57676dabb4f0b95b8` |
 
 ---
 
@@ -69,7 +69,7 @@
 คลิกขวา `C:\N-age\Nage9-Player-Registration-v1\Server\2-Export-Player-Config.cmd` → **Run as administrator**
 - จะได้โฟลเดอร์ `C:\N-age\Nage9-Player-Registration-v1\Server\Player-Config\` ที่มี:
   - `Nage9-Register.json` (พร้อม IP ใหม่ + `CertificateSha256` จริง)
-  - `Nage9-Offline-Shop.json` (พร้อม IP ใหม่ + `CertificateSha256` จริง)
+  - `Nage9-Offline-Shop.json` (พร้อม IP ใหม่ + `CertificateSha256` จริง; หากเปลี่ยน IP หรือแพตช์ `N-Age-Play.exe` เพิ่ม ให้ระบุ `"GameSha256": "<SHA256 ของ N-Age-Play.exe โหมดร้านออฟไลน์>"` ด้วย)
   - `Nage9-Web-Server.cer`
 
 ### ขั้นที่ 6: ทดสอบจริงด้วย 2 ไอดีทดสอบก่อนแจกผู้เล่น
