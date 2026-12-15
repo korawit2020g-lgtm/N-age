@@ -26,8 +26,8 @@ foreach($taskName in @('Manage-Gateway.ps1','Export-Test-Characters.ps1')){
 Test-Check ($taskManageText -notmatch '(?i)\b(Get|Set)-Acl\b') 'Key ACL uses icacls (DACL only), never Get-Acl/Set-Acl owner rewrites'
 Test-Check ($taskManageText -notmatch '(?i)PathName\s+-cne') 'Service PathName comparison is case-insensitive'
 Test-Check ($taskManageText -match 'ECDsaCertificateExtensions') 'ECDSA TLS keys are supported'
-$taskAclAt=$taskManageText.IndexOf('TLS private key permission failed');$taskCreateAt=$taskManageText.IndexOf('-MethodName Create');$taskSettingsAt=$taskManageText.IndexOf('ConvertTo-Json | Set-Content -LiteralPath $taskSettingsPath')
-Test-Check ($taskAclAt -gt 0 -and $taskAclAt -lt $taskCreateAt -and $taskAclAt -lt $taskSettingsAt) 'Key resolution and ACL grant happen before service creation and settings write'
+$taskKeyAt=$taskManageText.IndexOf('Get-TlsPrivateKeyFile $taskCert');$taskCreateAt=$taskManageText.IndexOf('-MethodName Create');$taskAclAt=$taskManageText.IndexOf('TLS private key permission failed');$taskRollbackAt=$taskManageText.IndexOf('-MethodName Delete');$taskSettingsAt=$taskManageText.IndexOf('ConvertTo-Json | Set-Content -LiteralPath $taskSettingsPath')
+Test-Check ($taskKeyAt -gt 0 -and $taskKeyAt -lt $taskCreateAt -and $taskCreateAt -lt $taskAclAt -and $taskAclAt -lt $taskRollbackAt -and $taskRollbackAt -lt $taskSettingsAt) 'Key resolution precedes service creation, ACL grant runs with service rollback on failure, and settings write happens after ACL grant'
 Test-Check ($taskManageText -match "Get-NetFirewallRule -Name 'Nage9-OfflineShop-\*'" -and $taskManageText -match 'Remove-NetFirewallRule') 'Stale old-port firewall rules are removed on port change'
 $taskShowSid=@(& sc.exe showsid Nage9OfflineShop 2>$null | Where-Object {$_ -match 'S-1-5-80-[0-9-]+'} | ForEach-Object {$Matches[0]})
 if($taskShowSid.Count -eq 1){Test-Check ((Get-GatewayServiceSid 'Nage9OfflineShop') -eq $taskShowSid[0]) 'Computed service SID matches sc.exe showsid before the service exists'}
