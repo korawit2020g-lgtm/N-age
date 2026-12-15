@@ -15,13 +15,15 @@ public static class WebApi
     {
         var c=f.HttpContext;
         if(!c.Request.HasJsonContentType())throw new ApiError(415,"กรุณาส่งข้อมูลแบบ JSON");
-        if(c.Request.Headers.Origin.ToString()!=c.Request.Scheme+"://"+c.Request.Host.Value)throw new ApiError(403,"Origin ไม่ตรงกับเว็บไซต์");
+        if(!string.Equals(c.Request.Headers.Origin.ToString(),c.Request.Scheme+"://"+c.Request.Host.Value,StringComparison.OrdinalIgnoreCase))throw new ApiError(403,"Origin ไม่ตรงกับเว็บไซต์");
         await c.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(c);return await next(f);
     }
     public static void Map(WebApplication app)
     {
         var db=app.Services.GetRequiredService<Db>();var s=app.Services.GetRequiredService<WebSettings>();var hasher=app.Services.GetRequiredService<PasswordHasher<AdminUser>>();
         var root=Path.Combine(AppContext.BaseDirectory,"pages");
+        // One precomputed dummy hash: every non-verifying branch runs exactly one PBKDF2 verify.
+        var dummyHash=hasher.HashPassword(null!,"unavailable-account-"+Guid.NewGuid().ToString("N"));
         ContentWebApi.Map(app,db);
         app.MapGet("/",async c=>{c.Response.ContentType="text/html; charset=utf-8";await c.Response.SendFileAsync(Path.Combine(root,"register.html"));});
         app.MapGet("/admin/login",async c=>{c.Response.ContentType="text/html; charset=utf-8";await c.Response.SendFileAsync(Path.Combine(root,"login.html"));});
@@ -32,12 +34,25 @@ public static class WebApi
         app.MapPost("/api/admin/login",async(LoginRequest r,HttpContext c)=>
         {
             if(r.UserName==null||r.UserName.Length>32||r.Password==null||r.Password.Length>128)throw new ApiError(400,"ชื่อหรือรหัสไม่ถูกต้อง");
-            var u=await db.FindAdmin(r.UserName);bool valid=false;
-            if(u!=null&&u.Enabled&&!(u.LockedUntil>DateTime.UtcNow))valid=hasher.VerifyHashedPassword(u,u.PasswordHash,r.Password)!=PasswordVerificationResult.Failed;
-            else if(u==null){var dummy=hasher.HashPassword(null!,"unavailable-account");hasher.VerifyHashedPassword(null!,dummy,r.Password);}
             using var con=await db.Open();
-            if(!valid){if(u!=null){using var fail=Db.Cmd(con,$"UPDATE {db.W}AdminUsers SET FailedLogins=FailedLogins+1,LockedUntil=CASE WHEN FailedLogins+1>=5 THEN DATEADD(minute,15,GETUTCDATE()) ELSE LockedUntil END WHERE Id=@id",null,Db.P("@id",u.Id,SqlDbType.Int));await fail.ExecuteNonQueryAsync();}throw new ApiError(401,"ชื่อหรือรหัสไม่ถูกต้อง หรือบัญชีถูกพักการเข้าสู่ระบบชั่วคราว");}
-            using(var ok=Db.Cmd(con,$"UPDATE {db.W}AdminUsers SET FailedLogins=0,LockedUntil=NULL WHERE Id=@id",null,Db.P("@id",u!.Id,SqlDbType.Int)))await ok.ExecuteNonQueryAsync();
+            var u=await db.FindAdmin(r.UserName,c:con);bool locked=false;
+            if(u!=null){using var lq=Db.Cmd(con,$"SELECT CASE WHEN LockedUntil>GETUTCDATE() THEN 1 ELSE 0 END FROM {db.W}AdminUsers WHERE Id=@id",null,Db.P("@id",u.Id,SqlDbType.Int));locked=Convert.ToInt32(await lq.ExecuteScalarAsync())==1;}
+            bool valid=false;
+            if(u!=null&&u.Enabled&&!locked)valid=hasher.VerifyHashedPassword(u,u.PasswordHash,r.Password)!=PasswordVerificationResult.Failed;
+            else hasher.VerifyHashedPassword(null!,dummyHash,r.Password);
+            if(valid)
+            {
+                // Atomic success gate: only clears counters if the account is still enabled, unchanged and not locked by a concurrent attempt.
+                using var ok=Db.Cmd(con,$"UPDATE {db.W}AdminUsers SET FailedLogins=0,LockedUntil=NULL WHERE Id=@id AND Enabled=1 AND SecurityStamp=@stamp AND (LockedUntil IS NULL OR LockedUntil<=GETUTCDATE())",null,Db.P("@id",u!.Id,SqlDbType.Int),Db.P("@stamp",u.Stamp,SqlDbType.VarChar,64));
+                valid=await ok.ExecuteNonQueryAsync()==1;
+            }
+            else if(u!=null)
+            {
+                // Single atomic UPDATE: never extends/increments while still locked; an expired lock restarts the count at 1.
+                using var fail=Db.Cmd(con,$"UPDATE {db.W}AdminUsers SET FailedLogins=CASE WHEN LockedUntil IS NOT NULL THEN 1 ELSE FailedLogins+1 END,LockedUntil=CASE WHEN (CASE WHEN LockedUntil IS NOT NULL THEN 1 ELSE FailedLogins+1 END)>=5 THEN DATEADD(minute,15,GETUTCDATE()) ELSE NULL END WHERE Id=@id AND (LockedUntil IS NULL OR LockedUntil<=GETUTCDATE())",null,Db.P("@id",u.Id,SqlDbType.Int));
+                await fail.ExecuteNonQueryAsync();
+            }
+            if(!valid||u==null)throw new ApiError(401,"ชื่อหรือรหัสไม่ถูกต้อง หรือบัญชีถูกพักการเข้าสู่ระบบชั่วคราว");
             var identity=new ClaimsIdentity(new[]{new Claim(ClaimTypes.NameIdentifier,u.Id.ToString()),new Claim(ClaimTypes.Name,u.UserName),new Claim(ClaimTypes.Role,u.Role),new Claim("stamp",u.Stamp),new Claim("issued",DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString())},CookieAuthenticationDefaults.AuthenticationScheme);
             await c.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,new ClaimsPrincipal(identity),new AuthenticationProperties{IsPersistent=false});return Results.Ok(new{message="เข้าสู่ระบบแล้ว"});
         }).AddEndpointFilter(Csrf).RequireRateLimiting("login");
@@ -69,7 +84,7 @@ public static class WebApi
     }
     static async Task SaveAdmin(int? id,AdminChange r,HttpContext ctx,Db db,PasswordHasher<AdminUser> hasher)
     {
-        Db.Reason(r.Reason);if(!Regex.IsMatch(r.UserName??"",@"^[A-Za-z0-9_]{3,32}$")||r.Role is not("owner" or "editor" or "viewer"))throw new ApiError(400,"ชื่อหรือสิทธิ์แอดมินไม่ถูกต้อง");
+        Db.Reason(r.Reason);if(!Regex.IsMatch(r.UserName??"",@"\A[A-Za-z0-9_]{3,32}\z")||r.Role is not("owner" or "editor" or "viewer"))throw new ApiError(400,"ชื่อหรือสิทธิ์แอดมินไม่ถูกต้อง");
         if(id==null||!string.IsNullOrEmpty(r.Password))if(r.Password==null||r.Password.Length<12||r.Password.Length>128)throw new ApiError(400,"รหัสแอดมินต้องยาว 12–128 ตัว");
         using var c=await db.Open();using var tx=c.BeginTransaction(IsolationLevel.Serializable);
         try
@@ -85,6 +100,6 @@ public static class WebApi
             var hash=string.IsNullOrEmpty(r.Password)?before!.PasswordHash:hasher.HashPassword(null!,r.Password);
             using var save=Db.Cmd(c,id==null?$"INSERT {db.W}AdminUsers(UserName,PasswordHash,Role,Enabled,SecurityStamp) VALUES(@name,@hash,@role,@enabled,@stamp)":$"UPDATE {db.W}AdminUsers SET UserName=@name,PasswordHash=@hash,Role=@role,Enabled=@enabled,SecurityStamp=@stamp,FailedLogins=0,LockedUntil=NULL WHERE Id=@id",tx,Db.P("@id",id??0,SqlDbType.Int),Db.P("@name",r.UserName,SqlDbType.VarChar,32),Db.P("@hash",hash,SqlDbType.NVarChar,512),Db.P("@role",r.Role,SqlDbType.VarChar,16),Db.P("@enabled",r.Enabled,SqlDbType.Bit),Db.P("@stamp",Guid.NewGuid().ToString("N"),SqlDbType.VarChar,64));await save.ExecuteNonQueryAsync();
             await db.Audit(c,tx,Current(ctx),id==null?"webadmin.create":"webadmin.update",r.UserName!,r.Reason,before==null?null:new{before.Id,before.UserName,before.Role,before.Enabled},new{r.UserName,r.Role,r.Enabled,passwordChanged=!string.IsNullOrEmpty(r.Password)});tx.Commit();
-        }catch{tx.Rollback();throw;}
+        }catch{try{tx.Rollback();}catch{}throw;}
     }
 }

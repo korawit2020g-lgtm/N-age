@@ -1,0 +1,1 @@
+ALTER TABLE dbo.npcinfo ALTER COLUMN norm_drop int NOT NULL;

@@ -172,7 +172,10 @@ public sealed partial class Db(IDbSettings s)
                 var ids = await AccountIds(c, tx, id);
                 if (ids.Count != 1) throw new ApiError(409, "ยังยืนยันบัญชีเจ้าของไม่ได้ ต้องหยุดเซิร์ฟเวอร์เกมก่อนแก้ตัวละครนี้");
                 if (online.Any(x => Convert.ToInt32(x["propid"]) == ids[0])) throw new ApiError(409, "บัญชีนี้ออนไลน์อยู่ ให้ออกจากเกมก่อน");
-                if (before["glogout"] is not DateTime logout || logout > DateTime.Now.AddSeconds(-30) || before["glogin"] is DateTime login && login > logout)
+                // Compare against SQL Server time (same clock that wrote glogout), not the
+                // web/GM host clock, so clock skew or timezone differences cannot bypass the guard.
+                using var settled = Cmd(c, $"SELECT CASE WHEN glogout IS NOT NULL AND (glogin IS NULL OR glogin<=glogout) AND glogout<=DATEADD(second,-30,GETDATE()) THEN 1 ELSE 0 END FROM {G}CharInfo WHERE charPropID=@id", tx, P("@id", id, SqlDbType.Int));
+                if (before["glogout"] is not DateTime || Convert.ToInt32(await settled.ExecuteScalarAsync()) != 1)
                     throw new ApiError(409, "ต้องออกจากเกมและรออย่างน้อย 30 วินาที หรือหยุดเซิร์ฟเวอร์ก่อนแก้");
             }
             if (r.Group == "location")
@@ -187,7 +190,7 @@ public sealed partial class Db(IDbSettings s)
             var after = await Character(id, c, tx);
             await Audit(c, tx, a, "character." + r.Group, id.ToString(), r.Reason.Trim(), before, after); tx.Commit();
         }
-        catch { tx.Rollback(); throw; }
+        catch { try { tx.Rollback(); } catch { } throw; }
     }
     public async Task<List<Dictionary<string, object?>>> Gms(SqlConnection? c = null, SqlTransaction? tx = null)
     {
@@ -226,7 +229,9 @@ public sealed partial class Db(IDbSettings s)
                 Dictionary<string, object?>? template = null;
                 if (id == null)
                 {
-                    template = rows.SingleOrDefault(x => Convert.ToInt32(x["mpropid"]) == r.TemplateId);
+                    var templates = rows.Where(x => Convert.ToInt32(x["mpropid"]) == r.TemplateId).ToList();
+                    if (templates.Count > 1) throw new ApiError(409, "GM ต้นแบบมีรหัสซ้ำ กรุณาเลือกต้นแบบอื่น");
+                    template = templates.Count == 1 ? templates[0] : null;
                     if (template == null) throw new ApiError(400, "ต้องเลือก GM ต้นแบบที่มีอยู่จริง เพื่อไม่เดาค่าสิทธิ์");
                     var occupied = rows.Select(x => Convert.ToInt32(x["mpropid"])).ToHashSet();
                     var validIds = occupied.Where(x => x > 0 && x < 100000).ToArray();
@@ -244,12 +249,14 @@ public sealed partial class Db(IDbSettings s)
                         P("@id", id, SqlDbType.Int), P("@login", r.Login, SqlDbType.VarChar, 15), P("@password", r.Password, SqlDbType.VarChar, 15));
                     if (await update.ExecuteNonQueryAsync() != 1) throw new ApiError(409, "แก้ GM ไม่สำเร็จ");
                 }
-                var after = (await Gms(c, tx)).Single(x => Convert.ToInt32(x["mpropid"]) == id);
+                var afterRows = (await Gms(c, tx)).Where(x => Convert.ToInt32(x["mpropid"]) == id).ToList();
+                if (afterRows.Count != 1) throw new ApiError(409, "รหัส GM ไม่เป็นเอกลักษณ์หลังบันทึก จึงยกเลิกการเปลี่ยน");
+                var after = afterRows[0];
                 await Audit(c, tx, a, before == null ? "gm.create" : "gm.update", id.ToString()!, r.Reason, before, new { account = after, passwordChanged = !string.IsNullOrEmpty(r.Password), template = template?["mpropid"] });
             }
             if (s.GameRunning()) throw new ApiError(409, "เกมเริ่มทำงานระหว่างแก้ GM จึงยกเลิกการเปลี่ยน");
             tx.Commit();
         }
-        catch { tx.Rollback(); throw; }
+        catch { try { tx.Rollback(); } catch { } throw; }
     }
 }

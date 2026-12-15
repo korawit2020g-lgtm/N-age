@@ -42,13 +42,25 @@ Check(shortFrames.Feed(new byte[]{1,0}).Count==0&&shortFrames.Count==1,"one-byte
 Check(shortFrames.Feed(new byte[]{0xab}.Concat(success).ToArray()).SequenceEqual(new[]{true})&&shortFrames.Count==3&&shortFrames.LastOpcode==0x2a7e,"short native frames preserve alignment of a following exact shop ACK");
 var clock=new TestClock();var history=new ClosedSessionHistory(clock);
 GatewaySessionStatus ClosedStatus()=>new("safe-id","closed",false,true,false,clock.GetUtcNow(),null,clock.GetUtcNow(),"upstream-eof",3,4,2,"2A82");
-for(int n=0;n<=ClosedSessionHistory.Capacity;n++)history.Remember(n.ToString("X64"),ClosedStatus());
+for(int n=0;n<=ClosedSessionHistory.Capacity;n++)history.Remember(n.ToString("X64"),ClosedStatus(),"owner"+n);
 Check(history.Count==1000,"closed-session history remains bounded at 1000 entries");
 Check(history.Find(0.ToString("X64"))==null&&history.Find(1000.ToString("X64"))!=null,"history cap removes oldest diagnostics while retaining newest");
 clock.Advance(TimeSpan.FromMinutes(15)-TimeSpan.FromTicks(1));
 Check(history.Find(1000.ToString("X64"))?.CloseReason=="upstream-eof","closed diagnostics survive until the 15-minute boundary");
 clock.Advance(TimeSpan.FromTicks(1));
 Check(history.Find(1000.ToString("X64"))==null&&history.Count==0,"closed diagnostics expire at 15 minutes");
+var flood=new ClosedSessionHistory(clock);
+GatewaySessionStatus RetainedStatus()=>ClosedStatus() with{DetachedUtc=clock.GetUtcNow(),CloseReason="shop-close-ack"};
+flood.Remember("VICTIM-RETAINED",RetainedStatus(),"203.0.113.1");
+flood.Remember("VICTIM-ORDINARY",ClosedStatus(),"203.0.113.1");
+for(int n=0;n<ClosedSessionHistory.Capacity*3;n++)flood.Remember("FLOOD"+n,ClosedStatus(),"198.51.100.9");
+Check(flood.Count==ClosedSessionHistory.PerOwnerCapacity+2,"one address cannot hold more than its per-address ordinary tombstone budget");
+Check(flood.Find("VICTIM-ORDINARY")!=null&&flood.Find("VICTIM-RETAINED")!=null,"single-address open/close flood cannot evict other owners' closed diagnostics");
+Check(flood.Find("FLOOD0")==null&&flood.Find("FLOOD"+(ClosedSessionHistory.Capacity*3-1))!=null,"per-address cap evicts that address's own oldest tombstones");
+for(int n=0;n<ClosedSessionHistory.Capacity*2;n++)flood.Remember("SPREAD"+n,ClosedStatus(),"spread-"+n);
+Check(flood.Count==ClosedSessionHistory.Capacity&&flood.Find("VICTIM-RETAINED")!=null,"many-address flood evicts ordinary tombstones before retained-shop diagnostics");
+clock.Advance(ClosedSessionHistory.Retention);
+Check(flood.Count==0,"retained and ordinary diagnostics both expire at the retention boundary");
 
 var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();
 int port=((IPEndPoint)listener.LocalEndpoint).Port;
@@ -61,10 +73,10 @@ try
     string url=app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
     using var http=new HttpClient{BaseAddress=new Uri(url)};
     var hub=app.Services.GetRequiredService<SessionHub>();
-    async Task<(ClientWebSocket ws,TcpClient peer,string token)> Connect()
+    async Task<(ClientWebSocket ws,TcpClient peer,string token)> Connect(string? at=null)
     {
         var accept=listener.AcceptTcpClientAsync(ct).AsTask();var ws=new ClientWebSocket();sockets.Add(ws);
-        await ws.ConnectAsync(new Uri(url.Replace("http:","ws:",StringComparison.Ordinal)+"/tunnel"),ct);
+        await ws.ConnectAsync(new Uri((at??url).Replace("http:","ws:",StringComparison.Ordinal)+"/tunnel"),ct);
         var peer=await accept;peer.NoDelay=true;peers.Add(peer);
         var ready=await Text(ws);
         Check(ready["type"]!.ToString()=="ready"&&ready["token"]!.ToString().Length==43,"connection gets its own one-time ready bearer token");
@@ -85,15 +97,22 @@ try
         do{r=await ws.ReceiveAsync(b,ct);memory.Write(b,0,r.Count);}while(!r.EndOfMessage);
         return(r.MessageType,memory.ToArray());
     }
-    async Task<HttpResponseMessage> Request(string path,string token,HttpMethod? method=null)
+    async Task<HttpResponseMessage> Request(string path,string token,HttpMethod? method=null,HttpClient? via=null)
     {
         using var request=new HttpRequestMessage(method??HttpMethod.Get,path);request.Headers.Authorization=new AuthenticationHeaderValue("Bearer",token);
-        return await http.SendAsync(request,ct);
+        return await (via??http).SendAsync(request,ct);
     }
-    async Task<JsonNode> Status(string token)
+    async Task<JsonNode> Status(string token,HttpClient? via=null)
     {
-        using var response=await Request("/session/status",token);Check(response.IsSuccessStatusCode,"own token authorizes only own status");
+        using var response=await Request("/session/status",token,null,via);Check(response.IsSuccessStatusCode,"own token authorizes only own status");
         return JsonNode.Parse(await response.Content.ReadAsStringAsync(ct))!;
+    }
+    async Task<HttpStatusCode> RawTunnel(HttpClient via)
+    {
+        using var capped=new HttpRequestMessage(HttpMethod.Get,"/tunnel");
+        capped.Headers.TryAddWithoutValidation("Connection","Upgrade");capped.Headers.TryAddWithoutValidation("Upgrade","websocket");
+        capped.Headers.TryAddWithoutValidation("Sec-WebSocket-Version","13");capped.Headers.TryAddWithoutValidation("Sec-WebSocket-Key",Convert.ToBase64String(new byte[16]));
+        using var response=await via.SendAsync(capped,ct);return response.StatusCode;
     }
     async Task SendControl(ClientWebSocket ws)=>await ws.SendAsync(Encoding.UTF8.GetBytes("{\"type\":\"detach\"}"),WebSocketMessageType.Text,true,ct);
     async Task Eof(TcpClient peer,string description)
@@ -182,12 +201,57 @@ try
     var malformed=await Connect();await malformed.peer.GetStream().WriteAsync(new byte[]{65,0},ct);await Eof(malformed.peer,"oversized native frame closes its tunnel within bounds");await Until(()=>hub.Count==0);
     Check((await Status(malformed.token))["closeReason"]!.ToString()=="native-frame-invalid","invalid native frame diagnostics remain available after close");
     var textBound=await Connect();await textBound.ws.SendAsync(Encoding.UTF8.GetBytes(new string('x',1025)),WebSocketMessageType.Text,true,ct);await Eof(textBound.peer,"oversized control message closes only its own upstream");await Until(()=>hub.Count==0);
+    Check((await Status(textBound.token))["closeReason"]!.ToString()=="client-protocol-error","client protocol violations record a distinct close reason");
+    var badJson=await Connect();await badJson.ws.SendAsync(Encoding.UTF8.GetBytes("{not json"),WebSocketMessageType.Text,true,ct);await Eof(badJson.peer,"malformed control JSON closes its tunnel");await Until(()=>hub.Count==0);
+    Check((await Status(badJson.token))["closeReason"]!.ToString()=="client-protocol-error","malformed control JSON is reported as a client protocol error");
+    var spin=await Connect();
+    for(int n=0;n<=GatewaySession.MaxEmptyFragments+1&&spin.ws.State==WebSocketState.Open;n++){try{await spin.ws.SendAsync(Array.Empty<byte>(),WebSocketMessageType.Binary,false,ct);}catch(WebSocketException){break;}}
+    await Eof(spin.peer,"endless empty non-final fragments are bounded");await Until(()=>hub.Count==0);
+    Check((await Status(spin.token))["closeReason"]!.ToString()=="client-protocol-error","empty fragment spin is reported as a client protocol error");
     var oversized=await Connect();await oversized.ws.SendAsync(new byte[768],WebSocketMessageType.Binary,false,ct);
     var acceptedPart=new byte[768];await oversized.peer.GetStream().ReadExactlyAsync(acceptedPart,ct);
     await oversized.ws.SendAsync(new byte[768],WebSocketMessageType.Binary,true,ct);await Eof(oversized.peer,"oversized fragmented client message closes rather than buffering without bound");await Until(()=>hub.Count==0);
     var online=await Connect();var retained=await Connect();await Arm(retained);await SendControl(retained.ws);await Text(retained.ws);
     await app.StopAsync(ct);await Eof(online.peer,"service stop closes attached native sockets");await Eof(retained.peer,"service stop closes retained native sockets");Check(hub.Count==0,"service stop removes every bearer/session reservation");
     Check(hub.Status("Bearer "+online.token)?.CloseReason=="gateway-stopping"&&hub.Status("Bearer "+retained.token)?.CloseReason=="gateway-stopping","service stop records its reason for attached and retained owners");
+
+    // Per-address attached-tunnel budget and first-message idle timeout.
+    var limited=new GatewaySettings{Testing=true,ListenUrl="http://127.0.0.1:0",UpstreamPort=port,MaxSessions=10,MaxSessionsPerAddress=2,FirstMessageTimeoutSeconds=1,MaxClientMessageBytes=1024,MaxServerPayloadBytes=64};
+    Reject(()=>new GatewaySettings{Testing=true,ListenUrl="http://127.0.0.1:0",MaxSessionsPerAddress=0}.Validate(),"per-address tunnel limit must be positive");
+    Reject(()=>new GatewaySettings{Testing=true,ListenUrl="http://127.0.0.1:0",FirstMessageTimeoutSeconds=0}.Validate(),"first-message timeout must be positive");
+    Check(new GatewaySettings().MaxSessionsPerAddress==8&&new GatewaySettings().FirstMessageTimeoutSeconds==30,"production defaults bound per-address tunnels and idle first messages");
+    await using(var app2=GatewayApplication.Build(limited))
+    {
+        await app2.StartAsync(ct);
+        string url2=app2.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+        using var http2=new HttpClient{BaseAddress=new Uri(url2)};var hub2=app2.Services.GetRequiredService<SessionHub>();
+        Check(SessionHub.AddressKey(IPAddress.Parse("::ffff:127.0.0.1"))=="127.0.0.1"&&SessionHub.AddressKey(IPAddress.Parse("2001:db8:1:2:aaaa::1"))==SessionHub.AddressKey(IPAddress.Parse("2001:db8:1:2:bbbb::9")),"address budget normalizes mapped IPv4 and groups IPv6 /64");
+        var idleTunnel=await Connect(url2);
+        await Eof(idleTunnel.peer,"tunnel without any client message is closed by the first-message timeout");await Until(()=>hub2.Count==0);
+        Check((await Status(idleTunnel.token,http2))["closeReason"]!.ToString()=="client-idle-timeout","idle tunnel records its timeout reason");
+        Check(hub2.AddressCount("127.0.0.1")==0,"idle timeout releases the per-address reservation");
+        async Task<(ClientWebSocket ws,TcpClient peer,string token)> Active()
+        {
+            var s=await Connect(url2);await s.ws.SendAsync(new byte[]{0x5a},WebSocketMessageType.Binary,true,ct);
+            var one=new byte[1];await s.peer.GetStream().ReadExactlyAsync(one,ct);Check(one[0]==0x5a,"first client message reaches upstream and disarms idle timeout");return s;
+        }
+        var first=await Active();var second=await Active();
+        Check(hub2.AddressCount("127.0.0.1")==2,"per-address budget counts attached tunnels");
+        Check(await RawTunnel(http2)==HttpStatusCode.TooManyRequests,"per-address limit rejects another tunnel from the same client");
+        Check(!listener.Pending(),"per-address refusal opens no extra native socket");
+        await Task.Delay(1300,ct);
+        Check((await Status(second.token,http2))["state"]!.ToString()=="attached","tunnel that sent its first message survives the idle timeout");
+        await first.peer.GetStream().WriteAsync(Frame(0x2a7e),ct);await Message(first.ws);
+        await Until(()=>hub2.Find("Bearer "+first.token)?.Status().ShopActive==true);
+        await SendControl(first.ws);Check((await Text(first.ws))["type"]!.ToString()=="detached","limited gateway still retains a detached shop");
+        await Until(()=>hub2.AddressCount("127.0.0.1")==1);
+        var third=await Active();
+        Check(hub2.Count==3&&hub2.AddressCount("127.0.0.1")==2,"retained shops do not consume the per-address attached budget");
+        third.ws.Abort();await Eof(third.peer,"aborted limited tunnel closes upstream");await Until(()=>hub2.AddressCount("127.0.0.1")==1);
+        Check(hub2.Count==2,"closing a tunnel releases its global and per-address reservations");
+        await app2.StopAsync(ct);
+        Check(hub2.Count==0&&hub2.AddressCount("127.0.0.1")==0,"service stop releases every per-address reservation");
+    }
 
     var report=new{status="PASS",checks=checks.Count,passed=checks,scope="real loopback HTTP/WebSocket and synthetic TCP backend only",nativeGameExecuted=false,sqlReadOrWritten=false,productionTlsPlaytested=false,actualEnginePlaytested=false};
     string output=args.Length>0?Path.GetFullPath(args[0]):Path.Combine(Environment.CurrentDirectory,".staging/offline-shop-gateway-qa.json");

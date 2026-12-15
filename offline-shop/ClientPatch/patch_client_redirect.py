@@ -23,14 +23,16 @@ MAX_CAVE = 0x100
 
 
 def pe_info(data: bytes) -> tuple[int, list[dict]]:
-    if data[:2] != b"MZ":
+    if len(data) < 0x40 or data[:2] != b"MZ":
         raise ValueError("Not a DOS/PE image")
     nt = struct.unpack_from("<I", data, 0x3C)[0]
-    if data[nt:nt + 4] != b"PE\0\0":
+    if nt > len(data) - 24 or data[nt:nt + 4] != b"PE\0\0":
         raise ValueError("Missing PE signature")
     machine, count = struct.unpack_from("<HH", data, nt + 4)
     optsize, characteristics = struct.unpack_from("<HH", data, nt + 20)
     opt = nt + 24
+    if optsize < 72 or opt + optsize > len(data):
+        raise ValueError("Truncated PE optional header")
     if machine != 0x14C or struct.unpack_from("<H", data, opt)[0] != 0x10B:
         raise ValueError("Only the verified x86 PE32 image is supported")
     imagebase = struct.unpack_from("<I", data, opt + 28)[0]
@@ -39,6 +41,8 @@ def pe_info(data: bytes) -> tuple[int, list[dict]]:
         raise ValueError("Expected fixed image base 00400000 without ASLR")
     sections = []
     start = opt + optsize
+    if start + count * 40 > len(data):
+        raise ValueError("Truncated PE section table")
     for index in range(count):
         offset = start + index * 40
         name = data[offset:offset + 8].split(b"\0", 1)[0].decode("ascii", "replace")

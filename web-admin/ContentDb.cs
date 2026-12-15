@@ -78,7 +78,7 @@ public sealed partial class Db
             {count++;ready=!reader.IsDBNull(0)&&ContentWorldConstraint(reader.GetString(0))&&!reader.GetBoolean(1)&&!reader.GetBoolean(2);}
             return count==1&&ready;
         }
-        catch(SqlException e) when(e.Number==208) { return false; }
+        catch(SqlException e) when(e.Number is 208 or 229) { return false; }
     }
     async Task RequireContentBackups(SqlConnection c,SqlTransaction? tx=null,ContentSpec? spec=null)
     { if(!await ContentBackupAvailable(c,tx,spec))throw new ApiError(503,ContentSchemaMessage); }
@@ -332,7 +332,7 @@ public sealed partial class Db
         using var q=Cmd(c,$"SELECT TOP 100 BackupId,Resource,DefinitionId,Actor,Reason,CreatedUtc,RestoredFrom FROM {W}ContentBackups WHERE Resource=@r AND DefinitionId=@id ORDER BY CreatedUtc DESC,BackupId",null,P("@r",resource,SqlDbType.VarChar,8),P("@id",id,SqlDbType.Int));return await Rows(q);
     }
     static void ContentBackupId(string id)
-    { if(id==null||!Regex.IsMatch(id,"^[0-9a-fA-F]{32}$"))throw new ApiError(400,"รหัสข้อมูลสำรองไม่ถูกต้อง"); }
+    { if(id==null||!Regex.IsMatch(id,"\\A[0-9a-fA-F]{32}\\z"))throw new ApiError(400,"รหัสข้อมูลสำรองไม่ถูกต้อง"); }
     sealed record ContentBackupRecord(string Id,string Resource,int DefinitionId,string Actor,string Reason,DateTime CreatedUtc,string? RestoredFrom,ContentRecord Before,ContentRecord After,string[] ChangedFields);
     async Task<ContentBackupRecord> ReadContentBackup(string backupId,SqlConnection c,SqlTransaction? tx=null)
     {

@@ -7,6 +7,8 @@ param(
 $ErrorActionPreference='Stop'
 if($SqlServer -ine '.\NAGE' -and $SqlServer -ine ($env:COMPUTERNAME+'\NAGE')){throw 'Run this on the NAGE SQL server using the local named instance.'}
 if($AdminDatabase -notmatch '^[A-Za-z][A-Za-z0-9_]{0,100}$' -or $AdminDatabase -in @('NAGE','NageMember','master','model','msdb','tempdb')){throw 'Specify the dedicated GMTool Admin database.'}
+# Prefer the copy shipped with gm-tool (gm-tool\sql\ContentSchema.sql, kept identical to web-admin\sql);
+# fall back to the repository layout only when running from a source checkout.
 $taskSchemaPath=Join-Path $PSScriptRoot '..\sql\ContentSchema.sql'
 if(-not (Test-Path -LiteralPath $taskSchemaPath)){$taskSchemaPath=Join-Path $PSScriptRoot '..\..\web-admin\sql\ContentSchema.sql'}
 $taskSchema=Get-Content -LiteralPath $taskSchemaPath -Raw -Encoding UTF8
@@ -29,6 +31,6 @@ try{
         $taskCommand=$taskConnection.CreateCommand();$taskCommand.Transaction=$taskTransaction
         $taskCommand.CommandTimeout=30;$taskCommand.CommandText=$taskSchema
         [void]$taskCommand.ExecuteNonQuery();$taskTransaction.Commit()
-    }catch{$taskTransaction.Rollback();throw}finally{$taskTransaction.Dispose()}
+    }catch{$failure=$_;try{$taskTransaction.Rollback()}catch{};throw $failure}finally{$taskTransaction.Dispose()}
     Write-Output ('Content backup tables are ready in '+$AdminDatabase+'. Owner credentials and game data were not changed.')
 }finally{$taskConnection.Dispose()}

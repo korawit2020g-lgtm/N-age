@@ -49,6 +49,27 @@ try{
     $rolledBack=Get-MapShopFixInventory $fixtureRoot $spec
     Assert-Check (@($rolledBack | Where-Object Patched).Count -eq 0) 'Both earlier atomic writes are rolled back after the injected failure'
     Set-Item -LiteralPath Function:\Set-MapShopFixBytes -Value $originalWriter
+    # Post-write verification failure: the file that failed verification is rolled back too.
+    $script:qaWrites=0
+    function Set-MapShopFixBytes([string]$Path,[byte[]]$Bytes){$script:qaWrites++;if($script:qaWrites -eq 3){$corrupt=[byte[]]$Bytes.Clone();$corrupt[0x1000]=$corrupt[0x1000] -bxor 1;& $originalWriter $Path $corrupt;return};& $originalWriter $Path $Bytes}
+    $message='';try{Invoke-MapShopTimeoutFix $fixtureRoot 'Apply' '' $fixturePackage | Out-Null}catch{$message=$_.Exception.Message}
+    Assert-Check ($message -match 'Post-write verification failed' -and $message -notmatch 'ROLLBACK INCOMPLETE') 'A post-write verification failure is reported and fully rolled back'
+    $rolledBack2=Get-MapShopFixInventory $fixtureRoot $spec
+    Assert-Check (@($rolledBack2 | Where-Object Patched).Count -eq 0) 'The map that failed post-write verification is rolled back as well'
+    # Incomplete rollback: Restore must accept the failed Apply's SHA-verified backup.
+    $script:qaWrites=0
+    function Set-MapShopFixBytes([string]$Path,[byte[]]$Bytes){$script:qaWrites++;if($script:qaWrites -ge 3){throw 'Injected write and rollback failure'};& $originalWriter $Path $Bytes}
+    $message='';try{Invoke-MapShopTimeoutFix $fixtureRoot 'Apply' '' $fixturePackage | Out-Null}catch{$message=$_.Exception.Message}
+    Set-Item -LiteralPath Function:\Set-MapShopFixBytes -Value $originalWriter
+    Assert-Check ($message -match 'ROLLBACK INCOMPLETE' -and $message -match 'Backup: ') 'Incomplete rollback is reported with its backup folder'
+    $partialBackup=[regex]::Match($message,'Backup: (.+)$').Groups[1].Value.Trim()
+    $partialInv=Get-MapShopFixInventory $fixtureRoot $spec
+    Assert-Check (@($partialInv | Where-Object Patched).Count -eq 2) 'Fixture reproduces two maps left patched by an incomplete rollback'
+    $partialManifest=Get-Content -LiteralPath (Join-Path $partialBackup 'backup-manifest.json') -Raw | ConvertFrom-Json
+    Assert-Check ($partialManifest.status -eq 'BackupVerified') 'The failed Apply left an uncommitted BackupVerified backup'
+    $recovered=Invoke-MapShopTimeoutFix $fixtureRoot 'Restore' $partialBackup $fixturePackage
+    $recoveredInv=Get-MapShopFixInventory $fixtureRoot $spec
+    Assert-Check ($recovered.Changed -eq 2 -and $recovered.Patched -eq 0 -and @($recoveredInv | Where-Object Patched).Count -eq 0) 'Restore -BackupPath recovers from a SHA-verified BackupVerified backup after incomplete rollback'
     $applied=Invoke-MapShopTimeoutFix $fixtureRoot 'Apply' '' $fixturePackage
     Assert-Check ($applied.Changed -eq 31 -and $applied.Patched -eq 31) 'Apply patches all 31 literal bracket filenames despite unrelated SQL and other-game processes'
     $backup=Get-MapShopFixBackup $fixturePackage $applied.BackupPath $fixtureRoot $spec
@@ -63,8 +84,11 @@ try{
     Assert-Rejected {Invoke-MapShopTimeoutFix $fixtureRoot 'Restore' $applied.BackupPath $fixturePackage} 'Restore rejects a corrupt backup before touching any current map'
     [IO.File]::WriteAllBytes($backupFile,$original)
     Assert-Rejected {Get-MapShopFixBackup $fixturePackage $applied.BackupPath 'C:\DifferentRoot' $spec} 'Backup is bound to its exact GameRoot'
-    $restored=Invoke-MapShopTimeoutFix $fixtureRoot 'Restore' '' $fixturePackage
+    $corruptFolder=Join-Path (Join-Path $fixturePackage 'backups') ('29991231-235959-'+('f'*32))
+    [void][IO.Directory]::CreateDirectory($corruptFolder);[IO.File]::WriteAllText((Join-Path $corruptFolder 'backup-manifest.json'),'{not json')
+    $restored=Invoke-MapShopTimeoutFix $fixtureRoot 'Restore' '' $fixturePackage 3>$null
     Assert-Check ($restored.Changed -eq 31 -and $restored.Patched -eq 0) 'Restore automatically chooses the latest matching committed backup and restores all 31 files'
+    Assert-Check $true 'A corrupt backup manifest is skipped instead of blocking automatic restore'
     $again=Invoke-MapShopTimeoutFix $fixtureRoot 'Restore' $applied.BackupPath $fixturePackage
     Assert-Check ($again.Changed -eq 0 -and $again.Patched -eq 0) 'Restoring twice is idempotent and reports the actual original state'
     $inventory=Get-MapShopFixInventory $fixtureRoot $spec
@@ -78,7 +102,7 @@ try{
     $mixedManifest=Get-Content -LiteralPath $mixedManifestPath -Raw | ConvertFrom-Json
     $mixedManifest.createdUtc='2000-01-01T00:00:00.0000000Z'
     Write-MapShopFixManifest $mixedManifestPath $mixedManifest
-    $selected=Get-MapShopFixBackup $fixturePackage '' $fixtureRoot $spec
+    $selected=Get-MapShopFixBackup $fixturePackage '' $fixtureRoot $spec 3>$null
     Assert-Check ($selected.Folder -eq $applied.BackupPath) 'Automatic backup selection uses its UTC creation record rather than the random GUID sort order'
     [pscustomobject]@{status='PASS';checks=$checks.Count;passed=$checks;NativeGameExecuted=$false;RealServerModified=$false;SqlOpened=$false;ProcessesStopped=$false;PowerShellVersion=$PSVersionTable.PSVersion.ToString()} | ConvertTo-Json -Depth 5
 } finally {

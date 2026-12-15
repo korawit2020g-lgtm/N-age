@@ -5,9 +5,41 @@ $taskTokens=$null;$taskErrors=$null
 foreach($taskName in @('Manage-Gateway.ps1','Export-Test-Characters.ps1')){
  $taskAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot $taskName),[ref]$taskTokens,[ref]$taskErrors)
  Test-Check ($taskErrors.Count -eq 0) ('PowerShell syntax valid: '+$taskName)
- if($taskName -eq 'Manage-Gateway.ps1'){$taskListenerFunction=$taskAst.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-PlayerListener'},$true)}
- else{$taskInventoryFunction=$taskAst.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-InventorySnapshot'},$true)}
+ if($taskName -eq 'Manage-Gateway.ps1'){
+  $taskListenerFunction=$taskAst.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-PlayerListener'},$true)
+  $taskManageText=$taskAst.Extent.Text
+  foreach($taskFn in @('Get-GatewayServiceSid','Get-TlsPrivateKeyFile','Assert-GatewayAppManifest')){
+   $taskFound=$taskAst.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $taskFn},$true)
+   Test-Check ($null -ne $taskFound) ('Manage-Gateway defines '+$taskFn)
+   Invoke-Expression $taskFound.Extent.Text
+  }
+ }
+ else{
+  $taskInventoryFunction=$taskAst.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-InventorySnapshot'},$true)
+  foreach($taskFn in @('ConvertFrom-SqlText','ConvertFrom-SqlDate','ConvertFrom-SqlInventory')){
+   $taskFound=$taskAst.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $taskFn},$true)
+   Test-Check ($null -ne $taskFound) ('Export-Test-Characters defines '+$taskFn)
+   Invoke-Expression $taskFound.Extent.Text
+  }
+ }
 }
+Test-Check ($taskManageText -notmatch '(?i)\b(Get|Set)-Acl\b') 'Key ACL uses icacls (DACL only), never Get-Acl/Set-Acl owner rewrites'
+Test-Check ($taskManageText -notmatch '(?i)PathName\s+-cne') 'Service PathName comparison is case-insensitive'
+Test-Check ($taskManageText -match 'ECDsaCertificateExtensions') 'ECDSA TLS keys are supported'
+$taskAclAt=$taskManageText.IndexOf('TLS private key permission failed');$taskCreateAt=$taskManageText.IndexOf('-MethodName Create');$taskSettingsAt=$taskManageText.IndexOf('ConvertTo-Json | Set-Content -LiteralPath $taskSettingsPath')
+Test-Check ($taskAclAt -gt 0 -and $taskAclAt -lt $taskCreateAt -and $taskAclAt -lt $taskSettingsAt) 'Key resolution and ACL grant happen before service creation and settings write'
+Test-Check ($taskManageText -match "Get-NetFirewallRule -Name 'Nage9-OfflineShop-\*'" -and $taskManageText -match 'Remove-NetFirewallRule') 'Stale old-port firewall rules are removed on port change'
+$taskShowSid=@(& sc.exe showsid Nage9OfflineShop 2>$null | Where-Object {$_ -match 'S-1-5-80-[0-9-]+'} | ForEach-Object {$Matches[0]})
+if($taskShowSid.Count -eq 1){Test-Check ((Get-GatewayServiceSid 'Nage9OfflineShop') -eq $taskShowSid[0]) 'Computed service SID matches sc.exe showsid before the service exists'}
+else{Test-Check ((Get-GatewayServiceSid 'Nage9OfflineShop') -match '^S-1-5-80(-\d+){5}$') 'Computed service SID has the virtual-account shape'}
+Test-Check ((Get-GatewayServiceSid 'nage9offlineshop') -eq (Get-GatewayServiceSid 'Nage9OfflineShop')) 'Service SID is case-insensitive in the service name'
+$taskEcdsa=[Security.Cryptography.ECDsa]::Create()
+try{
+ $taskRequest=New-Object Security.Cryptography.X509Certificates.CertificateRequest('CN=nage9-qa',$taskEcdsa,[Security.Cryptography.HashAlgorithmName]::SHA256)
+ $taskEcCert=$taskRequest.CreateSelfSigned([DateTimeOffset]::UtcNow.AddMinutes(-5),[DateTimeOffset]::UtcNow.AddMinutes(5))
+ $taskMessage='';try{Get-TlsPrivateKeyFile $taskEcCert|Out-Null}catch{$taskMessage=$_.Exception.Message}
+ Test-Check ($taskMessage -notmatch 'Unsupported|no RSA or ECDSA') 'ECDSA private key is recognized (ephemeral QA key is rejected only as not persisted)'
+}finally{$taskEcdsa.Dispose()}
 Invoke-Expression $taskListenerFunction.Extent.Text
 Invoke-Expression $taskInventoryFunction.Extent.Text
 $taskArea=Join-Path ([IO.Path]::GetTempPath()) ('Nage9-Offline-Deploy-QA-'+[guid]::NewGuid().ToString('N'))
@@ -35,6 +67,24 @@ try{
  Test-Check ($taskSnapshot.Sha256.Length -eq 64 -and $taskSnapshot.Bytes -eq 120) 'Inventory report includes full binary fingerprint'
  $taskRejected=$false;try{Get-InventorySnapshot (New-Object byte[] 61)|Out-Null}catch{$taskRejected=$true}
  Test-Check $taskRejected 'Malformed packed inventory length is rejected'
+ Test-Check ((ConvertFrom-SqlText ([DBNull]::Value)) -eq '' -and $null -eq (ConvertFrom-SqlDate ([DBNull]::Value)) -and $null -eq (ConvertFrom-SqlInventory ([DBNull]::Value))) 'SQL NULL columns do not crash the read-only snapshot'
+ Test-Check ((ConvertFrom-SqlDate ([DateTime]'2026-01-02 03:04:05')) -eq '2026-01-02 03:04:05' -and (ConvertFrom-SqlText ([decimal]12.5)) -eq '12.5' -and (ConvertFrom-SqlInventory $taskInventory).Items.Count -eq 1) 'Non-null SQL values keep their invariant formatting'
+ $taskAppRoot=Join-Path $taskArea 'gw';New-Item -ItemType Directory -Path (Join-Path $taskAppRoot 'app') -Force | Out-Null
+ $taskExeFile=Join-Path $taskAppRoot 'app\NageOfflineShopGateway.exe';[IO.File]::WriteAllBytes($taskExeFile,[byte[]](1,2,3))
+ $taskExeHash=(Get-FileHash -LiteralPath $taskExeFile -Algorithm SHA256).Hash
+ $taskCsv=Join-Path $taskAppRoot 'APP-SHA256.csv'
+ Set-Content -LiteralPath $taskCsv -Value 'Path,Bytes,SHA256' -Encoding ASCII
+ $taskRejected=$false;try{Assert-GatewayAppManifest $taskAppRoot}catch{$taskRejected=$true}
+ Test-Check $taskRejected 'Empty APP-SHA256.csv is rejected before setup changes anything'
+ Set-Content -LiteralPath $taskCsv -Value @('Path,Bytes,SHA256',('app\other.dll,3,'+$taskExeHash)) -Encoding ASCII
+ $taskRejected=$false;try{Assert-GatewayAppManifest $taskAppRoot}catch{$taskRejected=$true}
+ Test-Check $taskRejected 'APP-SHA256.csv without the Gateway EXE is rejected'
+ Set-Content -LiteralPath $taskCsv -Value @('Path,Bytes,SHA256',('app\NageOfflineShopGateway.exe,3,'+$taskExeHash)) -Encoding ASCII
+ Assert-GatewayAppManifest $taskAppRoot
+ Test-Check $true 'Matching APP-SHA256.csv with the Gateway EXE is accepted'
+ [IO.File]::WriteAllBytes($taskExeFile,[byte[]](9))
+ $taskRejected=$false;try{Assert-GatewayAppManifest $taskAppRoot}catch{$taskRejected=$true}
+ Test-Check $taskRejected 'Tampered Gateway EXE fails the app manifest hash'
  [pscustomobject]@{status='PASS';checks=$taskChecks.Count;passed=$taskChecks;ServiceInstalled=$false;FirewallModified=$false;SqlOpened=$false;NativeGameExecuted=$false}|ConvertTo-Json -Depth 4
 }finally{
  $taskAbsolute=[IO.Path]::GetFullPath($taskArea);$taskTemp=[IO.Path]::GetFullPath([IO.Path]::GetTempPath())

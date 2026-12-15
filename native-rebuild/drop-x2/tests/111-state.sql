@@ -1,0 +1,1 @@
+SET NOCOUNT ON; SELECT di,dropid,itemid,CONVERT(varchar(34),CONVERT(binary(16),npcName),1),prob,minMoney,maxMoney,gop FROM dbo.NpcDrop ORDER BY di;

@@ -1,0 +1,1 @@
+UPDATE dbo.NpcDrop SET prob=prob/10 WHERE dropid=1;

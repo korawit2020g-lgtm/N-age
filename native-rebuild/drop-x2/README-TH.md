@@ -40,6 +40,6 @@ Rollback คืน `prob` เดิมตาม backup โดยตรวจท�
 
 ## ผลทดสอบและขอบเขต
 
-ทดสอบ SQL จริง **24 กรณี** บนฐาน QA ที่สร้างใหม่เฉพาะงานใน local SQL Server 2005 Express แล้วลบฐาน QA นั้นหลังจบ ใช้ T-SQL subset ที่ใช้ได้กับ SQL2014 ด้วย ครอบคลุม instance/database/schema guards, scope ว่าง, กลุ่มแชร์/บอส, weights/จำนวน entries, รักษาเงิน, apply ซ้ำ และ optimistic rollback ดู `qa/SQL-QA.json`
+ทดสอบ SQL จริง **31 กรณี** (118 ขั้น SQL) บนฐาน QA ที่สร้างใหม่เฉพาะงานใน local SQL Server 2005 Express แล้วลบฐาน QA นั้นหลังจบ ใช้ T-SQL subset ที่ใช้ได้กับ SQL2014 ด้วย ครอบคลุม instance/database/schema guards, scope ว่าง, กลุ่มแชร์/บอส (รวม `norm_drop` นอกช่วง 0..255 ที่ byte ต่ำชนกลุ่มที่เลือก), weights/จำนวน entries, รักษาเงิน, apply ซ้ำ, optimistic rollback, schema ของ npcinfo/BossQuest ผิดต้องหยุดทันที และการรัน Preview/Apply ซ้ำใน session เดียวกัน ดู `qa/SQL-QA.json` รันซ้ำได้ด้วย `powershell -NoProfile -ExecutionPolicy Bypass -File qa\Run-SQL-QA.ps1` (ค่าเริ่มต้น `.\SQLEXPRESS` เฉพาะเครื่อง local; สคริปต์ปฏิเสธ instance NAGE จริง) ซึ่งสร้างไฟล์ `tests\NN-*.sql` ใหม่จาก SQL หลัก และอัปเดต `results.json`, `SQL-QA.json` และ hash ใน `SOURCE-EVIDENCE.json`
 
 ข้อมูลทดสอบเป็น fixture สังเคราะห์ ไม่ใช่ค่าดรอปของ Server ผู้ใช้ ยังไม่ได้อ่านหรือแก้ฐานเกมจริง และยังไม่อ้างว่า allowlist ของ NPC จริงครบแล้ว การสุ่ม native ใช้ modulo จึงไม่ได้รับรองว่าอัตราที่วัดจากจำนวนครั้งน้อย ๆ จะตรง ×2 พอดี

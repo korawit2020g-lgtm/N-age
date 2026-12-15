@@ -2,8 +2,14 @@
 
 uint32_t NAGE9_SERVER_CALL nage9_server_drop_rng_next(uint32_t *state)
 {
-    const uint32_t old_state = *state;
-    const uint32_t first_state = old_state * UINT32_C(0x10dcd) + UINT32_C(1);
+    uint32_t old_state;
+    uint32_t first_state;
+
+    if (state == 0) {
+        return UINT32_C(0);
+    }
+    old_state = *state;
+    first_state = old_state * UINT32_C(0x10dcd) + UINT32_C(1);
     *state = first_state * UINT32_C(0x10dcd) + UINT32_C(1);
     return (old_state & UINT32_C(0xffff0000)) | (first_state >> 16);
 }

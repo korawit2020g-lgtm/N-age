@@ -19,6 +19,9 @@ try {
  Invoke-NageSql $cn "CREATE DATABASE [$admin] ON (NAME=N'$admin',FILENAME=N'$work\$admin.mdf',SIZE=8MB) LOG ON(NAME=N'${admin}_log',FILENAME=N'$work\$admin.ldf',SIZE=2MB);"
  $schema=Get-Content "$PSScriptRoot\..\sql\AdminSchema.sql" -Raw
  Invoke-NageSql $cn ("USE [$admin];"+$schema)
+ # ContentBackups is required by Grant-AppPermissions.sql (Prepare-Permissions.ps1) and the content editor.
+ $contentSchema=Get-Content "$PSScriptRoot\..\sql\ContentSchema.sql" -Raw
+ Invoke-NageSql $cn ("USE [$admin];"+$contentSchema)
  $game=$names.NAGE;$member=$names.NageMember
  $cols=Get-NageSqlTable $cn "USE [$game];SELECT name FROM sys.columns WHERE object_id=OBJECT_ID('dbo.CharInfo') AND is_identity=0 ORDER BY column_id;"
  $fields=@();$values=@()

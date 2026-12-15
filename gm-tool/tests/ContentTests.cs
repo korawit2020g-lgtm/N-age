@@ -106,6 +106,21 @@ internal static partial class Program
             await Denied(()=>owner.Send("/api/admin/content/items"),401,"content catalog rejects unauthenticated Direct SQL requests");
             await owner.Login("qa_content_owner",ownerPassword);
             Check(owner.IsDirectSql && owner.IsOwner && owner.Testing,"content editor uses actual Direct SQL owner session");
+            await ContentLockoutTests(settings,admin);
+            var batch=(await owner.Send("/api/admin/items/batch?ids=21001,11001,65000,11001")).AsArray();
+            Check(batch.Count==2&&batch[0]!["ItemID"]!.GetValue<int>()==11001&&batch[1]!["ItemID"]!.GetValue<int>()==21001,"Thai item lookup resolves many ItemIDs in one Direct SQL query");
+            await Denied(()=>owner.Send("/api/admin/items/batch?ids=1,abc"),400,"batch item lookup rejects non-numeric ids");
+            await Denied(()=>owner.Send("/api/admin/items/batch?ids="+string.Join(',',Enumerable.Range(1,101))),400,"batch item lookup is bounded to 100 ids");
+            {
+                // "Update tool tables" must never create a missing admin database.
+                var missing=JsonSerializer.Deserialize<WebSettings>(JsonSerializer.Serialize(settings))!;
+                missing.AdminDatabase="CodexWebTest_Admin_Content_"+Guid.NewGuid().ToString("N");missing.TestSqlLogin="";
+                bool refused=false;try{await SqlConnectionService.PrepareForTest(missing);}catch(ArgumentException){refused=true;}
+                using var c=await ContentOpen("master");using var q=Db.Cmd(c,"SELECT DB_ID(@n)",null,Db.P("@n",missing.AdminDatabase,SqlDbType.NVarChar,128));
+                bool absent=await q.ExecuteScalarAsync() is null or DBNull;
+                if(!absent)await ContentExec("master","DROP DATABASE "+ContentQuote(missing.AdminDatabase));
+                Check(refused&&absent,"schema update refuses to create a missing admin database");
+            }
             await ContentReadTests(owner);
             await ContentSchemaTests(root,settings,owner,game,admin);
             string itemOther = await ContentSnapshot(game,"iteminfo","ItemID",21001);
@@ -508,6 +523,28 @@ internal static partial class Program
     {
         await ContentExec(database,"INSERT dbo.AdminUsers(UserName,PasswordHash,Role,Enabled,SecurityStamp) VALUES(@n,@h,@r,1,@s)",
             Db.P("@n",name,SqlDbType.VarChar,32),Db.P("@h",SqlConnectionService.Hasher.HashPassword(null!,password),SqlDbType.NVarChar,512),Db.P("@r",role,SqlDbType.VarChar,16),Db.P("@s",Guid.NewGuid().ToString("N"),SqlDbType.VarChar,64));
+    }
+    // Admin lockout: counter resets after an expired lock and an active lock is never extended.
+    static async Task ContentLockoutTests(WebSettings settings,string admin)
+    {
+        const string name="qa_content_lockout";string password=Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+        await ContentAddAdmin(admin,name,password,"viewer");
+        async Task<(int failed,DateTime? until)> State()
+        {
+            using var c=await ContentOpen(admin);using var q=Db.Cmd(c,"SELECT FailedLogins,LockedUntil FROM dbo.AdminUsers WHERE UserName=@n",null,Db.P("@n",name,SqlDbType.VarChar,32));
+            using var r=await q.ExecuteReaderAsync();await r.ReadAsync();return (r.GetInt32(0),r.IsDBNull(1)?null:r.GetDateTime(1));
+        }
+        using var probe=new ApiClient(settings);
+        for(int n=0;n<5;n++)await Denied(()=>probe.Login(name,"wrong-password-"+n),401,"lockout fixture rejects wrong password "+(n+1));
+        var locked=await State();Check(locked.failed==5&&locked.until!=null,"five failures lock the admin account");
+        await Denied(()=>probe.Login(name,password),401,"locked account rejects even the correct password");
+        await Denied(()=>probe.Login(name,"wrong-again"),401,"failure while locked is rejected");
+        var still=await State();Check(still.failed==5&&still.until==locked.until,"attempts during an active lock do not extend it or count");
+        await ContentExec(admin,"UPDATE dbo.AdminUsers SET LockedUntil=DATEADD(minute,-1,GETUTCDATE()) WHERE UserName=@n",Db.P("@n",name,SqlDbType.VarChar,32));
+        await Denied(()=>probe.Login(name,"one-typo"),401,"one typo after lock expiry is rejected");
+        var reset=await State();Check(reset.failed==1&&reset.until==null,"expired lock restarts the counter instead of relocking on one typo");
+        await probe.Login(name,password);
+        var ok=await State();Check(probe.UserName==name&&ok.failed==0&&ok.until==null,"correct password after lock expiry signs in and clears the counter");
     }
     static async Task<long> ContentCount(string database,string table)
     {

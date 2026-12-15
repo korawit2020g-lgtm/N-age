@@ -2,6 +2,25 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 
 namespace NageGmTool;
+// Numeric change detection for the skills grid: "0100" equals "100", and rows that did not
+// change are never validated (legacy over-cap values must not block unrelated edits).
+internal static class SkillEdits
+{
+    public static bool Same(string? text,string? old)
+    {
+        string a=(text??"").Trim(),b=(old??"").Trim();
+        if(a==b)return true;
+        return long.TryParse(a,NumberStyles.None,CultureInfo.InvariantCulture,out long x)&&long.TryParse(b,NumberStyles.Integer,CultureInfo.InvariantCulture,out long y)&&x==y;
+    }
+    // Returns false when unchanged; throws only when a changed value is invalid.
+    public static bool Changed(string? text,string? old,long min,long max,string error,out long value)
+    {
+        value=0;
+        if(Same(text,old))return false;
+        if(!long.TryParse((text??"").Trim(),NumberStyles.None,CultureInfo.InvariantCulture,out value)||value<min||value>max)throw new ArgumentException(error);
+        return true;
+    }
+}
 sealed class SkillsForm:Form
 {
     readonly ApiClient api;readonly int id;
@@ -72,7 +91,7 @@ sealed class SkillsForm:Form
     {
         if(snapshot==null||filling)return false;
         basic.EndEdit();special.EndEdit();
-        return available.Value!=snapshot["availablePoints"]!.GetValue<int>()||basic.Rows.Cast<DataGridViewRow>().Any(r=>r.Cells["exp"].Value?.ToString()!=snapshot["basic"]![r.Index]!["exp"]!.ToString())||special.Rows.Cast<DataGridViewRow>().Any(r=>r.Cells["points"].Value?.ToString()!=r.Cells["current"].Value?.ToString());
+        return available.Value!=snapshot["availablePoints"]!.GetValue<int>()||basic.Rows.Cast<DataGridViewRow>().Any(r=>!SkillEdits.Same(r.Cells["exp"].Value?.ToString(),snapshot["basic"]![r.Index]!["exp"]!.ToString()))||special.Rows.Cast<DataGridViewRow>().Any(r=>!SkillEdits.Same(r.Cells["points"].Value?.ToString(),r.Cells["current"].Value?.ToString()));
     }
     void SetAll(bool max)
     {
@@ -94,14 +113,15 @@ sealed class SkillsForm:Form
         var exps=new Dictionary<string,string>();var points=new Dictionary<string,int>();var changes=new List<(string,string,string)>();
         foreach(DataGridViewRow r in basic.Rows)
         {
-            string value=r.Cells["exp"].Value?.ToString()??"";
-            if(!int.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out int exp)||exp<0)throw new ArgumentException("EXP ทักษะต้องเป็นจำนวนเต็ม 0–2147483647");
-                string old=snapshot["basic"]![r.Index]!["exp"]!.ToString();if(value!=old){exps[r.Index.ToString()]=exp.ToString(CultureInfo.InvariantCulture);changes.Add((ThaiDisplay.Word(r.Cells["name"].Value!.ToString()!)+" EXP",old,exps[r.Index.ToString()]));}
+            string old=snapshot["basic"]![r.Index]!["exp"]!.ToString();
+            if(!SkillEdits.Changed(r.Cells["exp"].Value?.ToString(),old,0,int.MaxValue,"EXP ทักษะต้องเป็นจำนวนเต็ม 0–2147483647",out long exp))continue;
+            exps[r.Index.ToString()]=exp.ToString(CultureInfo.InvariantCulture);changes.Add((ThaiDisplay.Word(r.Cells["name"].Value!.ToString()!)+" EXP",old,exps[r.Index.ToString()]));
         }
         foreach(DataGridViewRow r in special.Rows)
         {
-            if(!int.TryParse(r.Cells["points"].Value?.ToString(),NumberStyles.None,CultureInfo.InvariantCulture,out int value)||value<0||value>int.Parse(r.Cells["max"].Value!.ToString()!))throw new ArgumentException("แต้มสกิลอยู่นอกช่วงที่กำหนด");
-            string old=r.Cells["current"].Value!.ToString()!;if(value.ToString()!=old){points[r.Cells["id"].Value!.ToString()!]=value;changes.Add((ThaiDisplay.SkillName(snapshot["baseSkill"]!.GetValue<int>(),r.Cells["id"].Value!.ToString()!,r.Cells["name"].Value!.ToString()!),old,value.ToString()));}
+            string old=r.Cells["current"].Value!.ToString()!;
+            if(!SkillEdits.Changed(r.Cells["points"].Value?.ToString(),old,0,int.Parse(r.Cells["max"].Value!.ToString()!),"แต้มสกิลอยู่นอกช่วงที่กำหนด: "+r.Cells["name"].Value,out long parsed))continue;
+            int value=(int)parsed;points[r.Cells["id"].Value!.ToString()!]=value;changes.Add((ThaiDisplay.SkillName(snapshot["baseSkill"]!.GetValue<int>(),r.Cells["id"].Value!.ToString()!,r.Cells["name"].Value!.ToString()!),old,value.ToString()));
         }
         int? free=available.Value==snapshot["availablePoints"]!.GetValue<int>()?null:(int)available.Value;if(free!=null)changes.Add(("แต้มคงเหลือ",snapshot["availablePoints"]!.ToString(),free.ToString()!));
         if(changes.Count==0)throw new ArgumentException("ยังไม่มีข้อมูลเปลี่ยน");Enabled=true;

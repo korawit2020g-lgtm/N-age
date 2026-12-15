@@ -25,11 +25,15 @@ public sealed partial class Db
         if(await r.ReadAsync())throw new ApiError(409,"รหัสตัวละครซ้ำ");return row;
     }
     public Task<List<Dictionary<string,object?>>> ItemCatalog(string q)=>Query($"SELECT TOP 100 ItemID,ItemName,durability,maxcount,item_part,catag FROM {G}iteminfo WHERE ItemName LIKE @q ESCAPE '~' OR CONVERT(varchar(16),ItemID)=@id ORDER BY ItemID",P("@q",Like(q[..Math.Min(64,q.Length)]),SqlDbType.NVarChar,150),P("@id",q[..Math.Min(64,q.Length)],SqlDbType.VarChar,64));
+    // Name search deliberately stays NVarChar: game name columns are char/Chinese_PRC_CI_AS while the
+    // connection's default (Admin DB) collation may differ (e.g. Thai_CI_AS). A VarChar parameter is
+    // encoded with the connection code page and loses CJK text, so it would never match (verified on QA copies).
     async Task<Dictionary<string,object?>> ItemDefinition(int id,SqlConnection c,SqlTransaction? tx)
     {
         if(id<1||id>65535)throw new ApiError(400,"รหัสไอเทมอยู่นอกช่วง");
         using var q=Cmd(c,$"SELECT ItemID,ItemName,durability,maxcount FROM {G}iteminfo WHERE ItemID=@id",tx,P("@id",id,SqlDbType.Int));
         var rows=await Rows(q);if(rows.Count!=1)throw new ApiError(400,"ไม่พบรหัสไอเทมที่ไม่ซ้ำในตารางของเซิร์ฟเวอร์");
+        if(rows[0]["maxcount"]==null||rows[0]["durability"]==null)throw new ApiError(409,"ค่าความทนทานหรือจำนวนซ้อนสูงสุดของไอเทมนี้เป็น NULL ใน iteminfo กรุณาแก้ค่าต้นแบบก่อน จึงไม่เดาค่าเป็น 0");
         double max=Convert.ToDouble(rows[0]["maxcount"]),dur=Convert.ToDouble(rows[0]["durability"]);
         if(max<1||max>255||max!=Math.Truncate(max)||dur<0||dur>32767||dur!=Math.Truncate(dur))throw new ApiError(400,"ค่าตั้งต้นไอเทมไม่ตรงกับช่วงที่ native server รองรับ");
         return rows[0];
@@ -51,7 +55,7 @@ public sealed partial class Db
             for(int i=0;i<a.slots;i++)
             {
                 int o=i*60,id=PackedCodec.Word(data,o);
-                slots.Add(new{slot=i,itemId=id,name=id==0?"":names.GetValueOrDefault(id,"ไม่พบชื่อใน iteminfo"),serial=PackedCodec.Dword(data,o+2).ToString(CultureInfo.InvariantCulture),durability=PackedCodec.Word(data,o+8),count=PackedCodec.Word(data,o+56),maxCount=PackedCodec.Word(data,o+58),empty=data.AsSpan(o,60).IndexOfAnyExcept((byte)0)<0});
+                slots.Add(new{slot=i,itemId=id,name=id==0?"":names.GetValueOrDefault(id,"ไม่พบชื่อใน iteminfo"),serial=PackedCodec.Dword(data,o+2).ToString(CultureInfo.InvariantCulture),durability=PackedCodec.Word(data,o+8),count=PackedCodec.Word(data,o+56),maxCount=PackedCodec.Word(data,o+58),empty=id==0});
             }
             areas.Add(new{key,writable=key is "inventory" or "warehouse",slots});
         }
@@ -131,7 +135,9 @@ public sealed partial class Db
             {
                 var def=await ItemDefinition(r.ItemId,c,tx);int max=Convert.ToInt32(def["maxcount"]),dur=Convert.ToInt32(def["durability"]);
                 if(r.Count<1||r.Count>5000)throw new ApiError(400,"จำนวนเสกต้องอยู่ระหว่าง 1–5000");
-                int stacks=(r.Count+max-1)/max;var free=Enumerable.Range(0,area.slots).Where(i=>data.AsSpan(i*60,60).IndexOfAnyExcept((byte)0)<0).ToList();
+                // Empty slot rule (same as delete/edit/move): itemId==0. A grant overwrites all 60 bytes,
+                // so stale non-zero bytes left in a zero-itemId legacy slot are cleared, not preserved.
+                int stacks=(r.Count+max-1)/max;var free=Enumerable.Range(0,area.slots).Where(i=>PackedCodec.Word(data,i*60)==0).ToList();
                 if(r.Slot!=-1){Slot(r.Slot,area.slots);free=free.Where(i=>i>=r.Slot).ToList();if(!free.Contains(r.Slot))throw new ApiError(409,"ช่องปลายทางมีข้อมูลอยู่");}
                 if(free.Count<stacks)throw new ApiError(409,"ช่องว่างไม่พอ ไม่มีการเสกของบางส่วน");
                 using var lockq=Cmd(c,$"SELECT ISNULL(MAX(prodid),@min) FROM {G}proditem WITH(TABLOCKX,HOLDLOCK) WHERE prodid>@min AND prodid<@max",tx,P("@min",r.ItemId*30000,SqlDbType.Int),P("@max",r.ItemId*30000+30000,SqlDbType.Int));
@@ -170,7 +176,7 @@ public sealed partial class Db
                 else throw new ApiError(400,"คำสั่งไอเทมไม่ถูกต้อง");
             }
             string backup=await SavePacked(c,tx,row,"inventory",before,actor,"inventory."+r.Operation,r.Reason.Trim());tx.Commit();return backup;
-        }catch{tx.Rollback();throw;}
+        }catch{try{tx.Rollback();}catch{}throw;}
     }
     public async Task<string> ChangeSkills(int id,SkillChange r,Actor actor)
     {
@@ -194,7 +200,7 @@ public sealed partial class Db
             }
             if(r.AvailablePoints is int points){if(points<0||points>255)throw new ApiError(400,"แต้มคงเหลือต้องอยู่ระหว่าง 0–255");row.Fields["_skpoint"][0]=(byte)points;}
             string backup=await SavePacked(c,tx,row,"skills",before,actor,"skills.update",r.Reason.Trim());tx.Commit();return backup;
-        }catch{tx.Rollback();throw;}
+        }catch{try{tx.Rollback();}catch{}throw;}
     }
     public Task<List<Dictionary<string,object?>>> PackedBackups(int id,string? scope=null)
     {
@@ -203,15 +209,15 @@ public sealed partial class Db
     }
     public async Task<string> RestorePacked(int id,PackedRestore r,Actor actor)
     {
-        Reason(r.Reason);if(!Regex.IsMatch(r.BackupId??"","^[a-f0-9]{32}$"))throw new ApiError(400,"รหัสสำรองไม่ถูกต้อง");
+        Reason(r.Reason);if(!Regex.IsMatch(r.BackupId??"","\\A[a-f0-9]{32}\\z"))throw new ApiError(400,"รหัสสำรองไม่ถูกต้อง");
         using var c=await Open();using var tx=c.BeginTransaction(IsolationLevel.Serializable);
         try
         {
             await ExclusivePacked(c,tx);var row=await ReadPacked(id,c,tx);MatchToken(row,r.EditToken);
             using var q=Cmd(c,$"SELECT Scope,BeforeJson,AfterHash FROM {W}PackedBackups WITH(HOLDLOCK) WHERE BackupId=@b AND CharId=@id",tx,P("@b",r.BackupId,SqlDbType.VarChar,32),P("@id",id,SqlDbType.Int));
-            var list=await Rows(q);if(list.Count!=1)throw new ApiError(404,"ไม่พบสำรองของตัวละครนี้");string scope=(string)list[0]["Scope"]!;var before=row.Scope(scope).ToDictionary(x=>x.Key,x=>x.Value.ToArray());
-            if(PackedCodec.Hash(before)!=(string)list[0]["AfterHash"]!)throw new ApiError(409,"ข้อมูลเปลี่ยนหลังรายการนี้ ต้องคืนรายการล่าสุดในหมวดเดียวกันก่อน");
-            var restore=PackedCodec.ReadSnapshot((string)list[0]["BeforeJson"]!);
+            var list=await Rows(q);if(list.Count!=1)throw new ApiError(404,"ไม่พบสำรองของตัวละครนี้");if(list[0]["Scope"] is not ("inventory" or "skills")||list[0]["BeforeJson"] is not string beforeJson||list[0]["AfterHash"] is not string afterHash)throw new ApiError(409,"รูปแบบสำรองไม่ถูกต้อง");string scope=(string)list[0]["Scope"]!;var before=row.Scope(scope).ToDictionary(x=>x.Key,x=>x.Value.ToArray());
+            if(PackedCodec.Hash(before)!=afterHash)throw new ApiError(409,"ข้อมูลเปลี่ยนหลังรายการนี้ ต้องคืนรายการล่าสุดในหมวดเดียวกันก่อน");
+            var restore=PackedCodec.ReadSnapshot(beforeJson);
             if(restore.Count!=before.Count||restore.Any(x=>!before.ContainsKey(x.Key)||x.Value.Length!=before[x.Key].Length))throw new ApiError(409,"รูปแบบสำรองไม่ตรงกับชุดนี้");
             foreach(var x in restore)row.Fields[x.Key]=x.Value;
             if(scope=="inventory")
@@ -221,7 +227,7 @@ public sealed partial class Db
                 await PreventRestoredDuplicates(c,tx,id,before,restore);
             }
             string backup=await SavePacked(c,tx,row,scope,before,actor,"packed.restore",r.Reason.Trim(),r.BackupId);tx.Commit();return backup;
-        }catch{tx.Rollback();throw;}
+        }catch{try{tx.Rollback();}catch{}throw;}
     }
     async Task PreventRestoredDuplicates(SqlConnection c,SqlTransaction tx,int id,Dictionary<string,byte[]> before,Dictionary<string,byte[]> after)
     {

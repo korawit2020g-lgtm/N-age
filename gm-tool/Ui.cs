@@ -55,7 +55,22 @@ static class Ui
     }
     public static string Value(JsonNode row, string key) => row[key]?.ToString() ?? "";
     public static string? Selected(DataGridView grid, string key) => grid.SelectedRows.Count == 1 ? grid.SelectedRows[0].Cells[key].Value?.ToString() : null;
-    public static void Error(IWin32Window owner, Exception e) => MessageBox.Show(owner, e is HttpRequestException ? "เชื่อมต่อ HTTPS ไม่สำเร็จ ตรวจ URL/พอร์ต และเลือกไฟล์ .cer ของเซิร์ฟเวอร์หากใช้ใบรับรองเซ็นเอง" : e is TaskCanceledException ? "เซิร์ฟเวอร์ไม่ตอบกลับภายในเวลาที่กำหนด" : e.Message, "Nage9 GMTool", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    public static void Error(IWin32Window? owner, Exception e)
+    {
+        string text = e is HttpRequestException ? "เชื่อมต่อ HTTPS ไม่สำเร็จ ตรวจ URL/พอร์ต และเลือกไฟล์ .cer ของเซิร์ฟเวอร์หากใช้ใบรับรองเซ็นเอง" : e is TaskCanceledException ? "เซิร์ฟเวอร์ไม่ตอบกลับภายในเวลาที่กำหนด" : e.Message;
+        // A form closed while a request was in flight must not be used as the dialog owner.
+        if (owner is Control { IsDisposed: false, Disposing: false, IsHandleCreated: true }) MessageBox.Show(owner, text, "Nage9 GMTool", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        else MessageBox.Show(text, "Nage9 GMTool", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+    public static bool Alive(Control c) => !c.IsDisposed && !c.Disposing;
+    // Server edit-token conflicts all report "...เปลี่ยนแล้ว..." (data changed); other 409s are validation/domain errors.
+    public static bool StaleToken(Exception e) => e is ApiException { Status: 409 } a && a.Message.Contains("เปลี่ยนแล้ว", StringComparison.Ordinal);
+    // Disposes dynamically created children before clearing; persistent controls listed in keep are only detached.
+    public static void ClearControls(Control parent, params Control[] keep)
+    {
+        var old = parent.Controls.Cast<Control>().ToArray(); parent.Controls.Clear();
+        foreach (var c in old) if (!keep.Contains(c)) c.Dispose();
+    }
     public static bool Reason(IWin32Window owner, string title, out string reason)
     {
         using var form = new Form(); Form(form, title, new Size(560, 230)); form.MaximizeBox = false; form.MinimizeBox = false;

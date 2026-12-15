@@ -22,8 +22,10 @@ def make_patch(original):
     if sha(original) != ORIGINAL_SHA:
         raise ValueError('Unrecognized original native Map SHA256')
     pe = pefile.PE(data=original)
-    assert pe.FILE_HEADER.Machine == 0x14C
-    assert pe.OPTIONAL_HEADER.ImageBase == 0x400000
+    if pe.FILE_HEADER.Machine != 0x14C:
+        raise ValueError('Unsupported PE architecture; expected x86 (0x14C)')
+    if pe.OPTIONAL_HEADER.ImageBase != 0x400000:
+        raise ValueError('Unexpected PE ImageBase; expected 0x400000')
     hook_offset = pe.get_offset_from_rva(HOOK - 0x400000)
     cave_offset = pe.get_offset_from_rva(CAVE - 0x400000)
     # mov edx,[ebp+8]; cmp byte [edx+1A0],10; je original_epilogue;
@@ -31,16 +33,27 @@ def make_patch(original):
     guard = bytes.fromhex('8b550880baa00100000a0f84')
     guard += struct.pack('<i', EPILOGUE - (CAVE + 16))
     guard += bytes.fromhex('8b450ce9') + struct.pack('<i', RESUME - (CAVE + 24))
-    assert len(guard) == 24
+    if len(guard) != 24:
+        raise ValueError('Unexpected guard payload length: ' + str(len(guard)))
     hook = b'\xE9' + struct.pack('<i', CAVE - (HOOK + 5)) + b'\x90'
-    assert original[hook_offset:hook_offset+6] == bytes.fromhex('8b55088b450c')
-    assert original[cave_offset:cave_offset+24] == b'\xCC' * 24
+    if original[hook_offset:hook_offset+6] != bytes.fromhex('8b55088b450c'):
+        raise ValueError('Original bytes at HOOK offset do not match expected prologue')
+    if original[cave_offset:cave_offset+24] != b'\xCC' * 24:
+        raise ValueError('Expected 24 bytes of 0xCC padding at CAVE offset')
     section = pe.get_section_by_rva(CAVE - 0x400000)
-    assert section.Name.rstrip(b'\0') == b'.text'
-    assert section.Characteristics & 0x20000000
-    assert CAVE-0x400000+24 <= section.VirtualAddress+section.Misc_VirtualSize
-    assert not any(CAVE-0x400000 <= e.rva < CAVE-0x400000+24
-                   for block in pe.DIRECTORY_ENTRY_BASERELOC for e in block.entries)
+    if section is None or section.Name.rstrip(b'\0') != b'.text':
+        raise ValueError('CAVE RVA is not inside .text section')
+    if not (section.Characteristics & 0x20000000):
+        raise ValueError('.text section is not executable')
+    if CAVE - 0x400000 + 24 > section.VirtualAddress + section.Misc_VirtualSize:
+        raise ValueError('CAVE extends past .text virtual size')
+    relocs = getattr(pe, 'DIRECTORY_ENTRY_BASERELOC', None) or []
+    if any(
+        (CAVE - 0x400000 <= e.rva < CAVE - 0x400000 + 24) or
+        (HOOK - 0x400000 <= e.rva < HOOK - 0x400000 + 6)
+        for block in relocs for e in block.entries
+    ):
+        raise ValueError('Base relocation overlaps HOOK or CAVE region')
     chunks = [dict(offset=hook_offset, originalHex=original[hook_offset:hook_offset+6].hex(),
                    patchedHex=hook.hex()),
               dict(offset=cave_offset, originalHex=(b'\xCC'*24).hex(), patchedHex=guard.hex())]

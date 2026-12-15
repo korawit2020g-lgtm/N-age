@@ -10,7 +10,7 @@ internal sealed class GameOwner : IWin32Window, IDisposable
     public IntPtr Handle { get; }
     private readonly uint processId;
     private readonly bool originallyEnabled;
-    private bool disposed;
+    private int disposed;
     private GameOwner(IntPtr handle)
     { Handle = handle; originallyEnabled = IsWindowEnabled(handle); GetWindowThreadProcessId(handle, out processId); }
 
@@ -51,12 +51,12 @@ internal sealed class GameOwner : IWin32Window, IDisposable
     }
 
     public void Disable()
-    { if (!disposed && SameWindow() && originallyEnabled) EnableWindow(Handle, false); }
+    { if (Volatile.Read(ref disposed) == 0 && SameWindow() && originallyEnabled) EnableWindow(Handle, false); }
 
+    // Idempotent and safe to call from crash/ProcessExit handlers on any thread.
     public void Dispose()
     {
-        if (disposed) return;
-        disposed = true;
+        if (Interlocked.Exchange(ref disposed, 1) != 0) return;
         if (SameWindow() && originallyEnabled) { EnableWindow(Handle, true); SetForegroundWindow(Handle); }
     }
 

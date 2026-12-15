@@ -6,6 +6,13 @@
 -- follows the native money branch. Native Map money ID45001 is verified separately.
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
+-- Rerunnable in one session: remove temp tables left by an earlier run.
+IF OBJECT_ID('tempdb..#NpcScopeReferences') IS NOT NULL DROP TABLE #NpcScopeReferences;
+IF OBJECT_ID('tempdb..#BossScopeReferences') IS NOT NULL DROP TABLE #BossScopeReferences;
+IF OBJECT_ID('tempdb..#ScopeIssues') IS NOT NULL DROP TABLE #ScopeIssues;
+IF OBJECT_ID('tempdb..#SelectedGroups') IS NOT NULL DROP TABLE #SelectedGroups;
+IF OBJECT_ID('tempdb..#Plan') IS NOT NULL DROP TABLE #Plan;
+IF OBJECT_ID('tempdb..#Groups') IS NOT NULL DROP TABLE #Groups;
 DECLARE @ExpectedServer nvarchar(128);
 SET @ExpectedServer = N'WIN-V61IEHIOU8I\NAGE';
 IF DB_NAME() <> N'NAGE'
@@ -102,13 +109,15 @@ FROM #NpcScopeReferences n JOIN @NormalNpcIds a ON a.propid=n.propid
 WHERE n.norm_drop BETWEEN 1 AND 255;
 IF NOT EXISTS(SELECT 1 FROM #SelectedGroups)
     INSERT #ScopeIssues VALUES(N'NO_EFFECTIVE_NORMAL_DROP_GROUP',NULL,NULL);
+-- Native copies norm_drop into one byte, so other NPCs are matched on the low byte.
 INSERT #ScopeIssues
-SELECT DISTINCT N'GROUP_SHARED_WITH_UNREVIEWED_NPC',n.propid,n.norm_drop
-FROM #NpcScopeReferences n JOIN #SelectedGroups g ON g.dropid=n.norm_drop
+SELECT DISTINCT CASE WHEN n.norm_drop BETWEEN 0 AND 255 THEN N'GROUP_SHARED_WITH_UNREVIEWED_NPC'
+                     ELSE N'GROUP_SHARED_VIA_NORM_DROP_LOW_BYTE' END,n.propid,n.norm_drop
+FROM #NpcScopeReferences n JOIN #SelectedGroups g ON g.dropid=(CONVERT(bigint,n.norm_drop)&255)
 WHERE NOT EXISTS(SELECT 1 FROM @NormalNpcIds a WHERE a.propid=n.propid);
 INSERT #ScopeIssues
 SELECT DISTINCT N'GROUP_USED_BY_BOSSQUEST_NPC',n.propid,n.norm_drop
-FROM #NpcScopeReferences n JOIN #SelectedGroups g ON g.dropid=n.norm_drop
+FROM #NpcScopeReferences n JOIN #SelectedGroups g ON g.dropid=(CONVERT(bigint,n.norm_drop)&255)
 WHERE EXISTS(SELECT 1 FROM #BossScopeReferences b WHERE b.npcpropid=n.propid);
 INSERT #ScopeIssues
 SELECT N'GROUP_MISSING_DROP_DATA',NULL,g.dropid FROM #SelectedGroups g
@@ -204,10 +213,22 @@ IF EXISTS(SELECT di,dropid,itemid,CONVERT(binary(16),npcName),prob,minMoney,maxM
     RAISERROR(N'BLOCKED: post-update row comparison failed; transaction will be rolled back.',16,1);
     COMMIT TRANSACTION;
     SELECT N'APPLIED' AS Status,@BatchId AS BatchId,@SnapshotRows AS SnapshotRows,@ChangedRows AS ChangedRows;
+    DROP TABLE #NpcScopeReferences;
+    DROP TABLE #BossScopeReferences;
+    DROP TABLE #ScopeIssues;
+    DROP TABLE #SelectedGroups;
+    DROP TABLE #Plan;
+    DROP TABLE #Groups;
 
 END TRY
 BEGIN CATCH
     IF @@TRANCOUNT>0 ROLLBACK TRANSACTION;
+    IF OBJECT_ID('tempdb..#NpcScopeReferences') IS NOT NULL DROP TABLE #NpcScopeReferences;
+    IF OBJECT_ID('tempdb..#BossScopeReferences') IS NOT NULL DROP TABLE #BossScopeReferences;
+    IF OBJECT_ID('tempdb..#ScopeIssues') IS NOT NULL DROP TABLE #ScopeIssues;
+    IF OBJECT_ID('tempdb..#SelectedGroups') IS NOT NULL DROP TABLE #SelectedGroups;
+    IF OBJECT_ID('tempdb..#Plan') IS NOT NULL DROP TABLE #Plan;
+    IF OBJECT_ID('tempdb..#Groups') IS NOT NULL DROP TABLE #Groups;
     DECLARE @Failure nvarchar(2048);
     SET @Failure=ERROR_MESSAGE();
     RAISERROR(N'%s',16,1,@Failure);

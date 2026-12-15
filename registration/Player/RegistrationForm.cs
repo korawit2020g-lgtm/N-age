@@ -63,14 +63,26 @@ internal sealed class RegistrationForm : Form
         Controls.Add(root);
         AcceptButton = submit;
         CancelButton = cancel;
+        // Assigning CancelButton gives the button DialogResult.Cancel, which closes a modal
+        // (ShowDialog) form on every click. Clear it so an in-flight request is only cancelled;
+        // the form closes only when the cancel/return button is pressed while idle.
+        cancel.DialogResult = DialogResult.None;
         submit.Click += async (_, _) => await SubmitAsync();
-        cancel.Click += (_, _) => { pending?.Cancel(); Close(); };
+        cancel.Click += (_, _) => CancelOrClose();
         FormClosing += (_, _) => pending?.Cancel();
         FormClosed += (_, _) => { password.Clear(); confirm.Clear(); };
         status.Text = "ใช้บัญชีผู้เล่นใหม่ ไม่ต้องระบุรหัส SQL หรือบัญชีผู้ดูแล";
     }
 
     private Label Hint(string text) => new() { Text = text, Dock = DockStyle.Fill, Font = new Font(Font.FontFamily, 8.8F), ForeColor = Color.DimGray };
+
+    internal bool Busy => pending is not null;
+
+    internal void CancelOrClose()
+    {
+        if (pending is not null) { try { pending.Cancel(); } catch (ObjectDisposedException) { } return; }
+        Close();
+    }
 
     internal async Task SubmitAsync()
     {

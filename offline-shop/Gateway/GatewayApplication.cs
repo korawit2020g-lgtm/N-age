@@ -21,7 +21,7 @@ public static class GatewayApplication
         var app=builder.Build();var hub=app.Services.GetRequiredService<SessionHub>();
         app.Lifetime.ApplicationStopping.Register(hub.CloseAll);
         app.Use(async(c,next)=>{c.Response.Headers.CacheControl="no-store";try{await next();}catch(OperationCanceledException){if(!c.Response.HasStarted)c.Response.StatusCode=503;}catch(Exception){if(!c.Response.HasStarted)c.Response.StatusCode=503;}});
-        app.UseWebSockets(new WebSocketOptions{KeepAliveInterval=TimeSpan.FromSeconds(20)});
+        app.UseWebSockets(new WebSocketOptions{KeepAliveInterval=TimeSpan.FromSeconds(20),KeepAliveTimeout=TimeSpan.FromSeconds(60)});
         app.MapGet("/health",()=>Results.Ok(new{status="prototype",enginePlaytested=false}));
         app.MapGet("/session/status",(HttpContext c)=>hub.Status(c.Request.Headers.Authorization.ToString()) is{} own?Results.Ok(own):Results.Unauthorized());
         app.MapPost("/session/close",(HttpContext c)=>
@@ -31,7 +31,7 @@ public static class GatewayApplication
         app.MapGet("/tunnel",async(HttpContext c)=>
         {
             if(!c.WebSockets.IsWebSocketRequest){c.Response.StatusCode=400;return;}
-            var opened=await hub.Open(c.RequestAborted);if(opened==null){c.Response.StatusCode=429;return;}
+            var opened=await hub.Open(c.Connection.RemoteIpAddress,c.RequestAborted);if(opened==null){c.Response.StatusCode=429;return;}
             var session=opened.Value.session;string token=opened.Value.token;opened=null;
             try
             {

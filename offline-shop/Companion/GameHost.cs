@@ -15,11 +15,11 @@ internal sealed class NativeGameHost(string? directory = null) : IGameHost
 {
     internal const string RequiredGameSha256 = "6a2a9ab077688cbd4c12c299e6fb4eaa353947d32547bf8173e2fe0b874d7c5a";
     private readonly string gameDirectory = Path.GetFullPath(directory ?? AppContext.BaseDirectory);
-    private Process? owned;
+    private volatile Process? owned;
     public event Action? Exited;
     public bool IsRunning
     {
-        get { try { return owned is not null && !owned.HasExited; } catch (InvalidOperationException) { return false; } }
+        get { var process = owned; try { return process is not null && !process.HasExited; } catch (InvalidOperationException) { return false; } }
     }
 
     internal static void VerifyGame(string gameDirectory)
@@ -46,22 +46,33 @@ internal sealed class NativeGameHost(string? directory = null) : IGameHost
         info.ArgumentList.Add("1"); info.ArgumentList.Add("0");
         var process = new Process { StartInfo = info, EnableRaisingEvents = true };
         process.Exited += (_, _) => Exited?.Invoke();
+        // Publish ownership before Start so an immediate Exited callback sees
+        // the new process (HasExited=true) rather than the previous one.
+        var previous = owned; owned = process;
         try
         {
             if (!process.Start()) throw new CompanionException("เริ่มเกมไม่สำเร็จ");
-            owned?.Dispose(); owned = process;
         }
         catch
-        { process.Dispose(); throw; }
+        { owned = previous; process.Dispose(); throw; }
+        previous?.Dispose();
     }
 
     public void StopOwned()
     {
         // Never looks up or kills a process by name/PID supplied by another source.
-        try { if (owned is not null && !owned.HasExited) owned.Kill(entireProcessTree: false); }
+        var process = owned;
+        if (process is null) return;
+        try { if (!process.HasExited) process.Kill(entireProcessTree: false); }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
-        { throw new CompanionException("Server รับฝากร้านแล้ว แต่ปิดหน้าต่างเกมที่ตัวช่วยเปิดไม่ได้ กรุณาปิดหน้าต่างเกมนี้เอง"); }
+        {
+            // Exiting between the check and Kill is success, not a failure.
+            bool exited;
+            try { exited = process.HasExited; } catch (InvalidOperationException) { exited = true; }
+            if (!exited)
+                throw new CompanionException("Server รับฝากร้านแล้ว แต่ปิดหน้าต่างเกมที่ตัวช่วยเปิดไม่ได้ กรุณาปิดหน้าต่างเกมนี้เอง");
+        }
     }
 
-    public void Dispose() { owned?.Dispose(); owned = null; }
+    public void Dispose() { var process = owned; owned = null; process?.Dispose(); }
 }

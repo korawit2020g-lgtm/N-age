@@ -28,7 +28,7 @@ public static class Bootstrap
         if(args.Contains("--create-admin")||args.Contains("--reset-admin"))
         {
             var user=Option("--admin-name");if(user==""){Console.Write("Admin username: ");user=Console.ReadLine()??"";}
-            if(!Regex.IsMatch(user,@"^[A-Za-z0-9_]{3,32}$"))throw new Exception("Admin name: 3-32 ASCII letters/digits/underscore.");
+            if(!Regex.IsMatch(user,@"\A[A-Za-z0-9_]{3,32}\z"))throw new Exception("Admin name: 3-32 ASCII letters/digits/underscore.");
             string Password(string prompt){Console.Write(prompt);if(Console.IsInputRedirected)return Console.ReadLine()??"";var b=new StringBuilder();while(true){var k=Console.ReadKey(true);if(k.Key==ConsoleKey.Enter)break;if(k.Key==ConsoleKey.Backspace){if(b.Length>0)b.Length--;}else if(!char.IsControl(k.KeyChar)&&b.Length<128)b.Append(k.KeyChar);}Console.WriteLine();return b.ToString();}
             var pw=Password("Admin password (12-128 characters, hidden): ");if(pw.Length<12||pw.Length>128||pw!=Password("Confirm password: "))throw new Exception("Password length/confirmation invalid.");
             using var c=await db.Open();using var tx=c.BeginTransaction(IsolationLevel.Serializable);
@@ -39,7 +39,7 @@ public static class Bootstrap
                 using var q=Db.Cmd(c,args.Contains("--reset-admin")?$"UPDATE {db.W}AdminUsers SET PasswordHash=@hash,SecurityStamp=@stamp,Enabled=1,FailedLogins=0,LockedUntil=NULL WHERE UserName=@user AND Role='owner'":$"INSERT {db.W}AdminUsers(UserName,PasswordHash,Role,Enabled,SecurityStamp) VALUES(@user,@hash,'owner',1,@stamp)",tx,Db.P("@user",user,SqlDbType.VarChar,32),Db.P("@hash",hasher.HashPassword(null!,pw),SqlDbType.NVarChar,512),Db.P("@stamp",Guid.NewGuid().ToString("N"),SqlDbType.VarChar,64));
                 if(await q.ExecuteNonQueryAsync()!=1)throw new Exception("Owner not found.");
                 await db.Audit(c,tx,new Actor(0,"windows-setup","owner","local"),"webadmin.bootstrap",user,"Local Windows owner setup/reset",null,new{user,passwordChanged=true});tx.Commit();Console.WriteLine("Administrator saved. Password not logged.");return null;
-            }catch{tx.Rollback();throw;}
+            }catch{try{tx.Rollback();}catch{}throw;}
         }
         var bld=WebApplication.CreateBuilder(new WebApplicationOptions{Args=[],ContentRootPath=root,WebRootPath=Path.Combine(root,"wwwroot")});
         bld.Host.UseWindowsService(o=>o.ServiceName="Nage9WebAdmin");bld.WebHost.UseUrls(s.ListenUrl);
@@ -61,7 +61,7 @@ public static class Bootstrap
             o.AddPolicy("write",c=>RateLimitPartition.GetFixedWindowLimiter(c.User.FindFirstValue(ClaimTypes.NameIdentifier)??c.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new FixedWindowRateLimiterOptions{PermitLimit=60,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));});
         var app=bld.Build();
         app.Use(async(c,next)=>{c.Response.Headers["X-Content-Type-Options"]="nosniff";c.Response.Headers["Referrer-Policy"]="same-origin";c.Response.Headers["Content-Security-Policy"]="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'";c.Response.Headers["X-Frame-Options"]="DENY";if(c.Request.IsHttps)c.Response.Headers["Strict-Transport-Security"]="max-age=86400";if(c.Request.Path.StartsWithSegments("/api")||c.Request.Path.StartsWithSegments("/admin"))c.Response.Headers.CacheControl="no-store";
-            try{await next();}catch(ApiError e){c.Response.StatusCode=e.Status;await c.Response.WriteAsJsonAsync(new{error=e.Message,requestId=c.TraceIdentifier});}catch(AntiforgeryValidationException){c.Response.StatusCode=400;await c.Response.WriteAsJsonAsync(new{error="แบบฟอร์มหมดอายุ กรุณาโหลดหน้าใหม่",requestId=c.TraceIdentifier});}catch(BadHttpRequestException e){c.Response.StatusCode=e.StatusCode;await c.Response.WriteAsJsonAsync(new{error="รูปแบบข้อมูลไม่ถูกต้อง",requestId=c.TraceIdentifier});}catch(Exception e){app.Logger.LogError("Request {Id} failed: {Type}",c.TraceIdentifier,e.GetType().Name);c.Response.StatusCode=503;await c.Response.WriteAsJsonAsync(new{error=s.Testing?e.Message:"เชื่อมข้อมูลไม่สำเร็จ กรุณาติดต่อผู้ดูแลพร้อมหมายเลขรายการ",requestId=c.TraceIdentifier});}});
+            try{await next();}catch(ApiError e){c.Response.StatusCode=e.Status;await c.Response.WriteAsJsonAsync(new{error=e.Message,requestId=c.TraceIdentifier});}catch(AntiforgeryValidationException){c.Response.StatusCode=400;await c.Response.WriteAsJsonAsync(new{error="แบบฟอร์มหมดอายุ กรุณาโหลดหน้าใหม่",code="csrf",requestId=c.TraceIdentifier});}catch(BadHttpRequestException e){c.Response.StatusCode=e.StatusCode;await c.Response.WriteAsJsonAsync(new{error="รูปแบบข้อมูลไม่ถูกต้อง",requestId=c.TraceIdentifier});}catch(Exception e){app.Logger.LogError("Request {Id} failed: {Type}",c.TraceIdentifier,e.GetType().Name);c.Response.StatusCode=503;await c.Response.WriteAsJsonAsync(new{error=s.Testing?e.Message:"เชื่อมข้อมูลไม่สำเร็จ กรุณาติดต่อผู้ดูแลพร้อมหมายเลขรายการ",requestId=c.TraceIdentifier});}});
         app.UseStaticFiles();app.UseAuthentication();app.UseAuthorization();app.UseRateLimiter();return app;
     }
 }

@@ -70,6 +70,8 @@ SELECT d.dropid,COUNT(*) AS EntryCount,SUM(CONVERT(bigint,d.prob)) AS OriginalWe
        SUM(CASE WHEN d.itemid BETWEEN 45000 AND 45499 THEN CONVERT(bigint,d.prob)
                 ELSE CONVERT(bigint,d.prob)*2 END) AS ProposedWeightTotalIfSelected,
        CASE WHEN COUNT(*)>50 OR MIN(d.prob)<0
+                  OR d.dropid<1 OR d.dropid>255
+                  OR MIN(d.itemid)<1 OR MAX(d.itemid)>65535
                   OR SUM(CASE WHEN d.itemid BETWEEN 45000 AND 45499 THEN CONVERT(bigint,d.prob)
                               ELSE CONVERT(bigint,d.prob)*2 END)>10000000
             THEN N'BLOCKED_IF_SELECTED' ELSE N'NEEDS_EXPLICIT_NORMAL_NPC_REVIEW' END AS DiscoveryStatus

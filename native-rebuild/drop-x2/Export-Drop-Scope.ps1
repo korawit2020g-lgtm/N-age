@@ -47,7 +47,19 @@ for($taskIndex=0;$taskIndex -lt $taskSet.Tables.Count;$taskIndex++){
     $taskName=('{0:D2}-{1}.csv' -f ($taskIndex+1),$taskResultNames[$taskIndex])
     $taskPath=Join-Path $OutputDirectory $taskName
     if($taskTable.Rows.Count){
-        $taskTable.Rows | Select-Object -Property $taskColumns | Export-Csv -LiteralPath $taskPath -NoTypeInformation -Encoding UTF8
+        # byte[] columns (e.g. NpcNameBytes) would export as 'System.Byte[]'; write 0x-prefixed hex instead.
+        $taskRows=foreach($taskRow in $taskTable.Rows){
+            $taskRecord=[ordered]@{}
+            foreach($taskColumnName in $taskColumns){
+                $taskValue=$taskRow[$taskColumnName]
+                if($taskValue -is [byte[]]){
+                    $taskValue='0x'+[BitConverter]::ToString($taskValue).Replace('-','')
+                }
+                $taskRecord[$taskColumnName]=$taskValue
+            }
+            New-Object -TypeName PSObject -Property $taskRecord
+        }
+        $taskRows | Export-Csv -LiteralPath $taskPath -NoTypeInformation -Encoding UTF8
     }else{
         ('"'+(($taskColumns | ForEach-Object {$_ -replace '"','""'}) -join '","')+'"') | Set-Content -LiteralPath $taskPath -Encoding UTF8
     }

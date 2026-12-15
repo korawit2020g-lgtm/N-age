@@ -32,7 +32,17 @@ public static class PackedCodec
     public static string Snapshot(Dictionary<string,byte[]> fields)=>JsonSerializer.Serialize(fields.ToDictionary(x=>x.Key,x=>Convert.ToBase64String(x.Value)));
     public static HashSet<uint> Serials(IEnumerable<byte[]> bins)
     {var ids=new HashSet<uint>();foreach(var b in bins)for(int i=0;i+60<=b.Length;i+=60)if(Word(b,i)!=0&&Dword(b,i+2)!=0)ids.Add(Dword(b,i+2));return ids;}
-    public static Dictionary<string,byte[]> ReadSnapshot(string json)=>JsonSerializer.Deserialize<Dictionary<string,string>>(json)!.ToDictionary(x=>x.Key,x=>Convert.FromBase64String(x.Value));
+    public static Dictionary<string,byte[]> ReadSnapshot(string? json)
+    {
+        try
+        {
+            var map=json==null?null:JsonSerializer.Deserialize<Dictionary<string,string?>>(json);
+            if(map==null||map.Any(x=>x.Value==null))throw new FormatException();
+            return map.ToDictionary(x=>x.Key,x=>Convert.FromBase64String(x.Value!));
+        }
+        catch(Exception e) when(e is JsonException or FormatException or NotSupportedException or ArgumentException)
+        { throw new ApiError(409,"ข้อมูลสำรองเสียหายหรือรูปแบบไม่ถูกต้อง จึงไม่คืนค่า"); }
+    }
 }
 public sealed record InventoryChange(string Operation,string Area,int Slot,int ItemId,int Count,int? Durability,string? DestinationArea,int DestinationSlot,string EditToken,string Reason);
 public sealed record SkillChange(Dictionary<string,string> BasicExp,Dictionary<string,int> Points,int? AvailablePoints,string EditToken,string Reason);

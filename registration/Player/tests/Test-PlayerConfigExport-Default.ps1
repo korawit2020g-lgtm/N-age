@@ -1,7 +1,13 @@
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][string]$Workspace)
+param([string]$Workspace='')
 $ErrorActionPreference='Stop'
-$taskWorkspace=[IO.Path]::GetFullPath($Workspace)
+# Windows PowerShell 5.1 leaves $PSScriptRoot empty inside param() defaults, so derive it here.
+if([string]::IsNullOrWhiteSpace($Workspace)){
+ $taskSelf=$PSScriptRoot
+ if([string]::IsNullOrWhiteSpace($taskSelf)){$taskSelf=Split-Path -Parent $MyInvocation.MyCommand.Path}
+ $Workspace=(Resolve-Path (Join-Path $taskSelf '..\..\..')).Path
+}
+$taskWorkspace=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Workspace)
 $taskSource=Join-Path $taskWorkspace 'registration\Server\Export-Player-Config.ps1'
 $taskWork=Join-Path $taskWorkspace ('.staging\export-default-qa-'+[Guid]::NewGuid().ToString('N'))
 $taskServer=Join-Path $taskWork 'Package With Spaces\Server'
@@ -66,6 +72,9 @@ try{
  $taskResult=Invoke-WindowsPowerShell ('-File "'+$taskScript+'" -WebRoot "'+$taskExplicit+'" -PlanOnly')
  Test-ExportCheck ($taskResult.ExitCode -ne 0 -and $taskResult.Output.Contains('Expected the website certificate')) 'Explicit WebRoot still selects its own settings independently of script location/CWD'
  Test-ExportCheck (-not(Test-Path -LiteralPath (Join-Path $taskServer 'Player-Config'))) 'Rejected/default PlanOnly attempts produce no output directory'
+ # Relative -WebRoot must resolve against the PowerShell location ($PWD), which differs from the process CWD after Set-Location.
+ $taskResult=Invoke-WindowsPowerShell ('-Command "Set-Location -LiteralPath '''+$taskWork+'''; & '''+$taskScript+''' -WebRoot ''Explicit Web Root'' -PlanOnly"')
+ Test-ExportCheck ($taskResult.ExitCode -ne 0 -and $taskResult.Output.Contains('Expected the website certificate')) 'Relative WebRoot resolves against PowerShell location, not the process working directory'
 
  # Reuse one public, currently valid Windows root certificate as a fixture.
  # The actual exporter still executes as a file; only its Get-Item certificate

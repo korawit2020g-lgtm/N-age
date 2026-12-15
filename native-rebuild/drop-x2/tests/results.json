@@ -1,9 +1,12 @@
 {
-  "database": "NageDropX2_QA_20261116_115512_883dfc74",
+  "database": "NageDropX2_QA_20261215_230714_e36790f3",
   "instance": ".\\SQLEXPRESS",
   "actual_server": "DESKTOP-S75RB4E\\SQLEXPRESS",
   "engine_version": "9.00.3042.00",
   "scope": "New isolated synthetic QA database only; game databases never opened/read/modified.",
+  "harness": "qa/Run-SQL-QA.ps1",
+  "executed_utc": "2026-12-15T16:07:22Z",
+  "reexecuted_after_fix": true,
   "production_sql_files_unchanged": true,
   "created_QA_database_dropped": true,
   "tests": [
@@ -123,17 +126,54 @@
       "detail": ""
     },
     {
+      "test": "Out-of-range norm_drop whose native low byte aliases a selected group is blocked (unreviewed and BossQuest)",
+      "passed": true,
+      "detail": ""
+    },
+    {
       "test": "Schema mismatch is blocked",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "npcinfo scope schema mismatch stops Preview (no ELIGIBLE/plan output) and Apply",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Preview re-run twice in the same session succeeds both times",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Apply after Preview in the same session applies x2 and cleans temp tables",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Active batch guard refuses a second apply even when x4 would fit",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Discovery labels dropid outside 1..255 and itemid outside 1..65535 as BLOCKED_IF_SELECTED",
+      "passed": true,
+      "detail": ""
+    },
+    {
+      "test": "Missing BossQuest scope table stops Preview with the guard message",
       "passed": true,
       "detail": ""
     }
   ],
-  "passed_tests": 24,
+  "passed_tests": 31,
+  "total_tests": 31,
+  "sql_steps": 118,
   "source_sha256": {
-    "Preview.sql": "b65d560886085e4ab3fd09c5ebe5765cbddf4ccc98f100962bf281fbaf627488",
-    "Apply.sql": "23420946181b148f5ab6da64a333e4b9e569c786f9c8546ba63b6e3cbd22e9d1",
+    "Preview.sql": "92cbe6302e8ab628d73acf62c648539652255f03c6a67476a9cdb19cdf9f3a60",
+    "Apply.sql": "acf4408b7fa14d8f42d730e3aa84248e2ca109b5920d5117bf7579d31427e874",
     "Rollback.sql": "3ad157dc96f941f3b5456beee54f769576626bdab43b0dd03a12aa47268012a3",
-    "DiscoverScope.sql": "a0afd73f14af25d0067d05fd054d64b19f61002fa8096946aa88d3b6075aa950"
+    "DiscoverScope.sql": "fcab449d1bdcc0d662e0f0050b5921a4e330e109e2726f9a3aaa9342237834eb"
   },
   "compatibility_limit": "Executed on local SQL Server2005 Express, a stricter older T-SQL subset. SQL2014 production schema/data not accessed; still requires target-instance preview/review."
 }

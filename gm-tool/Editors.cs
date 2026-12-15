@@ -12,7 +12,7 @@ sealed class CharacterForm : Form
     readonly Dictionary<string, TextBox> inputs = [];
     readonly Label summary = Ui.Label("");
     string active = "stats";
-    bool loading, saved;
+    bool loading, saved, working, closeAfterSave;
     internal static readonly Dictionary<string, (string label, long min, long max)> Limits = new()
     {
         ["Lv"] = ("เลเวลต่อสู้", 1, 350), ["Exp"] = ("EXP ต่อสู้", 0, long.MaxValue), ["ecLv"] = ("เลเวลธุรกิจ", 0, 255), ["ecExp"] = ("EXP ธุรกิจ", 0, int.MaxValue),
@@ -44,12 +44,12 @@ sealed class CharacterForm : Form
             { loading = true; group.SelectedIndex = active == "stats" ? 0 : 1; loading = false; return; }
             active = group.SelectedIndex == 0 ? "stats" : "money"; Fill();
         };
-        FormClosing += (_, e) => { if (!saved && Dirty() && MessageBox.Show(this, "ปิดหน้าต่างและทิ้งค่าที่ยังไม่บันทึก?", "ตัวละคร", MessageBoxButtons.YesNo) != DialogResult.Yes) e.Cancel = true; };
+        FormClosing += (_, e) => { if (working) { e.Cancel = true; return; } if (!saved && Dirty() && MessageBox.Show(this, "ปิดหน้าต่างและทิ้งค่าที่ยังไม่บันทึก?", "ตัวละคร", MessageBoxButtons.YesNo) != DialogResult.Yes) e.Cancel = true; };
         Fill();
     }
     void Fill()
     {
-        fields.Controls.Clear(); fields.RowStyles.Clear(); fields.RowCount = 0; inputs.Clear();
+        Ui.ClearControls(fields); fields.RowStyles.Clear(); fields.RowCount = 0; inputs.Clear();
         summary.Text = $"Lv {snapshot["Lv"]}  ·  เงิน {snapshot["money"]}  ·  ธนาคาร {snapshot["bankmoney"]}\nตำแหน่ง: เมือง {snapshot["ccity"]} / Map {snapshot["cmap"]} / X {snapshot["x"]} / Z {snapshot["z"]} / ชั้น {snapshot["layer"]}";
         int n = 0;
         foreach (var (key, limit) in Limits.Where(x => active == "money" ? x.Key is "money" or "bankmoney" : x.Key is not ("money" or "bankmoney")))
@@ -64,9 +64,11 @@ sealed class CharacterForm : Form
     bool Dirty() => inputs.Any(p => p.Value.Text != Ui.Value(snapshot, p.Key));
     async Task Work(Func<Task> action)
     {
-        Enabled = false; UseWaitCursor = true;
-        try { await action(); } catch (Exception e) { Ui.Error(this, e); }
-        finally { Enabled = true; UseWaitCursor = false; }
+        if (working) return;
+        working = true; Enabled = false; UseWaitCursor = true;
+        try { await action(); } catch (Exception e) { if (Ui.Alive(this)) Ui.Error(this, e); }
+        finally { working = false; if (Ui.Alive(this)) { Enabled = true; UseWaitCursor = false; } }
+        if (closeAfterSave && Ui.Alive(this)) Close();
     }
     async Task Save()
     {
@@ -92,8 +94,8 @@ sealed class CharacterForm : Form
             await api.Send("/api/admin/characters/" + snapshot["charPropID"], "PATCH", new { group = active, values, editToken = Ui.Value(snapshot, "editToken"), reason = why });
             // A committed write must never be retried with the old edit token.
             saved = true; inputs.Clear();
-            try { snapshot = await api.Send("/api/admin/characters/" + snapshot["charPropID"]); Fill(); reason.Clear(); MessageBox.Show(this, "บันทึกและเก็บประวัติแล้ว"); }
-            catch { MessageBox.Show(this, "บันทึกสำเร็จ แต่โหลดข้อมูลใหม่ไม่สำเร็จ กรุณาเปิดตัวละครอีกครั้ง"); Close(); }
+            try { snapshot = await api.Send("/api/admin/characters/" + snapshot["charPropID"]); if (!Ui.Alive(this)) return; Fill(); reason.Clear(); MessageBox.Show(this, "บันทึกและเก็บประวัติแล้ว"); }
+            catch { if (!Ui.Alive(this)) return; MessageBox.Show(this, "บันทึกสำเร็จ แต่โหลดข้อมูลใหม่ไม่สำเร็จ กรุณาเปิดตัวละครอีกครั้ง"); closeAfterSave = true; }
         });
     }
 }
@@ -133,10 +135,11 @@ sealed class GmForm : Form
             if (row == null) changes.Add(("ต้นแบบสิทธิ์", "—", template.Text));
             Enabled = true; if (!Ui.Review(this, "ตรวจการเปลี่ยนบัญชี GM", changes, why)) return; Enabled = false;
             await api.Send("/api/admin/gms" + (row == null ? "" : "/" + row["mpropid"]), row == null ? "POST" : "PATCH", new { login = name, password = password.Text, templateId, reason = why, editToken = row == null ? null : Ui.Value(row, "editToken") });
+            if (!Ui.Alive(this)) return;
             password.Clear(); MessageBox.Show(this, "บันทึกแล้ว เปิดเซิร์ฟเวอร์เกมใหม่เพื่อโหลดบัญชี GM"); DialogResult = DialogResult.OK; Close();
         }
-        catch (Exception e) { Ui.Error(this, e); }
-        finally { Enabled = true; }
+        catch (Exception e) { if (Ui.Alive(this)) Ui.Error(this, e); }
+        finally { if (Ui.Alive(this)) Enabled = true; }
     }
 }
 
@@ -171,9 +174,10 @@ sealed class AdminForm : Form
             if (password.Text != "") changes.Add(("รหัสผ่าน", "ไม่แสดง", "ตั้งรหัสใหม่"));
             Enabled = true; if (!Ui.Review(this, "ตรวจบัญชีผู้ดูแล", changes, why)) return; Enabled = false;
             await api.Send("/api/admin/users" + (row == null ? "" : "/" + row["Id"]), row == null ? "POST" : "PATCH", new { userName, password = password.Text, role = roleValue, enabled = enabled.Checked, reason = why });
+            if (!Ui.Alive(this)) return;
             password.Clear(); DialogResult = DialogResult.OK; Close();
         }
-        catch (Exception e) { Ui.Error(this, e); }
-        finally { Enabled = true; }
+        catch (Exception e) { if (Ui.Alive(this)) Ui.Error(this, e); }
+        finally { if (Ui.Alive(this)) Enabled = true; }
     }
 }

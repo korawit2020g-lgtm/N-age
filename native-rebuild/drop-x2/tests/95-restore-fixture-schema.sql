@@ -1,0 +1,1 @@
+ALTER TABLE dbo.NpcDrop ALTER COLUMN prob int NOT NULL;

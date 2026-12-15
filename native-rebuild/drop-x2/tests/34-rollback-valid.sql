@@ -8,7 +8,7 @@ SET NOCOUNT ON;
 SET XACT_ABORT ON;
 DECLARE @ExpectedServer nvarchar(128);
 SET @ExpectedServer = N'DESKTOP-S75RB4E\SQLEXPRESS';
-IF DB_NAME() <> N'NageDropX2_QA_20261116_115512_883dfc74'
+IF DB_NAME() <> N'NageDropX2_QA_20261215_230714_e36790f3'
 BEGIN
     RAISERROR(N'BLOCKED: connect explicitly to database NAGE.',16,1);
     RETURN;
@@ -53,7 +53,7 @@ BEGIN
 END;
 
 DECLARE @BatchId uniqueidentifier;
-SET @BatchId='36bdc247-d49b-413d-8205-b8f9abb20fe4'; -- Paste the exact BatchId returned by Apply.sql.
+SET @BatchId='f77443b9-c41d-43c9-8629-ccd98dbab05e'; -- Paste the exact BatchId returned by Apply.sql.
 IF @BatchId IS NULL
 BEGIN
     RAISERROR(N'BLOCKED: exact BatchId from Apply.sql is required.',16,1);

@@ -15,6 +15,9 @@ public sealed class ConfigurationForm : Form
     readonly TabPage sqlTab = new("SQL Direct"), processTab = new("ตรวจสถานะเครื่องเกม"), webTab = new("HTTPS เดิม");
     string certificateSha256 = "";
     public ConnectionProfile? Result { get; private set; }
+    // True once a first-time setup saved the profile, even if this dialog is later closed with Cancel.
+    public bool ProfileChanged { get; private set; }
+    bool working;
     internal string SqlPassword => sqlPassword.Text;
     internal string WindowsPassword => windowsPassword.Text;
     public ConfigurationForm(ConnectionProfile? profile = null)
@@ -101,10 +104,11 @@ public sealed class ConfigurationForm : Form
     }
     async Task Work(Func<Task> action)
     {
-        Enabled = false; UseWaitCursor = true; status.Text = "กำลังตรวจการเชื่อมต่อ…";
+        if (working) return;
+        working = true; Enabled = false; UseWaitCursor = true; status.Text = "กำลังตรวจการเชื่อมต่อ…";
         try { await action(); }
-        catch (Exception e) { status.Text = e is SqlException sql ? SqlConnectionService.Error(sql) : e.Message; Ui.Error(this, new InvalidOperationException(status.Text)); }
-        finally { Enabled = true; UseWaitCursor = false; }
+        catch (Exception e) { if (Ui.Alive(this)) { status.Text = e is SqlException sql ? SqlConnectionService.Error(sql) : e.Message; Ui.Error(this, new InvalidOperationException(status.Text)); } }
+        finally { working = false; if (Ui.Alive(this)) { Enabled = true; UseWaitCursor = false; } }
     }
     Task TestSql() => Work(async () =>
     {
@@ -123,19 +127,25 @@ public sealed class ConfigurationForm : Form
         try { p = Read(); } catch (Exception e) { Ui.Error(this, e); return; }
         using var form = new Form(); Ui.Form(form, "ตั้งค่าผู้ดูแล GMTool ครั้งแรก", new Size(650, 460)); form.MaximizeBox = false;
         var flow = Ui.Flow(true); var fields = Ui.Fields(); var name = Ui.Input(p.AdminName == "" ? "owner" : p.AdminName); var password = Ui.Input(password: true); var confirm = Ui.Input(password: true);
+        bool setupRunning = false;
+        form.FormClosing += (_, e) => { if (setupRunning) e.Cancel = true; };
         flow.Controls.Add(Ui.Label($"SQL {p.Host}:{p.Port}\nสร้าง/อัปเดตเฉพาะฐานประวัติ {p.AdminDatabase}\nใช้ฐานเกม {p.GameDatabase} และสมาชิก {p.MemberDatabase} เดิม"));
         Ui.Field(fields, "ชื่อผู้ดูแล GMTool", name); Ui.Field(fields, "รหัส 12–128 ตัว", password); Ui.Field(fields, "ยืนยันรหัส", confirm); flow.Controls.Add(fields);
         flow.Controls.Add(Ui.Button("สร้างฐาน / ผู้ดูแล", async (_, _) =>
         {
             if (password.Text != confirm.Text) { MessageBox.Show(form, "รหัสผ่านยืนยันไม่ตรงกัน"); return; }
-            form.Enabled = false; form.UseWaitCursor = true;
-            try { bool created = await SqlConnectionService.Initialize(p, sqlPassword.Text, name.Text.Trim(), password.Text); if (created) original.AdminName = name.Text.Trim(); status.Text = created ? "ตั้งค่าฐาน GMTool และผู้ดูแลสำเร็จ" : "ฐาน GMTool พร้อมแล้ว ใช้บัญชี owner เดิม (ไม่ได้เปลี่ยนบัญชีหรือรหัสเดิม)"; form.DialogResult = DialogResult.OK; form.Close(); }
-            catch (Exception e) { Ui.Error(form, e is SqlException sql ? new InvalidOperationException(SqlConnectionService.Error(sql)) : e); }
-            finally { password.Clear(); confirm.Clear(); if (!form.IsDisposed) { form.Enabled = true; form.UseWaitCursor = false; } }
+            form.Enabled = false; form.UseWaitCursor = true; setupRunning = true;
+            try { bool created = await SqlConnectionService.Initialize(p, sqlPassword.Text, name.Text.Trim(), password.Text); if (created) original.AdminName = name.Text.Trim(); if (Ui.Alive(this)) status.Text = created ? "ตั้งค่าฐาน GMTool และผู้ดูแลสำเร็จ" : "ฐาน GMTool พร้อมแล้ว ใช้บัญชี owner เดิม (ไม่ได้เปลี่ยนบัญชีหรือรหัสเดิม)"; setupRunning = false; if (Ui.Alive(form)) { form.DialogResult = DialogResult.OK; form.Close(); } }
+            catch (Exception e) { setupRunning = false; Ui.Error(form, e is SqlException sql ? new InvalidOperationException(SqlConnectionService.Error(sql)) : e); }
+            finally { setupRunning = false; password.Clear(); confirm.Clear(); if (Ui.Alive(form)) { form.Enabled = true; form.UseWaitCursor = false; } }
         }, true)); form.Controls.Add(flow);
         if(form.ShowDialog(this)==DialogResult.OK)
         {
-            var saved=Read();ConfigStore.SaveSecrets(saved,sqlPassword.Text,windowsPassword.Text);ConfigStore.Save(saved);Result=saved;
+            try
+            {
+                var saved=Read();ConfigStore.SaveSecrets(saved,sqlPassword.Text,windowsPassword.Text);ConfigStore.Save(saved);Result=saved;ProfileChanged=true;
+            }
+            catch (Exception e) { status.Text = "ตั้งค่าฐานสำเร็จ แต่บันทึก GMToolConfig ไม่สำเร็จ: " + e.Message; Ui.Error(this, e); }
         }
     }
     void Save()

@@ -25,7 +25,8 @@ sealed class LoginForm : Form
     }
     void RefreshProfile()
     {
-        fields.Controls.Clear(); fields.RowCount = 0;
+        // Labels are recreated on every refresh; the input boxes are persistent and only detached.
+        Ui.ClearControls(fields, connection, user, password, sqlPassword, windowsPassword); fields.RowStyles.Clear(); fields.RowCount = 0;
         connection.Text = profile.Mode == "DirectSql" ? $"SQL {profile.Host}:{profile.Port} · {profile.GameDatabase} / {profile.MemberDatabase}" : profile.WebServer;
         Ui.Field(fields, "เซิร์ฟเวอร์", connection);
         bool direct = profile.Mode == "DirectSql";
@@ -42,7 +43,9 @@ sealed class LoginForm : Form
         try
         {
             using var config = new ConfigurationForm(ConfigStore.Load());
-            if (config.ShowDialog(this) != DialogResult.OK || config.Result == null) return;
+            // A completed first-time setup persists the profile even if the dialog is then cancelled.
+            bool accepted = config.ShowDialog(this) == DialogResult.OK;
+            if ((!accepted && !config.ProfileChanged) || config.Result == null) return;
             profile = config.Result; RefreshProfile(); sqlPassword.Text = config.SqlPassword; windowsPassword.Text = config.WindowsPassword;
         }
         catch (Exception e) { Ui.Error(this, e); }

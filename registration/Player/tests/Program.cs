@@ -179,6 +179,39 @@ internal static class Program
         Snapshot(form, Path.Combine(output, "03-minimum-success.png"));
         Check(handler.Calls == 2, "success UI uses isolated fake handler only");
         form.Close();
+        CancelInFlight();
+    }
+
+    // Regression: the cancel/return button must only cancel an in-flight request (never close
+    // the form, including the modal ShowDialog case) and must close the form only when idle.
+    private static void CancelInFlight()
+    {
+        using var handler = new Handler(async (r, token) =>
+        {
+            if (r.Method == HttpMethod.Get) return Json(HttpStatusCode.OK, "{\"token\":\"offscreen-fake-token\"}");
+            await Task.Delay(Timeout.Infinite, token);
+            throw new InvalidOperationException("unreachable");
+        });
+        using var api = new RegistrationClient(Config, handler);
+        using var form = new RegistrationForm(api) { StartPosition = FormStartPosition.Manual, Location = new Point(-20000, -20000), ShowInTaskbar = false };
+        form.Show(); Application.DoEvents();
+        var cancel = Control<Button>(form, "RegistrationCancel");
+        Check(cancel.DialogResult == DialogResult.None, "cancel button has no DialogResult so a modal form is not auto-closed");
+        Control<TextBox>(form, "RegistrationLogin").Text = "cancel_user";
+        Control<TextBox>(form, "RegistrationPassword").Text = "Synthetic!1";
+        Control<TextBox>(form, "RegistrationConfirm").Text = "Synthetic!1";
+        Task task = form.SubmitAsync();
+        var wait = System.Diagnostics.Stopwatch.StartNew();
+        while (!form.Busy && wait.ElapsedMilliseconds < 5000) { Application.DoEvents(); Thread.Sleep(5); }
+        Check(form.Busy, "registration request is in flight before cancel");
+        cancel.PerformClick();
+        wait.Restart();
+        while (!task.IsCompleted && wait.ElapsedMilliseconds < 5000) { Application.DoEvents(); Thread.Sleep(5); }
+        Check(task.IsCompleted, "cancel aborts the in-flight registration request");
+        Check(!form.IsDisposed && form.Visible && !form.Busy, "cancel during request keeps the form open");
+        Check(Control<TextBox>(form, "RegistrationStatus").Text.Contains("ยกเลิก"), "cancel during request reports cancellation");
+        cancel.PerformClick(); Application.DoEvents();
+        Check(form.IsDisposed || !form.Visible, "cancel while idle closes the form");
     }
 
     private static void Snapshot(Form form, string path)

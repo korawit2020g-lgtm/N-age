@@ -215,9 +215,9 @@
     "production_data_known": false
   },
   "sql_files_sha256": {
-    "Apply.sql": "23420946181b148f5ab6da64a333e4b9e569c786f9c8546ba63b6e3cbd22e9d1",
-    "DiscoverScope.sql": "a0afd73f14af25d0067d05fd054d64b19f61002fa8096946aa88d3b6075aa950",
-    "Preview.sql": "b65d560886085e4ab3fd09c5ebe5765cbddf4ccc98f100962bf281fbaf627488",
+    "Apply.sql": "acf4408b7fa14d8f42d730e3aa84248e2ca109b5920d5117bf7579d31427e874",
+    "DiscoverScope.sql": "fcab449d1bdcc0d662e0f0050b5921a4e330e109e2726f9a3aaa9342237834eb",
+    "Preview.sql": "92cbe6302e8ab628d73acf62c648539652255f03c6a67476a9cdb19cdf9f3a60",
     "Rollback.sql": "3ad157dc96f941f3b5456beee54f769576626bdab43b0dd03a12aa47268012a3"
   },
   "qa_results": "tests/results.json"

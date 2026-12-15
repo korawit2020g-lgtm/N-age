@@ -50,8 +50,35 @@ internal static partial class Program
             Reject(() => PatchPack.Build(scan, [changed.Path], old, "nested"), "Output inside base client rejected");
             var sharedParent = PatchPack.Build(scan, [changed.Path], work, "parent");
             Assert(File.Exists(sharedParent.ZipPath) && sharedParent.Sha256 == Hash(sharedParent.ZipPath), "Common parent outside client trees is a valid output folder");
-            foreach (var name in new[] { "../escape", "bad/name", "bad:name", "x.", "", "name with space", new string('x', 81) })
+            foreach (var name in new[] { "../escape", "bad/name", "bad:name", "x.", "", "name with space", new string('x', 81), "CON", "con", "PRN", "AUX", "NUL", "nul.txt", "COM1", "com9.zip", "LPT1", "Lpt9.patch" })
                 Reject(() => PatchPack.Build(scan, [changed.Path], output, name), "Unsafe package name rejected: " + (name.Length > 30 ? "overlong" : name));
+            Assert(!PatchPack.IsReservedDeviceName("CONSOLE") && !PatchPack.IsReservedDeviceName("COM10") && !PatchPack.IsReservedDeviceName("Client-1.0") && PatchPack.IsReservedDeviceName("aux.tar.gz"), "Only exact Windows device names are reserved");
+            // Skills grid: numeric (not string) change detection; unchanged legacy values never validated.
+            Assert(SkillEdits.Same("0100", "100") && SkillEdits.Same(" 7 ", "7") && !SkillEdits.Same("101", "100") && !SkillEdits.Same("", "0"), "Skill values compare numerically");
+            Assert(!SkillEdits.Changed("0100", "100", 0, 50, "x", out _), "Leading zeros on an over-cap legacy value are not a change");
+            Assert(!SkillEdits.Changed("900", "900", 0, 50, "x", out _), "Unchanged over-cap legacy row does not block saving");
+            Assert(SkillEdits.Changed("012", "10", 0, 50, "x", out long skillValue) && skillValue == 12, "Changed value is parsed and normalized");
+            Reject(() => SkillEdits.Changed("51", "10", 0, 50, "x", out _), "Changed value above cap rejected");
+            Reject(() => SkillEdits.Changed("-1", "10", 0, 50, "x", out _), "Changed negative value rejected");
+            Reject(() => SkillEdits.Changed("abc", "10", 0, 50, "x", out _), "Changed non-numeric value rejected");
+            // Only edit-token conflicts force a reload in editors.
+            Assert(Ui.StaleToken(new ApiException(409, "ข้อมูลแม่แบบเปลี่ยนแล้ว กรุณาโหลดใหม่ก่อนบันทึก")) && !Ui.StaleToken(new ApiException(409, "ชนิดหรือค่าตัวเลขสำรองไม่ตรงกับ SQL schema")) && !Ui.StaleToken(new ApiException(400, "ข้อมูลเปลี่ยนแล้ว")), "Stale-token 409 distinguished from validation 409");
+            // Process guard: addresses bound to this machine are local; foreign addresses are not.
+            var localIp = ConnectionProfile.LocalAddresses().FirstOrDefault(a => a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !System.Net.IPAddress.IsLoopback(a));
+            Assert((localIp == null || ConnectionProfile.LocalMachine(localIp.ToString())) && ConnectionProfile.LocalMachine("127.0.0.1") && ConnectionProfile.LocalMachine(Environment.MachineName.ToLowerInvariant()) && !ConnectionProfile.LocalMachine("203.0.113.77"), "Local NIC address recognised as this machine");
+            // Damaged DPAPI secret file is ignored (and quarantined) instead of breaking the login window.
+            var secretProfile = new ConnectionProfile { SqlUser = "qa_corrupt", RememberSqlPassword = true };
+            string secretFile = ConfigStore.SecretFile(secretProfile);
+            Directory.CreateDirectory(Path.GetDirectoryName(secretFile)!);
+            try
+            {
+                File.WriteAllText(secretFile, "{ not json");
+                var secrets = ConfigStore.Secrets(secretProfile);
+                Assert(secrets.SqlPassword == "" && File.Exists(secretFile + ".corrupt") && !File.Exists(secretFile), "Corrupt secret file treated as no secrets and quarantined");
+                File.WriteAllText(secretFile, "null");
+                Assert(ConfigStore.Secrets(secretProfile).SqlPassword == "", "Null secret file treated as no secrets");
+            }
+            finally { foreach (var f in new[] { secretFile, secretFile + ".corrupt" }) if (File.Exists(f)) File.Delete(f); }
             string[] selected = ["UI/button.ntt", "map/new.MAP"];
             var result = PatchPack.Build(scan, selected, output, "Client-test_1.0");
             Assert(result.Files == 2 && result.Sha256 == Hash(result.ZipPath), "Published ZIP SHA256 matches bytes");
@@ -83,14 +110,15 @@ internal static partial class Program
             // Link support depends on Windows privilege; exercise if the host permits creation.
             string link = Path.Combine(next, "linked-assets"); bool linkCreated = false;
             try { Directory.CreateSymbolicLink(link, old); linkCreated = true; } catch (Exception e) when (e is UnauthorizedAccessException or IOException) { }
-            if (!linkCreated)
+            if (!linkCreated) linkCreated = MakeJunction(link, old);
+            static bool MakeJunction(string link, string target)
             {
                 // Junctions do not need the Windows symbolic-link privilege.
                 var start = new System.Diagnostics.ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-                foreach (string arg in new[] { "-NoProfile", "-NonInteractive", "-Command", "New-Item -ItemType Junction -Path '" + link.Replace("'", "''") + "' -Target '" + old.Replace("'", "''") + "' -ErrorAction Stop | Out-Null" }) start.ArgumentList.Add(arg);
+                foreach (string arg in new[] { "-NoProfile", "-NonInteractive", "-Command", "New-Item -ItemType Junction -Path '" + link.Replace("'", "''") + "' -Target '" + target.Replace("'", "''") + "' -ErrorAction Stop | Out-Null" }) start.ArgumentList.Add(arg);
                 using var process = System.Diagnostics.Process.Start(start)!;
                 if (!process.WaitForExit(10000)) { process.Kill(true); throw new Exception("Junction fixture timed out"); }
-                linkCreated = process.ExitCode == 0 && Directory.Exists(link) && (File.GetAttributes(link) & FileAttributes.ReparsePoint) != 0;
+                return process.ExitCode == 0 && Directory.Exists(link) && (File.GetAttributes(link) & FileAttributes.ReparsePoint) != 0;
             }
             if (linkCreated)
             {
@@ -101,6 +129,21 @@ internal static partial class Program
                     Reject(() => PatchPack.Analyze(link, next), "Symlink input root rejected");
                 }
                 finally { Directory.Delete(link); }
+                // A link ABOVE the selected folders (e.g. redirected profile folders) is outside the selection and allowed.
+                string realParent = Path.Combine(work, "real-parent"), aliasParent = Path.Combine(work, "alias-parent");
+                Directory.CreateDirectory(realParent);
+                foreach (var (from, to) in new[] { (old, "old"), (next, "updated") })
+                    foreach (var file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
+                    { string dest = Path.Combine(realParent, to, Path.GetRelativePath(from, file)); Directory.CreateDirectory(Path.GetDirectoryName(dest)!); File.Copy(file, dest); }
+                if (MakeJunction(aliasParent, realParent))
+                {
+                    try
+                    {
+                        var aliased = PatchPack.Analyze(Path.Combine(aliasParent, "old"), Path.Combine(aliasParent, "updated"));
+                        Assert(aliased.Changed.Count > 0, "Junction in an ancestor of the selected folders is accepted");
+                    }
+                    finally { Directory.Delete(aliasParent); }
+                }
             }
             return new { status = "PASS", total = checks.Count, checks, linkTestPerformed = linkCreated,
                 productionGameFilesModified = false, sqlConnectionsMade = false };

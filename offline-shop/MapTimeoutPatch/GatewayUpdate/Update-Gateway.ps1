@@ -25,7 +25,7 @@ function Get-GatewayUpdateService([string]$Root,[bool]$RequireStopped){
     $services=@(Get-CimInstance -ClassName Win32_Service -Filter "Name='Nage9OfflineShop'" -ErrorAction Stop)
     if($services.Count -ne 1){throw 'Expected exactly one installed Nage9OfflineShop service. No service was installed or changed.'}
     $service=$services[0]
-    if([string]$service.PathName -cne $expected -or [string]$service.StartName -ine 'NT SERVICE\Nage9OfflineShop'){throw 'Gateway service path/account differs from this installed GatewayRoot. No file or service was changed.'}
+    if([string]$service.PathName -ine $expected -or [string]$service.StartName -ine 'NT SERVICE\Nage9OfflineShop'){throw 'Gateway service path/account differs from this installed GatewayRoot. No file or service was changed.'}
     if($RequireStopped -and $service.State -ne 'Stopped'){throw 'Gateway is not Stopped. Manually run the existing Server\3-Stop-Gateway.cmd first; retained shops disconnect when it stops. This updater never stops a service.'}
     if($RequireStopped){
         foreach($process in @(Get-CimInstance -ClassName Win32_Process -Filter "Name='NageOfflineShopGateway.exe'" -ErrorAction Stop)){
@@ -74,10 +74,10 @@ function Invoke-GatewayBinaryUpdate([string]$GatewayRoot,[string]$PayloadPath,[s
     if($Mode -ne 'Apply'){throw 'Unsupported mode.'}
     if($beforeHash -eq $newHash){Write-Host 'Gateway already updated. Nothing changed.';return [pscustomobject]@{Status='AlreadyUpdated';Changed=0;AlreadyUpdated=$true;BackupPath=$null}}
     $backupBase=Join-Path $ScriptRoot 'backups'
-    if(-not (Test-Path -LiteralPath $backupBase)){New-Item -ItemType Directory -Path $backupBase | Out-Null}
+    if(-not (Test-Path -LiteralPath $backupBase)){[void][IO.Directory]::CreateDirectory($backupBase)}
     Assert-GatewayUpdatePlainPath $backupBase $true
     $backup=Join-Path $backupBase ((Get-Date -Format 'yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path $backup | Out-Null
+    [void][IO.Directory]::CreateDirectory($backup)
     $backupExe=Join-Path $backup 'NageOfflineShopGateway.exe';$backupCsv=Join-Path $backup 'APP-SHA256.csv'
     [IO.File]::WriteAllBytes($backupExe,$beforeExe);[IO.File]::WriteAllBytes($backupCsv,$beforeManifest)
     if((Get-FileHash -LiteralPath $backupExe -Algorithm SHA256).Hash -ine $beforeHash -or (Get-FileHash -LiteralPath $backupCsv -Algorithm SHA256).Hash -ine $beforeManifestHash){throw 'Gateway backup verification failed. Installed files were not changed.'}
@@ -87,20 +87,25 @@ function Invoke-GatewayBinaryUpdate([string]$GatewayRoot,[string]$PayloadPath,[s
     $csv="Path,Bytes,SHA256`r`napp\NageOfflineShopGateway.exe,$newLength,$newHash`r`n"
     $newManifest=[Text.Encoding]::ASCII.GetBytes($csv);$newManifestHash=Get-GatewayUpdateHash $newManifest
     $wroteExe=$false;$wroteManifest=$false
+    # Hashes this script actually left on disk; rollback compares against these
+    # so a file that failed post-write verification can still be restored.
+    $writtenExeHash=$newHash;$writtenManifestHash=$newManifestHash
     try{
         [void](Get-GatewayUpdateService $GatewayRoot $true)
         if((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ine $beforeHash -or (Get-FileHash -LiteralPath $appManifest -Algorithm SHA256).Hash -ine $beforeManifestHash -or (Get-FileHash -LiteralPath $settings -Algorithm SHA256).Hash -ine $settingsHash){throw 'Installed Gateway files/settings changed after preflight.'}
         Set-GatewayUpdateBytes $exe $payload;$wroteExe=$true
-        if((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ine $newHash){throw 'Gateway post-write hash mismatch.'}
+        $writtenExeHash=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+        if($writtenExeHash -ine $newHash){throw 'Gateway post-write hash mismatch.'}
         Set-GatewayUpdateBytes $appManifest $newManifest;$wroteManifest=$true
-        if((Get-FileHash -LiteralPath $appManifest -Algorithm SHA256).Hash -ine $newManifestHash){throw 'APP manifest post-write hash mismatch.'}
+        $writtenManifestHash=(Get-FileHash -LiteralPath $appManifest -Algorithm SHA256).Hash
+        if($writtenManifestHash -ine $newManifestHash){throw 'APP manifest post-write hash mismatch.'}
         if((Get-FileHash -LiteralPath $settings -Algorithm SHA256).Hash -ine $settingsHash){throw 'Gateway settings changed during update; they were not written by this script.'}
         $backupRecord.status='Applied'
         [IO.File]::WriteAllText($backupJson,($backupRecord|ConvertTo-Json),(New-Object Text.UTF8Encoding($false)))
     }catch{
         $failure=$_.Exception.Message;$errors=New-Object Collections.Generic.List[string]
-        if($wroteManifest){try{if((Get-FileHash -LiteralPath $appManifest -Algorithm SHA256).Hash -ine $newManifestHash){throw 'Manifest was edited externally.'};Set-GatewayUpdateBytes $appManifest $beforeManifest;if((Get-FileHash -LiteralPath $appManifest -Algorithm SHA256).Hash -ine $beforeManifestHash){throw 'Manifest rollback hash mismatch.'}}catch{$errors.Add($_.Exception.Message)}}
-        if($wroteExe){try{if((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ine $newHash){throw 'EXE was edited externally.'};Set-GatewayUpdateBytes $exe $beforeExe;if((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ine $beforeHash){throw 'EXE rollback hash mismatch.'}}catch{$errors.Add($_.Exception.Message)}}
+        if($wroteManifest){try{if((Get-FileHash -LiteralPath $appManifest -Algorithm SHA256).Hash -ine $writtenManifestHash){throw 'Manifest was edited externally.'};Set-GatewayUpdateBytes $appManifest $beforeManifest;if((Get-FileHash -LiteralPath $appManifest -Algorithm SHA256).Hash -ine $beforeManifestHash){throw 'Manifest rollback hash mismatch.'}}catch{$errors.Add($_.Exception.Message)}}
+        if($wroteExe){try{if((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ine $writtenExeHash){throw 'EXE was edited externally.'};Set-GatewayUpdateBytes $exe $beforeExe;if((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ine $beforeHash){throw 'EXE rollback hash mismatch.'}}catch{$errors.Add($_.Exception.Message)}}
         if($errors.Count){throw ($failure+' ROLLBACK INCOMPLETE: '+($errors -join '; ')+' Backup: '+$backup)}
         throw ($failure+' All changed Gateway files were rolled back. Backup: '+$backup)
     }

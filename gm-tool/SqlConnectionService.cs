@@ -31,8 +31,9 @@ sealed class GameProcessGuard(string sqlMachine, string host, string windowsUser
     {
         try
         {
-            if (sqlMachine.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase) && ConnectionProfile.LocalName(host))
+            if (sqlMachine.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase) && ConnectionProfile.LocalMachine(host))
             {
+                // Process names are compared case-insensitively by IsGameProcess; every Process is disposed.
                 var names = new List<string>();
                 foreach (var p in Process.GetProcesses()) using (p) { try { names.Add(p.ProcessName); } catch (InvalidOperationException) { } }
                 return Last = Assess(sqlMachine, Environment.MachineName, names);
@@ -111,7 +112,7 @@ static class SqlConnectionService
     }
     public static async Task<SqlProbe> Probe(ConnectionProfile p, string password)
     {
-        using var c = new SqlConnection(p.ConnectionString(password, "master")); await c.OpenAsync();
+        using var c = new SqlConnection(new SqlConnectionStringBuilder(p.ConnectionString(password, "master")) { Pooling = false }.ConnectionString); await c.OpenAsync();
         return await ProbeOpen(c, p, false);
     }
     public static async Task<(Db db, GameProcessGuard guard)> Connect(ConnectionProfile p, string password, string windowsPassword)
@@ -128,18 +129,45 @@ static class SqlConnectionService
         s.Validate(); if(!s.Testing)throw new ArgumentException("Only isolated QA settings accepted");
         return InitializeCore(new ConnectionProfile{Host="localhost",Authentication="Windows",GameDatabase=s.GameDatabase,MemberDatabase=s.MemberDatabase,AdminDatabase=s.AdminDatabase},"",name,password,s,false);
     }
+    internal static Task PrepareForTest(WebSettings s)
+    {
+        s.Validate(); if(!s.Testing)throw new ArgumentException("Only isolated QA settings accepted");
+        return InitializeCore(new ConnectionProfile{Host="localhost",Authentication="Windows",GameDatabase=s.GameDatabase,MemberDatabase=s.MemberDatabase,AdminDatabase=s.AdminDatabase},"","","",s,true);
+    }
     static async Task<bool> InitializeCore(ConnectionProfile p, string password, string ownerName, string ownerPassword, WebSettings? qa,bool prepareOnly)
     {
         p.Validate();
         if (!prepareOnly&&(!Regex.IsMatch(ownerName, @"^[A-Za-z0-9_]{3,32}$") || ownerPassword.Length < 12 || ownerPassword.Length > 128)) throw new ArgumentException("ชื่อผู้ดูแล 3–32 ตัว (อังกฤษ ตัวเลข _) และรหัสผ่าน 12–128 ตัว");
-        string Connection(string database) => qa==null?p.ConnectionString(password,database):new SqlConnectionStringBuilder(qa.ConnectionString){InitialCatalog=database,Pooling=false}.ConnectionString;
+        // Setup connections are not pooled so a failed first-time setup can drop its new database.
+        string Connection(string database) => new SqlConnectionStringBuilder(qa==null?p.ConnectionString(password,database):qa.ConnectionString){InitialCatalog=database,Pooling=false}.ConnectionString;
         using var master = new SqlConnection(Connection("master")); await master.OpenAsync(); await ProbeOpen(master, p, qa!=null);
         using var gate = Db.Cmd(master, "DECLARE @r int;EXEC @r=sys.sp_getapplock @Resource=@key,@LockMode='Exclusive',@LockOwner='Session',@LockTimeout=5000;SELECT @r", null, Db.P("@key", "Nage9.GMTool.Setup:" + p.AdminDatabase, SqlDbType.NVarChar, 255));
         if (Convert.ToInt32(await gate.ExecuteScalarAsync()) < 0) throw new ArgumentException("มีผู้ดูแลกำลังตั้งค่าฐาน GMTool กรุณาลองใหม่");
         bool created;
         using (var exists = Db.Cmd(master, "SELECT DB_ID(@db)", null, Db.P("@db", p.AdminDatabase, SqlDbType.NVarChar, 128))) created = await exists.ExecuteScalarAsync() is null or DBNull;
+        if (created && prepareOnly) throw new ArgumentException("ยังไม่มีฐานประวัติ GMTool " + p.AdminDatabase + " จึงไม่สร้างฐานใหม่ในขั้นอัปเดตตาราง ให้กด ‘ตั้งค่าฐาน GMTool ครั้งแรก’ หรือตรวจชื่อฐาน");
         if (created) { using var create = Db.Cmd(master, "CREATE DATABASE [" + p.AdminDatabase + "]"); await create.ExecuteNonQueryAsync(); }
-        using var c = new SqlConnection(Connection(p.AdminDatabase)); await c.OpenAsync();
+        try { return await InstallSchema(Connection(p.AdminDatabase), created, ownerName, ownerPassword, prepareOnly); }
+        catch (Exception) when (created)
+        {
+            // Leave no empty half-created database behind, so the setup can simply be retried.
+            await DropIfEmpty(master, p.AdminDatabase);
+            throw;
+        }
+    }
+    static async Task DropIfEmpty(SqlConnection master, string database)
+    {
+        try
+        {
+            using var tables = Db.Cmd(master, $"SELECT COUNT(*) FROM [{database}].sys.tables WHERE is_ms_shipped=0");
+            if (Convert.ToInt32(await tables.ExecuteScalarAsync()) != 0) return;
+            using var drop = Db.Cmd(master, "DROP DATABASE [" + database + "]"); await drop.ExecuteNonQueryAsync();
+        }
+        catch (SqlException) { /* Keep the original setup failure; the administrator can drop the empty database manually. */ }
+    }
+    static async Task<bool> InstallSchema(string connection, bool created, string ownerName, string ownerPassword, bool prepareOnly)
+    {
+        using var c = new SqlConnection(connection); await c.OpenAsync();
         if (!created)
         {
             using var marker = Db.Cmd(c, "SELECT CASE WHEN OBJECT_ID('dbo.WebSchemaInfo','U') IS NULL THEN 0 ELSE 1 END");
@@ -162,7 +190,7 @@ static class SqlConnectionService
             using var add = Db.Cmd(c, "INSERT dbo.AdminUsers(UserName,PasswordHash,Role,Enabled,SecurityStamp) VALUES(@name,@hash,'owner',1,@stamp)", tx, Db.P("@name", ownerName, SqlDbType.VarChar, 32), Db.P("@hash", Hasher.HashPassword(null!, ownerPassword), SqlDbType.NVarChar, 512), Db.P("@stamp", Guid.NewGuid().ToString("N"), SqlDbType.VarChar, 64));
             await add.ExecuteNonQueryAsync(); tx.Commit(); return true;
         }
-        catch { tx.Rollback(); throw; }
+        catch { try { tx.Rollback(); } catch (Exception) { /* keep the original failure */ } throw; }
     }
     internal static Task<SqlProbe> ProbeForTest(SqlConnection c, ConnectionProfile p) => ProbeOpen(c, p, true);
 }

@@ -10,7 +10,7 @@ static class PackedUi
     public static async Task Work(Form owner,Func<Task> action)
     {
         owner.Enabled=false;owner.UseWaitCursor=true;
-        try{await action();}catch(Exception e){Ui.Error(owner,e);}finally{if(!owner.IsDisposed){owner.Enabled=true;owner.UseWaitCursor=false;}}
+        try{await action();}catch(Exception e){if(Ui.Alive(owner))Ui.Error(owner,e);}finally{if(Ui.Alive(owner)){owner.Enabled=true;owner.UseWaitCursor=false;}}
     }
     public static void OwnerNotice(Control parent)=>parent.Controls.Add(Ui.Label("แก้ไขได้เฉพาะ Owner • หยุดโปรแกรมเกมทั้งหมดก่อนแก้ แล้วเปิดเกมใหม่หลังเสร็จ"));
     public static string Reason(TextBox input){var s=input.Text.Trim();if(s.Length<5||s.Length>250)throw new ArgumentException("ระบุเหตุผล 5–250 ตัวอักษร");return s;}
@@ -37,14 +37,14 @@ sealed class InventoryForm:Form
         var note=Ui.Label("เสกเป็นไอเทมตามรหัสจริงใน iteminfo • ย้าย/สลับจะเก็บ serial และคุณสมบัติเดิม • สำรองก่อนเปลี่ยนทุกครั้ง");layout.Controls.Add(note,0,4);Controls.Add(layout);
         Shown+=async(_,_)=>await PackedUi.Work(this,LoadState);
     }
-    async Task LoadState(){snapshot=await api.Send($"/api/admin/characters/{id}/inventory");title.Text=$"{snapshot["name"]}  /  ไอเทมและคลัง"+(snapshot["gameRunning"]!.GetValue<bool>()?"  ·  เกมกำลังทำงาน":"");Bind();}
+    async Task LoadState(){var data=await api.Send($"/api/admin/characters/{id}/inventory");if(!Ui.Alive(this))return;snapshot=data;title.Text=$"{snapshot["name"]}  /  ไอเทมและคลัง"+(snapshot["gameRunning"]!.GetValue<bool>()?"  ·  เกมกำลังทำงาน":"");Bind();}
     void Bind()
     {
         if(snapshot==null)return;Ui.Bind(grid,PackedUi.Slots(snapshot,Key),TableView.Inventory);
         foreach(var pair in new[]{("slot","ช่อง"),("itemId","รหัสไอเทม"),("name","ชื่อไอเทม"),("serial","หมายเลขไอเทม"),("durability","ความทนทาน"),("count","จำนวน"),("maxCount","กองสูงสุด"),("empty","ว่าง")})if(grid.Columns.Contains(pair.Item1))grid.Columns[pair.Item1]!.HeaderText=pair.Item2;
-        actions.Controls.Clear();bool edit=api.IsOwner&&area.SelectedIndex<2;
+        Ui.ClearControls(actions);bool edit=api.IsOwner&&area.SelectedIndex<2;
         Button Add(string label,Func<Task> action,bool primary=false,bool enabled=true){var b=Ui.Button(label,async(_,_)=>await PackedUi.Work(this,action),primary);b.Enabled=enabled;actions.Controls.Add(b);return b;}
-        Add("เสกไอเทม… (&G)",async()=>{Enabled=true;using var f=new ItemGrantForm(api,id,snapshot!,Key);if(f.ShowDialog(this)==DialogResult.OK)await LoadState();},true,edit);
+        Add("เสกไอเทม… (&G)",async()=>{Enabled=true;using var f=new ItemGrantForm(api,id,snapshot!,Key);if(f.ShowDialog(this)==DialogResult.OK){Enabled=false;await LoadState();}},true,edit);
         Add("แก้จำนวน / ความทนทาน… (&E)",()=>EditSlot(false),enabled:edit);
         Add("ย้าย / สลับช่อง… (&M)",()=>EditSlot(true),enabled:edit);
         Add("ลบไอเทมในช่อง…",async()=>
@@ -53,14 +53,14 @@ sealed class InventoryForm:Form
             if(!Ui.Reason(this,"ลบไอเทม",out string why)||!Ui.Review(this,"ยืนยันลบไอเทม",[("ช่อง "+(row["slot"]!.GetValue<int>()+1),PackedUi.ItemLabel(row),"ว่าง")],why))return;
             Enabled=false;await api.Send($"/api/admin/characters/{id}/inventory","POST",new{operation="delete",area=Key,slot=row["slot"]!.GetValue<int>(),itemId=0,count=0,durability=(int?)null,destinationSlot=0,editToken=snapshot!["editToken"]!.ToString(),reason=why});await LoadState();
         },enabled:edit);
-        Add("สำรอง / คืนข้อมูล…",async()=>{Enabled=true;using var f=new PackedBackupsForm(api,id,"inventory");if(f.ShowDialog(this)==DialogResult.OK)await LoadState();},enabled:api.IsOwner);
+        Add("สำรอง / คืนข้อมูล…",async()=>{Enabled=true;using var f=new PackedBackupsForm(api,id,"inventory");if(f.ShowDialog(this)==DialogResult.OK){Enabled=false;await LoadState();}},enabled:api.IsOwner);
         actions.SetFlowBreak(actions.Controls[^1],true);PackedUi.OwnerNotice(actions);
     }
     JsonNode? Selected(){string? slot=Ui.Selected(grid,"slot");return slot==null?null:PackedUi.Slots(snapshot!,Key).Single(x=>x!["slot"]!.ToString()==slot);}
     async Task EditSlot(bool move)
     {
         var row=Selected();if(row==null)return;if(row["itemId"]!.GetValue<int>()==0)throw new ArgumentException("เลือกช่องที่มีไอเทม");
-        Enabled=true;using var f=new ItemSlotForm(api,id,snapshot!,Key,row,move);if(f.ShowDialog(this)==DialogResult.OK)await LoadState();
+        Enabled=true;using var f=new ItemSlotForm(api,id,snapshot!,Key,row,move);if(f.ShowDialog(this)==DialogResult.OK){Enabled=false;await LoadState();}
     }
 }
 
@@ -138,9 +138,16 @@ sealed class PackedBackupsForm:Form
     }
     async Task Restore()=>await PackedUi.Work(this,async()=>
     {
-        string? b=Ui.Selected(grid,"BackupId");if(b==null)return;Enabled=true;
+        string? b=Ui.Selected(grid,"BackupId");if(b==null)return;
+        // Capture the edit token BEFORE the administrator confirms, so a change made by
+        // anyone during the confirmation is detected by the server (409) instead of overwritten.
+        var state=await api.Send(scope=="skills"?$"/api/admin/characters/{id}/skills":$"/api/admin/characters/{id}/inventory");
+        string token=state["editToken"]?.ToString()??throw new InvalidOperationException("ไม่พบรหัสตรวจข้อมูล กรุณาโหลดใหม่");
+        if(!Ui.Alive(this))return;Enabled=true;
         if(!Ui.Reason(this,"เหตุผลคืนข้อมูล",out string why)||!Ui.Review(this,"ยืนยันคืนข้อมูล",[("หมวด",ThaiDisplay.Word(scope),"ก่อนรายการ "+b)],why))return;
-        Enabled=false;var state=await api.Send($"/api/admin/characters/{id}/inventory");
-        await api.Send($"/api/admin/characters/{id}/packed-restore","POST",new{backupId=b,editToken=state["editToken"]!.ToString(),reason=why});DialogResult=DialogResult.OK;Close();
+        Enabled=false;
+        try{await api.Send($"/api/admin/characters/{id}/packed-restore","POST",new{backupId=b,editToken=token,reason=why});}
+        catch(ApiException e) when(Ui.StaleToken(e)){throw new InvalidOperationException("ข้อมูลตัวละครเปลี่ยนระหว่างยืนยัน จึงไม่ได้คืนข้อมูล กรุณาปิดหน้าต่างนี้ โหลดข้อมูลล่าสุด แล้วตรวจก่อนคืนอีกครั้ง",e);}
+        if(!Ui.Alive(this))return;DialogResult=DialogResult.OK;Close();
     });
 }

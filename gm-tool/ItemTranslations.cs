@@ -23,7 +23,17 @@ static class ItemTranslations
     {
         if(!Regex.IsMatch(query,@"[\u0E00-\u0E7F]"))return (await api.Send("/api/admin/items?q="+Uri.EscapeDataString(query))).AsArray();
         var ids=SearchIds(query);var found=new ConcurrentDictionary<int,JsonNode>();
-        await Parallel.ForEachAsync(ids,new ParallelOptions{MaxDegreeOfParallelism=6},async(id,_)=>
+        if(ids.Length==0)return [];
+        if(api.IsDirectSql)
+        {
+            // One parameterized SQL query instead of up to 100 separate TLS connections.
+            var rows=(await api.Send("/api/admin/items/batch?ids="+string.Join(',',ids))).AsArray();
+            var wanted=ids.ToHashSet();
+            foreach(var row in rows)if(row?["ItemID"]?.GetValue<int>() is int rid&&wanted.Contains(rid))found.TryAdd(rid,row.DeepClone());
+            return new JsonArray(found.OrderBy(x=>x.Key).Select(x=>x.Value).ToArray());
+        }
+        // HTTPS reuses keep-alive connections; keep the fan-out small for the shared web server.
+        await Parallel.ForEachAsync(ids,new ParallelOptions{MaxDegreeOfParallelism=3},async(id,_)=>
         {
             var result=(await api.Send("/api/admin/items?q="+id)).AsArray();
             foreach(var row in result)if(row?["ItemID"]?.GetValue<int>()==id)found.TryAdd(id,row.DeepClone());

@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([ValidateSet('Setup','Start','Stop','Check','Console','ResetAdmin')][string]$Mode='Check',[switch]$PlanOnly)
+param([ValidateSet('Setup','Start','Stop','Check','Console','ResetAdmin')][string]$Mode='Check',[switch]$PlanOnly,[switch]$AllowElevatedConsole)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Security
 $root=Split-Path $PSScriptRoot -Parent
@@ -13,7 +13,9 @@ $binary='"'+$exe+'" --config "'+$configPath+'"'
 if($PlanOnly){[pscustomobject]@{Mode=$Mode;Service=$serviceName;ServiceAccount=$serviceAccount;Binary=$binary;Sql='.\NAGE';NewDatabase='NageWebAdmin';PlayerURL="https://${publicIP}:$port/";AdminURL="https://${publicIP}:$port/admin";ExistingGameDatabasesRestored=$false;GameProcessesStopped=$false}|Format-List;return}
 $principal=New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if(-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){
- $p=Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" -Mode '+$Mode) -Verb RunAs -WindowStyle Normal -Wait -PassThru
+ $relaunch='-NoProfile -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" -Mode '+$Mode
+ if($AllowElevatedConsole){$relaunch+=' -AllowElevatedConsole'}
+ $p=Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $relaunch -Verb RunAs -WindowStyle Normal -Wait -PassThru
  exit $p.ExitCode
 }
 function SqlOpen {
@@ -61,7 +63,12 @@ $svc=ServiceOwned
 switch($Mode){
  'Start' {if(-not $svc){throw 'Run 1-Setup-Web.cmd first.'};Start-Service $serviceName;(Get-Service $serviceName).WaitForStatus('Running',[TimeSpan]::FromSeconds(30));Write-Output "Web service started. https://${publicIP}:$port/"}
  'Stop' {if($svc){Stop-Service $serviceName;(Get-Service $serviceName).WaitForStatus('Stopped',[TimeSpan]::FromSeconds(30))};Write-Output 'Web service stopped. Game and SQL services were kept running.'}
- 'Console' {if($svc -and $svc.State -eq 'Running'){throw 'Web service is already running. Use its URL or stop only the web service before console mode.'};& $exe --config $configPath}
+ 'Console' {
+  if($svc -and $svc.State -eq 'Running'){throw 'Web service is already running. Use its URL or stop only the web service before console mode.'}
+  Write-Warning 'Console mode runs the website as THIS elevated administrator (Windows SQL sysadmin), bypassing the least-privilege NT SERVICE\Nage9WebAdmin account and its column-level SQL grants. Use it only for short local troubleshooting.'
+  if(-not $AllowElevatedConsole){throw 'Console mode refused. Re-run with -AllowElevatedConsole to accept running elevated, or use 2-Start-Web.cmd (service mode).'}
+  & $exe --config $configPath
+ }
  'ResetAdmin' {& $exe --config $configPath --reset-admin;if($LASTEXITCODE){throw 'Owner reset did not complete.'}}
  'Check' {
   & $exe --config $configPath --check-db;if($LASTEXITCODE){throw 'Web database check failed.'}
@@ -99,30 +106,43 @@ switch($Mode){
    Execute $c (Get-Content (Join-Path $root 'sql\Grant-AppPermissions.sql') -Raw)
    $data=Join-Path $root 'data';[void](New-Item -ItemType Directory -Path $data -Force)
    $pfx=Join-Path $data 'server.pfx'
-   if(-not(Test-Path -LiteralPath $configPath) -or -not(Test-Path -LiteralPath $pfx)){
-    $cert=New-SelfSignedCertificate -Type Custom -Subject "CN=$publicIP" -CertStoreLocation 'Cert:\LocalMachine\My' -FriendlyName 'Nage9 Web HTTPS' -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(1) -KeyExportPolicy Exportable -TextExtension @("2.5.29.17={text}IPAddress=$publicIP&DNS=localhost&DNS=$env:COMPUTERNAME",'2.5.29.37={text}1.3.6.1.5.5.7.3.1')
-    $random=New-Object byte[] 32;$rng=[Security.Cryptography.RandomNumberGenerator]::Create();try{$rng.GetBytes($random)}finally{$rng.Dispose()}
-    $plain=[Convert]::ToBase64String($random);$secure=ConvertTo-SecureString $plain -AsPlainText -Force
-    Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $secure | Out-Null
-    Export-Certificate -Cert $cert -FilePath (Join-Path $root 'Nage9-Web-Server.cer') | Out-Null
-    $protected=[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($plain),$null,[Security.Cryptography.DataProtectionScope]::LocalMachine))
-    $config=@{SqlServer='.\NAGE';GameDatabase='NAGE';MemberDatabase='NageMember';AdminDatabase='NageWebAdmin';ServerRoot='C:\N-age\Nage9-WS2019-SQL2014\Nage9-WS2019-SQL2014\server-template';ListenUrl="https://0.0.0.0:$port";PublicOrigin="https://${publicIP}:$port";EncryptSql=$true;CertificatePath=$pfx;CertificateThumbprint=$cert.Thumbprint;CertificateStoreName='LocalMachine';ProtectedCertificatePassword=$protected;Testing=$false}
-    $config|ConvertTo-Json|Set-Content -LiteralPath $configPath -Encoding UTF8
-    $plain=$null;$secure=$null;$random=$null
+   # Merge into an existing settings.json instead of overwriting custom values (PublicOrigin, CA certificate, ...).
+   $config=$null
+   if(Test-Path -LiteralPath $configPath){$config=Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json}
+   if($null -eq $config){$config=New-Object psobject}
+   $defaults=[ordered]@{SqlServer='.\NAGE';GameDatabase='NAGE';MemberDatabase='NageMember';AdminDatabase='NageWebAdmin';ServerRoot='C:\N-age\Nage9-WS2019-SQL2014\Nage9-WS2019-SQL2014\server-template';ListenUrl="https://0.0.0.0:$port";PublicOrigin="https://${publicIP}:$port";EncryptSql=$true;CertificateThumbprint='';CertificateStoreName='LocalMachine';Testing=$false}
+   foreach($k in $defaults.Keys){if(-not($config.PSObject.Properties.Name -contains $k)){$config|Add-Member -NotePropertyName $k -NotePropertyValue $defaults[$k]}}
+   # Reuse the configured certificate only while it is in LocalMachine\My with its private key and valid for more than 30 days.
+   $tlsCert=$null;$thumb=[string]$config.CertificateThumbprint
+   if($thumb -match '\A[A-Fa-f0-9]{40}\z'){$tlsCert=Get-Item -LiteralPath ('Cert:\LocalMachine\My\'+$thumb) -ErrorAction SilentlyContinue}
+   if(-not $tlsCert -or -not $tlsCert.HasPrivateKey -or $tlsCert.NotAfter -le (Get-Date).AddDays(30) -or $tlsCert.NotBefore -gt (Get-Date)){
+    if($thumb){Write-Warning ('Configured HTTPS certificate '+$thumb+' is missing, has no private key, or expires within 30 days. A new self-signed starter certificate replaces it; other settings are kept.')}
+    # Bootstrap loads the certificate from LocalMachine\My by thumbprint only (CertificatePath/ProtectedCertificatePassword
+    # are not read), so no PFX copy is exported any more and the new private key is non-exportable.
+    $tlsCert=New-SelfSignedCertificate -Type Custom -Subject "CN=$publicIP" -CertStoreLocation 'Cert:\LocalMachine\My' -FriendlyName 'Nage9 Web HTTPS' -KeyAlgorithm RSA -KeyLength 2048 -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(1) -KeyExportPolicy NonExportable -TextExtension @("2.5.29.17={text}IPAddress=$publicIP&DNS=localhost&DNS=$env:COMPUTERNAME",'2.5.29.37={text}1.3.6.1.5.5.7.3.1')
+    Export-Certificate -Cert $tlsCert -FilePath (Join-Path $root 'Nage9-Web-Server.cer') | Out-Null
+    $config|Add-Member -NotePropertyName CertificateThumbprint -NotePropertyValue $tlsCert.Thumbprint -Force
+    $config|Add-Member -NotePropertyName CertificateStoreName -NotePropertyValue 'LocalMachine' -Force
+    $config|Add-Member -NotePropertyName CertificatePath -NotePropertyValue '' -Force
+    $config|Add-Member -NotePropertyName ProtectedCertificatePassword -NotePropertyValue '' -Force
    }
-   Protect-Secret $data $true;Protect-Secret $configPath $false;Protect-Secret $pfx $false
+   $config|ConvertTo-Json|Set-Content -LiteralPath $configPath -Encoding UTF8
+   Protect-Secret $data $true;Protect-Secret $configPath $false;if(Test-Path -LiteralPath $pfx){Protect-Secret $pfx $false}
    $savedConfig=Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
-   if([string]$savedConfig.CertificateThumbprint -notmatch '^[A-Fa-f0-9]{40}$'){throw 'HTTPS certificate thumbprint is missing. Review settings/certificate before reinstalling.'}
+   if([string]$savedConfig.CertificateThumbprint -notmatch '\A[A-Fa-f0-9]{40}\z'){throw 'HTTPS certificate thumbprint is missing. Review settings/certificate before reinstalling.'}
    $tlsCert=Get-Item -LiteralPath ('Cert:\LocalMachine\My\'+$savedConfig.CertificateThumbprint)
-   $rsa=[Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($tlsCert)
+   # Grant the service account read on the private-key file (RSA or ECDSA; CNG or CAPI). icacls edits only the DACL,
+   # avoiding Set-Acl's owner write that fails on SYSTEM-owned machine key files under Windows PowerShell 5.1.
+   $keyFile=$null;$key=[Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($tlsCert)
+   if(-not $key){$key=[Security.Cryptography.X509Certificates.ECDsaCertificateExtensions]::GetECDsaPrivateKey($tlsCert)}
    try {
-    if($rsa -is [Security.Cryptography.RSACng]){$keyFile=Join-Path $env:ProgramData ('Microsoft\Crypto\Keys\'+$rsa.Key.UniqueName)}
-    elseif($rsa -is [Security.Cryptography.RSACryptoServiceProvider]){$keyFile=Join-Path $env:ProgramData ('Microsoft\Crypto\RSA\MachineKeys\'+$rsa.CspKeyContainerInfo.UniqueKeyContainerName)}
-    else{throw 'Unsupported HTTPS private-key provider'}
-    $keyAcl=Get-Acl -LiteralPath $keyFile
-    $keyAcl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($serviceAccount,'Read','Allow')))
-    Set-Acl -LiteralPath $keyFile -AclObject $keyAcl
-   }finally{if($rsa){$rsa.Dispose()}}
+    if($key -is [Security.Cryptography.RSACng] -or $key -is [Security.Cryptography.ECDsaCng]){$keyFile=Join-Path $env:ProgramData ('Microsoft\Crypto\Keys\'+$key.Key.UniqueName)}
+    elseif($key -is [Security.Cryptography.RSACryptoServiceProvider]){$keyFile=Join-Path $env:ProgramData ('Microsoft\Crypto\RSA\MachineKeys\'+$key.CspKeyContainerInfo.UniqueKeyContainerName)}
+    else{throw 'Unsupported HTTPS private-key provider (expected an RSA or ECDSA machine key).'}
+    if(-not(Test-Path -LiteralPath $keyFile)){throw 'HTTPS private-key file was not found in the machine key store.'}
+    & icacls.exe $keyFile /grant ($serviceAccount+':(R)') | Out-Null
+    if($LASTEXITCODE){throw 'HTTPS private-key permission failed'}
+   }finally{if($key){$key.Dispose()}}
    & icacls.exe (Join-Path $root 'app') /grant ($serviceAccount+':(OI)(CI)(RX)') /T | Out-Null
    if($LASTEXITCODE){throw 'Web app folder permission failed'}
    $admins=Query $c 'SELECT COUNT(*) AS N FROM NageWebAdmin.dbo.AdminUsers'

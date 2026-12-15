@@ -14,9 +14,10 @@ if([string]::IsNullOrWhiteSpace($WebRoot)){
  if([IO.Path]::GetFileName($taskScriptDirectory) -ieq 'scripts'){$WebRoot=[IO.Directory]::GetParent($taskScriptDirectory).FullName}
  else{$WebRoot=$taskScriptDirectory}
 }
-$taskWebRoot=[IO.Path]::GetFullPath($WebRoot)
+# Resolve relative paths against the PowerShell location ($PWD), not the process working directory.
+$taskWebRoot=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($WebRoot)
 if(-not $OutputFolder){$OutputFolder=Join-Path $taskWebRoot 'Player-Config'}
-$taskOutput=[IO.Path]::GetFullPath($OutputFolder)
+$taskOutput=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputFolder)
 $taskConfigPath=Join-Path $taskWebRoot 'settings.json'
 if(-not(Test-Path -LiteralPath $taskConfigPath)){throw 'Web settings.json not found. Set up the registration website first, or pass -WebRoot pointing to the existing website folder.'}
 $taskConfig=Get-Content -LiteralPath $taskConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json

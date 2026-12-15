@@ -6,9 +6,16 @@
 -- follows the native money branch. Native Map money ID45001 is verified separately.
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
+-- Rerunnable in one session: remove temp tables left by an earlier run.
+IF OBJECT_ID('tempdb..#NpcScopeReferences') IS NOT NULL DROP TABLE #NpcScopeReferences;
+IF OBJECT_ID('tempdb..#BossScopeReferences') IS NOT NULL DROP TABLE #BossScopeReferences;
+IF OBJECT_ID('tempdb..#ScopeIssues') IS NOT NULL DROP TABLE #ScopeIssues;
+IF OBJECT_ID('tempdb..#SelectedGroups') IS NOT NULL DROP TABLE #SelectedGroups;
+IF OBJECT_ID('tempdb..#Plan') IS NOT NULL DROP TABLE #Plan;
+IF OBJECT_ID('tempdb..#Groups') IS NOT NULL DROP TABLE #Groups;
 DECLARE @ExpectedServer nvarchar(128);
 SET @ExpectedServer = N'DESKTOP-S75RB4E\SQLEXPRESS';
-IF DB_NAME() <> N'NageDropX2_QA_20261116_115512_883dfc74'
+IF DB_NAME() <> N'NageDropX2_QA_20261215_230714_e36790f3'
 BEGIN
     RAISERROR(N'BLOCKED: connect explicitly to database NAGE.',16,1);
     RETURN;
@@ -63,14 +70,20 @@ IF OBJECT_ID(N'dbo.npcinfo',N'U') IS NULL OR OBJECT_ID(N'dbo.BossQuest',N'U') IS
    OR COL_LENGTH(N'dbo.npcinfo',N'propid') IS NULL
    OR COL_LENGTH(N'dbo.npcinfo',N'norm_drop') IS NULL
    OR COL_LENGTH(N'dbo.BossQuest',N'npcpropid') IS NULL
+BEGIN
     RAISERROR(N'BLOCKED: reviewed npcinfo/BossQuest scope schema is required.',16,1);
+    RETURN;
+END;
 IF (SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.npcinfo')
       AND name IN(N'propid',N'norm_drop') AND TYPE_NAME(system_type_id)=N'int'
       AND max_length=4 AND is_nullable=0)<>2
    OR (SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(N'dbo.BossQuest')
        AND name=N'npcpropid' AND TYPE_NAME(system_type_id)=N'int'
        AND max_length=4 AND is_nullable=0)<>1
+BEGIN
     RAISERROR(N'BLOCKED: native scope IDs/groups must use the reviewed non-null int schema.',16,1);
+    RETURN;
+END;
 SELECT n.propid,n.norm_drop INTO #NpcScopeReferences FROM dbo.npcinfo n;
 SELECT b.npcpropid INTO #BossScopeReferences FROM dbo.BossQuest b;
 CREATE TABLE #ScopeIssues(Issue nvarchar(100),PropId int NULL,DropId int NULL);
@@ -93,13 +106,15 @@ FROM #NpcScopeReferences n JOIN @NormalNpcIds a ON a.propid=n.propid
 WHERE n.norm_drop BETWEEN 1 AND 255;
 IF NOT EXISTS(SELECT 1 FROM #SelectedGroups)
     INSERT #ScopeIssues VALUES(N'NO_EFFECTIVE_NORMAL_DROP_GROUP',NULL,NULL);
+-- Native copies norm_drop into one byte, so other NPCs are matched on the low byte.
 INSERT #ScopeIssues
-SELECT DISTINCT N'GROUP_SHARED_WITH_UNREVIEWED_NPC',n.propid,n.norm_drop
-FROM #NpcScopeReferences n JOIN #SelectedGroups g ON g.dropid=n.norm_drop
+SELECT DISTINCT CASE WHEN n.norm_drop BETWEEN 0 AND 255 THEN N'GROUP_SHARED_WITH_UNREVIEWED_NPC'
+                     ELSE N'GROUP_SHARED_VIA_NORM_DROP_LOW_BYTE' END,n.propid,n.norm_drop
+FROM #NpcScopeReferences n JOIN #SelectedGroups g ON g.dropid=(CONVERT(bigint,n.norm_drop)&255)
 WHERE NOT EXISTS(SELECT 1 FROM @NormalNpcIds a WHERE a.propid=n.propid);
 INSERT #ScopeIssues
 SELECT DISTINCT N'GROUP_USED_BY_BOSSQUEST_NPC',n.propid,n.norm_drop
-FROM #NpcScopeReferences n JOIN #SelectedGroups g ON g.dropid=n.norm_drop
+FROM #NpcScopeReferences n JOIN #SelectedGroups g ON g.dropid=(CONVERT(bigint,n.norm_drop)&255)
 WHERE EXISTS(SELECT 1 FROM #BossScopeReferences b WHERE b.npcpropid=n.propid);
 INSERT #ScopeIssues
 SELECT N'GROUP_MISSING_DROP_DATA',NULL,g.dropid FROM #SelectedGroups g
@@ -152,3 +167,9 @@ FROM #Plan WHERE SelectedScope=1 AND(BeforeProb<0 OR itemid<1 OR itemid>65535 OR
 SELECT * FROM #Groups ORDER BY dropid;
 SELECT di,dropid,itemid,BeforeProb,AfterProb,SelectedScope,PreservedClass90,minMoney,maxMoney,gop
 FROM #Plan ORDER BY dropid,di;
+DROP TABLE #NpcScopeReferences;
+DROP TABLE #BossScopeReferences;
+DROP TABLE #ScopeIssues;
+DROP TABLE #SelectedGroups;
+DROP TABLE #Plan;
+DROP TABLE #Groups;

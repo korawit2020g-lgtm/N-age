@@ -21,6 +21,23 @@ function Get-InventorySnapshot {
  })
  [pscustomobject]@{Bytes=$Data.Length;Sha256=$taskDigest;Items=$taskItems}
 }
+# SQL NULL columns (DBNull) are reported as null/empty instead of crashing the
+# read-only snapshot with a cast error.
+function ConvertFrom-SqlText {
+ param($Value)
+ if($null -eq $Value -or $Value -is [DBNull]){return ''}
+ [Convert]::ToString($Value,[Globalization.CultureInfo]::InvariantCulture)
+}
+function ConvertFrom-SqlDate {
+ param($Value)
+ if($null -eq $Value -or $Value -is [DBNull]){return $null}
+ ([DateTime]$Value).ToString('yyyy-MM-dd HH:mm:ss',[Globalization.CultureInfo]::InvariantCulture)
+}
+function ConvertFrom-SqlInventory {
+ param($Value)
+ if($null -eq $Value -or $Value -is [DBNull]){return $null}
+ Get-InventorySnapshot ([byte[]]$Value)
+}
 $taskBuilder=New-Object Data.SqlClient.SqlConnectionStringBuilder
 $taskBuilder.DataSource=$SqlServer;$taskBuilder.InitialCatalog='NAGE';$taskBuilder.IntegratedSecurity=$true;$taskBuilder.ConnectTimeout=8;$taskBuilder.ApplicationName='Nage9 OfflineShop read-only test snapshot'
 $taskConnection=New-Object Data.SqlClient.SqlConnection($taskBuilder.ConnectionString)
@@ -34,7 +51,7 @@ try{
  [void]$taskQuery.Parameters.Add('@buyer',[Data.SqlDbType]::Int);$taskQuery.Parameters['@buyer'].Value=$BuyerCharId
  $taskReader=$taskQuery.ExecuteReader();$taskRows=@()
  try{while($taskReader.Read()){
-  $taskRows += [pscustomobject]@{CharacterId=[int]$taskReader['charPropID'];Name=([string]$taskReader['charName']).TrimEnd();Money=[Convert]::ToString($taskReader['money'],[Globalization.CultureInfo]::InvariantCulture);BankMoney=[Convert]::ToString($taskReader['bankmoney'],[Globalization.CultureInfo]::InvariantCulture);SqlLoginTime=([DateTime]$taskReader['glogin']).ToString('yyyy-MM-dd HH:mm:ss',[Globalization.CultureInfo]::InvariantCulture);SqlLogoutTime=([DateTime]$taskReader['glogout']).ToString('yyyy-MM-dd HH:mm:ss',[Globalization.CultureInfo]::InvariantCulture);Inventory=Get-InventorySnapshot ([byte[]]$taskReader['iitem_']);Warehouse=Get-InventorySnapshot ([byte[]]$taskReader['titem_'])}
+  $taskRows += [pscustomobject]@{CharacterId=[int]$taskReader['charPropID'];Name=(ConvertFrom-SqlText $taskReader['charName']).TrimEnd();Money=ConvertFrom-SqlText $taskReader['money'];BankMoney=ConvertFrom-SqlText $taskReader['bankmoney'];SqlLoginTime=ConvertFrom-SqlDate $taskReader['glogin'];SqlLogoutTime=ConvertFrom-SqlDate $taskReader['glogout'];Inventory=ConvertFrom-SqlInventory $taskReader['iitem_'];Warehouse=ConvertFrom-SqlInventory $taskReader['titem_']}
  }}finally{$taskReader.Dispose();$taskQuery.Dispose()}
  if($taskRows.Count -ne 2){throw 'Both TEST character IDs must exist uniquely.'}
  New-Item -ItemType Directory -Path $OutputFolder -Force | Out-Null

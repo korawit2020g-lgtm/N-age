@@ -41,6 +41,39 @@ public sealed record ConnectionProfile
         host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
         host.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase) ||
         IPAddress.TryParse(host, out var ip) && IPAddress.IsLoopback(ip);
+    // Broader check for the process guard: also any address bound to a local NIC and the
+    // machine FQDN, so GMTool running on the server itself (Host = public IP) inspects
+    // local processes instead of attempting remote WMI against itself.
+    public static bool LocalMachine(string host)
+    {
+        if (LocalName(host)) return true;
+        if (IPAddress.TryParse(host, out var ip))
+        {
+            if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+            return LocalAddresses().Contains(ip);
+        }
+        try
+        {
+            var props = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties();
+            if (props.DomainName != "" && host.Equals(props.HostName + "." + props.DomainName, StringComparison.OrdinalIgnoreCase)) return true;
+            if (host.Equals(props.HostName, StringComparison.OrdinalIgnoreCase)) return true;
+            return host.Equals(Dns.GetHostEntry(Dns.GetHostName()).HostName, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception e) when (e is System.Net.Sockets.SocketException or System.Net.NetworkInformation.NetworkInformationException or ArgumentException) { return false; }
+    }
+    internal static HashSet<IPAddress> LocalAddresses()
+    {
+        var set = new HashSet<IPAddress>();
+        try
+        {
+            foreach (var nic in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+                foreach (var a in nic.GetIPProperties().UnicastAddresses) set.Add(a.Address.IsIPv4MappedToIPv6 ? a.Address.MapToIPv4() : a.Address);
+        }
+        catch (System.Net.NetworkInformation.NetworkInformationException) { }
+        try { foreach (var a in Dns.GetHostAddresses(Dns.GetHostName())) set.Add(a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a); }
+        catch (System.Net.Sockets.SocketException) { }
+        return set;
+    }
     static void HostName(string value)
     {
         if (value == "." || value == "(local)") return;
@@ -73,7 +106,10 @@ public sealed record ConnectionProfile
             DataSource = "tcp:" + (Host is "." or "(local)" ? "localhost" : Host) + "," + Port,
             InitialCatalog = database, IntegratedSecurity = Authentication == "Windows",
             Encrypt = Encrypt, TrustServerCertificate = TrustServerCertificate, ConnectTimeout = 7,
-            ApplicationName = "Nage9 GMTool SQL Direct", PersistSecurityInfo = false, Pooling = false
+            ApplicationName = "Nage9 GMTool SQL Direct", PersistSecurityInfo = false,
+            // Pooling avoids a new TCP+TLS handshake per request; the session clears its
+            // pools on logout/dispose so credentials do not outlive the session.
+            Pooling = true, MaxPoolSize = 10
         };
         if (!b.IntegratedSecurity) { b.UserID = SqlUser; b.Password = password ?? ""; }
         return b.ConnectionString;
@@ -108,9 +144,7 @@ static class ConfigStore
     public static void Save(ConnectionProfile p)
     {
         p.Validate(); Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(PathName))!);
-        var temp = PathName + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try { File.WriteAllText(temp, JsonSerializer.Serialize(p, Json), new UTF8Encoding(false)); File.Move(temp, PathName, true); }
-        finally { if (File.Exists(temp)) File.Delete(temp); }
+        AtomicWrite(PathName, JsonSerializer.Serialize(p, Json));
     }
     static byte[] Entropy(ConnectionProfile p, string scope) => SHA256.HashData(Encoding.UTF8.GetBytes("Nage9-GMTool-v3|" + p.ProfileId + "|" + scope));
     static string Protect(ConnectionProfile p, string text, string scope)
@@ -128,14 +162,28 @@ static class ConfigStore
     public static ProfileSecrets Secrets(ConnectionProfile p)
     {
         if (!Guid.TryParseExact(p.ProfileId, "N", out _)) throw new ArgumentException("ProfileId ไม่ถูกต้อง");
-        string sql = "", windows = "";
-        if (File.Exists(SecretPath(p)))
+        string sql = "", windows = "", path = SecretPath(p);
+        if (File.Exists(path))
         {
-            var s = JsonSerializer.Deserialize<StoredSecrets>(File.ReadAllText(SecretPath(p)))!;
-            try { if (p.RememberSqlPassword && s.SqlScope == p.SqlScope) sql = Unprotect(p, s.ProtectedSqlPassword, p.SqlScope); } catch (CryptographicException) { }
-            try { if (p.RememberWindowsPassword && s.WindowsScope == p.WindowsScope) windows = Unprotect(p, s.ProtectedWindowsPassword, p.WindowsScope); } catch (CryptographicException) { }
+            StoredSecrets? s;
+            try { s = JsonSerializer.Deserialize<StoredSecrets>(File.ReadAllText(path)); }
+            catch (Exception e) when (e is JsonException or NotSupportedException or IOException or UnauthorizedAccessException) { s = null; }
+            if (s?.SqlScope == null || s.ProtectedSqlPassword == null || s.WindowsScope == null || s.ProtectedWindowsPassword == null)
+            {
+                // A damaged secret file must not prevent the login window from opening.
+                try { File.Move(path, path + ".corrupt", true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                return new(p.SqlScope, "", p.WindowsScope, "");
+            }
+            try { if (p.RememberSqlPassword && s.SqlScope == p.SqlScope) sql = Unprotect(p, s.ProtectedSqlPassword, p.SqlScope); } catch (Exception e) when (e is CryptographicException or FormatException) { }
+            try { if (p.RememberWindowsPassword && s.WindowsScope == p.WindowsScope) windows = Unprotect(p, s.ProtectedWindowsPassword, p.WindowsScope); } catch (Exception e) when (e is CryptographicException or FormatException) { }
         }
         return new(p.SqlScope, sql, p.WindowsScope, windows);
+    }
+    static void AtomicWrite(string path, string text)
+    {
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try { File.WriteAllText(temp, text, new UTF8Encoding(false)); File.Move(temp, path, true); }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
     }
     public static void SaveSecrets(ConnectionProfile p, string sqlPassword, string windowsPassword)
     {
@@ -143,7 +191,7 @@ static class ConfigStore
         if (!p.RememberSqlPassword && !p.RememberWindowsPassword) { if (File.Exists(path)) File.Delete(path); return; }
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var value = new StoredSecrets(p.SqlScope, p.RememberSqlPassword ? Protect(p, sqlPassword, p.SqlScope) : "", p.WindowsScope, p.RememberWindowsPassword ? Protect(p, windowsPassword, p.WindowsScope) : "");
-        File.WriteAllText(path, JsonSerializer.Serialize(value), new UTF8Encoding(false));
+        AtomicWrite(path, JsonSerializer.Serialize(value));
     }
     internal static string SecretFile(ConnectionProfile p) => SecretPath(p);
 }

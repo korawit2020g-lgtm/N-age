@@ -124,15 +124,16 @@ function Write-MapShopFixManifest([string]$Path,$Manifest) {
 }
 function New-MapShopFixBackup([string]$ScriptRoot,[string]$GameRoot,$Inventory,$Spec) {
     $base=Join-Path $ScriptRoot 'backups'
-    if(-not (Test-Path -LiteralPath $base)){New-Item -ItemType Directory -Path $base | Out-Null}
+    if(-not (Test-Path -LiteralPath $base)){[void][IO.Directory]::CreateDirectory($base)}
     Assert-MapShopFixDirectory $base
     $folder=Join-Path $base ((Get-Date -Format 'yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path $folder | Out-Null
+    [void][IO.Directory]::CreateDirectory($folder)
     $records=New-Object Collections.Generic.List[object]
     foreach($item in $Inventory){
         $destination=Join-Path $folder $item.Relative
         $parent=[IO.Path]::GetDirectoryName($destination)
-        if(-not (Test-Path -LiteralPath $parent)){New-Item -ItemType Directory -Path $parent -Force | Out-Null}
+        # Map folders contain brackets ([1]map_...); never pass them to wildcard -Path.
+        if(-not (Test-Path -LiteralPath $parent)){[void][IO.Directory]::CreateDirectory($parent)}
         [IO.File]::WriteAllBytes($destination,$item.Bytes)
         if((Get-MapShopFixHash ([IO.File]::ReadAllBytes($destination))) -ne $item.Hash){throw 'Backup verification failed. No map has been changed.'}
         $records.Add([pscustomobject]@{relativePath=$item.Relative;beforeSha256=$item.Hash;afterSha256=$Spec.patchedSha256;changed=(-not $item.Patched)})
@@ -147,22 +148,33 @@ function Get-MapShopFixBackup([string]$ScriptRoot,[string]$BackupPath,[string]$G
         if(-not (Test-Path -LiteralPath $base)){throw 'No backup exists. Specify -BackupPath to a verified backup folder.'}
         $choices=@(Get-ChildItem -LiteralPath $base -Directory)
         $committed=New-Object Collections.Generic.List[object]
+        $verified=New-Object Collections.Generic.List[object]
         foreach($choice in $choices){
             $candidate=Join-Path $choice.FullName 'backup-manifest.json'
             if(-not (Test-Path -LiteralPath $candidate)){continue}
-            $record=Get-Content -LiteralPath $candidate -Raw | ConvertFrom-Json
-            if($record.gameRoot -ieq $GameRoot -and $record.patchId -eq $Spec.patchId -and $record.status -in @('Applied','Restored')){
+            try {
+                $record=Get-Content -LiteralPath $candidate -Raw | ConvertFrom-Json
+                if($null -eq $record -or $record.gameRoot -ine $GameRoot -or $record.patchId -ne $Spec.patchId){continue}
                 $created=[DateTime]::Parse([string]$record.createdUtc,[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind)
-                $committed.Add([pscustomobject]@{Folder=$choice.FullName;CreatedUtcTicks=$created.ToUniversalTime().Ticks})
+                $entry=[pscustomobject]@{Folder=$choice.FullName;CreatedUtcTicks=$created.ToUniversalTime().Ticks}
+                if($record.status -in @('Applied','Restored')){$committed.Add($entry)}
+                elseif($record.status -eq 'BackupVerified'){$verified.Add($entry)}
+            } catch {
+                # A corrupt or partial manifest must not block restoring from a good backup.
+                Write-Warning ('Skipping unreadable backup manifest: '+$candidate)
+                continue
             }
         }
         if($committed.Count){$BackupPath=@($committed | Sort-Object CreatedUtcTicks -Descending)[0].Folder}
+        elseif($verified.Count){$BackupPath=@($verified | Sort-Object CreatedUtcTicks -Descending)[0].Folder}
         if([string]::IsNullOrWhiteSpace($BackupPath)){throw 'No committed backup for this GameRoot and patch was found.'}
     }
     $folder=[IO.Path]::GetFullPath($BackupPath)
     Assert-MapShopFixDirectory $folder
     $manifest=Get-Content -LiteralPath (Join-Path $folder 'backup-manifest.json') -Raw | ConvertFrom-Json
-    if($manifest.schemaVersion -ne 1 -or $manifest.patchId -ne $Spec.patchId -or $manifest.gameRoot -ine $GameRoot -or $manifest.status -notin @('Applied','Restored')){throw 'Backup identity, status or GameRoot mismatch.'}
+    # BackupVerified = an Apply/Restore that failed before committing (possibly with an
+    # incomplete rollback). Its files are SHA-verified below, so it is a valid restore source.
+    if($manifest.schemaVersion -ne 1 -or $manifest.patchId -ne $Spec.patchId -or $manifest.gameRoot -ine $GameRoot -or $manifest.status -notin @('Applied','Restored','BackupVerified')){throw 'Backup identity, status or GameRoot mismatch.'}
     if(@($manifest.files).Count -ne 31 -or @(Compare-Object @($Spec.mapPaths) @($manifest.files.relativePath)).Count -ne 0){throw 'Backup must contain the same exact 31 maps.'}
     foreach($file in $manifest.files){
         if($file.beforeSha256 -notin @($Spec.originalSha256,$Spec.patchedSha256) -or $file.afterSha256 -ne $Spec.patchedSha256 -or [bool]$file.changed -ne ($file.beforeSha256 -eq $Spec.originalSha256)){throw 'Backup file metadata mismatch.'}
@@ -213,8 +225,12 @@ function Invoke-MapShopTimeoutFix([string]$GameRoot,[string]$Mode,[string]$Backu
         foreach($write in $writes){
             if((Get-MapShopFixHash ([IO.File]::ReadAllBytes($write.Item.Path))) -ne $write.Item.Hash){throw ('Map changed after preflight: '+$write.Item.Relative)}
             Set-MapShopFixBytes $write.Item.Path $write.Bytes
-            $changed.Add($write)
-            if((Get-MapShopFixHash ([IO.File]::ReadAllBytes($write.Item.Path))) -ne $write.TargetHash){throw ('Post-write verification failed: '+$write.Item.Relative)}
+            # Track the state this script actually left on disk, so a file that
+            # fails post-write verification can still be rolled back.
+            $entry=[pscustomobject]@{Write=$write;WrittenHash=$write.TargetHash}
+            $changed.Add($entry)
+            $entry.WrittenHash=Get-MapShopFixHash ([IO.File]::ReadAllBytes($write.Item.Path))
+            if($entry.WrittenHash -ne $write.TargetHash){throw ('Post-write verification failed: '+$write.Item.Relative)}
         }
         $backup.Manifest.status=if($Mode -eq 'Apply'){'Applied'}else{'Restored'}
         Write-MapShopFixManifest (Join-Path $backup.Folder 'backup-manifest.json') $backup.Manifest
@@ -222,9 +238,9 @@ function Invoke-MapShopTimeoutFix([string]$GameRoot,[string]$Mode,[string]$Backu
         $failure=$_.Exception.Message
         $rollbackErrors=New-Object Collections.Generic.List[string]
         for($index=$changed.Count-1;$index -ge 0;$index--){
-            $write=$changed[$index]
+            $entry=$changed[$index];$write=$entry.Write
             try{
-                if((Get-MapShopFixHash ([IO.File]::ReadAllBytes($write.Item.Path))) -ne $write.TargetHash){throw 'File changed externally; rollback will not overwrite it.'}
+                if((Get-MapShopFixHash ([IO.File]::ReadAllBytes($write.Item.Path))) -ne $entry.WrittenHash){throw 'File changed externally; rollback will not overwrite it.'}
                 Set-MapShopFixBytes $write.Item.Path $write.Item.Bytes
                 if((Get-MapShopFixHash ([IO.File]::ReadAllBytes($write.Item.Path))) -ne $write.Item.Hash){throw 'Rollback hash mismatch.'}
             } catch {$rollbackErrors.Add($write.Item.Relative+': '+$_.Exception.Message)}

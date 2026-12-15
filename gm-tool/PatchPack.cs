@@ -29,17 +29,22 @@ internal static class PatchPack
         if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("กรุณาเลือกโฟลเดอร์ให้ครบ");
         var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         if (!Directory.Exists(full)) throw new DirectoryNotFoundException("ไม่พบโฟลเดอร์: " + full);
-        NoLinks(full);
+        NoLinks(full, full);
         return full;
     }
     static bool Within(string path, string root) => string.Equals(path, root, StringComparison.OrdinalIgnoreCase) ||
         path.StartsWith(Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-    static void NoLinks(string path)
+    // Rejects reparse points from path up to and including the selected root. Ancestors of the
+    // root (e.g. a redirected Documents folder) are outside the selection and not inspected.
+    static void NoLinks(string path, string root)
     {
-        for (string? part = Path.GetFullPath(path); part != null; part = Directory.GetParent(part)?.FullName)
+        string top = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        for (string? part = Path.GetFullPath(path); part != null && Within(part, top); part = Directory.GetParent(part)?.FullName)
             if ((File.GetAttributes(part) & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("ไม่รองรับ symbolic link หรือ junction: " + part);
     }
+    static readonly System.Text.RegularExpressions.Regex ReservedName = new(@"^(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])(\..*)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    internal static bool IsReservedDeviceName(string name) => ReservedName.IsMatch(name.TrimEnd(' ', '.'));
     static string Relative(string root, string path)
     {
         var rel = Path.GetRelativePath(root, path).Replace('\\', '/');
@@ -70,9 +75,9 @@ internal static class PatchPack
                 System.Text.RegularExpressions.Regex.IsMatch(name, @"^efp[0-9]+\.txt$", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? null : "ไฟล์ข้อความนอกชุดข้อมูลเกมที่รองรับ";
         return AssetExtensions.Contains(ext) ? null : "ชนิดไฟล์นอกชุด Client ที่รองรับ";
     }
-    static (string Hash, long Bytes) Fingerprint(string path, CancellationToken cancel)
+    static (string Hash, long Bytes) Fingerprint(string path, string root, CancellationToken cancel)
     {
-        NoLinks(path);
+        NoLinks(path, root);
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         byte[] buffer = new byte[128 * 1024]; int count; long bytes = 0;
@@ -85,7 +90,7 @@ internal static class PatchPack
         var pending = new Stack<string>(); pending.Push(root); int done = 0;
         while (pending.TryPop(out var dir))
         {
-            cancel.ThrowIfCancellationRequested(); NoLinks(dir);
+            cancel.ThrowIfCancellationRequested(); NoLinks(dir, root);
             foreach (var entry in Directory.EnumerateFileSystemEntries(dir))
             {
                 cancel.ThrowIfCancellationRequested(); string rel = Relative(root, entry);
@@ -95,7 +100,7 @@ internal static class PatchPack
                 { if (PrivateFolders.Contains(Path.GetFileName(entry))) ignored.Add(new(rel + "/", "โฟลเดอร์ผู้ดูแล / Server")); else pending.Push(entry); continue; }
                 string? reason = Excluded(rel);
                 if (reason != null) { ignored.Add(new(rel, reason)); continue; }
-                if (!result.TryAdd(rel, Fingerprint(entry, cancel))) throw new IOException("ชื่อไฟล์ซ้ำต่างตัวพิมพ์: " + rel);
+                if (!result.TryAdd(rel, Fingerprint(entry, root, cancel))) throw new IOException("ชื่อไฟล์ซ้ำต่างตัวพิมพ์: " + rel);
                 if (++done % 40 == 0) progress?.Report("ตรวจแล้ว " + done.ToString("N0") + " ไฟล์: " + rel);
             }
         }
@@ -123,8 +128,8 @@ internal static class PatchPack
         ClientRoot(original); ClientRoot(updated);
         if (Within(output, original) || Within(output, updated))
             throw new ArgumentException("เลือกโฟลเดอร์ผลลัพธ์แยกจากทั้งสองโฟลเดอร์ Client");
-        if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$") || name.EndsWith('.'))
-            throw new ArgumentException("ชื่อแพตช์ใช้ A-Z a-z 0-9 จุด ขีดกลาง หรือ _ ความยาว1-80ตัว และไม่ลงท้ายด้วยจุด");
+        if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$") || name.EndsWith('.') || IsReservedDeviceName(name))
+            throw new ArgumentException("ชื่อแพตช์ใช้ A-Z a-z 0-9 จุด ขีดกลาง หรือ _ ความยาว1-80ตัว ไม่ลงท้ายด้วยจุด และไม่ใช่ชื่ออุปกรณ์ของ Windows (CON, PRN, AUX, NUL, COM1-9, LPT1-9)");
         string[] paths = selectedPaths.ToArray();
         if (paths.Length == 0 || paths.Length > 50000 || paths.Distinct(StringComparer.OrdinalIgnoreCase).Count() != paths.Length)
             throw new ArgumentException("เลือกรายการไฟล์ที่ไม่ซ้ำอย่างน้อย1ไฟล์ (ไม่เกิน50,000ไฟล์)");
@@ -146,9 +151,9 @@ internal static class PatchPack
                     if (!Within(source, updated) || Relative(updated, source) != item.Path) throw new IOException("ตำแหน่งไฟล์ไม่ถูกต้อง");
                     string oldPath = Path.Combine(original, item.Path.Replace('/', Path.DirectorySeparatorChar));
                     if (item.BaseSha256 != null)
-                    { if (Fingerprint(oldPath, cancel).Hash != item.BaseSha256) throw new IOException("ชุดเก่าเปลี่ยนหลังตรวจ กรุณาเทียบใหม่: " + item.Path); }
+                    { if (Fingerprint(oldPath, original, cancel).Hash != item.BaseSha256) throw new IOException("ชุดเก่าเปลี่ยนหลังตรวจ กรุณาเทียบใหม่: " + item.Path); }
                     else if (File.Exists(oldPath) || Directory.Exists(oldPath)) throw new IOException("ชุดเก่าเปลี่ยนหลังตรวจ กรุณาเทียบใหม่: " + item.Path);
-                    NoLinks(source);
+                    NoLinks(source, updated);
                     using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read);
                     using var target = zip.CreateEntry("GameRoot/" + item.Path, CompressionLevel.Optimal).Open();
                     using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -169,7 +174,7 @@ internal static class PatchPack
             using (var zip = ZipFile.OpenRead(temporary))
                 foreach (var item in selected)
                 { cancel.ThrowIfCancellationRequested(); using var input = zip.GetEntry("GameRoot/" + item.Path)!.Open(); if (Convert.ToHexString(SHA256.HashData(input)).ToLowerInvariant() != item.Sha256) throw new IOException("ตรวจ ZIP ไม่ผ่าน: " + item.Path); }
-            string sum = Fingerprint(temporary, cancel).Hash;
+            string sum = Fingerprint(temporary, output, cancel).Hash;
             File.WriteAllText(checksumTemp, sum + "  " + name + ".zip\r\n", new UTF8Encoding(false));
             cancel.ThrowIfCancellationRequested(); File.Move(temporary, zipPath);
             try { File.Move(checksumTemp, checksumPath); } catch { File.Delete(zipPath); throw; }

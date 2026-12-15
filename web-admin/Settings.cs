@@ -33,39 +33,63 @@ public sealed class WebSettings : IDbSettings
     public void Validate()
     {
         foreach (var id in new[] { GameDatabase, MemberDatabase, AdminDatabase })
-            if (!Regex.IsMatch(id, @"^[A-Za-z][A-Za-z0-9_]{0,100}$")) throw new Exception("Invalid database identifier.");
-        var listen = new Uri(ListenUrl.Replace("0.0.0.0", "127.0.0.1"));
-        if (listen.Scheme != "https" && !(listen.Scheme == "http" && listen.IsLoopback))
+            if (id == null || !Regex.IsMatch(id, @"\A[A-Za-z][A-Za-z0-9_]{0,100}\z")) throw new Exception("Invalid database identifier.");
+        bool listenLoopback = ListenIsLoopback(ListenUrl, out var listen);
+        if (listen.Scheme != "https" && !(listen.Scheme == "http" && listenLoopback))
             throw new Exception("HTTP is permitted only on loopback. Use HTTPS for player access.");
         var origin = new Uri(PublicOrigin);
         if (origin.AbsolutePath != "/" || !string.IsNullOrEmpty(origin.Query) || !string.IsNullOrEmpty(origin.UserInfo)) throw new Exception("Invalid PublicOrigin.");
-        if (Testing && (Environment.GetEnvironmentVariable("NAGEWEB_TEST_MODE") != "1" || !listen.IsLoopback ||
+        if (Testing && (Environment.GetEnvironmentVariable("NAGEWEB_TEST_MODE") != "1" || !listenLoopback ||
             new[] { GameDatabase, MemberDatabase, AdminDatabase }.Any(x => !x.StartsWith("CodexWebTest_", StringComparison.Ordinal)) ||
             !SqlServer.Equals(@".\SQLEXPRESS", StringComparison.OrdinalIgnoreCase)))
             throw new Exception("Test mode only supports isolated CodexWebTest databases on local SQLEXPRESS.");
-        if (Testing && TestSqlLogin != "" && !Regex.IsMatch(TestSqlLogin, @"^CodexWebTest_[A-Za-z0-9_]+$")) throw new Exception("Invalid isolated test principal.");
+        if (Testing && TestSqlLogin != "" && !Regex.IsMatch(TestSqlLogin, @"\ACodexWebTest_[A-Za-z0-9_]+\z")) throw new Exception("Invalid isolated test principal.");
         if (!Testing && !SqlServer.Equals(@".\NAGE", StringComparison.OrdinalIgnoreCase) &&
             !SqlServer.Equals(Environment.MachineName + @"\NAGE", StringComparison.OrdinalIgnoreCase))
             throw new Exception("Deploy the website on the SQL host and use .\\NAGE.");
         if (CertificateStoreName != "LocalMachine" && !(Testing && CertificateStoreName == "CurrentUser")) throw new Exception("Invalid certificate store.");
     }
+    /// <summary>
+    /// True only when the listen URL binds exclusively to a loopback address.
+    /// Wildcard hosts (0.0.0.0, [::], *, +) bind every interface and are NOT loopback.
+    /// </summary>
+    public static bool ListenIsLoopback(string listenUrl, out Uri parsed)
+    {
+        // Kestrel accepts "*" and "+" hosts which System.Uri rejects; map them to an
+        // explicit non-loopback wildcard so parsing succeeds and the check fails closed.
+        string normalized = Regex.Replace(listenUrl ?? "", @"\A([A-Za-z]+://)[*+](?=[:/]|\z)", "${1}0.0.0.0");
+        parsed = new Uri(normalized);
+        string host = parsed.Host.Trim('[', ']');
+        if (host is "0.0.0.0" or "::" or "0:0:0:0:0:0:0:0" or "*" or "+" || host.Length == 0) return false;
+        if (System.Net.IPAddress.TryParse(host, out var ip) && (ip.Equals(System.Net.IPAddress.Any) || ip.Equals(System.Net.IPAddress.IPv6Any))) return false;
+        return parsed.IsLoopback;
+    }
+    /// <summary>Kept consistent with gm-tool GameProcessGuard.IsGameProcess (case-insensitive).</summary>
+    public static bool IsGameProcessName(string name)
+    {
+        name = Path.GetFileNameWithoutExtension(name ?? "").ToLowerInvariant();
+        return name is "system_server" or "login_server" or "agent_server" or "agent_server_board" or "board_server"
+            or "operate" or "operate_server" or "map_server" or "npc_server" ||
+            Regex.IsMatch(name, @"\A\[\d+\](map|npc)_", RegexOptions.IgnoreCase);
+    }
     public bool GameRunning()
     {
         if (Testing) return TestGameState == "running";
+        Process[] all;
+        try { all = Process.GetProcesses(); }
+        catch { return true; }
         try
         {
-            foreach (var p in Process.GetProcesses())
+            bool running = false;
+            foreach (var p in all)
             {
-                using (p)
-                {
-                    string n; try { n = p.ProcessName; } catch { continue; }
-                    if (n is "system_server" or "login_server" or "agent_server" or "agent_server_board" or "board_server" ||
-                        Regex.IsMatch(n, @"^\[\d+\](map|npc)_", RegexOptions.IgnoreCase)) return true;
-                }
+                string n; try { n = p.ProcessName; } catch { continue; }
+                if (IsGameProcessName(n)) { running = true; break; }
             }
-            return false;
+            return running;
         }
         catch { return true; }
+        finally { foreach (var p in all) { try { p.Dispose(); } catch { } } }
     }
     public string ConnectionString => new SqlConnectionStringBuilder
     {

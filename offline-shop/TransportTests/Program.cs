@@ -48,6 +48,9 @@ try
     await using (var bridge = new BridgeTransport(config, origin))
     {
         await bridge.StartAsync(ct); Check(bridge.State.Stage == "waiting", "local listener is ready before the game would launch");
+        using (var probe = new TcpClient()) { await probe.ConnectAsync(IPAddress.Loopback, 17001, ct); }
+        await Task.Delay(600, ct);
+        Check(bridge.State.Stage == "waiting" && !listener.Pending(), "a local probe that closes without data does not consume the game slot or open a tunnel");
         var accepted = listener.AcceptTcpClientAsync(ct).AsTask();
         using var game = new TcpClient(); await game.ConnectAsync(IPAddress.Loopback, 17001, ct);
         using var native = await accepted; var serverStream = native.GetStream(); var clientStream = game.GetStream();
@@ -140,6 +143,8 @@ try
             await Wait(() => bridge.SessionToken is not null);
             var detach=bridge.DetachAsync(ct);await Wait(()=>detachRequested.Task.IsCompleted);
             await OpenWithoutData(gameStream,"lost ACK keeps native game socket open while authoritative recovery is unresolved: "+recoveryState);
+            await gameStream.WriteAsync(opaque,ct);await Task.Delay(100,ct);
+            Check(Interlocked.Read(ref afterDetachBytes)==0,"game bytes written while a detach is unresolved are held, never sent after the detach intent: "+recoveryState);
             Check(!bridge.State.Detached,"unresolved detach recovery never claims offline mode: "+recoveryState);
             allowRecovery.TrySetResult();
             bool returned = false; try { await detach; returned = true; } catch (IOException) { }
@@ -163,6 +168,40 @@ try
         }
         await fault.StopAsync();
     }
+    // Poll honours an authoritative closed state and treats wrong-shape status as an error.
+    foreach (var (statusJson, expected) in new[] { ("{\"state\":\"closed\",\"shopActive\":false,\"closeReason\":\"upstream-eof\"}", "closed"), ("{\"state\":7,\"shopActive\":\"yes\"}", "error"), ("[\"attached\"]", "error") })
+    {
+        var (fx, fxOrigin, fxState) = await Fixture(statusJson);
+        await using (fx)
+        await using (var bridge = new BridgeTransport(config, fxOrigin))
+        {
+            await bridge.StartAsync(ct); using var game = new TcpClient(); await game.ConnectAsync(IPAddress.Loopback, 17001, ct);
+            await Wait(() => bridge.SessionToken is not null);
+            await Wait(() => bridge.State.Stage == expected);
+            Check(!bridge.State.ShopActive && !bridge.State.Detached, "status poll reports " + expected + " without enabling detach for " + statusJson);
+            await Task.Delay(2300, ct);
+            Check(bridge.State.Stage == expected, "later polls do not overwrite the " + expected + " stage");
+        }
+    }
+    // Game EOF while a detach reply is missing resolves the detach promptly.
+    {
+        var (fx, fxOrigin, fxState) = await Fixture("{\"state\":\"attached\",\"shopActive\":true}");
+        await using (fx)
+        await using (var bridge = new BridgeTransport(config, fxOrigin))
+        {
+            await bridge.StartAsync(ct); using var game = new TcpClient(); await game.ConnectAsync(IPAddress.Loopback, 17001, ct); var gameStream = game.GetStream();
+            await Wait(() => bridge.SessionToken is not null);
+            var detach = bridge.DetachAsync(ct); await fxState.DetachRequested.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+            await gameStream.WriteAsync(opaque, ct); await Task.Delay(100, ct);
+            Check(Interlocked.Read(ref fxState.AfterDetach) == 0, "game bytes during a pending detach never follow the detach intent onto the WebSocket");
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            game.Client.Shutdown(SocketShutdown.Send);
+            bool failed = false; try { await detach; } catch (IOException) { failed = true; }
+            Check(failed && !bridge.State.Detached, "game loss during a pending detach with attached status never claims offline mode");
+            Check(clock.Elapsed < TimeSpan.FromSeconds(8), "game loss during a pending detach resolves without waiting for the 12-second reply timeout");
+            Check(Interlocked.Read(ref fxState.AfterDetach) == 0, "held game bytes are discarded when the game is gone");
+        }
+    }
     await app.StopAsync();
     var report = new { status = "PASS", checks = checks.Count, passed = checks, actualGatewayAndCompanionSockets = true,
         nativeGameExecuted = false, actualTradingVerified = false, productionTlsVerified = false, sqlModified = false };
@@ -170,3 +209,37 @@ try
     Console.WriteLine(JsonSerializer.Serialize(new { status = "PASS", checks = checks.Count }));
 }
 finally { listener.Stop(); await app.StopAsync(); Environment.SetEnvironmentVariable("NAGE_OFFLINE_SHOP_TEST_MODE", oldMode); }
+
+static async Task<(WebApplication app, Uri origin, FixtureState state)> Fixture(string statusJson)
+{
+    var state = new FixtureState(); string token = new('y', 43);
+    var builder = WebApplication.CreateBuilder(); builder.WebHost.UseUrls("http://127.0.0.1:0");
+    var fx = builder.Build(); fx.UseWebSockets();
+    fx.MapGet("/health", () => Results.Json(new { status = "prototype", enginePlaytested = false }));
+    fx.MapGet("/session/status", (HttpContext c) => c.Request.Headers.Authorization.ToString() != "Bearer " + token ? Results.Unauthorized() : Results.Content(statusJson, "application/json"));
+    fx.MapGet("/tunnel", async (HttpContext c) =>
+    {
+        using var ws = await c.WebSockets.AcceptWebSocketAsync();
+        await ws.SendAsync(Encoding.UTF8.GetBytes("{\"type\":\"ready\",\"token\":\"" + token + "\"}"), WebSocketMessageType.Text, true, c.RequestAborted);
+        var input = new byte[1024];
+        try
+        {
+            while (true)
+            {
+                var r = await ws.ReceiveAsync(input.AsMemory(), c.RequestAborted);
+                if (r.MessageType == WebSocketMessageType.Close) break;
+                if (r.MessageType == WebSocketMessageType.Text) state.DetachRequested.TrySetResult();
+                else if (state.DetachRequested.Task.IsCompleted) Interlocked.Add(ref state.AfterDetach, r.Count);
+            }
+        }
+        catch (Exception e) when (e is WebSocketException or OperationCanceledException or ObjectDisposedException) { }
+    });
+    await fx.StartAsync();
+    return (fx, new Uri(fx.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()), state);
+}
+
+sealed class FixtureState
+{
+    public readonly TaskCompletionSource DetachRequested = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public long AfterDetach;
+}

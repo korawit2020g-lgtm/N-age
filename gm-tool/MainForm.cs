@@ -8,14 +8,15 @@ sealed class MainForm : Form
     readonly ToolStripStatusLabel state = new() { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
     readonly Dictionary<TabPage, Func<Task>> loaders = [];
     JsonArray gms = [], users = [];
-    bool busy, closing;
+    bool busy, closing, closeAfterWork;
+    readonly Button logout;
     public MainForm(ApiClient client)
     {
         api = client; Ui.Form(this, "Nage9 GMTool 3.3 — " + api.Server.Host, new Size(1170, 740));
         var header = new Panel { Dock = DockStyle.Top, Height = 78, BackColor = Ui.Navy, Padding = new Padding(18, 7, 18, 7) };
         var brand = Ui.Label("NAGE  /  GM TOOL 3.3", true); brand.ForeColor = Color.White; brand.Location = new Point(18, 8);
         var identity = Ui.Label($"{api.UserName}  ·  {ThaiDisplay.Word(api.Role)}  ·  {api.ConnectionLabel}" + (api.Testing ? "  ·  ฐานข้อมูลทดสอบ" : "")); identity.ForeColor = Color.FromArgb(146, 213, 205); identity.Location = new Point(19, 43);
-        var logout = Ui.Button("ออกจากระบบ", async (_, _) => await Disconnect()); logout.Dock = DockStyle.Right; header.Controls.Add(brand); header.Controls.Add(identity); header.Controls.Add(logout);
+        logout = Ui.Button("ออกจากระบบ", async (_, _) => { if (!busy) await Disconnect(); }); logout.Dock = DockStyle.Right; header.Controls.Add(brand); header.Controls.Add(identity); header.Controls.Add(logout);
         var status = new StatusStrip(); status.Items.Add(state); state.Text = "พร้อมใช้งาน";
         Controls.Add(tabs); Controls.Add(header); Controls.Add(status);
         BuildDashboard(); BuildSearch("บัญชีผู้เล่น", "/api/admin/accounts", "ชื่อบัญชี", null);
@@ -44,18 +45,32 @@ sealed class MainForm : Form
         if (api.IsOwner) { BuildGms(); BuildUsers(); BuildAudit(); }
         tabs.SelectedIndexChanged += async (_, _) => await RunSelected();
         Shown += async (_, _) => await RunSelected();
-        FormClosing += async (_, e) => { if (!closing) { e.Cancel = true; await Disconnect(); } };
+        FormClosing += async (_, e) =>
+        {
+            if (closing) return;
+            e.Cancel = true;
+            // Never dispose the form/API client under an in-flight request; close once it finishes.
+            if (busy) { closeAfterWork = true; state.Text = "รอให้รายการปัจจุบันเสร็จก่อนปิด…"; return; }
+            await Disconnect();
+        };
     }
     TabPage Page(string title)
     {
         var p = new TabPage(title) { BackColor = Ui.Canvas, Padding = new Padding(12) }; tabs.TabPages.Add(p); return p;
     }
+    bool Alive => !IsDisposed && !Disposing;
     async Task Run(Func<Task> action)
     {
-        if (busy) return; busy = true; tabs.Enabled = false; UseWaitCursor = true; state.Text = "กำลังอ่านหรือบันทึกข้อมูล…";
-        try { await action(); state.Text = "อัปเดต " + DateTime.Now.ToString("HH:mm:ss"); }
-        catch (Exception e) { state.Text = "ทำรายการไม่สำเร็จ"; Ui.Error(this, e); if (e is ApiException { Status: 401 }) await Disconnect(); }
-        finally { busy = false; tabs.Enabled = true; UseWaitCursor = false; }
+        if (busy || closing) return; busy = true; tabs.Enabled = false; logout.Enabled = false; UseWaitCursor = true; state.Text = "กำลังอ่านหรือบันทึกข้อมูล…";
+        bool expired = false;
+        try { await action(); if (Alive) state.Text = "อัปเดต " + DateTime.Now.ToString("HH:mm:ss"); }
+        catch (Exception e)
+        {
+            expired = e is ApiException { Status: 401 };
+            if (Alive) { state.Text = "ทำรายการไม่สำเร็จ"; Ui.Error(this, e); }
+        }
+        finally { busy = false; if (Alive) { tabs.Enabled = true; logout.Enabled = true; UseWaitCursor = false; } }
+        if ((expired || closeAfterWork) && Alive) { closeAfterWork = false; await Disconnect(); }
     }
     Task RunSelected() => loaders.TryGetValue(tabs.SelectedTab!, out var load) ? Run(load) : Task.CompletedTask;
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -71,14 +86,14 @@ sealed class MainForm : Form
     {
         if (closing) return; closing = true;
         try { await api.Logout(); } catch { /* Local client is disposed even if the server is unavailable. */ }
-        Close();
+        if (Alive) Close();
     }
     void BuildDashboard()
     {
         var page = Page("ภาพรวม"); var flow = Ui.Flow(true); page.Controls.Add(flow);
         loaders[page] = async () =>
         {
-            var data = await api.Send("/api/admin/status"); flow.Controls.Clear();
+            var data = await api.Send("/api/admin/status"); if (!Alive) return; Ui.ClearControls(flow);
             flow.Controls.Add(Ui.Label("ศูนย์จัดการ N-age", true));
             flow.Controls.Add(Ui.Label(data["gameStatus"]?.ToString() ?? (data["gameRunning"]!.GetValue<bool>() ? "สถานะเกม: กำลังทำงาน" : "สถานะเกม: ไม่พบโปรแกรมเกมที่รันอยู่")));
             var cards = new FlowLayoutPanel { AutoSize = true, Width = 1080, WrapContents = true };

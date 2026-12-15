@@ -181,7 +181,7 @@ internal sealed class ContentToolsForm : Form
         list.KeyDown += async (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true;await OpenSelected(); } };
         list.SelectionChanged += (_, _) => UpdatePolicy();history.SelectionChanged += (_, _) => UpdatePolicy();
         tabs.Selected += async (_, e) => { if (e.TabPage == historyPage && HasSnapshot && HasOwnerRole) await Work(LoadHistory, "กำลังอ่านประวัติสำรอง…"); };
-        FormClosing += (_, e) => { if (Dirty() && !ConfirmDiscard()) e.Cancel = true; };
+        FormClosing += (_, e) => { if (busy) { e.Cancel = true;status.Text = "รอให้รายการปัจจุบันเสร็จก่อนปิดหน้าต่าง…";return; } if (Dirty() && !ConfirmDiscard()) e.Cancel = true; };
         Shown += async (_, _) => await Work(Search, "กำลังค้นหารายการ…");
         UpdatePolicy();
     }
@@ -209,12 +209,13 @@ internal sealed class ContentToolsForm : Form
         try { await action(); }
         catch (Exception e)
         {
-            if (IsDisposed) return;
-            if (e is ApiException { Status: 409 }) { requiresReload = true;policy.Text = "ข้อมูลเปลี่ยนแล้ว กรุณาโหลดค่าล่าสุดก่อนบันทึกอีกครั้ง • ค่าที่ยังไม่บันทึกยังส่งออกเป็นต้นแบบได้"; }
+            if (IsDisposed || Disposing) return;
+            // Only an edit-token conflict requires a reload; validation/domain 409s keep the fields editable.
+            if (Ui.StaleToken(e)) { requiresReload = true;policy.Text = "ข้อมูลเปลี่ยนแล้ว กรุณาโหลดค่าล่าสุดก่อนบันทึกอีกครั้ง • ค่าที่ยังไม่บันทึกยังส่งออกเป็นต้นแบบได้"; }
             status.Text = "ทำรายการไม่สำเร็จ";Ui.Error(this, e);
             if (e is ApiException { Status: 401 }) Close();
         }
-        finally { if (!IsDisposed) { busy = false;UseWaitCursor = false;UpdatePolicy(); } }
+        finally { if (!IsDisposed && !Disposing) { busy = false;UseWaitCursor = false;UpdatePolicy(); } }
     }
 
     async Task Search()
@@ -279,15 +280,16 @@ internal sealed class ContentToolsForm : Form
         await Work(async () => await ReadDefinition(loadedResource, loadedId), "กำลังโหลดค่าล่าสุด…");
     }
 
-    async Task ReadDefinition(string kind, string id)
+    async Task ReadDefinition(string kind, string id, bool clearHistory = true)
     {
         var data = await api.Send($"/api/admin/content/{kind}/{Uri.EscapeDataString(id)}");
-        if (IsDisposed) return;
+        if (IsDisposed || Disposing) return;
         if (GetText(data, "resource") != kind || GetText(data, "id") != id || data["row"] is not JsonObject || GetText(data, "editToken").Length == 0)
             throw new InvalidOperationException("ข้อมูลรายการไม่ตรงกับที่เลือก กรุณาโหลดใหม่");
         _ = ContentFormData.Fields(data);
-        snapshot = data;loadedResource = kind;loadedId = id;requiresReload = false;reason.Clear();backupRows = [];
-        Ui.Bind(history, []);FillFields();FillDetails();
+        snapshot = data;loadedResource = kind;loadedId = id;requiresReload = false;reason.Clear();
+        if (clearHistory) { backupRows = [];Ui.Bind(history, []); }
+        FillFields();FillDetails();
         string rawName = kind switch
         {
             "items" => GetText(data["row"], "ItemName"),
@@ -417,7 +419,10 @@ internal sealed class ContentToolsForm : Form
         if (busy || !HasOwnerRole || snapshot == null || backupId == null || Dirty() && !ConfirmDiscard()) return;
         await Work(async () =>
         {
-            await ReadDefinition(loadedResource, loadedId);
+            // Refresh the definition and token but keep the history grid, so cancelling the
+            // confirmation leaves the selected backup list intact.
+            await ReadDefinition(loadedResource, loadedId, clearHistory: false);
+            if (IsDisposed || Disposing) return;
             if (!GameStopped || !HasOwnerRole || snapshot == null || !Bool(snapshot, "backupAvailable"))
                 throw new InvalidOperationException("ยังไม่พร้อมคืนค่า ต้องเป็นเจ้าของระบบ หยุดเกม และมีระบบสำรองพร้อมใช้งาน");
             var backup = await api.Send("/api/admin/content/backups/" + Uri.EscapeDataString(backupId));

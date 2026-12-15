@@ -165,6 +165,8 @@ static void test_drop_oracles(ServerOracleCounts *counts)
         server_oracle_check(counts, raw == oracle->raw_draw && state == oracle->seed_after,
                             oracle->name, "DLL RNG return and twice-advanced state vs original opcodes");
     }
+    server_oracle_check(counts, nage9_server_drop_rng_next(NULL) == UINT32_C(0),
+                        "rng-null-state", "NULL RNG state is rejected with 0");
     for (vector_index = 0; vector_index < NAGE9LAB_SERVER_PICK_ORACLE_COUNT; ++vector_index) {
         const Nage9Lab_ServerPickOracle *oracle = &nage9lab_server_pick_oracles[vector_index];
         Nage9DropEntry entries[50], snapshot[50];

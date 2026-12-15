@@ -15,7 +15,43 @@ if(-not(Test-Path -LiteralPath $taskExe)){throw 'Extract the complete Server fol
 if($taskRoot -match '["\r\n]'){throw 'Unsupported package path.'}
 $taskBinary='"'+$taskExe+'" --config "'+$taskSettingsPath+'"'
 $taskSvc=Get-CimInstance Win32_Service -Filter "Name='Nage9OfflineShop'" -ErrorAction Stop
-if($taskSvc -and ([string]$taskSvc.PathName -cne $taskBinary -or [string]$taskSvc.StartName -ine $taskAccount)){throw 'An existing Nage9OfflineShop service belongs to another path/account. Use that existing folder; nothing was replaced.'}
+if($taskSvc -and ([string]$taskSvc.PathName -ine $taskBinary -or [string]$taskSvc.StartName -ine $taskAccount)){throw 'An existing Nage9OfflineShop service belongs to another path/account. Use that existing folder; nothing was replaced.'}
+function Get-GatewayServiceSid {
+ # Per-service virtual account SID (same algorithm as `sc.exe showsid`). It is
+ # deterministic, so ACLs can be granted BEFORE the service exists.
+ param([string]$Name)
+ $taskSha=[Security.Cryptography.SHA1]::Create()
+ try{$taskDigest=$taskSha.ComputeHash([Text.Encoding]::Unicode.GetBytes($Name.ToUpperInvariant()))}finally{$taskSha.Dispose()}
+ $taskParts=for($taskIndex=0;$taskIndex -lt 5;$taskIndex++){[BitConverter]::ToUInt32($taskDigest,$taskIndex*4).ToString([Globalization.CultureInfo]::InvariantCulture)}
+ 'S-1-5-80-'+($taskParts -join '-')
+}
+function Get-TlsPrivateKeyFile {
+ # Supports RSA and ECDSA keys from CNG or legacy CSP providers.
+ param([Security.Cryptography.X509Certificates.X509Certificate2]$Certificate)
+ $taskKey=[Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($Certificate)
+ if($null -eq $taskKey){$taskKey=[Security.Cryptography.X509Certificates.ECDsaCertificateExtensions]::GetECDsaPrivateKey($Certificate)}
+ if($null -eq $taskKey){throw 'The TLS certificate has no RSA or ECDSA private key.'}
+ try{
+  $taskUnique=$null
+  if($taskKey -is [Security.Cryptography.RSACng] -or $taskKey -is [Security.Cryptography.ECDsaCng]){$taskUnique=$taskKey.Key.UniqueName;$taskDir='Microsoft\Crypto\Keys'}
+  elseif($taskKey -is [Security.Cryptography.RSACryptoServiceProvider]){$taskUnique=$taskKey.CspKeyContainerInfo.UniqueKeyContainerName;$taskDir='Microsoft\Crypto\RSA\MachineKeys'}
+  else{throw ('Unsupported TLS private key provider: '+$taskKey.GetType().FullName)}
+  if([string]::IsNullOrWhiteSpace($taskUnique) -or $taskUnique -match '[\\/:]'){throw 'The TLS private key is not a persisted machine key file.'}
+  Join-Path (Join-Path $env:ProgramData $taskDir) $taskUnique
+ }finally{$taskKey.Dispose()}
+}
+function Assert-GatewayAppManifest {
+ param([string]$Root)
+ $taskEntries=@(Import-Csv -LiteralPath (Join-Path $Root 'APP-SHA256.csv'))
+ if($taskEntries.Count -eq 0){throw 'APP-SHA256.csv is empty.'}
+ if(-not @($taskEntries | Where-Object {[string]$_.Path -ieq 'app\NageOfflineShopGateway.exe'}).Count){throw 'APP-SHA256.csv does not list app\NageOfflineShopGateway.exe.'}
+ foreach($taskEntry in $taskEntries){
+  if([string]::IsNullOrWhiteSpace([string]$taskEntry.Path) -or [string]$taskEntry.Path -match '(^[\\/]|\.\.|:)'){throw 'Invalid app manifest path'}
+  if([string]$taskEntry.SHA256 -notmatch '^[A-Fa-f0-9]{64}$'){throw ('Invalid app manifest hash: '+$taskEntry.Path)}
+  $taskFile=Join-Path $Root $taskEntry.Path
+  if((Get-FileHash -LiteralPath $taskFile -Algorithm SHA256).Hash -ine $taskEntry.SHA256){throw ('Gateway app hash mismatch: '+$taskEntry.Path)}
+ }
+}
 function Get-PlayerListener {
  param([string]$Root)
  $taskListPath=Join-Path $Root 'agent_server\serverlist.txt'
@@ -44,7 +80,7 @@ if($Mode -eq 'Setup'){
  $taskCert=Get-Item -LiteralPath ('Cert:\LocalMachine\My\'+$taskWeb.CertificateThumbprint)
  if(-not $taskCert.HasPrivateKey -or $taskCert.NotBefore -gt (Get-Date) -or $taskCert.NotAfter -le (Get-Date)){throw 'A currently valid server certificate/private key is required.'}
  $taskListener=Get-PlayerListener $GameRoot
- $taskConfig=[ordered]@{ListenUrl=('https://0.0.0.0:'+$Port);LocalMachineThumbprint=[string]$taskWeb.CertificateThumbprint;UpstreamHost=$taskListener.Host;UpstreamPort=$taskListener.Port;MaxSessions=200;MaxServerPayloadBytes=65535;MaxClientMessageBytes=65536;ConnectTimeoutSeconds=5;Testing=$false}
+ $taskConfig=[ordered]@{ListenUrl=('https://0.0.0.0:'+$Port);LocalMachineThumbprint=[string]$taskWeb.CertificateThumbprint;UpstreamHost=$taskListener.Host;UpstreamPort=$taskListener.Port;MaxSessions=200;MaxSessionsPerAddress=8;FirstMessageTimeoutSeconds=30;MaxServerPayloadBytes=65535;MaxClientMessageBytes=65536;ConnectTimeoutSeconds=5;Testing=$false}
  if($PlanOnly){[pscustomobject]@{Mode=$Mode;Service=$taskService;Binary=$taskBinary;Upstream=$taskListener;ListenUrl=$taskConfig.ListenUrl;SqlChanges=$false;GameConfigChanges=$false;EnginePlaytested=$false}|ConvertTo-Json -Depth 5;return}
 }elseif($PlanOnly){[pscustomobject]@{Mode=$Mode;Service=$taskService;Binary=$taskBinary;SqlChanges=$false;GameConfigChanges=$false}|ConvertTo-Json;return}
 if($Mode -in @('Setup','Start','Stop')){
@@ -54,29 +90,27 @@ if($Mode -in @('Setup','Start','Stop')){
 switch($Mode){
  'Setup'{
   if($taskSvc -and $taskSvc.State -eq 'Running'){throw 'Stop only Nage9OfflineShop before rerunning setup. Retained shops close when the Gateway stops.'}
-  foreach($taskEntry in (Import-Csv -LiteralPath (Join-Path $taskRoot 'APP-SHA256.csv'))){
-   if($taskEntry.Path -match '(^[\\/]|\.\.|:)'){throw 'Invalid app manifest path'}
-   $taskFile=Join-Path $taskRoot $taskEntry.Path
-   if((Get-FileHash -LiteralPath $taskFile -Algorithm SHA256).Hash -ine $taskEntry.SHA256){throw ('Gateway app hash mismatch: '+$taskEntry.Path)}
-  }
+  Assert-GatewayAppManifest $taskRoot
+  # Resolve the key and grant every ACL BEFORE creating the service or writing
+  # settings.json, so a key/ACL failure leaves no half-configured service.
+  $taskKeyFile=Get-TlsPrivateKeyFile $taskCert
+  if(-not (Test-Path -LiteralPath $taskKeyFile -PathType Leaf)){throw ('TLS private key file was not found: '+$taskKeyFile)}
+  $taskSid='*'+(Get-GatewayServiceSid $taskService)
+  # icacls edits only the DACL (the PowerShell ACL cmdlets also rewrite the owner
+  # of SYSTEM-owned MachineKeys files and fail on PowerShell 5.1).
+  & icacls.exe $taskKeyFile /grant ($taskSid+':(R)') | Out-Null
+  if($LASTEXITCODE){throw 'TLS private key permission failed'}
+  & icacls.exe $taskRoot /grant ($taskSid+':(OI)(CI)(RX)') /T | Out-Null
+  if($LASTEXITCODE){throw 'Gateway folder permission failed'}
   if(-not $taskSvc){
    $taskCreated=Invoke-CimMethod -ClassName Win32_Service -MethodName Create -Arguments @{Name=$taskService;DisplayName='N-age Offline Shop Gateway (TEST)';PathName=$taskBinary;ServiceType=[byte]16;ErrorControl=[byte]1;StartMode='Manual';DesktopInteract=$false;StartName=$taskAccount}
    if($taskCreated.ReturnValue -ne 0){throw ('Gateway service creation failed: '+$taskCreated.ReturnValue)}
   }
   if(Test-Path -LiteralPath $taskSettingsPath){$taskBackup=Join-Path $taskRoot ('settings.before-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N').Substring(0,6)+'.json');Copy-Item -LiteralPath $taskSettingsPath -Destination $taskBackup}
   $taskConfig | ConvertTo-Json | Set-Content -LiteralPath $taskSettingsPath -Encoding UTF8
-  $taskRsa=[Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($taskCert)
-  try{
-   if($taskRsa -is [Security.Cryptography.RSACng]){$taskKeyFile=Join-Path $env:ProgramData ('Microsoft\Crypto\Keys\'+$taskRsa.Key.UniqueName)}
-   elseif($taskRsa -is [Security.Cryptography.RSACryptoServiceProvider]){$taskKeyFile=Join-Path $env:ProgramData ('Microsoft\Crypto\RSA\MachineKeys\'+$taskRsa.CspKeyContainerInfo.UniqueKeyContainerName)}
-   else{throw 'Unsupported TLS private key provider'}
-   $taskAcl=Get-Acl -LiteralPath $taskKeyFile
-   $taskAcl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule($taskAccount,'Read','Allow')))
-   Set-Acl -LiteralPath $taskKeyFile -AclObject $taskAcl
-  }finally{if($taskRsa){$taskRsa.Dispose()}}
-  & icacls.exe $taskRoot /grant ($taskAccount+':(OI)(CI)(RX)') /T | Out-Null
-  if($LASTEXITCODE){throw 'Gateway folder permission failed'}
   $taskRule='Nage9-OfflineShop-'+$Port
+  # A port change must not leave the previous inbound port open.
+  foreach($taskOld in @(Get-NetFirewallRule -Name 'Nage9-OfflineShop-*' -ErrorAction SilentlyContinue)){if($taskOld.Name -ne $taskRule){Remove-NetFirewallRule -Name $taskOld.Name}}
   if(-not(Get-NetFirewallRule -Name $taskRule -ErrorAction SilentlyContinue)){New-NetFirewallRule -Name $taskRule -DisplayName ('Nage9 Offline Shop TEST HTTPS '+$Port) -Direction Inbound -Action Allow -Protocol TCP -LocalPort $Port -Profile Any | Out-Null}
   if(-not[Diagnostics.EventLog]::SourceExists('NageOfflineShopGateway')){New-EventLog -LogName Application -Source 'NageOfflineShopGateway'}
   Write-Output 'Gateway configured with Manual startup. Start it explicitly for the isolated player test. No SQL/game config was changed.'

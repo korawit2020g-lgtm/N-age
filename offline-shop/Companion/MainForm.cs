@@ -27,7 +27,11 @@ internal sealed class MainForm : Form
     private IBridgeTransport? bridge;
     private RetainedSession? retained;
     private BridgeView view = new("waiting", false, false, "กดเปิดเกม แล้วตั้งร้านผู้เล่นในเกมตามปกติ");
-    private bool busy, vaultProblem, detachRequested, detachedByStatus, disposing;
+    private bool busy, vaultProblem, detachRequested, detachedByStatus, disposing, cleanupStarted, cleanupDone;
+    // A failure stays visible (in red) until the bridge reports a different
+    // message; repeated identical poll updates cannot clobber it.
+    private string? failureText, failureViewMessage;
+    private static readonly Color NormalText = Color.FromArgb(31, 46, 65), ErrorText = Color.FromArgb(151, 50, 35);
     private readonly Label phase = TextLabel("พร้อมเริ่มชุดทดลอง", 17, true, "OfflineStage");
     private readonly Label message = TextLabel("", 10, false, "OfflineMessage");
     private readonly Label retainedLabel = TextLabel("ยังไม่มีข้อมูลร้านเดิมในเครื่องนี้", 10, false, "OfflineRetained");
@@ -56,7 +60,6 @@ internal sealed class MainForm : Form
         closeRetained.Click += async (_, _) => await CloseRetainedAsync();
         game.Exited += GameExited;
         FormClosing += ClosingGuard;
-        FormClosed += async (_, _) => await CleanupAsync();
         try { retained = vault.Load(config); }
         catch (CompanionException ex) { vaultProblem = true; message.Text = ex.Message; }
         UpdateControls();
@@ -129,7 +132,13 @@ internal sealed class MainForm : Form
                 "closed" => "การเชื่อมต่อปิดแล้ว",
                 _ => running ? "เปิดเกมแล้ว • รอเชื่อมต่อ" : "พร้อมเริ่มชุดทดลอง"
             };
-        if (!vaultProblem && !busy) message.Text = view.Message;
+        if (!vaultProblem && !busy)
+        {
+            if (failureText is not null && view.Message == failureViewMessage)
+            { message.Text = failureText; message.ForeColor = ErrorText; }
+            else
+            { failureText = failureViewMessage = null; message.Text = view.Message; message.ForeColor = NormalText; }
+        }
         launch.Enabled = !busy && !running && retained is null && !vaultProblem;
         detach.Enabled = !busy && running && bridge is not null && view.ShopActive && !confirmed && !vaultProblem;
         refresh.Enabled = !busy && retained is not null;
@@ -161,15 +170,24 @@ internal sealed class MainForm : Form
     }
     private void ShowFailure(Exception error)
     {
-        string text = error is CompanionException or IOException or InvalidOperationException or TimeoutException ?
+        // Only our own fixed Thai messages reach the UI. Raw .NET exception
+        // text (including JSON shape InvalidOperationException) never does.
+        string text = error is CompanionException or IOException or BridgeStateException or TimeoutException ?
             error.Message : "ทำรายการชุดทดลองไม่สำเร็จ กรุณาตรวจการเชื่อมต่อและลองใหม่";
-        message.Text = new string(text.Where(c => !char.IsControl(c) || c == '\n').Take(450).ToArray());
-        message.ForeColor = Color.FromArgb(151, 50, 35);
+        ShowError(text);
+    }
+    private void ShowError(string text)
+    {
+        if (IsDisposed || disposing) return;
+        failureText = new string(text.Where(c => !char.IsControl(c) || c == '\n').Take(450).ToArray());
+        failureViewMessage = view.Message;
+        message.Text = failureText;
+        message.ForeColor = ErrorText;
     }
     private async Task Operation(Func<Task> action)
     {
         if (busy || disposing) return;
-        busy = true; message.ForeColor = Color.FromArgb(31, 46, 65); UpdateControls();
+        busy = true; failureText = failureViewMessage = null; message.ForeColor = NormalText; UpdateControls();
         Exception? failure = null;
         try { await action(); }
         catch (Exception ex) { failure = ex; }
@@ -204,6 +222,14 @@ internal sealed class MainForm : Form
         detachRequested = true;
         message.Text = "กำลังรอ Server ยืนยันฝากร้าน ยังไม่ปิดเกมจนกว่าจะยืนยันสำเร็จ";
         try { await bridge.DetachAsync(lifetime.Token); }
+        catch (DetachRejectedException)
+        {
+            // Definitive refusal: nothing is retained on the Gateway, so the
+            // pre-saved capability must not lock the launch button forever.
+            vault.Clear(); retained = null; detachRequested = false;
+            view = new("attached", false, false, "Server ยังไม่ยืนยันว่าร้านเปิดอยู่ จึงยังไม่ฝากร้าน ตั้งร้านในเกมแล้วลองอีกครั้ง");
+            throw;
+        }
         catch
         {
             view = new("error", false, false, "ยังยืนยันฝากร้านไม่ได้ เกมจึงยังไม่ถูกปิด กด “ตรวจร้านเดิม” ก่อนทำรายการต่อ");
@@ -224,8 +250,8 @@ internal sealed class MainForm : Form
             view = new("closed", false, false, "Server ไม่พบเซสชันร้านเดิมแล้ว โปรดรอการบันทึกของเกมก่อนเข้าใหม่");
             return;
         }
-        string? stage = status["state"]?.GetValue<string>();
-        bool active = status["shopActive"]?.GetValue<bool>() == true;
+        string? stage = GatewayJson.Text(status, "state");
+        bool active = GatewayJson.Flag(status, "shopActive") == true;
         if (stage == "closed")
         {
             vault.Clear(); retained = null; detachedByStatus = false;
@@ -259,6 +285,8 @@ internal sealed class MainForm : Form
             "unexpected-client-disconnect" => "เกมขาดการเชื่อมต่อก่อนยืนยันฝากร้าน",
             "explicit-owner-close" => "ได้รับคำสั่งปิดร้านจากเจ้าของแล้ว",
             "gateway-stopping" => "Gateway หยุดทำงาน จึงปิดการเชื่อมต่อร้าน",
+            "client-protocol-error" => "ข้อมูลจากตัวช่วยไม่ตรงรูปแบบ Gateway จึงปิดเซสชันร้าน",
+            "client-idle-timeout" => "ตัวช่วยไม่ส่งข้อมูลภายในเวลาที่กำหนด Gateway จึงปิดเซสชัน",
             _ => null
         };
         string message = description is null ? "ปิดเซสชันร้านแล้ว" : $"{description} [{reason}]";
@@ -275,15 +303,27 @@ internal sealed class MainForm : Form
         view = new("closed", false, false, "ส่งคำสั่งปิดการเชื่อมต่อร้านแล้ว โปรดรอ Server บันทึกก่อนเข้าใหม่ หากยังเข้าไม่ได้ ให้รอแล้วลองอีกครั้ง");
     });
 
-    private void ClosingGuard(object? sender, FormClosingEventArgs e)
+    private async void ClosingGuard(object? sender, FormClosingEventArgs e)
     {
-        if (e.CloseReason != CloseReason.UserClosing) return;
-        if (busy || game.IsRunning)
+        if (cleanupDone) return;
+        if (e.CloseReason == CloseReason.UserClosing && (busy || game.IsRunning))
         {
             e.Cancel = true;
-            message.Text = busy ? "กำลังรอผลจาก Server กรุณารอให้รายการเสร็จก่อนปิดตัวช่วย" :
-                "เกมกำลังใช้ตัวช่วยนี้ กรุณาฝากร้านให้ Server ยืนยัน หรือปิดหน้าต่างเกมก่อนปิดตัวช่วย";
-            message.ForeColor = Color.FromArgb(151, 50, 35);
+            ShowError(busy ? "กำลังรอผลจาก Server กรุณารอให้รายการเสร็จก่อนปิดตัวช่วย" :
+                "เกมกำลังใช้ตัวช่วยนี้ กรุณาฝากร้านให้ Server ยืนยัน หรือปิดหน้าต่างเกมก่อนปิดตัวช่วย");
+            return;
+        }
+        // Asynchronous cleanup cannot run inside FormClosed (the form would be
+        // gone before it finishes). Cancel this close, await cleanup, then close.
+        e.Cancel = true;
+        if (cleanupStarted) return;
+        cleanupStarted = true;
+        try { await CleanupAsync(); }
+        catch { /* Cleanup is best-effort; never crash the UI thread. */ }
+        finally
+        {
+            cleanupDone = true;
+            try { if (!IsDisposed) BeginInvoke(Close); } catch (InvalidOperationException) { }
         }
     }
 

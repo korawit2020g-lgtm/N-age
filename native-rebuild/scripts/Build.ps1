@@ -72,8 +72,12 @@ Invoke-NativeCompiler -Arguments ($taskCommon+@(('/I'+$taskServer),('/Fo'+(Join-
 
 $taskTestsPassed=$false
 if(-not $SkipTests){
-    $taskResult=@(& $taskTestExe 2>&1)
-    $taskExit=$LASTEXITCODE
+    $taskSavedPreference=$ErrorActionPreference
+    $ErrorActionPreference='Continue'
+    try{
+        $taskResult=@(& $taskTestExe 2>&1 | ForEach-Object {[string]$_})
+        $taskExit=$LASTEXITCODE
+    }finally{$ErrorActionPreference=$taskSavedPreference}
     $taskResult | Set-Content -LiteralPath (Join-Path $taskOutput 'test-results.txt') -Encoding UTF8
     $taskResult | ForEach-Object {Write-Output $_}
     if($taskExit -ne 0){throw 'Native tests failed.'}

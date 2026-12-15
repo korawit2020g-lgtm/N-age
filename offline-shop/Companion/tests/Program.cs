@@ -126,7 +126,39 @@ internal static class Program
             Check(game.StartCalls == 1, "Closing retained session never auto-launches native game");
             Check(Control<Label>(form, "OfflineMessage").Text.Contains("รอ Server บันทึก", StringComparison.Ordinal), "No false SQL completion claim");
             form.Close(); Application.DoEvents();
+            Check(bridge.Disposes == 1 && form.IsDisposed, "Window close awaits asynchronous bridge cleanup before closing");
         }
+        // Definitive detach-rejected: pre-saved capability is cleared, launch is not locked.
+        bridge = new FakeBridge(); vault = new FakeVault(); game = new FakeGame(); api = new FakeRetained();
+        using (var form = Form(bridge, vault, game, api))
+        {
+            await form.LaunchAsync(); bridge.Emit(new("attached", true, false, "ร้านเปิดอยู่"));
+            bridge.OnDetach = () => throw new DetachRejectedException("ยังไม่พบการเปิดร้านที่ Server ยืนยัน");
+            await form.DetachAsync();
+            Check(vault.Saves == 1 && vault.Clears == 1 && vault.Saved is null, "Definitive detach rejection clears the pre-saved retained capability");
+            Check(game.IsRunning && game.StopCalls == 0 && !Control<Button>(form, "OfflineRefresh").Enabled, "Detach rejection keeps the game and leaves no stale retained session");
+            var label = Control<Label>(form, "OfflineMessage");
+            Check(label.Text.Contains("ยังไม่พบการเปิดร้าน", StringComparison.Ordinal) && label.ForeColor.R == 151, "Rejection reason is shown as an error");
+            game.ManualExit(); Application.DoEvents();
+            Check(label.ForeColor.R == 151 && label.Text.Contains("ยังไม่พบการเปิดร้าน", StringComparison.Ordinal), "Unrelated refresh does not clobber the error text");
+            Check(Control<Button>(form, "OfflineLaunch").Enabled, "Launch is available again after rejection and game exit");
+            bridge.Emit(new("closed", false, false, "การเชื่อมต่อปิดแล้ว"));
+            Check(label.Text == "การเชื่อมต่อปิดแล้ว" && label.ForeColor.R == 31, "A new bridge message replaces the error and resets its colour");
+            form.Close(); Application.DoEvents();
+        }
+        // Wrong-shape status JSON never leaks raw .NET exception text.
+        bridge = new FakeBridge(); game = new FakeGame();
+        vault = new FakeVault { Saved = new(config.GatewayUri().GetLeftPart(UriPartial.Authority), token, DateTimeOffset.UtcNow) };
+        api = new FakeRetained { Status = JsonNode.Parse("{\"state\":42,\"shopActive\":\"yes\"}")! };
+        using (var form = Form(bridge, vault, game, api))
+        {
+            await form.RefreshRetainedAsync();
+            string text = Control<Label>(form, "OfflineMessage").Text;
+            Check(text.Contains("ไม่รู้จัก", StringComparison.Ordinal) && !text.Contains("System.", StringComparison.Ordinal) && !text.Contains("JsonValue", StringComparison.Ordinal), "Wrong-shape status is reported with fixed text only");
+            Check(vault.Clears == 0 && game.StopCalls == 0, "Wrong-shape status changes no local state");
+            form.Close(); Application.DoEvents();
+        }
+        Check(GatewayJson.Text(JsonNode.Parse("[1]"), "type") is null && GatewayJson.Flag(JsonNode.Parse("{\"shopActive\":\"true\"}"), "shopActive") is null && GatewayJson.Text(JsonNode.Parse("{\"state\":\"closed\"}"), "state") == "closed", "Gateway JSON accessors are shape-checked");
         // Lost detach ACK: retained token survives, game is never killed blindly.
         bridge = new FakeBridge(); vault = new FakeVault(); game = new FakeGame(); api = new FakeRetained();
         using (var form = Form(bridge, vault, game, api))
@@ -177,7 +209,7 @@ internal static class Program
             form.Close(); Application.DoEvents();
         }
         foreach (string reason in new[] { "upstream-eof", "socket-exception", "native-frame-invalid",
-                     "shop-close-ack", "unexpected-client-disconnect", "explicit-owner-close", "gateway-stopping" })
+                     "shop-close-ack", "unexpected-client-disconnect", "explicit-owner-close", "gateway-stopping", "client-protocol-error", "client-idle-timeout" })
         {
             bridge = new FakeBridge(); game = new FakeGame();
             vault = new FakeVault { Saved = new(config.GatewayUri().GetLeftPart(UriPartial.Authority), token, DateTimeOffset.UtcNow) };

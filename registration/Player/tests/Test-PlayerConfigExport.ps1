@@ -1,7 +1,13 @@
 [CmdletBinding()]
-param([string]$Workspace=(Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path)
+param([string]$Workspace='')
 $ErrorActionPreference='Stop'
-$taskRoot=[IO.Path]::GetFullPath($Workspace)
+# Windows PowerShell 5.1 leaves $PSScriptRoot empty inside param() defaults, so derive it here.
+if([string]::IsNullOrWhiteSpace($Workspace)){
+    $taskSelf=$PSScriptRoot
+    if([string]::IsNullOrWhiteSpace($taskSelf)){$taskSelf=Split-Path -Parent $MyInvocation.MyCommand.Path}
+    $Workspace=(Resolve-Path (Join-Path $taskSelf '..\..\..')).Path
+}
+$taskRoot=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Workspace)
 $taskExporter=Join-Path $taskRoot 'registration\Server\Export-Player-Config.ps1'
 $taskWork=Join-Path $taskRoot ('.staging\signup-export-guard-'+[Guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($taskWork)|Out-Null

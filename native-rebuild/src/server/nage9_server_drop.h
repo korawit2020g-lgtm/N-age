@@ -38,6 +38,8 @@ enum {
 /*
  * Exact uint32 arithmetic recovered from Map VA 0042F740 (112 native bytes).
  * state must point to one writable uint32. It advances twice per call.
+ * Defensive Lab guard (not native behavior): a NULL state returns 0 and
+ * nothing is advanced.
  */
 NAGE9_SERVER_API uint32_t NAGE9_SERVER_CALL nage9_server_drop_rng_next(
     uint32_t *state);
