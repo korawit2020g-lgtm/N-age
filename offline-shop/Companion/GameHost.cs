@@ -11,10 +11,11 @@ internal interface IGameHost : IDisposable
     void StopOwned();
 }
 
-internal sealed class NativeGameHost(string? directory = null) : IGameHost
+internal sealed class NativeGameHost(string? directory = null, string? expectedGameSha256 = null) : IGameHost
 {
     internal const string RequiredGameSha256 = "6a2a9ab077688cbd4c12c299e6fb4eaa353947d32547bf8173e2fe0b874d7c5a";
     private readonly string gameDirectory = Path.GetFullPath(directory ?? AppContext.BaseDirectory);
+    private readonly string requiredGameSha256 = string.IsNullOrEmpty(expectedGameSha256) ? RequiredGameSha256 : expectedGameSha256;
     private volatile Process? owned;
     public event Action? Exited;
     public bool IsRunning
@@ -22,14 +23,15 @@ internal sealed class NativeGameHost(string? directory = null) : IGameHost
         get { var process = owned; try { return process is not null && !process.HasExited; } catch (InvalidOperationException) { return false; } }
     }
 
-    internal static void VerifyGame(string gameDirectory)
+    internal static void VerifyGame(string gameDirectory, string? expectedGameSha256 = null)
     {
+        string expected = string.IsNullOrEmpty(expectedGameSha256) ? RequiredGameSha256 : expectedGameSha256;
         string path = Path.Combine(Path.GetFullPath(gameDirectory), "N-Age-Play.exe");
         try
         {
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             string sha = Convert.ToHexString(SHA256.HashData(file));
-            if (!string.Equals(sha, RequiredGameSha256, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(sha, expected, StringComparison.OrdinalIgnoreCase))
                 throw new CompanionException("ไฟล์เข้าเกมไม่ตรงกับชุดทดลองร้านออฟไลน์ กรุณาวางตัวช่วยนี้ข้าง N-Age-Play.exe จากชุดทดลองเดียวกัน");
         }
         catch (CompanionException) { throw; }
@@ -40,7 +42,7 @@ internal sealed class NativeGameHost(string? directory = null) : IGameHost
     public void Start()
     {
         if (IsRunning) throw new CompanionException("เกมที่เปิดผ่านตัวช่วยนี้ยังทำงานอยู่");
-        VerifyGame(gameDirectory);
+        VerifyGame(gameDirectory, requiredGameSha256);
         var info = new ProcessStartInfo(Path.Combine(gameDirectory, "N-Age-Play.exe"))
         { WorkingDirectory = gameDirectory, UseShellExecute = false };
         info.ArgumentList.Add("1"); info.ArgumentList.Add("0");

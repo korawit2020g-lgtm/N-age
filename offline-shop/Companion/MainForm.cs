@@ -47,7 +47,7 @@ internal sealed class MainForm : Form
     {
         _ = config.GatewayUri();
         this.config = config; this.bridgeFactory = bridgeFactory;
-        vault = tokenVault ?? new DpapiTokenVault(); game = gameHost ?? new NativeGameHost();
+        vault = tokenVault ?? new DpapiTokenVault(); game = gameHost ?? new NativeGameHost(expectedGameSha256: config.EffectiveGameSha256());
         retainedApi = retainedService ?? new RetainedService();
         Text = "N-AGE • TEST ชุดทดลองร้านออฟไลน์";
         Name = "OfflineCompanionMain"; StartPosition = FormStartPosition.CenterScreen;

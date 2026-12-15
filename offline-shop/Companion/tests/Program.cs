@@ -48,12 +48,13 @@ internal static class Program
             try { _ = new CompanionConfig(bad).GatewayUri(); Check(false, "Bad origin accepted"); }
             catch (CompanionException) { Check(true, "Bad origin rejected"); }
         }
-        foreach (var bad in new[] { config with { LocalPort = 17002 }, config with { CertificateSha256 = "abc" }, config with { CertificateSha256 = new string('G', 64) } })
+        foreach (var bad in new[] { config with { LocalPort = 17002 }, config with { CertificateSha256 = "abc" }, config with { CertificateSha256 = new string('G', 64) }, config with { GameSha256 = "abc" }, config with { GameSha256 = new string('Z', 64) } })
         {
             try { _ = bad.GatewayUri(); Check(false, "Bad pin/port accepted"); }
             catch (CompanionException) { Check(true, "Bad pin/port rejected"); }
         }
-        Check(new CompanionConfig("https://example.test", new string('a', 64)).GatewayUri().Host == "example.test", "Valid certificate pin");
+        Check(new CompanionConfig("https://example.test", new string('a', 64), 17001, new string('b', 64)).EffectiveGameSha256() == new string('b', 64), "Valid custom game SHA256");
+        Check(config.EffectiveGameSha256() == NativeGameHost.RequiredGameSha256, "Default game SHA256 fallback");
         string directory = Path.Combine(output, "vault-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory); string path = Path.Combine(directory, "session.dpapi");
         try
@@ -76,6 +77,9 @@ internal static class Program
             File.WriteAllBytes(Path.Combine(directory, "N-Age-Play.exe"), [0x4D, 0x5A]);
             try { NativeGameHost.VerifyGame(directory); Check(false, "Wrong game accepted"); }
             catch (CompanionException) { Check(true, "Wrong game SHA blocked"); }
+            string mzSha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(new byte[] { 0x4D, 0x5A }));
+            NativeGameHost.VerifyGame(directory, mzSha);
+            Check(true, "Matching custom GameSha256 accepted");
         }
         finally
         {

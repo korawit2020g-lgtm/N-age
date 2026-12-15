@@ -3,7 +3,11 @@ using System.Text.RegularExpressions;
 
 namespace NageOfflineCompanion;
 
-internal sealed record CompanionConfig(string GatewayUrl, string CertificateSha256 = "", int LocalPort = 17001)
+internal sealed record CompanionConfig(
+    string GatewayUrl,
+    string CertificateSha256 = "",
+    int LocalPort = 17001,
+    string GameSha256 = "")
 {
     internal Uri GatewayUri()
     {
@@ -16,8 +20,14 @@ internal sealed record CompanionConfig(string GatewayUrl, string CertificateSha2
         if (CertificateSha256 is null || (!string.IsNullOrEmpty(CertificateSha256) &&
             !Regex.IsMatch(CertificateSha256, "\\A[0-9A-Fa-f]{64}\\z")))
             throw new CompanionException("ค่า CertificateSha256 ต้องว่าง หรือเป็นเลขฐานสิบหก 64 ตัวจากผู้ดูแล");
+        if (GameSha256 is null || (!string.IsNullOrEmpty(GameSha256) &&
+            !Regex.IsMatch(GameSha256, "\\A[0-9A-Fa-f]{64}\\z")))
+            throw new CompanionException("ค่า GameSha256 ต้องว่าง หรือเป็นเลขฐานสิบหก 64 ตัวจากผู้ดูแล");
         return uri;
     }
+
+    internal string EffectiveGameSha256() =>
+        string.IsNullOrEmpty(GameSha256) ? NativeGameHost.RequiredGameSha256 : GameSha256;
 
     internal static CompanionConfig Load(string? directory = null)
     {
