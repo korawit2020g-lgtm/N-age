@@ -61,6 +61,7 @@ public static class WebApi
         app.MapGet("/api/admin/me",(HttpContext c)=>Results.Ok(new{name=c.User.Identity!.Name,role=c.User.FindFirstValue(ClaimTypes.Role),testing=s.Testing})).RequireAuthorization();
         app.MapGet("/api/admin/capabilities",()=>Results.Ok(new{version=2,inventory=true,itemGrant=true,skills=true,packedRestore=true,contentEditor=true,worldEditor=true})).RequireAuthorization();
         app.MapGet("/api/admin/items",async(string? q)=>Results.Ok(await db.ItemCatalog(q??""))).RequireAuthorization();
+        app.MapGet("/api/admin/items/batch",async(string? ids)=>Results.Ok(await db.ItemCatalogBatch(ids??""))).RequireAuthorization();
         app.MapGet("/api/admin/characters/{id:int}/inventory",async(int id)=>Results.Ok(await db.Inventory(id))).RequireAuthorization();
         app.MapPost("/api/admin/characters/{id:int}/inventory",async(int id,InventoryChange r,HttpContext c)=>Results.Ok(new{message="บันทึกไอเทมและสำรองแล้ว",backupId=await db.ChangeInventory(id,r,Current(c))})).RequireAuthorization(p=>p.RequireRole("owner")).AddEndpointFilter(Csrf).RequireRateLimiting("write");
         app.MapGet("/api/admin/characters/{id:int}/skills",async(int id)=>Results.Ok(await db.Skills(id))).RequireAuthorization();

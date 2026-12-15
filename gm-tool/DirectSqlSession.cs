@@ -139,7 +139,7 @@ sealed class DirectSqlSession : IDisposable
             else if (route == "/api/admin/characters" && method == "GET") result = await d.Query($"SELECT TOP 50 charPropID,charName,Lv,used,money,bankmoney,ccity,cmap FROM {d.G}CharInfo WHERE charName LIKE @q ESCAPE '~' OR CONVERT(varchar(16),charPropID)=@id ORDER BY charPropID", Db.P("@q", Db.Like(Search(query)), SqlDbType.NVarChar, 150), Db.P("@id", Search(query), SqlDbType.VarChar, 64));
             else if (route == "/api/admin/maps" && method == "GET") result = await d.Query($"SELECT mid,mapname,city,px,pz,logx,logz FROM {d.G}mapprop ORDER BY mid");
             else if (route == "/api/admin/items" && method == "GET") result = await d.ItemCatalog(Search(query));
-            else if (route == "/api/admin/items/batch" && method == "GET") result = await ItemBatch(d, query.GetValueOrDefault("ids", ""));
+            else if (route == "/api/admin/items/batch" && method == "GET") result = await d.ItemCatalogBatch(query.GetValueOrDefault("ids", ""));
             else if (route is "/api/admin/content/items" or "/api/admin/content/npcs" or "/api/admin/content/spawns" or "/api/admin/content/shops" && method == "GET")
                 result=await d.ContentCatalog(route[(route.LastIndexOf('/')+1)..],Search(query));
             else if (route == "/api/admin/content/backups" && method == "GET")
@@ -188,23 +188,10 @@ sealed class DirectSqlSession : IDisposable
         catch (ApiError e) { if (e.Status == 401) lock (stateLock) user = null; throw new ApiException(e.Status, e.Message); }
         catch (SqlException e) { throw new ApiException(503, SqlConnectionService.Error(e)); }
     }
-    // SQL Direct only: resolves up to 100 exact ItemIDs (Thai-name search) in one query
-    // instead of one connection per id.
-    static async Task<List<Dictionary<string, object?>>> ItemBatch(Db d, string text)
-    {
-        var ids = new List<int>();
-        foreach (string part in text.Split(',', StringSplitOptions.RemoveEmptyEntries))
-            if (!int.TryParse(part, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int id) || id < 1 || id > 65535) throw new ApiError(400, "รหัสไอเทมไม่ถูกต้อง");
-            else if (!ids.Contains(id)) ids.Add(id);
-        if (ids.Count == 0) return [];
-        if (ids.Count > 100) throw new ApiError(400, "ค้นหาได้ครั้งละไม่เกิน 100 รหัส");
-        var ps = ids.Select((id, n) => Db.P("@i" + n, id, SqlDbType.Int)).ToArray();
-        return await d.Query($"SELECT ItemID,ItemName,durability,maxcount,item_part,catag FROM {d.G}iteminfo WHERE ItemID IN (" + string.Join(',', ps.Select(p => p.ParameterName)) + ") ORDER BY ItemID", ps);
-    }
     async Task SaveAdmin(Db d, int? id, AdminChange r, Actor actor)
     {
         Db.Reason(r.Reason);
-        if (!Regex.IsMatch(r.UserName ?? "", @"^[A-Za-z0-9_]{3,32}$") || r.Role is not ("owner" or "editor" or "viewer")) throw new ApiError(400, "ชื่อหรือสิทธิ์ผู้ดูแลไม่ถูกต้อง");
+        if (!Regex.IsMatch(r.UserName ?? "", @"\A[A-Za-z0-9_]{3,32}\z") || r.Role is not ("owner" or "editor" or "viewer")) throw new ApiError(400, "ชื่อหรือสิทธิ์ผู้ดูแลไม่ถูกต้อง");
         if (id == null || !string.IsNullOrEmpty(r.Password)) if (r.Password == null || r.Password.Length < 12 || r.Password.Length > 128) throw new ApiError(400, "รหัสผู้ดูแลต้องยาว 12–128 ตัว");
         using var c = await d.Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
         try

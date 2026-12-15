@@ -10,7 +10,7 @@
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <AssemblyName>Nage9-GMTool</AssemblyName>
-    <Version>3.3.0</Version>
+    <Version>3.3.1</Version>
     <Description>Nage9 GMTool - Direct SQL and GMToolConfig</Description>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>

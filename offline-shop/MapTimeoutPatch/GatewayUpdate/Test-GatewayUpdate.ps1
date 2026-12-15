@@ -8,8 +8,9 @@ $checks=New-Object Collections.Generic.List[string]
 function Assert-Check([bool]$Value,[string]$Text){if(-not $Value){throw $Text};$checks.Add($Text)}
 function Assert-Rejected([scriptblock]$Action,[string]$Text){$rejected=$false;try{&$Action|Out-Null}catch{$rejected=$true};Assert-Check $rejected $Text}
 $workspace=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
-$oldSource=Join-Path $workspace 'deliverables\Nage9-Offline-Shop-Lab\Server\app\NageOfflineShopGateway.exe'
-$payload=Join-Path $workspace '.staging\offline-shop-gateway-0.1.1-published\NageOfflineShopGateway.exe'
+$oldSource=Join-Path $workspace 'deliverables\Nage9-OfflineShop-Fix-v1\Server\GatewayUpdate\app\NageOfflineShopGateway.exe'
+$payload=Join-Path $workspace 'deliverables\Nage9-OfflineShop-Fix-v2\Server\GatewayUpdate\app\NageOfflineShopGateway.exe'
+if(-not (Test-Path -LiteralPath $payload)){$payload=Join-Path $workspace '.staging\publish\gateway\NageOfflineShopGateway.exe'}
 $area=Join-Path ([IO.Path]::GetTempPath()) ('Nage9-GatewayUpdate-QA-'+[guid]::NewGuid().ToString('N'))
 $script:qaRoot=Join-Path $area 'Server';$package=Join-Path $area 'Update'
 $script:qaState='Stopped';$script:qaAccount='NT SERVICE\Nage9OfflineShop';$script:qaAdmin=$true;$script:qaPathOverride='';$script:qaProcesses=@()
@@ -27,7 +28,9 @@ try{
     New-Item -ItemType Directory -Path $package -Force | Out-Null
     $exe=Join-Path $script:qaRoot 'app\NageOfflineShopGateway.exe';$csv=Join-Path $script:qaRoot 'APP-SHA256.csv';$settings=Join-Path $script:qaRoot 'settings.json'
     Copy-Item -LiteralPath $oldSource -Destination $exe
-    Copy-Item -LiteralPath (Join-Path $workspace 'deliverables\Nage9-Offline-Shop-Lab\Server\APP-SHA256.csv') -Destination $csv
+    $oldBytes=(Get-Item -LiteralPath $exe).Length
+    $oldHashLower=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+    [IO.File]::WriteAllText($csv,"Path,Bytes,SHA256`r`napp\NageOfflineShopGateway.exe,$oldBytes,$oldHashLower`r`n",[Text.Encoding]::ASCII)
     [IO.File]::WriteAllText($settings,'{"ListenUrl":"https://0.0.0.0:8444","UpstreamPort":100,"LocalMachineThumbprint":"SYNTHETIC-TEST"}')
     $settingsBefore=(Get-FileHash -LiteralPath $settings -Algorithm SHA256).Hash
     $oldHash=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash;$oldCsv=(Get-FileHash -LiteralPath $csv -Algorithm SHA256).Hash
@@ -57,7 +60,7 @@ try{
     Assert-Check ($applied.Status -eq 'Applied' -and $applied.Changed -eq 2) 'Apply replaces only the EXE and APP manifest from the exact supported old build'
     Assert-Check ((Get-FileHash -LiteralPath $settings -Algorithm SHA256).Hash -eq $settingsBefore) 'settings.json remains byte-identical; its ports and certificate reference are preserved'
     $manifest=Import-Csv -LiteralPath $csv
-    Assert-Check ($manifest.Path -eq 'app\NageOfflineShopGateway.exe' -and $manifest.Bytes -eq '50376998' -and $manifest.SHA256 -eq 'a7c01d8c6d7bfc8224193e812a3f2b528f377cc3f6a2906bccf8eddc843b6734') 'New APP manifest is compatible with the existing Gateway setup verification'
+    Assert-Check ($manifest.Path -eq 'app\NageOfflineShopGateway.exe' -and $manifest.Bytes -eq '50379124' -and $manifest.SHA256 -eq 'd478b94cf57df75729225289226556e0ba0c66e1ac7d9d14fead97db1dc0f5b3') 'New APP manifest is compatible with the existing Gateway setup verification'
     Assert-Check ((Get-FileHash -LiteralPath (Join-Path $applied.BackupPath 'NageOfflineShopGateway.exe') -Algorithm SHA256).Hash -eq $oldHash -and (Get-FileHash -LiteralPath (Join-Path $applied.BackupPath 'APP-SHA256.csv') -Algorithm SHA256).Hash -eq $oldCsv) 'Both previous installed files are backed up with verified full hashes'
     $again=Invoke-GatewayBinaryUpdate $script:qaRoot $payload 'Apply' $package
     Assert-Check ($again.Status -eq 'AlreadyUpdated' -and $again.Changed -eq 0) 'Applying the Gateway hotfix twice is idempotent'

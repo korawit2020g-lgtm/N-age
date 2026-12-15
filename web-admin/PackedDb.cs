@@ -25,6 +25,17 @@ public sealed partial class Db
         if(await r.ReadAsync())throw new ApiError(409,"รหัสตัวละครซ้ำ");return row;
     }
     public Task<List<Dictionary<string,object?>>> ItemCatalog(string q)=>Query($"SELECT TOP 100 ItemID,ItemName,durability,maxcount,item_part,catag FROM {G}iteminfo WHERE ItemName LIKE @q ESCAPE '~' OR CONVERT(varchar(16),ItemID)=@id ORDER BY ItemID",P("@q",Like(q[..Math.Min(64,q.Length)]),SqlDbType.NVarChar,150),P("@id",q[..Math.Min(64,q.Length)],SqlDbType.VarChar,64));
+    public async Task<List<Dictionary<string,object?>>> ItemCatalogBatch(string text)
+    {
+        var ids=new List<int>();
+        foreach(string part in (text??"").Split(',',StringSplitOptions.RemoveEmptyEntries))
+            if(!int.TryParse(part,System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out int id)||id<1||id>65535)throw new ApiError(400,"รหัสไอเทมไม่ถูกต้อง");
+            else if(!ids.Contains(id))ids.Add(id);
+        if(ids.Count==0)return [];
+        if(ids.Count>100)throw new ApiError(400,"ค้นหาได้ครั้งละไม่เกิน 100 รหัส");
+        var ps=ids.Select((id,n)=>P("@i"+n,id,SqlDbType.Int)).ToArray();
+        return await Query($"SELECT ItemID,ItemName,durability,maxcount,item_part,catag FROM {G}iteminfo WHERE ItemID IN ("+string.Join(',',ps.Select(p=>p.ParameterName))+") ORDER BY ItemID",ps);
+    }
     // Name search deliberately stays NVarChar: game name columns are char/Chinese_PRC_CI_AS while the
     // connection's default (Admin DB) collation may differ (e.g. Thai_CI_AS). A VarChar parameter is
     // encoded with the connection code page and loses CJK text, so it would never match (verified on QA copies).

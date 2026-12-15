@@ -1,19 +1,29 @@
 [CmdletBinding()]
-param([ValidateSet('Setup','Start','Stop','Check','Console','ResetAdmin')][string]$Mode='Check',[switch]$PlanOnly,[switch]$AllowElevatedConsole)
+param(
+ [ValidateSet('Setup','Start','Stop','Check','Console','ResetAdmin')][string]$Mode='Check',
+ [string]$PublicIP='140.99.98.145',
+ [ValidateRange(1,65535)][int]$Port=8443,
+ [string]$ServerRoot='C:\N-age\Nage9-WS2019-SQL2014\Nage9-WS2019-SQL2014\server-template',
+ [switch]$PlanOnly,
+ [switch]$AllowElevatedConsole
+)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Security
 $root=Split-Path $PSScriptRoot -Parent
 $exe=Join-Path $root 'app\Nage9WebAdmin.exe'
 $configPath=Join-Path $root 'settings.json'
 $serviceName='Nage9WebAdmin';$serviceAccount='NT SERVICE\Nage9WebAdmin'
-$publicIP='140.99.98.145';$port=8443
+$parsedIp=$null
+if(-not [Net.IPAddress]::TryParse($PublicIP,[ref]$parsedIp)){throw ('Invalid -PublicIP address: '+$PublicIP)}
+$publicIP=$parsedIp.ToString();$port=$Port
+if($ServerRoot -match '["\r\n]'){throw 'Unsupported -ServerRoot path.'}
 if(-not(Test-Path -LiteralPath $exe)){throw 'Extract the whole ZIP first. app\Nage9WebAdmin.exe is missing.'}
 if($root -match '["\r\n]'){throw 'Unsupported package path.'}
 $binary='"'+$exe+'" --config "'+$configPath+'"'
 if($PlanOnly){[pscustomobject]@{Mode=$Mode;Service=$serviceName;ServiceAccount=$serviceAccount;Binary=$binary;Sql='.\NAGE';NewDatabase='NageWebAdmin';PlayerURL="https://${publicIP}:$port/";AdminURL="https://${publicIP}:$port/admin";ExistingGameDatabasesRestored=$false;GameProcessesStopped=$false}|Format-List;return}
 $principal=New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if(-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){
- $relaunch='-NoProfile -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" -Mode '+$Mode
+ $relaunch='-NoProfile -ExecutionPolicy Bypass -File "'+$PSCommandPath+'" -Mode '+$Mode+' -PublicIP '+$publicIP+' -Port '+$port+' -ServerRoot "'+$ServerRoot+'"'
  if($AllowElevatedConsole){$relaunch+=' -AllowElevatedConsole'}
  $p=Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $relaunch -Verb RunAs -WindowStyle Normal -Wait -PassThru
  exit $p.ExitCode
@@ -110,7 +120,7 @@ switch($Mode){
    $config=$null
    if(Test-Path -LiteralPath $configPath){$config=Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json}
    if($null -eq $config){$config=New-Object psobject}
-   $defaults=[ordered]@{SqlServer='.\NAGE';GameDatabase='NAGE';MemberDatabase='NageMember';AdminDatabase='NageWebAdmin';ServerRoot='C:\N-age\Nage9-WS2019-SQL2014\Nage9-WS2019-SQL2014\server-template';ListenUrl="https://0.0.0.0:$port";PublicOrigin="https://${publicIP}:$port";EncryptSql=$true;CertificateThumbprint='';CertificateStoreName='LocalMachine';Testing=$false}
+   $defaults=[ordered]@{SqlServer='.\NAGE';GameDatabase='NAGE';MemberDatabase='NageMember';AdminDatabase='NageWebAdmin';ServerRoot=$ServerRoot;ListenUrl="https://0.0.0.0:$port";PublicOrigin="https://${publicIP}:$port";EncryptSql=$true;CertificateThumbprint='';CertificateStoreName='LocalMachine';Testing=$false}
    foreach($k in $defaults.Keys){if(-not($config.PSObject.Properties.Name -contains $k)){$config|Add-Member -NotePropertyName $k -NotePropertyValue $defaults[$k]}}
    # Reuse the configured certificate only while it is in LocalMachine\My with its private key and valid for more than 30 days.
    $tlsCert=$null;$thumb=[string]$config.CertificateThumbprint
@@ -148,7 +158,8 @@ switch($Mode){
    $admins=Query $c 'SELECT COUNT(*) AS N FROM NageWebAdmin.dbo.AdminUsers'
    if([int]$admins.Rows[0].N -eq 0){& $exe --config $configPath --create-admin;if($LASTEXITCODE){throw 'Administrator setup did not complete.'}}
    & $exe --config $configPath --check-db;if($LASTEXITCODE){throw 'App SQL check failed.'}
-   if(-not(Get-NetFirewallRule -Name 'Nage9-WebAdmin-8443' -ErrorAction SilentlyContinue)){New-NetFirewallRule -Name 'Nage9-WebAdmin-8443' -DisplayName 'Nage9 Web HTTPS 8443' -Direction Inbound -Action Allow -Protocol TCP -LocalPort $port -Profile Any | Out-Null}
+   $fwName="Nage9-WebAdmin-$port"
+   if(-not(Get-NetFirewallRule -Name $fwName -ErrorAction SilentlyContinue)){New-NetFirewallRule -Name $fwName -DisplayName "Nage9 Web HTTPS $port" -Direction Inbound -Action Allow -Protocol TCP -LocalPort $port -Profile Any | Out-Null}
    if(-not [Diagnostics.EventLog]::SourceExists('Nage9WebAdmin')){New-EventLog -LogName Application -Source 'Nage9WebAdmin'}
    Start-Service $serviceName;(Get-Service $serviceName).WaitForStatus('Running',[TimeSpan]::FromSeconds(30))
    $listening=$false

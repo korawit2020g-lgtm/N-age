@@ -44,8 +44,11 @@ function Set-GatewayUpdateBytes([string]$Path,[byte[]]$Bytes){
     }finally{if(Test-Path -LiteralPath $temporary){Remove-Item -LiteralPath $temporary -Force}}
 }
 function Invoke-GatewayBinaryUpdate([string]$GatewayRoot,[string]$PayloadPath,[string]$Mode,[string]$ScriptRoot,[bool]$RequireStopped=$false){
-    $oldHash='6f254ab7a6b4140462907fab0ad6398d417889650757e5ffbfb9c8ef52275d9d';$oldLength=103866097
-    $newHash='a7c01d8c6d7bfc8224193e812a3f2b528f377cc3f6a2906bccf8eddc843b6734';$newLength=50376998
+    $supportedOld=@(
+        @{Hash='6f254ab7a6b4140462907fab0ad6398d417889650757e5ffbfb9c8ef52275d9d';Length=103866097},
+        @{Hash='a7c01d8c6d7bfc8224193e812a3f2b528f377cc3f6a2906bccf8eddc843b6734';Length=50376998}
+    )
+    $newHash='d478b94cf57df75729225289226556e0ba0c66e1ac7d9d14fead97db1dc0f5b3';$newLength=50379124
     if([string]::IsNullOrWhiteSpace($GatewayRoot) -or [string]::IsNullOrWhiteSpace($ScriptRoot)){throw 'GatewayRoot and ScriptRoot are required.'}
     $GatewayRoot=[IO.Path]::GetFullPath($GatewayRoot).TrimEnd('\')
     if($GatewayRoot -match '["\r\n]'){throw 'Unsupported GatewayRoot.'}
@@ -61,7 +64,8 @@ function Invoke-GatewayBinaryUpdate([string]$GatewayRoot,[string]$PayloadPath,[s
     $payload=[IO.File]::ReadAllBytes($PayloadPath)
     if($payload.Length -ne $newLength -or (Get-GatewayUpdateHash $payload) -ne $newHash){throw 'New Gateway payload SHA256/length does not match this hotfix.'}
     $beforeExe=[IO.File]::ReadAllBytes($exe);$beforeHash=Get-GatewayUpdateHash $beforeExe
-    if(-not (($beforeHash -eq $oldHash -and $beforeExe.Length -eq $oldLength) -or ($beforeHash -eq $newHash -and $beforeExe.Length -eq $newLength))){throw 'Installed Gateway EXE is not one of the exact supported builds. Update refused.'}
+    $matchesOld=@($supportedOld | Where-Object { $_.Hash -eq $beforeHash -and $_.Length -eq $beforeExe.Length }).Count -gt 0
+    if(-not ($matchesOld -or ($beforeHash -eq $newHash -and $beforeExe.Length -eq $newLength))){throw 'Installed Gateway EXE is not one of the exact supported builds. Update refused.'}
     $entries=@(Import-Csv -LiteralPath $appManifest)
     if($entries.Count -ne 1 -or $entries[0].Path -cne 'app\NageOfflineShopGateway.exe' -or [string]$entries[0].Bytes -cne [string]$beforeExe.Length -or $entries[0].SHA256 -ine $beforeHash){throw 'Installed APP-SHA256.csv is not the matching single-EXE manifest. No files changed.'}
     $beforeManifest=[IO.File]::ReadAllBytes($appManifest);$beforeManifestHash=Get-GatewayUpdateHash $beforeManifest
