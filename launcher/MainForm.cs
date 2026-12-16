@@ -183,7 +183,7 @@ internal sealed class MainForm : Form
         Controls.Add(btnMemberPortal);
         curY += btnH + gap;
 
-        _btnVerify = CreateClassicButton("ตรวจไฟล์เกม (SHA-256)", new Point(btnX, curY), new Size(btnW, btnH), ButtonTheme.SteelDark);
+        _btnVerify = CreateClassicButton("ตรวจสอบไฟล์เกม", new Point(btnX, curY), new Size(btnW, btnH), ButtonTheme.SteelDark);
         _btnVerify.Click += async (_, _) => await RunIntegrityCheckAsync();
         Controls.Add(_btnVerify);
         curY += btnH + gap;
@@ -364,12 +364,12 @@ internal sealed class MainForm : Form
             g.DrawImage(_logoImage, logoRect);
         }
 
-        // Bottom-left classic 2004 metallic subtitle strip
+        // Bottom-left classic 2004 metallic subtitle strip (player-facing only, no IP/host exposed)
         using (var titleFont = new Font("Tahoma", 11.5f, FontStyle.Bold))
         using (var subFont = new Font("Tahoma", 8f, FontStyle.Regular))
         {
             DrawShadowText(g, _config.ServerName, titleFont, TextBright, new PointF(14, inner.Bottom - 40));
-            DrawShadowText(g, $"{_config.ServerSubtitle}  •  Server {_config.ServerHost}", subFont, TextCyan, new PointF(15, inner.Bottom - 20));
+            DrawShadowText(g, _config.ServerSubtitle, subFont, TextCyan, new PointF(15, inner.Bottom - 20));
         }
 
         // Authentic 2004 N-Age Recessed Metallic Monitor Border + 4 Corner Tech Brackets
@@ -394,20 +394,19 @@ internal sealed class MainForm : Form
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
         var r = ((Control)sender!).ClientRectangle;
 
-        PaintTechInsetFrame(g, r, "ข้อมูลเซิร์ฟเวอร์ / SERVER");
+        PaintTechInsetFrame(g, r, "ข้อมูลเกม / GAME INFO");
 
-        var ver = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.2.0";
         using var fKey = new Font("Tahoma", 8f, FontStyle.Regular);
         using var fVal = new Font("Tahoma", 8f, FontStyle.Bold);
         using var bMuted = new SolidBrush(TextMuted);
         using var bBright = new SolidBrush(TextBright);
         using var bCyan = new SolidBrush(TextCyan);
 
-        g.DrawString("โฮสต์:", fKey, bMuted, 10, 26);
-        g.DrawString(_config.ServerHost, fVal, bBright, 58, 26);
+        g.DrawString("เซิร์ฟเวอร์:", fKey, bMuted, 10, 26);
+        g.DrawString("N-Station • โซน 1", fVal, bBright, 68, 26);
 
         g.DrawString("เวอร์ชัน:", fKey, bMuted, 10, 43);
-        g.DrawString($"N-Age 9.0 TH  (v{ver})", fVal, bCyan, 58, 43);
+        g.DrawString("N-Age 9.0 ภาษาไทย", fVal, bCyan, 68, 43);
     }
 
     private static void PaintTechInsetFrame(Graphics g, Rectangle r, string headerTitle)
@@ -493,28 +492,28 @@ internal sealed class MainForm : Form
         var token = _probeCts.Token;
 
         _btnRefresh.Enabled = false;
-        _ledGame.SetState(LedChecking, "กำลังเช็กเซิร์ฟเวอร์เกม...");
-        _ledWeb.SetState(LedChecking, "กำลังเช็กเว็บสมาชิก...");
-        _ledShop.SetState(LedChecking, "กำลังเช็กร้านออฟไลน์...");
+        _ledGame.SetState(LedChecking, "กำลังตรวจสถานะเซิร์ฟเวอร์เกม...");
+        _ledWeb.SetState(LedChecking, "กำลังตรวจสถานะเว็บสมาชิก...");
+        _ledShop.SetState(LedChecking, "กำลังตรวจสถานะร้านค้าออฟไลน์...");
         _progressBar.Value = 35;
-        _lblFooterStatus.Text = $"กำลังเชื่อมต่อเซิร์ฟเวอร์ {_config.ServerHost}...";
+        _lblFooterStatus.Text = "กำลังเชื่อมต่อเซิร์ฟเวอร์...";
 
         try
         {
             var snap = await ServerProbe.CheckAsync(_config, token);
             if (IsDisposed || token.IsCancellationRequested) return;
 
-            _ledGame.SetState(snap.GameOnline ? LedOnline : LedOffline, snap.GameOnline ? "เซิร์ฟเวอร์เกมออนไลน์ (100/300)" : "เซิร์ฟเวอร์เกมออฟไลน์");
-            _ledWeb.SetState(snap.WebOnline ? LedOnline : LedOffline, snap.WebOnline ? "เว็บสมาชิก/เติมเงินออนไลน์ (8443)" : "เว็บสมาชิกออฟไลน์");
-            _ledShop.SetState(snap.GatewayOnline ? LedOnline : LedOffline, snap.GatewayOnline ? "ร้านค้าออฟไลน์พร้อมใช้งาน (8444)" : "ร้านค้าออฟไลน์ปิดอยู่");
+            _ledGame.SetState(snap.GameOnline ? LedOnline : LedOffline, snap.GameOnline ? "เซิร์ฟเวอร์เกมออนไลน์" : "เซิร์ฟเวอร์เกมออฟไลน์");
+            _ledWeb.SetState(snap.WebOnline ? LedOnline : LedOffline, snap.WebOnline ? "เว็บสมาชิกและเติมเงินออนไลน์" : "เว็บสมาชิกออฟไลน์");
+            _ledShop.SetState(snap.GatewayOnline ? LedOnline : LedOffline, snap.GatewayOnline ? "ระบบร้านค้าออฟไลน์พร้อมใช้งาน" : "ระบบร้านค้าออฟไลน์ปิดอยู่");
 
             var ready = snap.GameOnline && snap.WebOnline && snap.GatewayOnline;
             _progressBar.Value = ready ? 100 : (snap.GameOnline ? 68 : 15);
             _lblFooterStatus.Text = ready
-                ? $"พร้อมเข้าเล่น ({snap.LatencyMs} ms)  •  อัปเดตล่าสุด {snap.CheckedAtLocal:HH:mm:ss}"
+                ? $"เซิร์ฟเวอร์ออนไลน์ พร้อมเข้าเล่น  •  อัปเดตล่าสุด {snap.CheckedAtLocal:HH:mm:ss}"
                 : (snap.GameOnline
-                    ? $"เซิร์ฟเวอร์เกมออนไลน์ (บางบริการเสริมออฟไลน์)  •  {snap.CheckedAtLocal:HH:mm:ss}"
-                    : $"ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เกมได้  •  {snap.CheckedAtLocal:HH:mm:ss}");
+                    ? $"เซิร์ฟเวอร์เกมออนไลน์ (บางบริการเสริมปิดปรับปรุง)  •  {snap.CheckedAtLocal:HH:mm:ss}"
+                    : $"ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้ในขณะนี้  •  {snap.CheckedAtLocal:HH:mm:ss}");
         }
         catch (OperationCanceledException)
         {
@@ -566,7 +565,7 @@ internal sealed class MainForm : Form
             : (!string.IsNullOrWhiteSpace(_config.WebUrl) ? _config.WebUrl.TrimEnd('/') + "/member" : "");
         if (string.IsNullOrWhiteSpace(target))
         {
-            ShowError("ยังไม่ได้ตั้งค่าลิงก์หน้าสมาชิก/เติมเงินใน Nage9-Launcher.json");
+            ShowError("ยังไม่เปิดใช้งานลิงก์หน้าสมาชิกในขณะนี้");
             return;
         }
         try
@@ -608,7 +607,7 @@ internal sealed class MainForm : Form
     {
         _btnVerify.Enabled = false;
         _progressBar.Value = 45;
-        _lblFooterStatus.Text = "กำลังตรวจสอบความสมบูรณ์ไฟล์เกม (SHA-256)...";
+        _lblFooterStatus.Text = "กำลังตรวจสอบความสมบูรณ์ของไฟล์เกม...";
         try
         {
             var result = await Task.Run(() => ClientIntegrity.VerifyLocalClient(_baseDir, _config));
@@ -616,13 +615,17 @@ internal sealed class MainForm : Form
 
             _progressBar.Value = result.Passed ? 100 : 25;
             _lblFooterStatus.Text = result.Passed
-                ? "ตรวจไฟล์เกมผ่านครบถ้วน พร้อมเข้าเล่น"
-                : "พบไฟล์ไม่ครบหรือไม่ตรง กรุณาตรวจสอบรายละเอียด";
+                ? "ตรวจสอบไฟล์เกมเรียบร้อย พร้อมเข้าเล่น"
+                : "พบไฟล์เกมไม่ครบหรือไม่สมบูรณ์ กรุณาแตกไฟล์แพ็กเกจเกมใหม่";
+
+            var playerMsg = result.Passed
+                ? "ตรวจสอบไฟล์เกมครบถ้วนสมบูรณ์ พร้อมเข้าเล่นได้ทันทีครับ"
+                : "พบไฟล์เกมบางส่วนไม่ครบหรือไม่ตรงกับเวอร์ชันล่าสุด\nกรุณาดาวน์โหลดและแตกไฟล์แพตช์เกมทับใหม่อีกครั้ง";
 
             MessageBox.Show(
                 this,
-                string.Join(Environment.NewLine, result.Messages),
-                result.Passed ? "ตรวจไฟล์เกมผ่านครบถ้วน" : "พบปัญหาไฟล์เกม",
+                playerMsg,
+                result.Passed ? "ตรวจสอบไฟล์เกมเรียบร้อย" : "พบปัญหาไฟล์เกม",
                 MessageBoxButtons.OK,
                 result.Passed ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         }
