@@ -126,6 +126,12 @@
     wb.replaceChildren();
     (d.wallets || []).forEach((w) => {
       const tr = el('tr');
+      tr.style.cursor = 'pointer';
+      tr.title = 'คลิกเพื่อเลือกบัญชีนี้สำหรับแอดพอยต์';
+      tr.addEventListener('click', () => {
+        const inp = $('#wallet-adjust-form')?.elements?.loginId;
+        if (inp) { inp.value = w.LoginId; inp.focus(); }
+      });
       tr.appendChild(el('td', '', w.LoginId));
       tr.appendChild(el('td', 'm-accent-orange', fmt(w.PointsBalance)));
       tr.appendChild(el('td', 'm-accent-blue', fmt(w.SeasonTopupBaht)));
@@ -283,6 +289,25 @@
       await loadOverview();
     } catch (err) { toast(err.message, true); }
   });
+
+  $$('#wallet-adjust-form [data-pt]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const f = $('#wallet-adjust-form');
+      if (f?.elements?.deltaPoints) f.elements.deltaPoints.value = b.dataset.pt;
+    });
+  });
+  $$('#wallet-adjust-form [data-baht]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const f = $('#wallet-adjust-form');
+      if (f?.elements?.addTopupBaht) f.elements.addTopupBaht.value = b.dataset.baht;
+    });
+  });
+
+  if (location.hash) {
+    const t = location.hash.replace('#', '');
+    const btn = $(`#admin-tabs button[data-tab="${t}"]`);
+    if (btn) btn.click();
+  }
 
   (async () => {
     await ensureCsrf();
