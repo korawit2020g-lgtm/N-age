@@ -74,6 +74,17 @@ public sealed partial class Db
         }
     }
 
+    public async Task<(string Sheet, int Row, int Col)?> GetItemIconCoords(int itemId)
+    {
+        var rows = await Query($"SELECT TOP 1 Item_Sheet,Inven_X,Inven_Y FROM {G}iteminfo WHERE ItemID=@id", P("@id", itemId, SqlDbType.Int));
+        if (rows.Count != 1) return null;
+        var sheet = rows[0]["Item_Sheet"]?.ToString()?.Trim();
+        if (string.IsNullOrEmpty(sheet) || rows[0]["Inven_X"] == null || rows[0]["Inven_Y"] == null) return null;
+        int row = Convert.ToInt32(Math.Round(Convert.ToDouble(rows[0]["Inven_X"])));
+        int col = Convert.ToInt32(Math.Round(Convert.ToDouble(rows[0]["Inven_Y"])));
+        return (sheet, row, col);
+    }
+
     public async Task<(int PropId, string LoginId)> VerifyPlayerLogin(string? login, string? password)
     {
         if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password) || login.Length > 15 || password.Length > 15)

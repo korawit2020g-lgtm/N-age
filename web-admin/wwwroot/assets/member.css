@@ -151,8 +151,33 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .m-item-head { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
 .m-item-head h3 { margin: 0; font-size: 16px; }
 .m-tag { font-size: 11px; padding: 2px 8px; border-radius: 6px; font-weight: 800; background: rgba(242,100,25,.22); color: #ffa666; white-space: nowrap; }
-.m-bundle-ul { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 4px; font-size: 13px; color: #cfe0f7; }
-.m-bundle-ul li { background: rgba(11,18,32,.6); padding: 5px 9px; border-radius: 6px; }
+.m-bundle-ul { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 5px; font-size: 13px; color: #cfe0f7; }
+.m-bundle-ul li {
+  background: rgba(11,18,32,.6); padding: 5px 9px; border-radius: 7px;
+  display: flex; align-items: center; gap: 8px;
+}
+.m-icon-strip {
+  display: flex; flex-wrap: wrap; gap: 8px; padding: 10px;
+  background: linear-gradient(135deg, rgba(11,18,32,.85), rgba(24,40,72,.55));
+  border: 1px solid var(--border); border-radius: 10px; margin: 4px 0 6px;
+  align-items: center;
+}
+.m-icon-box {
+  width: 54px; height: 54px; border-radius: 9px;
+  background: radial-gradient(circle, #1c2f54 0%, #0b1324 100%);
+  border: 1px solid #304b78;
+  display: grid; place-items: center; position: relative; flex-shrink: 0;
+}
+.m-icon-box img { width: 44px; height: 44px; image-rendering: pixelated; object-fit: contain; }
+.m-icon-qty {
+  position: absolute; right: 3px; bottom: 2px;
+  font-size: 10px; font-weight: 800; color: #ffd166;
+  background: rgba(8,14,26,.85); padding: 0 4px; border-radius: 4px;
+}
+.m-icon-sm {
+  width: 24px; height: 24px; image-rendering: pixelated; object-fit: contain;
+  background: #0c162b; border: 1px solid #283f66; border-radius: 5px; padding: 2px; flex-shrink: 0;
+}
 .m-item-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
 .m-price { font-size: 18px; font-weight: 800; color: #ffd166; }
 

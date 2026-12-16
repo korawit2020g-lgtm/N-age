@@ -140,7 +140,21 @@
       const tr = el('tr');
       tr.appendChild(el('td', '', m.MallId));
       tr.appendChild(el('td', '', m.Category));
-      tr.appendChild(el('td', '', m.Title));
+      const tdTitle = el('td');
+      const wrap = el('div');
+      wrap.style.display = 'flex';
+      wrap.style.alignItems = 'center';
+      wrap.style.gap = '6px';
+      (m.items || []).slice(0, 3).forEach((it) => {
+        const img = document.createElement('img');
+        img.className = 'm-icon-sm';
+        img.src = `/api/item-icon/${it.itemId}`;
+        img.alt = '';
+        wrap.appendChild(img);
+      });
+      wrap.appendChild(el('span', '', m.Title));
+      tdTitle.appendChild(wrap);
+      tr.appendChild(tdTitle);
       tr.appendChild(el('td', '', fmt(m.PricePoints)));
       tr.appendChild(el('td', '', fmt(m.SoldCount)));
       const td = el('td');

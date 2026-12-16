@@ -53,10 +53,36 @@
     return node;
   }
 
+  function renderIconStrip(items) {
+    const strip = el('div', 'm-icon-strip');
+    (items || []).forEach((it) => {
+      const box = el('div', 'm-icon-box');
+      box.title = `${it.label || ('Item #' + it.itemId)} x${it.count} (ID: ${it.itemId})`;
+      const img = document.createElement('img');
+      img.src = `/api/item-icon/${it.itemId}`;
+      img.alt = it.label || `Item ${it.itemId}`;
+      img.loading = 'lazy';
+      img.addEventListener('error', () => { img.hidden = true; });
+      box.appendChild(img);
+      if (Number(it.count) > 1) box.appendChild(el('span', 'm-icon-qty', `x${it.count}`));
+      strip.appendChild(box);
+    });
+    return strip;
+  }
+
   function renderBundleList(items) {
     const ul = el('ul', 'm-bundle-ul');
     (items || []).forEach((it) => {
-      ul.appendChild(el('li', '', `• ${it.label || ('Item #' + it.itemId)} x${it.count} (ID: ${it.itemId})`));
+      const li = el('li');
+      const img = document.createElement('img');
+      img.className = 'm-icon-sm';
+      img.src = `/api/item-icon/${it.itemId}`;
+      img.alt = '';
+      img.loading = 'lazy';
+      img.addEventListener('error', () => { img.hidden = true; });
+      li.appendChild(img);
+      li.appendChild(el('span', '', `${it.label || ('Item #' + it.itemId)} x${it.count} (ID: ${it.itemId})`));
+      ul.appendChild(li);
     });
     return ul;
   }
@@ -76,6 +102,7 @@
       head.appendChild(el('h3', '', m.Title));
       if (m.Badge) head.appendChild(el('span', 'm-tag', m.Badge));
       top.appendChild(head);
+      top.appendChild(renderIconStrip(m.items));
       top.appendChild(el('p', 'm-muted', m.Description || ''));
       top.appendChild(renderBundleList(m.items));
       card.appendChild(top);
@@ -122,6 +149,7 @@
       prog.appendChild(fill);
       left.appendChild(prog);
       left.appendChild(el('small', 'm-muted', `ความคืบหน้า: ${fmt(dash.wallet.SeasonTopupBaht)} / ${fmt(t.ThresholdBaht)} บาท (${t.progressPct || 0}%)`));
+      left.appendChild(renderIconStrip(t.items));
       left.appendChild(renderBundleList(t.items));
       card.appendChild(left);
 

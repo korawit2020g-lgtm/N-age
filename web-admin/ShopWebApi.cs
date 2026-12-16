@@ -109,7 +109,17 @@ public static class ShopWebApi
     public static void Map(WebApplication app, Db db)
     {
         var storage = app.Services.GetRequiredService<ShopStorage>();
+        var icons = app.Services.GetRequiredService<ItemIconService>();
         var pagesRoot = Path.Combine(AppContext.BaseDirectory, "pages");
+
+        // Real in-game item icon PNG endpoint (cached in memory + browser)
+        app.MapGet("/api/item-icon/{itemId:int}", async (int itemId, HttpContext c) =>
+        {
+            var png = await icons.GetIconPngAsync(itemId, db);
+            if (png == null) return Results.NotFound();
+            c.Response.Headers.CacheControl = "public, max-age=86400";
+            return Results.File(png, "image/png");
+        });
 
         // Player Member Portal HTML page
         app.MapGet("/member", async c =>

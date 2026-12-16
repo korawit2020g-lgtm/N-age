@@ -121,6 +121,14 @@ try {
     $dash = ($playerHttp.GetStringAsync("$base/api/member/dashboard").GetAwaiter().GetResult() | ConvertFrom-Json)
     Assert-QA 'Member dashboard loads 5 seeded tiers and 12 seeded mall items' ($dash.tiers.Count -eq 5 -and $dash.mall.Count -eq 12 -and $dash.characters.Count -eq 1)
 
+    # 3b. Real in-game item icon PNG endpoint (sheet items + <extra> bike & lucky bag!)
+    foreach ($iconId in @(33008, 36076, 41003, 43501, 43520, 45516)) {
+        $icResp = $playerHttp.GetAsync("$base/api/item-icon/$iconId").GetAwaiter().GetResult()
+        $icBytes = $icResp.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+        $isPng = ($icBytes.Length -gt 100 -and $icBytes[0] -eq 0x89 -and $icBytes[1] -eq 0x50 -and $icBytes[2] -eq 0x4E -and $icBytes[3] -eq 0x47)
+        Assert-QA "GET /api/item-icon/$iconId returns real cropped PNG ($($icBytes.Length) bytes)" ([int]$icResp.StatusCode -eq 200 -and $isPng)
+    }
+
     # 4. Generate valid PNG slip in memory + upload via POST /api/member/topup
     $bmp = New-Object System.Drawing.Bitmap(40, 40)
     $ms = New-Object System.IO.MemoryStream

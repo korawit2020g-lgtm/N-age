@@ -49,6 +49,7 @@ public static class Bootstrap
         var keys=Path.Combine(dataRoot,"keys");Directory.CreateDirectory(keys);
         var slips=Path.Combine(dataRoot,"slips");Directory.CreateDirectory(slips);
         bld.Services.AddSingleton(new ShopStorage(slips));
+        bld.Services.AddSingleton(new ItemIconService(Path.Combine(root,"wwwroot","assets","item-sheets")));
         bld.Services.AddDataProtection().SetApplicationName("Nage9WebAdmin").PersistKeysToFileSystem(new DirectoryInfo(keys)).ProtectKeysWithDpapi(true);
         bld.Services.AddAntiforgery(o=>{o.HeaderName="X-CSRF-TOKEN";o.Cookie.Name="NageWeb.Csrf";o.Cookie.SameSite=SameSiteMode.Strict;o.Cookie.SecurePolicy=CookieSecurePolicy.SameAsRequest;});
         bld.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o=>
