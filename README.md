@@ -10,6 +10,8 @@
 | `gm-tool/` | โปรแกรม GMTool 3.3 ภาษาไทย (WinForms / SQL Direct & API) จัดการตัวละคร ไอเท็ม สกิล จุดเกิดมอนสเตอร์ ร้าน NPC และแพตช์ Client | [gm-tool/README.txt](gm-tool/README.txt) |
 | `registration/` | แบบฟอร์มสมัครสมาชิกฝั่งผู้เล่น (`Nage9-Register`) เชื่อมผ่าน HTTPS API พร้อมชุดแพตช์ปุ่มสมัครใน Client และสคริปต์ส่งออก config | [registration/Player/README-TH.md](registration/Player/README-TH.md) |
 | `offline-shop/` | ระบบทดลองร้านค้าออฟไลน์ (`Gateway`, `Companion`, `ClientPatch`, `MapTimeoutPatch`, `SoakTests`, `TransportTests`) | [offline-shop/README-TH.txt](offline-shop/README-TH.txt) |
+| `launcher/` | ตัวเปิดเกมผู้เล่น `Nage9-Launcher` (.NET 10 WinForms) เช็กสถานะเซิร์ฟสด ตรวจไฟล์ SHA-256 และรองรับ Auto-Patch | [launcher/Nage9-Launcher.json](launcher/Nage9-Launcher.json) |
+| `ops/` | ชุดดูแลระบบบน VM: Auto-Backup SQL + `RESTORE VERIFYONLY`, Watchdog Auto-Heal และสคริปต์ตรวจรีเซ็ตข้อมูลทดสอบ | [ops/README-TH.md](ops/README-TH.md) |
 | `native-rebuild/` | โครงการ rebuild โค้ดส่วนย่อยภาษา C (`ClientLogic`, `ServerLogic`, `NativeTests`, `DropPreview`) และชุด SQL นโยบายดรอปไอเท็ม ×2 (`drop-x2/`) | [native-rebuild/README-TH.md](native-rebuild/README-TH.md) |
 
 ## ข้อกำหนดเบื้องต้นในการ Build

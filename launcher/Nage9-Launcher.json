@@ -1,0 +1,20 @@
+{
+  "ServerName": "N-Station • N-age 9.0",
+  "ServerSubtitle": "เซิร์ฟเวอร์ภาษาไทย 16:9 (1280x720)",
+  "ServerHost": "192.168.1.13",
+  "GameLoginPort": 300,
+  "GameAgentPort": 100,
+  "WebUrl": "https://192.168.1.13:8443",
+  "GatewayUrl": "https://192.168.1.13:8444",
+  "CertificateSha256": "6cede0dbcacbd06d11297c1a0338ca2ab71bbc5bd6c71c2ee0f114c00f0fffc7",
+  "NormalGameExe": "N-Age-Play.normal-192.exe",
+  "NormalGameArgs": "1 0",
+  "OfflineShopExe": "Nage9-Offline-Shop.exe",
+  "OfflineGameExe": "N-Age-Play.exe",
+  "RegisterExe": "Nage9-Register.exe",
+  "GuideFile": "อ่านก่อนเข้าเกม.txt",
+  "PatchManifestUrl": "",
+  "WebsiteUrl": "",
+  "DiscordUrl": "",
+  "Announcement": "เข้าเล่นปกติหรือเปิดหลายจอ กด \"เข้าเกม (โหมดปกติ)\" | ตั้งร้านขายของปิดจอรอขาย กด \"ร้านค้าออฟไลน์\" | ข้อควรระวัง: ใช้ Alt+Tab แทนการย่อหน้าต่างเกมทิ้งไว้เกิน 30 วินาที"
+}

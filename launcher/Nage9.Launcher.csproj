@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Nage9-Launcher</AssemblyName>
+    <RootNamespace>Nage9Launcher</RootNamespace>
+    <Version>1.0.0</Version>
+    <Description>N-age 9.0 Player Launcher &amp; Integrity Updater</Description>
+    <ApplicationIcon>assets\Nage-Station.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="assets\Nage-Station-256.png" LogicalName="Nage9Launcher.Assets.Logo.png" />
+    <EmbeddedResource Include="assets\Nage-Station.ico" LogicalName="Nage9Launcher.Assets.App.ico" />
+    <None Update="Nage9-Launcher.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="Nage9.Launcher.Tests" />
+  </ItemGroup>
+</Project>

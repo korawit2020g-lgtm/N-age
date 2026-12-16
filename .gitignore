@@ -5,6 +5,7 @@ deliverables/
 # .NET / Visual Studio build outputs
 **/bin/
 **/obj/
+**/publish/
 .vs/
 *.user
 *.suo
