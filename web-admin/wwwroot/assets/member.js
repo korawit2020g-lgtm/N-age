@@ -57,10 +57,10 @@
     const strip = el('div', 'm-icon-strip');
     (items || []).forEach((it) => {
       const box = el('div', 'm-icon-box');
-      box.title = `${it.label || ('Item #' + it.itemId)} x${it.count} (ID: ${it.itemId})`;
+      box.title = `${it.label || 'ไอเทม'} x${it.count}`;
       const img = document.createElement('img');
       img.src = `/api/item-icon/${it.itemId}`;
-      img.alt = it.label || `Item ${it.itemId}`;
+      img.alt = it.label || 'ไอเทม';
       img.loading = 'lazy';
       img.addEventListener('error', () => { img.hidden = true; });
       box.appendChild(img);
@@ -81,7 +81,7 @@
       img.loading = 'lazy';
       img.addEventListener('error', () => { img.hidden = true; });
       li.appendChild(img);
-      li.appendChild(el('span', '', `${it.label || ('Item #' + it.itemId)} x${it.count} (ID: ${it.itemId})`));
+      li.appendChild(el('span', '', `${it.label || 'ไอเทม'} x${it.count}`));
       ul.appendChild(li);
     });
     return ul;
@@ -222,7 +222,7 @@
       sel.appendChild(el('option', '', 'ยังไม่มีตัวละคร (กรุณาสร้างตัวละครในเกมก่อน)'));
     } else {
       chars.forEach((c) => {
-        const opt = el('option', '', `${c.charName} (Lv.${c.Lv} • ID:${c.charPropID})`);
+        const opt = el('option', '', `${c.charName} (Lv.${c.Lv})`);
         opt.value = c.charPropID;
         sel.appendChild(opt);
       });
@@ -257,7 +257,8 @@
         btn.addEventListener('click', async () => {
           const cid = Number(sel.value);
           if (!cid) return;
-          if (!confirm(`ยืนยันส่ง "${item.Title}" เข้าคลังส่วนตัวของตัวละคร ID ${cid}?\n(กรุณาแน่ใจว่าออกจากเกมแล้วอย่างน้อย 30 วินาที)`)) return;
+          const cname = sel.options[sel.selectedIndex]?.textContent || 'ตัวละครที่เลือก';
+          if (!confirm(`ยืนยันส่ง "${item.Title}" เข้าคลังส่วนตัวของ ${cname}?\n(กรุณาแน่ใจว่าออกจากเกมแล้วอย่างน้อย 30 วินาที)`)) return;
           btn.disabled = true;
           try {
             const res = await api(`/api/member/inbox/${item.InboxId}/deliver`, { method: 'POST', json: { charPropId: cid } });
