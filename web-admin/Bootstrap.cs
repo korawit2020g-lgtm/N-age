@@ -45,7 +45,10 @@ public static class Bootstrap
         bld.Host.UseWindowsService(o=>o.ServiceName="Nage9WebAdmin");bld.WebHost.UseUrls(s.ListenUrl);
         bld.WebHost.ConfigureKestrel(k=>{k.Limits.MaxRequestBodySize=32768;k.Limits.RequestHeadersTimeout=TimeSpan.FromSeconds(15);if(s.ListenUrl.StartsWith("https:",StringComparison.OrdinalIgnoreCase)){using var store=new X509Store(StoreName.My,s.CertificateStoreName=="CurrentUser"?StoreLocation.CurrentUser:StoreLocation.LocalMachine);store.Open(OpenFlags.ReadOnly);var found=store.Certificates.Find(X509FindType.FindByThumbprint,s.CertificateThumbprint,false);if(found.Count!=1||!found[0].HasPrivateKey||found[0].NotAfter<=DateTime.Now)throw new Exception("HTTPS certificate/private key missing or expired. Run setup on the server.");var cert=found[0];k.ConfigureHttpsDefaults(h=>h.ServerCertificate=cert);}});
         bld.Services.AddSingleton(s);bld.Services.AddSingleton(db);bld.Services.AddSingleton(hasher);
-        var keys=Path.Combine(Path.GetDirectoryName(path)!,"data","keys");Directory.CreateDirectory(keys);
+        var dataRoot=Path.Combine(Path.GetDirectoryName(path)!,"data");
+        var keys=Path.Combine(dataRoot,"keys");Directory.CreateDirectory(keys);
+        var slips=Path.Combine(dataRoot,"slips");Directory.CreateDirectory(slips);
+        bld.Services.AddSingleton(new ShopStorage(slips));
         bld.Services.AddDataProtection().SetApplicationName("Nage9WebAdmin").PersistKeysToFileSystem(new DirectoryInfo(keys)).ProtectKeysWithDpapi(true);
         bld.Services.AddAntiforgery(o=>{o.HeaderName="X-CSRF-TOKEN";o.Cookie.Name="NageWeb.Csrf";o.Cookie.SameSite=SameSiteMode.Strict;o.Cookie.SecurePolicy=CookieSecurePolicy.SameAsRequest;});
         bld.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o=>
@@ -54,6 +57,11 @@ public static class Bootstrap
             o.Events.OnRedirectToLogin=c=>{if(c.Request.Path.StartsWithSegments("/api"))c.Response.StatusCode=401;else c.Response.Redirect(c.RedirectUri);return Task.CompletedTask;};
             o.Events.OnRedirectToAccessDenied=c=>{c.Response.StatusCode=403;return Task.CompletedTask;};
             o.Events.OnValidatePrincipal=async c=>{if(!int.TryParse(c.Principal?.FindFirstValue(ClaimTypes.NameIdentifier),out int id)){c.RejectPrincipal();return;}var u=await db.FindAdmin(id:id);if(u==null||!u.Enabled||u.Stamp!=c.Principal!.FindFirstValue("stamp")||u.Role!=c.Principal.FindFirstValue(ClaimTypes.Role)||!long.TryParse(c.Principal.FindFirstValue("issued"),out var sec)||DateTimeOffset.UtcNow.ToUnixTimeSeconds()-sec>8*3600){c.RejectPrincipal();await c.HttpContext.SignOutAsync();}};
+        }).AddCookie(ShopWebApi.PlayerScheme,o=>
+        {
+            o.Cookie.Name="NageWeb.Player";o.Cookie.HttpOnly=true;o.Cookie.SameSite=SameSiteMode.Strict;o.Cookie.SecurePolicy=CookieSecurePolicy.SameAsRequest;o.ExpireTimeSpan=TimeSpan.FromHours(6);o.SlidingExpiration=true;
+            o.Events.OnRedirectToLogin=c=>{c.Response.StatusCode=401;return Task.CompletedTask;};
+            o.Events.OnRedirectToAccessDenied=c=>{c.Response.StatusCode=403;return Task.CompletedTask;};
         });
         bld.Services.AddAuthorization();bld.Services.AddRateLimiter(o=>{o.RejectionStatusCode=429;
             o.AddPolicy("register",c=>RateLimitPartition.GetFixedWindowLimiter(c.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new FixedWindowRateLimiterOptions{PermitLimit=5,Window=TimeSpan.FromMinutes(15),QueueLimit=0}));

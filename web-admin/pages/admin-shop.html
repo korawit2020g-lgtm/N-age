@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>จัดการเติมเงิน &amp; เว็บมอลล์ • N-AGE WebAdmin</title>
+  <link rel="stylesheet" href="/assets/member.css">
+  <script src="/assets/admin-shop.js" defer></script>
+</head>
+<body>
+  <header class="m-header">
+    <div class="m-header-inner">
+      <a class="m-brand" href="/admin/shop">
+        <span class="m-brand-mark">A</span>
+        <span><strong>N-AGE ADMIN SHOP</strong><small>จัดการเติมเงิน สลิป โปรโมชั่นสะสม &amp; เว็บมอลล์</small></span>
+      </a>
+      <nav class="m-top-links">
+        <a href="/admin">← กลับหน้า WebAdmin หลัก</a>
+        <a href="/member" target="_blank" rel="noopener">เปิดหน้าเว็บผู้เล่น ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="m-container">
+    <div id="toast" class="m-toast" role="status" aria-live="polite" hidden></div>
+
+    <div class="m-wallet-stats m-mb" id="admin-kpis">
+      <div class="m-stat"><span>สลิปรออนุมัติ</span><strong id="kpi-pending" class="m-accent-orange">0</strong><small>รายการ</small></div>
+      <div class="m-stat"><span>ยอดเติมอนุมัติรวม</span><strong id="kpi-baht" class="m-accent-blue">0</strong><small>บาท</small></div>
+      <div class="m-stat"><span>ของรอรับเข้าคลัง</span><strong id="kpi-inbox">0</strong><small>ชิ้น</small></div>
+      <div class="m-stat"><span>สมาชิกที่มีกระเป๋า</span><strong id="kpi-wallets">0</strong><small>บัญชี</small></div>
+    </div>
+
+    <nav class="m-tabs" id="admin-tabs">
+      <button data-tab="topups" class="active">ตรวจสลิป &amp; อนุมัติเติมเงิน</button>
+      <button data-tab="settings">ตั้งค่าพร้อมเพย์ / API สลิป</button>
+      <button data-tab="wallets">ปรับพอยต์ / ยอดสะสม</button>
+      <button data-tab="mall">สินค้าแฟชั่น &amp; เว็บมอลล์</button>
+      <button data-tab="tiers">ขั้นโปรโมชั่นสะสม</button>
+    </nav>
+
+    <!-- Tab 1: Topup Approvals -->
+    <section id="atab-topups" class="m-tab-panel">
+      <div class="m-card">
+        <h3>รายการแจ้งโอนพร้อมเพย์ / สลิป</h3>
+        <div class="m-table-wrap">
+          <table class="m-table" id="admin-topups-table">
+            <thead><tr><th>Order</th><th>บัญชี</th><th>บาท</th><th>พอยต์</th><th>อ้างอิง</th><th>สลิป</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Settings -->
+    <section id="atab-settings" class="m-tab-panel" hidden>
+      <div class="m-card">
+        <h3>ตั้งค่าพร้อมเพย์ เรทพอยต์ และ API ตรวจสลิปอัตโนมัติ</h3>
+        <form id="shop-settings-form">
+          <div class="m-two-col">
+            <div>
+              <label class="m-field"><span>ธนาคาร / ช่องทาง</span><input name="BankName" required maxlength="64"></label>
+              <label class="m-field"><span>เบอร์พร้อมเพย์ / เลขบัญชี</span><input name="PromptPayNumber" required maxlength="32"></label>
+              <label class="m-field"><span>ชื่อบัญชีรับโอน</span><input name="PromptPayName" required maxlength="100"></label>
+              <label class="m-field"><span>อัตราพอยต์ต่อ 1 บาท</span><input name="PointsPerBaht" type="number" min="1" max="100000" required></label>
+              <label class="m-field"><span>ยอดเติมขั้นต่ำ (บาท)</span><input name="MinTopupBaht" type="number" min="1" max="100000" required></label>
+            </div>
+            <div>
+              <label class="m-field"><span>ชื่อรอบโปรโมชั่นเติมสะสม</span><input name="PromoSeasonName" required maxlength="100"></label>
+              <label class="m-field">
+                <span>โหมดตรวจสอบสลิป</span>
+                <select name="SlipVerifyMode">
+                  <option value="manual">แอดมินตรวจและกดอนุมัติเอง (Manual)</option>
+                  <option value="slipok">SlipOK API (ตรวจอัตโนมัติ)</option>
+                  <option value="easyslip">EasySlip API (ตรวจอัตโนมัติ)</option>
+                  <option value="webhook">Custom HTTPS Webhook</option>
+                </select>
+              </label>
+              <label class="m-field"><span>Slip Verify HTTPS Endpoint (ถ้าเปิดโหมดอัตโนมัติ)</span><input name="SlipVerifyEndpoint" maxlength="256" placeholder="https://api.slipok.com/api/line/apikey/..."></label>
+              <label class="m-field"><span>Slip API Key (เว้นว่างหากไม่เปลี่ยน)</span><input name="SlipVerifyApiKey" type="password" maxlength="256" placeholder="••••••••"></label>
+              <label class="m-field"><span>เหตุผลการแก้ไข (บันทึก Audit 5–250 ตัวอักษร)</span><input name="Reason" required minlength="5" maxlength="250" value="อัปเดตการตั้งค่าพร้อมเพย์และระบบเติมเงิน"></label>
+            </div>
+          </div>
+          <button type="submit" class="m-btn-primary">บันทึกการตั้งค่า</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Tab 3: Wallets & Manual Adjust -->
+    <section id="atab-wallets" class="m-tab-panel" hidden>
+      <div class="m-two-col">
+        <div class="m-card">
+          <h3>เติม/ปรับพอยต์และยอดสะสมด้วยมือ (Owner)</h3>
+          <form id="wallet-adjust-form">
+            <label class="m-field"><span>ชื่อบัญชีผู้เล่น (Login ID)</span><input name="loginId" required maxlength="15" placeholder="เช่น nage111"></label>
+            <label class="m-field"><span>ปรับพอยต์ (+/-)</span><input name="deltaPoints" type="number" required value="500"></label>
+            <label class="m-field"><span>บวกยอดเติมสะสม (บาท, 0 ถ้าไม่เพิ่ม)</span><input name="addTopupBaht" type="number" min="0" required value="0"></label>
+            <label class="m-field"><span>เหตุผล (5–250 ตัวอักษร)</span><input name="reason" required minlength="5" maxlength="250" placeholder="เช่น โบนัสกิจกรรมเปิดเซิร์ฟเวอร์"></label>
+            <button type="submit" class="m-btn-primary m-wide">บันทึกการปรับยอด</button>
+          </form>
+        </div>
+        <div class="m-card">
+          <h3>อันดับกระเป๋าผู้เล่น (Top 50)</h3>
+          <div class="m-table-wrap">
+            <table class="m-table" id="admin-wallets-table">
+              <thead><tr><th>บัญชี</th><th>พอยต์</th><th>สะสมรอบนี้</th><th>สะสมทั้งหมด</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 4: Mall Items -->
+    <section id="atab-mall" class="m-tab-panel" hidden>
+      <div class="m-card">
+        <h3>เพิ่มสินค้าแฟชั่น / เว็บมอลล์ใหม่</h3>
+        <form id="mall-add-form">
+          <div class="m-two-col">
+            <div>
+              <label class="m-field">
+                <span>หมวดหมู่</span>
+                <select name="category">
+                  <option value="fashion_set">แฟชั่นครบเซ็ต</option>
+                  <option value="fashion_head">เครื่องประดับ / แขน</option>
+                  <option value="vehicle">มอเตอร์ไซค์ / พาหนะ</option>
+                  <option value="utility">ไอเทมช่วยเล่น</option>
+                  <option value="rare">ของแรร์</option>
+                </select>
+              </label>
+              <label class="m-field"><span>ชื่อสินค้า</span><input name="title" required maxlength="100" placeholder="เช่น เซ็ตชุดทหารป่าครบเซ็ต"></label>
+              <label class="m-field"><span>คำอธิบาย</span><input name="description" maxlength="300" placeholder="รายละเอียดสินค้า"></label>
+            </div>
+            <div>
+              <label class="m-field"><span>ป้ายกำกับ (HOT / NEW / LIMITED)</span><input name="badge" maxlength="32" value="NEW"></label>
+              <label class="m-field"><span>ราคา (พอยต์)</span><input name="pricePoints" type="number" min="1" required value="1000"></label>
+              <label class="m-field"><span>รายการไอเทม JSON (ตรวจ ID กับ iteminfo อัตโนมัติ)</span><input name="itemsJson" required value='[{"itemId":33006,"count":1,"label":"เสื้อทหารป่า"}]'></label>
+            </div>
+          </div>
+          <label class="m-field"><span>เหตุผลการเพิ่ม (5–250 ตัวอักษร)</span><input name="reason" required minlength="5" maxlength="250" value="เพิ่มสินค้าใหม่ในเว็บมอลล์"></label>
+          <button type="submit" class="m-btn-primary">เพิ่มสินค้าลงเว็บมอลล์</button>
+        </form>
+      </div>
+      <div class="m-card m-mt">
+        <h3>รายการสินค้าทั้งหมดในเว็บมอลล์</h3>
+        <div class="m-table-wrap">
+          <table class="m-table" id="admin-mall-table">
+            <thead><tr><th>ID</th><th>หมวด</th><th>ชื่อสินค้า</th><th>ราคา</th><th>ขายแล้ว</th><th>จัดการ</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 5: Cumulative Tiers -->
+    <section id="atab-tiers" class="m-tab-panel" hidden>
+      <div class="m-card">
+        <h3>รายการขั้นโปรโมชั่นเติมเงินสะสมทั้งหมด</h3>
+        <div class="m-table-wrap">
+          <table class="m-table" id="admin-tiers-table">
+            <thead><tr><th>ID</th><th>ยอดสะสม (บาท)</th><th>ชื่อขั้น</th><th>โบนัสพอยต์</th><th>ของรางวัล</th><th>จัดการ</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="slip-dialog" class="m-dialog">
+    <h3 id="slip-dialog-title">รูปสลิปโอนเงิน</h3>
+    <img id="slip-dialog-img" class="m-slip-full" alt="สลิปโอนเงิน">
+    <button type="button" id="slip-dialog-close" class="m-btn-secondary m-wide">ปิดหน้าต่าง</button>
+  </dialog>
+</body>
+</html>

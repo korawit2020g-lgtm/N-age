@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>Nage9-Launcher</AssemblyName>
     <RootNamespace>Nage9Launcher</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Description>N-age 9.0 Player Launcher &amp; Integrity Updater</Description>
     <ApplicationIcon>assets\Nage-Station.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>

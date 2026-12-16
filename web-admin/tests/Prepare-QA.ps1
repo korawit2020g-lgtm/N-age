@@ -22,6 +22,8 @@ try {
  # ContentBackups is required by Grant-AppPermissions.sql (Prepare-Permissions.ps1) and the content editor.
  $contentSchema=Get-Content "$PSScriptRoot\..\sql\ContentSchema.sql" -Raw
  Invoke-NageSql $cn ("USE [$admin];"+$contentSchema)
+ $shopSchema=Get-Content "$PSScriptRoot\..\sql\ShopSchema.sql" -Raw -Encoding UTF8
+ Invoke-NageSql $cn ("USE [$admin];"+$shopSchema)
  $game=$names.NAGE;$member=$names.NageMember
  $cols=Get-NageSqlTable $cn "USE [$game];SELECT name FROM sys.columns WHERE object_id=OBJECT_ID('dbo.CharInfo') AND is_identity=0 ORDER BY column_id;"
  $fields=@();$values=@()

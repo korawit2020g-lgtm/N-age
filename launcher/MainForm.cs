@@ -200,15 +200,26 @@ internal sealed class MainForm : Form
         Controls.Add(btnOfflineShop);
 
         var btnRegister = CreateStyledButton(
-            "สมัครสมาชิกใหม่  (สร้างไอดีผ่าน HTTPS)",
+            "สมัครสมาชิกใหม่",
             new Point(378, 364),
-            new Size(340, 48),
+            new Size(166, 48),
             AccentTeal,
             AccentTealHover,
-            new Font("Segoe UI", 10.5f, FontStyle.Bold));
+            new Font("Segoe UI", 10f, FontStyle.Bold));
         btnRegister.Name = "btnRegister";
         btnRegister.Click += (_, _) => LaunchRegister();
         Controls.Add(btnRegister);
+
+        var btnMemberPortal = CreateStyledButton(
+            "เติมเงิน / เว็บมอลล์",
+            new Point(552, 364),
+            new Size(166, 48),
+            Color.FromArgb(139, 92, 246),
+            Color.FromArgb(158, 115, 255),
+            new Font("Segoe UI", 10f, FontStyle.Bold));
+        btnMemberPortal.Name = "btnMemberPortal";
+        btnMemberPortal.Click += (_, _) => OpenMemberPortal();
+        Controls.Add(btnMemberPortal);
 
         // 5. Bottom Utility Bar
         var footerBar = new Panel
@@ -419,6 +430,27 @@ internal sealed class MainForm : Form
             return;
         }
         StartProcessSafe(regPath, "", "เปิดหน้าต่างสมัครสมาชิกแล้ว");
+    }
+
+    private void OpenMemberPortal()
+    {
+        var target = !string.IsNullOrWhiteSpace(_config.WebsiteUrl)
+            ? _config.WebsiteUrl.Trim()
+            : (!string.IsNullOrWhiteSpace(_config.WebUrl) ? _config.WebUrl.TrimEnd('/') + "/member" : "");
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            ShowError("ยังไม่ได้ตั้งค่าลิงก์หน้าสมาชิก/เติมเงินใน Nage9-Launcher.json");
+            return;
+        }
+        try
+        {
+            Process.Start(new ProcessStartInfo { FileName = target, UseShellExecute = true });
+            _lblFooterStatus.Text = "เปิดหน้าเติมเงิน / โปรโมชั่นสะสม & เว็บมอลล์ในเบราว์เซอร์แล้ว";
+        }
+        catch (Exception ex)
+        {
+            ShowError($"ไม่สามารถเปิดเว็บสมาชิกได้: {ex.Message}");
+        }
     }
 
     private void OpenGuideFile()

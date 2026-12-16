@@ -25,11 +25,12 @@ public static class WebApi
         // One precomputed dummy hash: every non-verifying branch runs exactly one PBKDF2 verify.
         var dummyHash=hasher.HashPassword(null!,"unavailable-account-"+Guid.NewGuid().ToString("N"));
         ContentWebApi.Map(app,db);
+        ShopWebApi.Map(app,db);
         app.MapGet("/",async c=>{c.Response.ContentType="text/html; charset=utf-8";await c.Response.SendFileAsync(Path.Combine(root,"register.html"));});
         app.MapGet("/admin/login",async c=>{c.Response.ContentType="text/html; charset=utf-8";await c.Response.SendFileAsync(Path.Combine(root,"login.html"));});
         app.MapGet("/admin",async c=>{c.Response.ContentType="text/html; charset=utf-8";await c.Response.SendFileAsync(Path.Combine(root,"admin.html"));}).RequireAuthorization();
         app.MapGet("/health",()=>Results.Ok(new{status="ok"}));
-        app.MapGet("/api/csrf",(HttpContext c,IAntiforgery af)=>{c.Response.Headers.CacheControl="no-store";return Results.Ok(new{token=af.GetAndStoreTokens(c).RequestToken});});
+        app.MapGet("/api/csrf",async(HttpContext c,IAntiforgery af)=>{if(c.User?.Identity?.IsAuthenticated!=true){var pr=await c.AuthenticateAsync(ShopWebApi.PlayerScheme);if(pr.Succeeded&&pr.Principal!=null)c.User=pr.Principal;}c.Response.Headers.CacheControl="no-store";return Results.Ok(new{token=af.GetAndStoreTokens(c).RequestToken});});
         app.MapPost("/api/register",async(RegisterRequest r)=>{await db.Register(r);return Results.Ok(new{message="สมัครสำเร็จ ใช้บัญชีเข้าเกมได้เลย บัญชีใช้เงื่อนไขอายุเดิมของเซิร์ฟเวอร์ (ต้นฉบับ 6 วัน)"});}).AddEndpointFilter(Csrf).RequireRateLimiting("register");
         app.MapPost("/api/admin/login",async(LoginRequest r,HttpContext c)=>
         {
@@ -59,7 +60,7 @@ public static class WebApi
         app.MapPost("/api/admin/logout",async(HttpContext c)=>{await c.SignOutAsync();return Results.Ok(new{message="ออกจากระบบแล้ว"});}).RequireAuthorization().AddEndpointFilter(Csrf);
         app.MapGet("/api/public/info",()=>Results.Ok(new{testing=s.Testing}));
         app.MapGet("/api/admin/me",(HttpContext c)=>Results.Ok(new{name=c.User.Identity!.Name,role=c.User.FindFirstValue(ClaimTypes.Role),testing=s.Testing})).RequireAuthorization();
-        app.MapGet("/api/admin/capabilities",()=>Results.Ok(new{version=2,inventory=true,itemGrant=true,skills=true,packedRestore=true,contentEditor=true,worldEditor=true})).RequireAuthorization();
+        app.MapGet("/api/admin/capabilities",()=>Results.Ok(new{version=3,inventory=true,itemGrant=true,skills=true,packedRestore=true,contentEditor=true,worldEditor=true,memberPortal=true,topup=true,webMall=true})).RequireAuthorization();
         app.MapGet("/api/admin/items",async(string? q)=>Results.Ok(await db.ItemCatalog(q??""))).RequireAuthorization();
         app.MapGet("/api/admin/items/batch",async(string? ids)=>Results.Ok(await db.ItemCatalogBatch(ids??""))).RequireAuthorization();
         app.MapGet("/api/admin/characters/{id:int}/inventory",async(int id)=>Results.Ok(await db.Inventory(id))).RequireAuthorization();

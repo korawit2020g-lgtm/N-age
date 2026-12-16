@@ -1,0 +1,711 @@
+using System.Data;
+using System.Data.SqlClient;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace NageWeb;
+
+public sealed record ShopStorage(string SlipsDirectory);
+public sealed record BundleItem(int ItemId, int Count, string? Label);
+public sealed record MemberLoginRequest(string Login, string Password);
+public sealed record TopupReviewRequest(bool Approve, string Reason);
+public sealed record DeliverInboxRequest(int CharPropId);
+public sealed record BuyMallRequest(int Quantity = 1);
+public sealed record WalletAdjustRequest(string LoginId, int DeltaPoints, int AddTopupBaht, string Reason);
+public sealed record ShopSettingsUpdate(
+    string PromptPayNumber,
+    string PromptPayName,
+    string BankName,
+    int PointsPerBaht,
+    int MinTopupBaht,
+    string SlipVerifyMode,
+    string SlipVerifyEndpoint,
+    string? SlipVerifyApiKey,
+    string PromoSeasonName,
+    bool ResetSeasonTopup,
+    string Reason);
+public sealed record MallItemUpsert(
+    int? MallId,
+    string Category,
+    string Title,
+    string Description,
+    string Badge,
+    int PricePoints,
+    List<BundleItem> Items,
+    int? StockLimit,
+    bool Enabled,
+    int SortOrder,
+    string Reason);
+public sealed record TopupTierUpsert(
+    int? TierId,
+    string SeasonName,
+    string Title,
+    string Description,
+    int ThresholdBaht,
+    int BonusPoints,
+    List<BundleItem> Items,
+    bool Enabled,
+    int SortOrder,
+    string Reason);
+
+public sealed partial class Db
+{
+    static readonly JsonSerializerOptions ShopJsonOpts = new() { PropertyNameCaseInsensitive = true };
+
+    static List<BundleItem> ParseAndValidateBundle(string json)
+    {
+        var items = JsonSerializer.Deserialize<List<BundleItem>>(json, ShopJsonOpts)
+            ?? throw new ApiError(400, "รายการไอเทมไม่ถูกต้อง");
+        ValidateBundleList(items);
+        return items;
+    }
+
+    static void ValidateBundleList(List<BundleItem>? items)
+    {
+        if (items == null || items.Count == 0 || items.Count > 12)
+            throw new ApiError(400, "ต้องระบุไอเทมอย่างน้อย 1–12 รายการ");
+        foreach (var it in items)
+        {
+            if (it.ItemId is < 1 or > 65535) throw new ApiError(400, $"รหัสไอเทมไม่ถูกต้อง ({it.ItemId})");
+            if (it.Count is < 1 or > 500) throw new ApiError(400, $"จำนวนไอเทมต้องอยู่ระหว่าง 1–500 ({it.ItemId})");
+        }
+    }
+
+    public async Task<(int PropId, string LoginId)> VerifyPlayerLogin(string? login, string? password)
+    {
+        if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password) || login.Length > 15 || password.Length > 15)
+            throw new ApiError(401, "ชื่อบัญชีหรือรหัสผ่านไม่ถูกต้อง");
+        using var c = await Open();
+        using var q = Cmd(c, $"SELECT TOP 2 propid,id_loginid,id_passwd,sta_num FROM {M}chr_log_info WHERE id_loginid=@login", null, P("@login", login.Trim(), SqlDbType.VarChar, 16));
+        var rows = await Rows(q);
+        if (rows.Count != 1) throw new ApiError(401, "ชื่อบัญชีหรือรหัสผ่านไม่ถูกต้อง");
+        var actualPw = (rows[0]["id_passwd"]?.ToString() ?? "").TrimEnd();
+        var aBytes = Encoding.UTF8.GetBytes(actualPw);
+        var bBytes = Encoding.UTF8.GetBytes(password);
+        bool match = aBytes.Length == bBytes.Length && CryptographicOperations.FixedTimeEquals(aBytes, bBytes);
+        if (!match) throw new ApiError(401, "ชื่อบัญชีหรือรหัสผ่านไม่ถูกต้อง");
+        int propId = Convert.ToInt32(rows[0]["propid"]);
+        string loginId = (rows[0]["id_loginid"]?.ToString() ?? login.Trim()).TrimEnd();
+        return (propId, loginId);
+    }
+
+    async Task EnsureWallet(SqlConnection c, SqlTransaction? tx, int memberPropId, string loginId)
+    {
+        using var q = Cmd(c, $"IF NOT EXISTS(SELECT 1 FROM {W}PlayerWallets WHERE MemberPropId=@id) INSERT {W}PlayerWallets(MemberPropId,LoginId) VALUES(@id,@login);", tx,
+            P("@id", memberPropId, SqlDbType.Int), P("@login", loginId, SqlDbType.VarChar, 16));
+        await q.ExecuteNonQueryAsync();
+    }
+
+    public async Task<Dictionary<string, object?>> GetShopSettings(bool includeSecret = false)
+    {
+        var rows = await Query($"SELECT TOP 1 PromptPayNumber,PromptPayName,BankName,PointsPerBaht,MinTopupBaht,SlipVerifyMode,SlipVerifyEndpoint,SlipVerifyApiKey,PromoSeasonName,UpdatedUtc FROM {W}ShopSettings WHERE Id=1");
+        if (rows.Count == 0) throw new ApiError(500, "ไม่พบตาราง ShopSettings กรุณารันติดตั้งฐานข้อมูลเว็บใหม่");
+        var row = rows[0];
+        var key = row["SlipVerifyApiKey"]?.ToString() ?? "";
+        row["HasSlipApiKey"] = !string.IsNullOrWhiteSpace(key);
+        if (!includeSecret) row.Remove("SlipVerifyApiKey");
+        return row;
+    }
+
+    public async Task SaveShopSettings(ShopSettingsUpdate r, Actor actor)
+    {
+        Reason(r.Reason);
+        if (r.PointsPerBaht is < 1 or > 100000) throw new ApiError(400, "อัตราพอยต์ต่อบาทต้องอยู่ระหว่าง 1–100000");
+        if (r.MinTopupBaht is < 1 or > 100000) throw new ApiError(400, "ยอดเติมขั้นต่ำต้องอยู่ระหว่าง 1–100000");
+        if (r.SlipVerifyMode is not ("manual" or "slipok" or "easyslip" or "webhook")) throw new ApiError(400, "โหมดตรวจสลิปไม่ถูกต้อง");
+        if (!string.IsNullOrWhiteSpace(r.SlipVerifyEndpoint) &&
+            (!Uri.TryCreate(r.SlipVerifyEndpoint.Trim(), UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps))
+            throw new ApiError(400, "SlipVerifyEndpoint ต้องขึ้นต้นด้วย https:// เท่านั้น");
+
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            using var bq = Cmd(c, $"SELECT PromptPayNumber,PromptPayName,BankName,PointsPerBaht,MinTopupBaht,SlipVerifyMode,SlipVerifyEndpoint,PromoSeasonName FROM {W}ShopSettings WITH(UPDLOCK,HOLDLOCK) WHERE Id=1", tx);
+            var before = (await Rows(bq)).FirstOrDefault();
+
+            var sql = $"UPDATE {W}ShopSettings SET PromptPayNumber=@pp,PromptPayName=@ppn,BankName=@bank,PointsPerBaht=@rate,MinTopupBaht=@min,SlipVerifyMode=@mode,SlipVerifyEndpoint=@ep,PromoSeasonName=@season,UpdatedUtc=GETUTCDATE()" +
+                      (r.SlipVerifyApiKey != null ? ",SlipVerifyApiKey=@key" : "") + " WHERE Id=1";
+            var ps = new List<SqlParameter>
+            {
+                P("@pp", (r.PromptPayNumber ?? "").Trim()[..Math.Min(32, (r.PromptPayNumber ?? "").Trim().Length)], SqlDbType.NVarChar, 32),
+                P("@ppn", (r.PromptPayName ?? "").Trim()[..Math.Min(100, (r.PromptPayName ?? "").Trim().Length)], SqlDbType.NVarChar, 100),
+                P("@bank", (r.BankName ?? "").Trim()[..Math.Min(64, (r.BankName ?? "").Trim().Length)], SqlDbType.NVarChar, 64),
+                P("@rate", r.PointsPerBaht, SqlDbType.Int),
+                P("@min", r.MinTopupBaht, SqlDbType.Int),
+                P("@mode", r.SlipVerifyMode, SqlDbType.VarChar, 20),
+                P("@ep", (r.SlipVerifyEndpoint ?? "").Trim()[..Math.Min(256, (r.SlipVerifyEndpoint ?? "").Trim().Length)], SqlDbType.NVarChar, 256),
+                P("@season", (r.PromoSeasonName ?? "").Trim()[..Math.Min(100, (r.PromoSeasonName ?? "").Trim().Length)], SqlDbType.NVarChar, 100)
+            };
+            if (r.SlipVerifyApiKey != null) ps.Add(P("@key", r.SlipVerifyApiKey.Trim()[..Math.Min(256, r.SlipVerifyApiKey.Trim().Length)], SqlDbType.NVarChar, 256));
+            using (var uq = Cmd(c, sql, tx, ps.ToArray())) await uq.ExecuteNonQueryAsync();
+
+            if (r.ResetSeasonTopup)
+            {
+                using var rq = Cmd(c, $"UPDATE {W}PlayerWallets SET SeasonTopupBaht=0,UpdatedUtc=GETUTCDATE()", tx);
+                await rq.ExecuteNonQueryAsync();
+            }
+
+            await Audit(c, tx, actor, "shop.settings.update", "ShopSettings", r.Reason.Trim(), before, new { r.PromptPayNumber, r.PromptPayName, r.BankName, r.PointsPerBaht, r.MinTopupBaht, r.SlipVerifyMode, r.PromoSeasonName, r.ResetSeasonTopup, apiKeyUpdated = r.SlipVerifyApiKey != null });
+            tx.Commit();
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task<object> GetMemberDashboard(int memberPropId, string loginId)
+    {
+        using var c = await Open();
+        await EnsureWallet(c, null, memberPropId, loginId);
+
+        using var wq = Cmd(c, $"SELECT MemberPropId,LoginId,PointsBalance,TotalTopupBaht,SeasonTopupBaht,UpdatedUtc FROM {W}PlayerWallets WHERE MemberPropId=@id", null, P("@id", memberPropId, SqlDbType.Int));
+        var wallet = (await Rows(wq))[0];
+        int seasonBaht = Convert.ToInt32(wallet["SeasonTopupBaht"]);
+
+        using var sq = Cmd(c, $"SELECT TOP 1 PromptPayNumber,PromptPayName,BankName,PointsPerBaht,MinTopupBaht,SlipVerifyMode,PromoSeasonName FROM {W}ShopSettings WHERE Id=1");
+        var settings = (await Rows(sq))[0];
+
+        using var cq = Cmd(c, $"SELECT c.charPropID,c.charName,c.Lv,c.used,c.money,c.glogin,c.glogout FROM {M}charname_1 m JOIN {G}CharInfo c ON c.charPropID=m.charpropid WHERE m.propid=@id AND c.used=1 ORDER BY c.charPropID", null, P("@id", memberPropId, SqlDbType.Int));
+        var characters = await Rows(cq);
+
+        using var oq = Cmd(c, $"SELECT COUNT(*) FROM {M}LoginTable WHERE propid=@id", null, P("@id", memberPropId, SqlDbType.Int));
+        bool accountOnline = Convert.ToInt32(await oq.ExecuteScalarAsync()) > 0;
+
+        using var tq = Cmd(c, $"SELECT TierId,SeasonName,Title,Description,ThresholdBaht,BonusPoints,ItemsJson,SortOrder FROM {W}TopupTiers WHERE Enabled=1 ORDER BY ThresholdBaht,SortOrder,TierId");
+        var tiers = await Rows(tq);
+        using var clq = Cmd(c, $"SELECT TierId,ClaimedUtc FROM {W}TopupTierClaims WHERE MemberPropId=@id", null, P("@id", memberPropId, SqlDbType.Int));
+        var claimedMap = (await Rows(clq)).ToDictionary(r => Convert.ToInt32(r["TierId"]), r => r["ClaimedUtc"]);
+        foreach (var t in tiers)
+        {
+            int tid = Convert.ToInt32(t["TierId"]);
+            int threshold = Convert.ToInt32(t["ThresholdBaht"]);
+            bool claimed = claimedMap.ContainsKey(tid);
+            t["claimed"] = claimed;
+            t["claimedUtc"] = claimed ? claimedMap[tid] : null;
+            t["eligible"] = !claimed && seasonBaht >= threshold;
+            t["progressPct"] = Math.Min(100, (int)Math.Round(seasonBaht * 100.0 / Math.Max(1, threshold)));
+            t["items"] = ParseAndValidateBundle(t["ItemsJson"]?.ToString() ?? "[]");
+            t.Remove("ItemsJson");
+        }
+
+        using var mq = Cmd(c, $"SELECT MallId,Category,Title,Description,Badge,PricePoints,ItemsJson,StockLimit,SoldCount,SortOrder FROM {W}MallItems WHERE Enabled=1 ORDER BY SortOrder,MallId");
+        var mall = await Rows(mq);
+        foreach (var m in mall)
+        {
+            m["items"] = ParseAndValidateBundle(m["ItemsJson"]?.ToString() ?? "[]");
+            m.Remove("ItemsJson");
+        }
+
+        using var iq = Cmd(c, $"SELECT TOP 50 InboxId,SourceKind,SourceRef,Title,ItemsJson,Status,TargetCharId,TargetCharName,DeliverySummary,CreatedUtc,DeliveredUtc FROM {W}PlayerInbox WHERE MemberPropId=@id ORDER BY CASE WHEN Status='pending' THEN 0 ELSE 1 END, InboxId DESC", null, P("@id", memberPropId, SqlDbType.Int));
+        var inbox = await Rows(iq);
+        foreach (var item in inbox)
+        {
+            item["items"] = ParseAndValidateBundle(item["ItemsJson"]?.ToString() ?? "[]");
+            item.Remove("ItemsJson");
+        }
+
+        using var topq = Cmd(c, $"SELECT TOP 30 OrderId,AmountBaht,PointsAwarded,Channel,TransferRef,Status,Note,ReviewedBy,ReviewedUtc,CreatedUtc FROM {W}TopupOrders WHERE MemberPropId=@id ORDER BY CreatedUtc DESC", null, P("@id", memberPropId, SqlDbType.Int));
+        var topups = await Rows(topq);
+
+        using var ledq = Cmd(c, $"SELECT TOP 30 Id,DeltaPoints,BalanceAfter,Kind,RefId,Note,CreatedUtc FROM {W}PointLedger WHERE MemberPropId=@id ORDER BY Id DESC", null, P("@id", memberPropId, SqlDbType.Int));
+        var ledger = await Rows(ledq);
+
+        return new { wallet, settings, accountOnline, gameRunning = s.GameRunning(), characters, tiers, mall, inbox, topups, ledger };
+    }
+
+    public async Task<Dictionary<string, object?>> CreateTopupOrder(
+        int memberPropId, string loginId, int amountBaht, string? transferRef,
+        string? slipFileName, string? slipSha256, string? note, bool autoApproved, string? autoReviewer)
+    {
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            await EnsureWallet(c, tx, memberPropId, loginId);
+            using var sq = Cmd(c, $"SELECT TOP 1 PointsPerBaht,MinTopupBaht FROM {W}ShopSettings WHERE Id=1", tx);
+            var sr = (await Rows(sq))[0];
+            int rate = Convert.ToInt32(sr["PointsPerBaht"]);
+            int minBaht = Convert.ToInt32(sr["MinTopupBaht"]);
+            if (amountBaht < minBaht || amountBaht > 200000)
+                throw new ApiError(400, $"ยอดเติมเงินต้องอยู่ระหว่าง {minBaht:N0} – 200,000 บาท");
+
+            var cleanRef = string.IsNullOrWhiteSpace(transferRef) ? null : transferRef.Trim()[..Math.Min(64, transferRef.Trim().Length)];
+            if (cleanRef != null)
+            {
+                using var dupRef = Cmd(c, $"SELECT COUNT(*) FROM {W}TopupOrders WITH(HOLDLOCK) WHERE TransferRef=@ref AND Status IN('pending','approved')", tx, P("@ref", cleanRef, SqlDbType.NVarChar, 64));
+                if (Convert.ToInt32(await dupRef.ExecuteScalarAsync()) > 0)
+                    throw new ApiError(409, "เลขอ้างอิงสลิปนี้ถูกใช้แจ้งโอนไปแล้ว");
+            }
+            if (!string.IsNullOrEmpty(slipSha256))
+            {
+                using var dupSha = Cmd(c, $"SELECT COUNT(*) FROM {W}TopupOrders WITH(HOLDLOCK) WHERE SlipSha256=@sha AND Status IN('pending','approved')", tx, P("@sha", slipSha256, SqlDbType.VarChar, 64));
+                if (Convert.ToInt32(await dupSha.ExecuteScalarAsync()) > 0)
+                    throw new ApiError(409, "รูปสลิปนี้ถูกส่งเข้าระบบไปแล้ว ไม่สามารถส่งซ้ำได้");
+            }
+
+            long pointsLong = (long)amountBaht * rate;
+            if (pointsLong > int.MaxValue) throw new ApiError(400, "จำนวนพอยต์เกินขอบเขต");
+            int points = (int)pointsLong;
+            string orderId = "TP" + DateTime.UtcNow.ToString("yyyyMMddHHmmss") + Convert.ToHexString(RandomNumberGenerator.GetBytes(3));
+            string status = autoApproved ? "approved" : "pending";
+            string channel = autoApproved ? "slip_api" : "promptpay_slip";
+
+            using (var ins = Cmd(c,
+                $"INSERT {W}TopupOrders(OrderId,MemberPropId,LoginId,AmountBaht,PointsAwarded,Channel,TransferRef,SlipFileName,SlipSha256,Status,Note,ReviewedBy,ReviewedUtc,CreatedUtc) VALUES(@oid,@mid,@lid,@baht,@pts,@ch,@ref,@file,@sha,@st,@note,@rev,@revUtc,GETUTCDATE())",
+                tx,
+                P("@oid", orderId, SqlDbType.VarChar, 32), P("@mid", memberPropId, SqlDbType.Int),
+                P("@lid", loginId, SqlDbType.VarChar, 16), P("@baht", amountBaht, SqlDbType.Int),
+                P("@pts", points, SqlDbType.Int), P("@ch", channel, SqlDbType.VarChar, 24),
+                P("@ref", cleanRef, SqlDbType.NVarChar, 64), P("@file", slipFileName, SqlDbType.NVarChar, 120),
+                P("@sha", slipSha256, SqlDbType.VarChar, 64), P("@st", status, SqlDbType.VarChar, 20),
+                P("@note", string.IsNullOrWhiteSpace(note) ? null : note.Trim()[..Math.Min(250, note.Trim().Length)], SqlDbType.NVarChar, 250),
+                P("@rev", autoApproved ? (autoReviewer ?? "slip-api") : null, SqlDbType.VarChar, 32),
+                P("@revUtc", autoApproved ? DateTime.UtcNow : null, SqlDbType.DateTime)))
+            {
+                await ins.ExecuteNonQueryAsync();
+            }
+
+            int balanceAfter = 0;
+            if (autoApproved)
+            {
+                balanceAfter = await CreditWalletInternal(c, tx, memberPropId, loginId, points, amountBaht, "topup", orderId, $"เติมเงินอัตโนมัติ {amountBaht:N0} บาท");
+            }
+            tx.Commit();
+            return new Dictionary<string, object?> { ["orderId"] = orderId, ["status"] = status, ["amountBaht"] = amountBaht, ["pointsAwarded"] = points, ["balanceAfter"] = balanceAfter };
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    async Task<int> CreditWalletInternal(SqlConnection c, SqlTransaction tx, int memberPropId, string loginId, int deltaPoints, int addBaht, string kind, string refId, string note)
+    {
+        await EnsureWallet(c, tx, memberPropId, loginId);
+        using var wq = Cmd(c, $"SELECT PointsBalance FROM {W}PlayerWallets WITH(UPDLOCK,HOLDLOCK) WHERE MemberPropId=@id", tx, P("@id", memberPropId, SqlDbType.Int));
+        int current = Convert.ToInt32(await wq.ExecuteScalarAsync());
+        long next = (long)current + deltaPoints;
+        if (next < 0 || next > int.MaxValue) throw new ApiError(409, "ยอดพอยต์ไม่เพียงพอหรือเกินขอบเขต");
+        int balance = (int)next;
+        using (var uq = Cmd(c, $"UPDATE {W}PlayerWallets SET PointsBalance=@bal,TotalTopupBaht=TotalTopupBaht+@baht,SeasonTopupBaht=SeasonTopupBaht+@baht,UpdatedUtc=GETUTCDATE() WHERE MemberPropId=@id", tx,
+            P("@bal", balance, SqlDbType.Int), P("@baht", addBaht, SqlDbType.Int), P("@id", memberPropId, SqlDbType.Int)))
+        {
+            await uq.ExecuteNonQueryAsync();
+        }
+        using (var lq = Cmd(c, $"INSERT {W}PointLedger(MemberPropId,LoginId,DeltaPoints,BalanceAfter,Kind,RefId,Note,CreatedUtc) VALUES(@mid,@lid,@delta,@bal,@kind,@ref,@note,GETUTCDATE())", tx,
+            P("@mid", memberPropId, SqlDbType.Int), P("@lid", loginId, SqlDbType.VarChar, 16),
+            P("@delta", deltaPoints, SqlDbType.Int), P("@bal", balance, SqlDbType.Int),
+            P("@kind", kind, SqlDbType.VarChar, 32), P("@ref", refId, SqlDbType.VarChar, 64),
+            P("@note", note[..Math.Min(250, note.Length)], SqlDbType.NVarChar, 250)))
+        {
+            await lq.ExecuteNonQueryAsync();
+        }
+        return balance;
+    }
+
+    public async Task<object> ReviewTopupOrder(string orderId, TopupReviewRequest r, Actor actor)
+    {
+        Reason(r.Reason);
+        if (string.IsNullOrEmpty(orderId) || !Regex.IsMatch(orderId, @"\A[A-Za-z0-9_-]{6,32}\z")) throw new ApiError(400, "รหัสรายการเติมเงินไม่ถูกต้อง");
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            using var q = Cmd(c, $"SELECT OrderId,MemberPropId,LoginId,AmountBaht,PointsAwarded,Status FROM {W}TopupOrders WITH(UPDLOCK,HOLDLOCK) WHERE OrderId=@oid", tx, P("@oid", orderId, SqlDbType.VarChar, 32));
+            var rows = await Rows(q);
+            if (rows.Count != 1) throw new ApiError(404, "ไม่พบรายการเติมเงิน");
+            var row = rows[0];
+            if ((string)row["Status"]! != "pending") throw new ApiError(409, "รายการนี้ถูกตรวจสอบไปแล้ว");
+
+            int memId = Convert.ToInt32(row["MemberPropId"]);
+            string loginId = row["LoginId"]!.ToString()!;
+            int baht = Convert.ToInt32(row["AmountBaht"]);
+            int pts = Convert.ToInt32(row["PointsAwarded"]);
+            string nextStatus = r.Approve ? "approved" : "rejected";
+
+            using (var uq = Cmd(c, $"UPDATE {W}TopupOrders SET Status=@st,Note=@note,ReviewedBy=@rev,ReviewedUtc=GETUTCDATE() WHERE OrderId=@oid AND Status='pending'", tx,
+                P("@st", nextStatus, SqlDbType.VarChar, 20), P("@note", r.Reason.Trim(), SqlDbType.NVarChar, 250),
+                P("@rev", actor.Name, SqlDbType.VarChar, 32), P("@oid", orderId, SqlDbType.VarChar, 32)))
+            {
+                if (await uq.ExecuteNonQueryAsync() != 1) throw new ApiError(409, "รายการนี้ถูกตรวจสอบไปแล้ว");
+            }
+
+            int? balanceAfter = null;
+            if (r.Approve)
+            {
+                balanceAfter = await CreditWalletInternal(c, tx, memId, loginId, pts, baht, "topup", orderId, $"อนุมัติเติมเงิน {baht:N0} บาท ({actor.Name})");
+            }
+
+            await Audit(c, tx, actor, r.Approve ? "topup.approve" : "topup.reject", orderId, r.Reason.Trim(), row, new { status = nextStatus, balanceAfter });
+            tx.Commit();
+            return new { orderId, status = nextStatus, balanceAfter };
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task<object> AdminAdjustWallet(WalletAdjustRequest r, Actor actor)
+    {
+        Reason(r.Reason);
+        GameLogin(r.LoginId);
+        if (r.DeltaPoints == 0 && r.AddTopupBaht == 0) throw new ApiError(400, "ต้องระบุจำนวนพอยต์หรือยอดสะสมที่ต้องการปรับ");
+        if (r.AddTopupBaht < 0 || r.AddTopupBaht > 200000 || Math.Abs(r.DeltaPoints) > 10000000) throw new ApiError(400, "จำนวนปรับยอดอยู่นอกช่วงที่อนุญาต");
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            using var mq = Cmd(c, $"SELECT propid,id_loginid FROM {M}chr_log_info WHERE id_loginid=@login", tx, P("@login", r.LoginId, SqlDbType.VarChar, 16));
+            var mrows = await Rows(mq);
+            if (mrows.Count != 1) throw new ApiError(404, "ไม่พบบัญชีผู้เล่นนี้");
+            int memId = Convert.ToInt32(mrows[0]["propid"]);
+            string loginId = mrows[0]["id_loginid"]!.ToString()!;
+            string refId = "ADJ" + DateTime.UtcNow.ToString("yyyyMMddHHmmss");
+            int balance = await CreditWalletInternal(c, tx, memId, loginId, r.DeltaPoints, r.AddTopupBaht, "admin_adjust", refId, r.Reason.Trim());
+            await Audit(c, tx, actor, "wallet.adjust", loginId, r.Reason.Trim(), null, new { memId, r.DeltaPoints, r.AddTopupBaht, balance });
+            tx.Commit();
+            return new { loginId, balance, addedTopupBaht = r.AddTopupBaht };
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task<object> ClaimTopupTier(int memberPropId, string loginId, int tierId)
+    {
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            await EnsureWallet(c, tx, memberPropId, loginId);
+            using var tq = Cmd(c, $"SELECT TierId,Title,ThresholdBaht,BonusPoints,ItemsJson,Enabled FROM {W}TopupTiers WITH(HOLDLOCK) WHERE TierId=@tid", tx, P("@tid", tierId, SqlDbType.Int));
+            var trows = await Rows(tq);
+            if (trows.Count != 1 || !Convert.ToBoolean(trows[0]["Enabled"])) throw new ApiError(404, "ไม่พบขั้นโปรโมชั่นนี้หรือปิดใช้งานแล้ว");
+            var tier = trows[0];
+            int threshold = Convert.ToInt32(tier["ThresholdBaht"]);
+            int bonusPts = Convert.ToInt32(tier["BonusPoints"]);
+            string title = tier["Title"]!.ToString()!;
+            string itemsJson = tier["ItemsJson"]!.ToString()!;
+            ParseAndValidateBundle(itemsJson);
+
+            using var wq = Cmd(c, $"SELECT SeasonTopupBaht FROM {W}PlayerWallets WITH(UPDLOCK,HOLDLOCK) WHERE MemberPropId=@id", tx, P("@id", memberPropId, SqlDbType.Int));
+            int seasonBaht = Convert.ToInt32(await wq.ExecuteScalarAsync());
+            if (seasonBaht < threshold) throw new ApiError(409, $"ยอดเติมสะสมยังไม่ถึง {threshold:N0} บาท (ปัจจุบัน {seasonBaht:N0} บาท)");
+
+            using var chk = Cmd(c, $"SELECT COUNT(*) FROM {W}TopupTierClaims WITH(UPDLOCK,HOLDLOCK) WHERE MemberPropId=@mid AND TierId=@tid", tx, P("@mid", memberPropId, SqlDbType.Int), P("@tid", tierId, SqlDbType.Int));
+            if (Convert.ToInt32(await chk.ExecuteScalarAsync()) > 0) throw new ApiError(409, "คุณรับของรางวัลขั้นนี้ไปแล้ว");
+
+            using (var ins = Cmd(c, $"INSERT {W}TopupTierClaims(MemberPropId,LoginId,TierId,ClaimedUtc) VALUES(@mid,@lid,@tid,GETUTCDATE())", tx,
+                P("@mid", memberPropId, SqlDbType.Int), P("@lid", loginId, SqlDbType.VarChar, 16), P("@tid", tierId, SqlDbType.Int)))
+            {
+                await ins.ExecuteNonQueryAsync();
+            }
+
+            if (bonusPts > 0)
+            {
+                await CreditWalletInternal(c, tx, memberPropId, loginId, bonusPts, 0, "tier_bonus", $"TIER-{tierId}", $"โบนัสพอยต์โปรโมชั่น: {title}");
+            }
+
+            using var inb = Cmd(c, $"INSERT {W}PlayerInbox(MemberPropId,LoginId,SourceKind,SourceRef,Title,ItemsJson,Status,CreatedUtc) VALUES(@mid,@lid,'tier_claim',@ref,@title,@json,'pending',GETUTCDATE()); SELECT CONVERT(bigint,SCOPE_IDENTITY());", tx,
+                P("@mid", memberPropId, SqlDbType.Int), P("@lid", loginId, SqlDbType.VarChar, 16),
+                P("@ref", $"TIER-{tierId}", SqlDbType.VarChar, 64), P("@title", title, SqlDbType.NVarChar, 120),
+                P("@json", itemsJson, SqlDbType.NVarChar, -1));
+            long inboxId = Convert.ToInt64(await inb.ExecuteScalarAsync());
+            tx.Commit();
+            return new { inboxId, tierId, bonusPoints = bonusPts, message = "รับของรางวัลเข้ากล่องของขวัญแล้ว กดส่งเข้าคลังตัวละครได้เลย" };
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task<object> BuyMallItem(int memberPropId, string loginId, int mallId, int quantity)
+    {
+        if (quantity is < 1 or > 20) throw new ApiError(400, "จำนวนซื้อต้องอยู่ระหว่าง 1–20");
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            await EnsureWallet(c, tx, memberPropId, loginId);
+            using var mq = Cmd(c, $"SELECT MallId,Title,PricePoints,ItemsJson,StockLimit,SoldCount,Enabled FROM {W}MallItems WITH(UPDLOCK,HOLDLOCK) WHERE MallId=@id", tx, P("@id", mallId, SqlDbType.Int));
+            var rows = await Rows(mq);
+            if (rows.Count != 1 || !Convert.ToBoolean(rows[0]["Enabled"])) throw new ApiError(404, "ไม่พบสินค้านี้หรือปิดขายชั่วคราว");
+            var item = rows[0];
+            string title = item["Title"]!.ToString()!;
+            int price = Convert.ToInt32(item["PricePoints"]);
+            int sold = Convert.ToInt32(item["SoldCount"]);
+            int? stock = item["StockLimit"] == null ? null : Convert.ToInt32(item["StockLimit"]);
+            if (stock != null && sold + quantity > stock.Value) throw new ApiError(409, "สินค้าหมดสต็อกแล้ว");
+
+            long totalCostLong = (long)price * quantity;
+            if (totalCostLong > int.MaxValue) throw new ApiError(400, "ยอดซื้อเกินขอบเขต");
+            int totalCost = (int)totalCostLong;
+
+            var bundle = ParseAndValidateBundle(item["ItemsJson"]!.ToString()!);
+            var expanded = bundle.Select(b => new BundleItem(b.ItemId, checked(b.Count * quantity), b.Label)).ToList();
+            ValidateBundleList(expanded);
+
+            string refId = $"MALL-{mallId}-{DateTime.UtcNow:yyyyMMddHHmmss}";
+            int balanceAfter = await CreditWalletInternal(c, tx, memberPropId, loginId, -totalCost, 0, "mall_buy", refId, $"ซื้อสินค้า: {title} x{quantity}");
+
+            using (var suq = Cmd(c, $"UPDATE {W}MallItems SET SoldCount=SoldCount+@qty WHERE MallId=@id", tx, P("@qty", quantity, SqlDbType.Int), P("@id", mallId, SqlDbType.Int)))
+            {
+                await suq.ExecuteNonQueryAsync();
+            }
+
+            using var inb = Cmd(c, $"INSERT {W}PlayerInbox(MemberPropId,LoginId,SourceKind,SourceRef,Title,ItemsJson,Status,CreatedUtc) VALUES(@mid,@lid,'mall_buy',@ref,@title,@json,'pending',GETUTCDATE()); SELECT CONVERT(bigint,SCOPE_IDENTITY());", tx,
+                P("@mid", memberPropId, SqlDbType.Int), P("@lid", loginId, SqlDbType.VarChar, 16),
+                P("@ref", refId, SqlDbType.VarChar, 64), P("@title", quantity > 1 ? $"{title} x{quantity}" : title, SqlDbType.NVarChar, 120),
+                P("@json", JsonSerializer.Serialize(expanded), SqlDbType.NVarChar, -1));
+            long inboxId = Convert.ToInt64(await inb.ExecuteScalarAsync());
+            tx.Commit();
+            return new { inboxId, balanceAfter, message = "ซื้อสำเร็จ! ไอเทมอยู่ในกล่องของขวัญแล้ว กดส่งเข้าคลังตัวละครได้เลย" };
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task<object> DeliverInboxToWarehouse(int memberPropId, string loginId, long inboxId, int charPropId, string clientIp)
+    {
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            using (var lk = Cmd(c, "DECLARE @r int;EXEC @r=sys.sp_getapplock @Resource=N'NageWeb.Packed',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=5000;SELECT @r", tx))
+            {
+                if (Convert.ToInt32(await lk.ExecuteScalarAsync()) < 0) throw new ApiError(409, "ระบบกำลังส่งของให้ผู้เล่นอื่นอยู่ กรุณาลองใหม่อีกครั้ง");
+            }
+
+            // Serialize against native game login and check offline status
+            using var sess = Cmd(c, $"SELECT propid FROM {M}LoginTable WITH(TABLOCKX,HOLDLOCK)", tx);
+            var online = await Rows(sess);
+
+            using var iq = Cmd(c, $"SELECT InboxId,MemberPropId,Title,ItemsJson,Status FROM {W}PlayerInbox WITH(UPDLOCK,HOLDLOCK) WHERE InboxId=@id", tx, P("@id", inboxId, SqlDbType.BigInt));
+            var irows = await Rows(iq);
+            if (irows.Count != 1 || Convert.ToInt32(irows[0]["MemberPropId"]) != memberPropId) throw new ApiError(404, "ไม่พบรายการของขวัญนี้");
+            if ((string)irows[0]["Status"]! != "pending") throw new ApiError(409, "รายการนี้ถูกส่งเข้าคลังไปแล้ว");
+
+            // Confirm character ownership
+            using var own = Cmd(c, $"SELECT COUNT(*) FROM {M}charname_1 WHERE propid=@mid AND charpropid=@cid", tx, P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int));
+            if (Convert.ToInt32(await own.ExecuteScalarAsync()) != 1) throw new ApiError(403, "ตัวละครนี้ไม่ได้อยู่ในบัญชีของคุณ");
+
+            var row = await ReadPacked(charPropId, c, tx);
+            if (row.Used != 1) throw new ApiError(409, "ตัวละครนี้ไม่ได้อยู่ในสถานะใช้งาน");
+
+            if (s.GameRunning())
+            {
+                if (online.Any(x => Convert.ToInt32(x["propid"]) == memberPropId))
+                    throw new ApiError(409, "บัญชีของคุณยังออนไลน์ในเกมอยู่ กรุณาออกจากเกมก่อนแล้วรอ 30 วินาทีจึงกดรับของเข้าคลัง");
+                using var settled = Cmd(c, $"SELECT CASE WHEN glogout IS NOT NULL AND (glogin IS NULL OR glogin<=glogout) AND glogout<=DATEADD(second,-30,GETDATE()) THEN 1 ELSE 0 END FROM {G}CharInfo WHERE charPropID=@cid", tx, P("@cid", charPropId, SqlDbType.Int));
+                if (Convert.ToInt32(await settled.ExecuteScalarAsync()) != 1)
+                    throw new ApiError(409, "กรุณารออย่างน้อย 30 วินาทีหลังจากออกจากเกม เพื่อให้เซิร์ฟเวอร์บันทึกตัวละครเสร็จก่อนรับของเข้าคลัง");
+            }
+
+            var items = ParseAndValidateBundle(irows[0]["ItemsJson"]!.ToString()!);
+            var before = row.Scope("inventory").ToDictionary(x => x.Key, x => x.Value.ToArray());
+            var area = PackedCodec.Areas["warehouse"];
+            var data = row.Fields[area.column];
+            var freeSlots = Enumerable.Range(0, area.slots).Where(i => PackedCodec.Word(data, i * 60) == 0).ToList();
+
+            // Pre-validate all item definitions and total slot requirement before mutating anything
+            var planned = new List<(BundleItem Item, int Max, int Dur, int Stacks)>();
+            int totalStacks = 0;
+            foreach (var it in items)
+            {
+                var def = await ItemDefinition(it.ItemId, c, tx);
+                int max = Convert.ToInt32(def["maxcount"]);
+                int dur = Convert.ToInt32(def["durability"]);
+                int stacks = (it.Count + max - 1) / max;
+                totalStacks += stacks;
+                planned.Add((it, max, dur, stacks));
+            }
+            if (freeSlots.Count < totalStacks)
+                throw new ApiError(409, $"ช่องว่างในคลังส่วนตัว (Warehouse) ไม่พอ ต้องการ {totalStacks} ช่อง แต่เหลือ {freeSlots.Count} ช่อง");
+
+            // Allocate unique serials per item using the exact same proditem table as native AddProdItemID
+            int slotCursor = 0;
+            var deliveredParts = new List<string>();
+            foreach (var p in planned)
+            {
+                using var lockq = Cmd(c, $"SELECT ISNULL(MAX(prodid),@min) FROM {G}proditem WITH(TABLOCKX,HOLDLOCK) WHERE prodid>@min AND prodid<@max", tx,
+                    P("@min", p.Item.ItemId * 30000, SqlDbType.Int), P("@max", p.Item.ItemId * 30000 + 30000, SqlDbType.Int));
+                int serial = Convert.ToInt32(await lockq.ExecuteScalarAsync());
+                using (var all = Cmd(c, $"SELECT hitem_,eitem_,iitem_,titem_ FROM {G}CharInfo WITH(HOLDLOCK)", tx))
+                using (var reader = await all.ExecuteReaderAsync())
+                {
+                    while (await reader.ReadAsync())
+                        for (int n = 0; n < 4; n++)
+                            if (reader[n] is byte[] b)
+                                foreach (uint v in PackedCodec.Serials([b]))
+                                    if (v > p.Item.ItemId * 30000L && v < p.Item.ItemId * 30000L + 30000)
+                                        serial = Math.Max(serial, (int)v);
+                }
+                using (var map = Cmd(c, $"SELECT prodID FROM {G}mapitem WHERE prodID>@min AND prodID<@max", tx,
+                    P("@min", p.Item.ItemId * 30000, SqlDbType.Int), P("@max", p.Item.ItemId * 30000 + 30000, SqlDbType.Int)))
+                {
+                    foreach (var m in await Rows(map)) serial = Math.Max(serial, Convert.ToInt32(m["prodID"]));
+                }
+                if ((long)serial + p.Stacks >= p.Item.ItemId * 30000L + 30000)
+                    throw new ApiError(409, $"ช่วง serial ของไอเทม {p.Item.ItemId} เต็ม");
+
+                int left = p.Item.Count;
+                for (int sIdx = 0; sIdx < p.Stacks; sIdx++)
+                {
+                    int targetSlot = freeSlots[slotCursor++];
+                    int count = Math.Min(left, p.Max);
+                    left -= count;
+                    serial++;
+                    using var ins = Cmd(c, $"INSERT {G}proditem(itemid,prodid,ownerid,dura,gettime) VALUES(@iid,@serial,@cid,@dur,GETDATE())", tx,
+                        P("@iid", p.Item.ItemId, SqlDbType.Int), P("@serial", serial, SqlDbType.Int),
+                        P("@cid", charPropId, SqlDbType.Int), P("@dur", p.Dur, SqlDbType.Int));
+                    await ins.ExecuteNonQueryAsync();
+                    PackedCodec.Item(p.Item.ItemId, serial, count, p.Max, p.Dur).CopyTo(data, targetSlot * 60);
+                    deliveredParts.Add($"{p.Item.Label ?? ("#" + p.Item.ItemId)} x{count} (ช่อง {targetSlot + 1})");
+                }
+            }
+
+            // Write updated warehouse binary + PackedBackups snapshot (without blocking when GameRunning because offline guard passed)
+            var after = row.Scope("inventory");
+            using (var upd = Cmd(c, $"UPDATE {G}CharInfo SET [titem_]=@v WHERE charPropID=@cid", tx,
+                P("@v", after["titem_"], SqlDbType.Binary, after["titem_"].Length), P("@cid", charPropId, SqlDbType.Int)))
+            {
+                if (await upd.ExecuteNonQueryAsync() != 1) throw new ApiError(409, "อัปเดตคลังตัวละครไม่สำเร็จ");
+            }
+            string backupId = Guid.NewGuid().ToString("N");
+            string title = irows[0]["Title"]!.ToString()!;
+            string summary = string.Join(", ", deliveredParts);
+            if (summary.Length > 390) summary = summary[..390] + "...";
+            using (var bk = Cmd(c, $"INSERT {W}PackedBackups(BackupId,CharId,Scope,Actor,Reason,BeforeJson,AfterHash,RestoredFrom,CreatedUtc) VALUES(@b,@cid,'inventory',@actor,@reason,@json,@hash,NULL,GETUTCDATE())", tx,
+                P("@b", backupId, SqlDbType.VarChar, 32), P("@cid", charPropId, SqlDbType.Int),
+                P("@actor", ("p:" + loginId)[..Math.Min(32, ("p:" + loginId).Length)], SqlDbType.VarChar, 32),
+                P("@reason", ($"WebMall/Promo Inbox #{inboxId}: {title}")[..Math.Min(250, ($"WebMall/Promo Inbox #{inboxId}: {title}").Length)], SqlDbType.NVarChar, 250),
+                P("@json", PackedCodec.Snapshot(before), SqlDbType.NVarChar, -1), P("@hash", PackedCodec.Hash(after), SqlDbType.VarChar, 64)))
+            {
+                await bk.ExecuteNonQueryAsync();
+            }
+
+            using (var mark = Cmd(c, $"UPDATE {W}PlayerInbox SET Status='delivered',TargetCharId=@cid,TargetCharName=@cname,DeliverySummary=@sum,DeliveredUtc=GETUTCDATE() WHERE InboxId=@id AND Status='pending'", tx,
+                P("@cid", charPropId, SqlDbType.Int), P("@cname", row.Name, SqlDbType.NVarChar, 32),
+                P("@sum", summary, SqlDbType.NVarChar, 400), P("@id", inboxId, SqlDbType.BigInt)))
+            {
+                if (await mark.ExecuteNonQueryAsync() != 1) throw new ApiError(409, "รายการนี้ถูกส่งไปแล้ว");
+            }
+
+            await Audit(c, tx, new Actor(0, ("p:" + loginId)[..Math.Min(32, ("p:" + loginId).Length)], "player", clientIp), "inbox.deliver", charPropId.ToString(), $"Inbox #{inboxId}: {title}", null, new { inboxId, charPropId, charName = row.Name, summary, backupId });
+            tx.Commit();
+            return new { inboxId, charPropId, charName = row.Name, summary, message = $"ส่งของเข้าคลังส่วนตัว (Warehouse) ของ {row.Name} เรียบร้อยแล้ว! เข้าเกมไปรับที่ NPC คลังได้เลย" };
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task<object> GetAdminShopOverview()
+    {
+        var settings = await GetShopSettings(includeSecret: false);
+        var topups = await Query($"SELECT TOP 100 OrderId,MemberPropId,LoginId,AmountBaht,PointsAwarded,Channel,TransferRef,SlipFileName,Status,Note,ReviewedBy,ReviewedUtc,CreatedUtc FROM {W}TopupOrders ORDER BY CASE WHEN Status='pending' THEN 0 ELSE 1 END, CreatedUtc DESC");
+        var mall = await Query($"SELECT MallId,Category,Title,Description,Badge,PricePoints,ItemsJson,StockLimit,SoldCount,Enabled,SortOrder FROM {W}MallItems ORDER BY SortOrder,MallId");
+        foreach (var m in mall) { m["items"] = ParseAndValidateBundle(m["ItemsJson"]?.ToString() ?? "[]"); m.Remove("ItemsJson"); }
+        var tiers = await Query($"SELECT TierId,SeasonName,Title,Description,ThresholdBaht,BonusPoints,ItemsJson,Enabled,SortOrder FROM {W}TopupTiers ORDER BY ThresholdBaht,SortOrder,TierId");
+        foreach (var t in tiers) { t["items"] = ParseAndValidateBundle(t["ItemsJson"]?.ToString() ?? "[]"); t.Remove("ItemsJson"); }
+        var wallets = await Query($"SELECT TOP 50 MemberPropId,LoginId,PointsBalance,TotalTopupBaht,SeasonTopupBaht,UpdatedUtc FROM {W}PlayerWallets ORDER BY TotalTopupBaht DESC, PointsBalance DESC");
+        var stats = (await Query($"SELECT (SELECT COUNT(*) FROM {W}TopupOrders WHERE Status='pending') AS pendingOrders, ISNULL((SELECT SUM(AmountBaht) FROM {W}TopupOrders WHERE Status='approved'),0) AS approvedBaht, (SELECT COUNT(*) FROM {W}PlayerInbox WHERE Status='pending') AS pendingInbox, (SELECT COUNT(*) FROM {W}PlayerWallets) AS walletsCount"))[0];
+        return new { settings, stats, topups, mall, tiers, wallets };
+    }
+
+    public async Task<int> SaveMallItem(MallItemUpsert r, Actor actor)
+    {
+        Reason(r.Reason);
+        if (r.Category is not ("fashion_set" or "fashion_head" or "vehicle" or "utility" or "rare")) throw new ApiError(400, "หมวดสินค้าไม่ถูกต้อง");
+        if (string.IsNullOrWhiteSpace(r.Title) || r.Title.Length > 100) throw new ApiError(400, "ชื่อสินค้าต้องยาว 1–100 ตัวอักษร");
+        if (r.PricePoints is < 1 or > 10000000) throw new ApiError(400, "ราคาพอยต์ไม่ถูกต้อง");
+        ValidateBundleList(r.Items);
+        string itemsJson = JsonSerializer.Serialize(r.Items);
+
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            foreach (var it in r.Items) await ItemDefinition(it.ItemId, c, tx);
+            int id;
+            if (r.MallId == null)
+            {
+                using var ins = Cmd(c, $"INSERT {W}MallItems(Category,Title,Description,Badge,PricePoints,ItemsJson,StockLimit,Enabled,SortOrder,CreatedUtc) VALUES(@cat,@title,@desc,@badge,@price,@json,@stock,@en,@sort,GETUTCDATE()); SELECT CONVERT(int,SCOPE_IDENTITY());", tx,
+                    P("@cat", r.Category, SqlDbType.VarChar, 32), P("@title", r.Title.Trim(), SqlDbType.NVarChar, 100),
+                    P("@desc", (r.Description ?? "").Trim()[..Math.Min(300, (r.Description ?? "").Trim().Length)], SqlDbType.NVarChar, 300),
+                    P("@badge", (r.Badge ?? "").Trim()[..Math.Min(32, (r.Badge ?? "").Trim().Length)], SqlDbType.NVarChar, 32),
+                    P("@price", r.PricePoints, SqlDbType.Int), P("@json", itemsJson, SqlDbType.NVarChar, -1),
+                    P("@stock", r.StockLimit, SqlDbType.Int), P("@en", r.Enabled, SqlDbType.Bit), P("@sort", r.SortOrder, SqlDbType.Int));
+                id = Convert.ToInt32(await ins.ExecuteScalarAsync());
+            }
+            else
+            {
+                id = r.MallId.Value;
+                using var upd = Cmd(c, $"UPDATE {W}MallItems SET Category=@cat,Title=@title,Description=@desc,Badge=@badge,PricePoints=@price,ItemsJson=@json,StockLimit=@stock,Enabled=@en,SortOrder=@sort WHERE MallId=@id", tx,
+                    P("@id", id, SqlDbType.Int), P("@cat", r.Category, SqlDbType.VarChar, 32), P("@title", r.Title.Trim(), SqlDbType.NVarChar, 100),
+                    P("@desc", (r.Description ?? "").Trim()[..Math.Min(300, (r.Description ?? "").Trim().Length)], SqlDbType.NVarChar, 300),
+                    P("@badge", (r.Badge ?? "").Trim()[..Math.Min(32, (r.Badge ?? "").Trim().Length)], SqlDbType.NVarChar, 32),
+                    P("@price", r.PricePoints, SqlDbType.Int), P("@json", itemsJson, SqlDbType.NVarChar, -1),
+                    P("@stock", r.StockLimit, SqlDbType.Int), P("@en", r.Enabled, SqlDbType.Bit), P("@sort", r.SortOrder, SqlDbType.Int));
+                if (await upd.ExecuteNonQueryAsync() != 1) throw new ApiError(404, "ไม่พบสินค้านี้");
+            }
+            await Audit(c, tx, actor, r.MallId == null ? "mall.create" : "mall.update", id.ToString(), r.Reason.Trim(), null, r);
+            tx.Commit();
+            return id;
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task DeleteMallItem(int mallId, string reason, Actor actor)
+    {
+        Reason(reason);
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            using var del = Cmd(c, $"DELETE FROM {W}MallItems WHERE MallId=@id", tx, P("@id", mallId, SqlDbType.Int));
+            if (await del.ExecuteNonQueryAsync() != 1) throw new ApiError(404, "ไม่พบสินค้านี้");
+            await Audit(c, tx, actor, "mall.delete", mallId.ToString(), reason.Trim(), null, null);
+            tx.Commit();
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task<int> SaveTopupTier(TopupTierUpsert r, Actor actor)
+    {
+        Reason(r.Reason);
+        if (string.IsNullOrWhiteSpace(r.Title) || r.Title.Length > 100) throw new ApiError(400, "ชื่อขั้นโปรโมชั่นต้องยาว 1–100 ตัวอักษร");
+        if (r.ThresholdBaht is < 1 or > 10000000) throw new ApiError(400, "ยอดสะสมขั้นต่ำไม่ถูกต้อง");
+        if (r.BonusPoints is < 0 or > 10000000) throw new ApiError(400, "โบนัสพอยต์ไม่ถูกต้อง");
+        ValidateBundleList(r.Items);
+        string itemsJson = JsonSerializer.Serialize(r.Items);
+
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            foreach (var it in r.Items) await ItemDefinition(it.ItemId, c, tx);
+            int id;
+            if (r.TierId == null)
+            {
+                using var ins = Cmd(c, $"INSERT {W}TopupTiers(SeasonName,Title,Description,ThresholdBaht,BonusPoints,ItemsJson,Enabled,SortOrder,CreatedUtc) VALUES(@season,@title,@desc,@th,@bonus,@json,@en,@sort,GETUTCDATE()); SELECT CONVERT(int,SCOPE_IDENTITY());", tx,
+                    P("@season", (r.SeasonName ?? "").Trim()[..Math.Min(100, (r.SeasonName ?? "").Trim().Length)], SqlDbType.NVarChar, 100),
+                    P("@title", r.Title.Trim(), SqlDbType.NVarChar, 100),
+                    P("@desc", (r.Description ?? "").Trim()[..Math.Min(300, (r.Description ?? "").Trim().Length)], SqlDbType.NVarChar, 300),
+                    P("@th", r.ThresholdBaht, SqlDbType.Int), P("@bonus", r.BonusPoints, SqlDbType.Int),
+                    P("@json", itemsJson, SqlDbType.NVarChar, -1), P("@en", r.Enabled, SqlDbType.Bit), P("@sort", r.SortOrder, SqlDbType.Int));
+                id = Convert.ToInt32(await ins.ExecuteScalarAsync());
+            }
+            else
+            {
+                id = r.TierId.Value;
+                using var upd = Cmd(c, $"UPDATE {W}TopupTiers SET SeasonName=@season,Title=@title,Description=@desc,ThresholdBaht=@th,BonusPoints=@bonus,ItemsJson=@json,Enabled=@en,SortOrder=@sort WHERE TierId=@id", tx,
+                    P("@id", id, SqlDbType.Int),
+                    P("@season", (r.SeasonName ?? "").Trim()[..Math.Min(100, (r.SeasonName ?? "").Trim().Length)], SqlDbType.NVarChar, 100),
+                    P("@title", r.Title.Trim(), SqlDbType.NVarChar, 100),
+                    P("@desc", (r.Description ?? "").Trim()[..Math.Min(300, (r.Description ?? "").Trim().Length)], SqlDbType.NVarChar, 300),
+                    P("@th", r.ThresholdBaht, SqlDbType.Int), P("@bonus", r.BonusPoints, SqlDbType.Int),
+                    P("@json", itemsJson, SqlDbType.NVarChar, -1), P("@en", r.Enabled, SqlDbType.Bit), P("@sort", r.SortOrder, SqlDbType.Int));
+                if (await upd.ExecuteNonQueryAsync() != 1) throw new ApiError(404, "ไม่พบขั้นโปรโมชั่นนี้");
+            }
+            await Audit(c, tx, actor, r.TierId == null ? "tier.create" : "tier.update", id.ToString(), r.Reason.Trim(), null, r);
+            tx.Commit();
+            return id;
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task DeleteTopupTier(int tierId, string reason, Actor actor)
+    {
+        Reason(reason);
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            using var del = Cmd(c, $"DELETE FROM {W}TopupTiers WHERE TierId=@id", tx, P("@id", tierId, SqlDbType.Int));
+            if (await del.ExecuteNonQueryAsync() != 1) throw new ApiError(404, "ไม่พบขั้นโปรโมชั่นนี้");
+            await Audit(c, tx, actor, "tier.delete", tierId.ToString(), reason.Trim(), null, null);
+            tx.Commit();
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+}

@@ -107,9 +107,9 @@ switch($Mode){
     $marker=Query $c "USE NageWebAdmin;SELECT OBJECT_ID('dbo.WebSchemaInfo') AS Id;"
     if($marker.Rows[0].Id -is [DBNull]){throw 'NageWebAdmin already exists without the application marker. No existing database was changed.'}
     $owned=Query $c "USE NageWebAdmin;SELECT Product,Version FROM dbo.WebSchemaInfo WHERE Id=1"
-    if($owned.Rows.Count -ne 1 -or [string]$owned.Rows[0].Product -cne 'Nage9WebAdmin' -or [int]$owned.Rows[0].Version -notin @(1,2)){throw 'Unsupported web database product/version.'}
+    if($owned.Rows.Count -ne 1 -or [string]$owned.Rows[0].Product -cne 'Nage9WebAdmin' -or [int]$owned.Rows[0].Version -notin @(1,2,3)){throw 'Unsupported web database product/version.'}
    }
-   Execute $c ('USE NageWebAdmin;'+(Get-Content (Join-Path $root 'sql\AdminSchema.sql') -Raw)+(Get-Content (Join-Path $root 'sql\ContentSchema.sql') -Raw))
+   Execute $c ('USE NageWebAdmin;'+(Get-Content (Join-Path $root 'sql\AdminSchema.sql') -Raw -Encoding UTF8)+(Get-Content (Join-Path $root 'sql\ContentSchema.sql') -Raw -Encoding UTF8)+(Get-Content (Join-Path $root 'sql\ShopSchema.sql') -Raw -Encoding UTF8))
    Execute $c "USE master;IF SUSER_ID(N'$serviceAccount') IS NULL CREATE LOGIN [$serviceAccount] FROM WINDOWS;"
    $role=Query $c "SELECT IS_SRVROLEMEMBER('sysadmin',N'$serviceAccount') AS IsAdmin"
    if([int]$role.Rows[0].IsAdmin -eq 1){throw 'Dedicated web service account unexpectedly has SQL sysadmin. Setup refused to use it.'}

@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>ระบบสมาชิก • เติมเงิน &amp; เว็บมอลล์ N-Station</title>
+  <link rel="stylesheet" href="/assets/member.css">
+  <script src="/assets/member.js" defer></script>
+</head>
+<body>
+  <header class="m-header">
+    <div class="m-header-inner">
+      <a class="m-brand" href="/member">
+        <span class="m-brand-mark">N</span>
+        <span><strong>N-STATION</strong><small>MEMBER PORTAL • N-AGE 9.0</small></span>
+      </a>
+      <nav class="m-top-links">
+        <a href="/">สมัครไอดีใหม่</a>
+        <a href="/admin/login">ผู้ดูแลระบบ</a>
+        <button id="btn-logout" class="m-btn-ghost" hidden>ออกจากระบบ</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="m-container">
+    <div id="toast" class="m-toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- Login View -->
+    <section id="login-view" class="m-login-wrap">
+      <div class="m-login-hero">
+        <span class="m-eyebrow">PLAYER CENTER</span>
+        <h1>ระบบสมาชิก เติมเงิน<br><em>โปรโมชั่นสะสม &amp; ร้านแฟชั่น</em></h1>
+        <p>เข้าสู่ระบบด้วยชื่อบัญชีและรหัสผ่านเกม N-age 9.0 ของคุณ เพื่อเช็กยอดเติมสะสม กดรับของรางวัล และเลือกซื้อชุดแฟชั่นส่งตรงเข้าคลังตัวละคร</p>
+        <ul class="m-feature-list">
+          <li><span>01</span>แจ้งโอนพร้อมเพย์ + แนบสลิป ตรวจสอบไว พอยต์และยอดสะสมขึ้นครบ</li>
+          <li><span>02</span>เช็กหลอดความคืบหน้าเติมสะสม กดรับเซ็ตแฟชั่นและพาหนะฟรีตามขั้น</li>
+          <li><span>03</span>ซื้อชุดแฟชั่น / ไอเทมช่วยเล่น ส่งเข้าคลังส่วนตัว (Warehouse) อัตโนมัติ</li>
+        </ul>
+      </div>
+      <div class="m-card m-login-card">
+        <h2>เข้าสู่ระบบสมาชิก</h2>
+        <p class="m-muted">ใช้ไอดีและรหัสผ่านเดียวกับที่ล็อกอินเข้าเกม</p>
+        <form id="member-login-form">
+          <label class="m-field">
+            <span>ชื่อบัญชีเกม (Login ID)</span>
+            <input name="login" required maxlength="15" autocomplete="username" placeholder="เช่น nage111">
+          </label>
+          <label class="m-field">
+            <span>รหัสผ่าน</span>
+            <input name="password" type="password" required maxlength="15" autocomplete="current-password">
+          </label>
+          <button type="submit" class="m-btn-primary m-wide">เข้าสู่ระบบสมาชิก →</button>
+        </form>
+        <p class="m-login-foot">ยังไม่มีไอดี? <a href="/">สมัครสมาชิกใหม่ที่นี่</a></p>
+      </div>
+    </section>
+
+    <!-- Dashboard View -->
+    <section id="dashboard-view" hidden>
+      <div class="m-wallet-bar">
+        <div class="m-wallet-user">
+          <div class="m-avatar" id="user-avatar">N</div>
+          <div>
+            <div class="m-user-name" id="user-login">-</div>
+            <div class="m-user-meta">
+              <span id="online-badge" class="m-pill">กำลังตรวจ...</span>
+              <span id="season-label" class="m-muted"></span>
+            </div>
+          </div>
+        </div>
+        <div class="m-wallet-stats">
+          <div class="m-stat">
+            <span>พอยต์คงเหลือ</span>
+            <strong id="stat-points" class="m-accent-orange">0</strong>
+            <small>Points</small>
+          </div>
+          <div class="m-stat">
+            <span>ยอดสะสมรอบนี้</span>
+            <strong id="stat-season" class="m-accent-blue">0</strong>
+            <small>บาท</small>
+          </div>
+          <div class="m-stat">
+            <span>ยอดเติมทั้งหมด</span>
+            <strong id="stat-total">0</strong>
+            <small>บาท</small>
+          </div>
+        </div>
+      </div>
+
+      <nav class="m-tabs" id="member-tabs">
+        <button data-tab="mall" class="active">ร้านแฟชั่น &amp; เว็บมอลล์</button>
+        <button data-tab="promo">โปรโมชั่นเติมเงินสะสม</button>
+        <button data-tab="topup">เติมเงิน (พร้อมเพย์)</button>
+        <button data-tab="inbox">กล่องของขวัญ / ส่งเข้าคลัง <span id="inbox-badge" class="m-badge" hidden>0</span></button>
+      </nav>
+
+      <!-- Tab: Mall -->
+      <section id="tab-mall" class="m-tab-panel">
+        <div class="m-filter-row" id="mall-filters">
+          <button data-cat="all" class="active">ทั้งหมด</button>
+          <button data-cat="fashion_set">แฟชั่นครบเซ็ต</button>
+          <button data-cat="fashion_head">เครื่องประดับ / แขน</button>
+          <button data-cat="vehicle">มอเตอร์ไซค์ / พาหนะ</button>
+          <button data-cat="utility">ไอเทมช่วยเล่น</button>
+          <button data-cat="rare">ของแรร์</button>
+        </div>
+        <div id="mall-grid" class="m-grid"></div>
+      </section>
+
+      <!-- Tab: Cumulative Topup Promo -->
+      <section id="tab-promo" class="m-tab-panel" hidden>
+        <div class="m-card m-promo-banner">
+          <div>
+            <span class="m-eyebrow">CUMULATIVE TOP-UP REWARDS</span>
+            <h2 id="promo-title">โปรโมชั่นเติมเงินสะสม</h2>
+            <p class="m-muted">ทุกยอดเติมเงินที่อนุมัติแล้วจะถูกสะสมอัตโนมัติ เมื่อครบยอดสามารถกดรับเซ็ตแฟชั่นและพอยต์โบนัสได้ทันที</p>
+          </div>
+          <div class="m-promo-summary">
+            <span>ยอดสะสมปัจจุบัน</span>
+            <strong id="promo-current-baht">0 บาท</strong>
+          </div>
+        </div>
+        <div id="tiers-list" class="m-tiers-list"></div>
+      </section>
+
+      <!-- Tab: Top-up -->
+      <section id="tab-topup" class="m-tab-panel" hidden>
+        <div class="m-two-col">
+          <div class="m-card">
+            <h3>ข้อมูลบัญชีรับโอน (พร้อมเพย์)</h3>
+            <div class="m-bank-box">
+              <div><span>ธนาคาร / ช่องทาง</span><strong id="pp-bank">-</strong></div>
+              <div><span>เลขพร้อมเพย์ / บัญชี</span><strong id="pp-number" class="m-mono">-</strong></div>
+              <div><span>ชื่อบัญชี</span><strong id="pp-name">-</strong></div>
+              <div><span>อัตราแลกเปลี่ยน</span><strong id="pp-rate">-</strong></div>
+              <div><span>เติมขั้นต่ำ</span><strong id="pp-min">-</strong></div>
+              <div><span>โหมดตรวจสลิป</span><strong id="pp-mode">-</strong></div>
+            </div>
+            <button type="button" id="btn-copy-pp" class="m-btn-secondary m-wide">คัดลอกเลขพร้อมเพย์</button>
+            <p class="m-hint">โอนเงินตามจำนวนที่ต้องการ แล้วอัปโหลดรูปสลิปในฟอร์มด้านขวา ห้ามส่งรูปสลิปซ้ำ</p>
+          </div>
+
+          <div class="m-card">
+            <h3>แจ้งโอนเงิน &amp; แนบสลิป</h3>
+            <form id="topup-form">
+              <div class="m-preset-row" id="amount-presets">
+                <button type="button" data-amt="100">100 ฿</button>
+                <button type="button" data-amt="300">300 ฿</button>
+                <button type="button" data-amt="500">500 ฿</button>
+                <button type="button" data-amt="1000">1,000 ฿</button>
+                <button type="button" data-amt="3000">3,000 ฿</button>
+              </div>
+              <label class="m-field">
+                <span>จำนวนเงินที่โอน (บาท)</span>
+                <input name="amountBaht" id="topup-amount" type="number" min="1" max="200000" required placeholder="เช่น 300">
+                <small id="topup-preview-pts" class="m-muted"></small>
+              </label>
+              <label class="m-field">
+                <span>เลขอ้างอิงสลิป (ไม่บังคับ แต่ช่วยตรวจไวขึ้น)</span>
+                <input name="transferRef" maxlength="64" placeholder="เลขที่รายการบนสลิป">
+              </label>
+              <label class="m-field">
+                <span>แนบรูปสลิปโอนเงิน (PNG / JPG / WEBP ไม่เกิน 3 MB)</span>
+                <input name="slip" id="slip-input" type="file" accept="image/png,image/jpeg,image/webp" required>
+              </label>
+              <img id="slip-preview" class="m-slip-preview" alt="ตัวอย่างสลิป" hidden>
+              <label class="m-field">
+                <span>หมายเหตุเพิ่มเติม (ถ้ามี)</span>
+                <input name="note" maxlength="200" placeholder="เช่น โอนเวลา 12:30">
+              </label>
+              <button type="submit" class="m-btn-primary m-wide">ส่งสลิปแจ้งโอนเงิน</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="m-card m-mt">
+          <h3>ประวัติรายการเติมเงินล่าสุด</h3>
+          <div class="m-table-wrap"><table class="m-table" id="topup-history"><thead><tr><th>รหัสรายการ</th><th>จำนวน (บาท)</th><th>พอยต์</th><th>สถานะ</th><th>หมายเหตุ</th><th>เวลา</th></tr></thead><tbody></tbody></table></div>
+        </div>
+
+        <div class="m-card m-mt">
+          <h3>ประวัติการเคลื่อนไหวพอยต์ (Ledger)</h3>
+          <div class="m-table-wrap"><table class="m-table" id="ledger-history"><thead><tr><th>ประเภท</th><th>เปลี่ยนแปลง</th><th>คงเหลือ</th><th>รายละเอียด</th><th>เวลา</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- Tab: Inbox & Delivery -->
+      <section id="tab-inbox" class="m-tab-panel" hidden>
+        <div class="m-card m-inbox-bar">
+          <div>
+            <h3>ส่งไอเทมเข้าคลังส่วนตัว (Warehouse)</h3>
+            <p class="m-muted">เลือกตัวละครปลายทาง จากนั้นกด "ส่งเข้าคลัง" ของจะเข้าคลังฝากของในเกมทันที (ต้องออกจากเกมอย่างน้อย 30 วินาทีก่อนกดส่ง เพื่อป้องกันเซิร์ฟเวอร์เซฟทับ)</p>
+          </div>
+          <label class="m-field m-char-select">
+            <span>ตัวละครปลายทาง</span>
+            <select id="deliver-char-select"></select>
+          </label>
+        </div>
+        <div id="inbox-list" class="m-inbox-list"></div>
+      </section>
+    </section>
+  </main>
+</body>
+</html>
