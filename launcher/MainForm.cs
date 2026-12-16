@@ -1,36 +1,50 @@
 using System.Diagnostics;
 using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 using System.Reflection;
+using System.Runtime.InteropServices;
 
 namespace Nage9Launcher;
 
 internal sealed class MainForm : Form
 {
-    private static readonly Color BgDark = Color.FromArgb(11, 18, 32);
-    private static readonly Color CardBg = Color.FromArgb(19, 31, 54);
-    private static readonly Color CardBorder = Color.FromArgb(36, 56, 88);
-    private static readonly Color AccentOrange = Color.FromArgb(242, 100, 25);
-    private static readonly Color AccentOrangeHover = Color.FromArgb(255, 124, 48);
-    private static readonly Color AccentBlue = Color.FromArgb(30, 120, 214);
-    private static readonly Color AccentBlueHover = Color.FromArgb(46, 140, 236);
-    private static readonly Color AccentTeal = Color.FromArgb(17, 138, 126);
-    private static readonly Color AccentTealHover = Color.FromArgb(24, 164, 150);
-    private static readonly Color MutedText = Color.FromArgb(159, 179, 209);
-    private static readonly Color OnlineGreen = Color.FromArgb(46, 204, 113);
-    private static readonly Color OfflineRed = Color.FromArgb(231, 76, 60);
-    private static readonly Color CheckingAmber = Color.FromArgb(243, 156, 18);
+    // Authentic 2004 N-Age Online Cyber-Teal / Brushed Gunmetal Palette (sampled from interface/charsel & charcreate)
+    private static readonly Color ChassisDark = Color.FromArgb(14, 30, 34);
+    private static readonly Color ChassisScan = Color.FromArgb(19, 39, 44);
+    private static readonly Color InsetBg = Color.FromArgb(8, 18, 21);
+    private static readonly Color ChromeLight = Color.FromArgb(142, 206, 214);
+    private static readonly Color ChromeMid = Color.FromArgb(58, 114, 124);
+    private static readonly Color ChromeDark = Color.FromArgb(10, 22, 25);
+    private static readonly Color TextBright = Color.FromArgb(236, 248, 250);
+    private static readonly Color TextCyan = Color.FromArgb(156, 224, 232);
+    private static readonly Color TextMuted = Color.FromArgb(132, 174, 182);
+
+    private static readonly Color LedOnline = Color.FromArgb(56, 230, 120);
+    private static readonly Color LedOffline = Color.FromArgb(232, 68, 58);
+    private static readonly Color LedChecking = Color.FromArgb(245, 186, 48);
+
+    private const int WmNclButtonDown = 0xA1;
+    private const int HtCaption = 0x2;
+
+    [DllImport("user32.dll")]
+    private static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
     private readonly string _baseDir;
     private readonly LauncherConfig _config;
     private readonly Image? _logoImage;
+    private readonly Image? _bannerImage;
 
-    private readonly Label _lblGameStatus;
-    private readonly Label _lblWebStatus;
-    private readonly Label _lblGatewayStatus;
+    private readonly LedIndicator _ledGame;
+    private readonly LedIndicator _ledWeb;
+    private readonly LedIndicator _ledShop;
     private readonly Label _lblFooterStatus;
-    private readonly Button _btnRefresh;
-    private readonly Button _btnVerify;
-    private readonly Button? _btnPatch;
+    private readonly SegmentedProgressBar _progressBar;
+    private readonly NageBevelButton _btnRefresh;
+    private readonly NageBevelButton _btnVerify;
+    private readonly NageBevelButton? _btnPatch;
     private CancellationTokenSource? _probeCts;
 
     public MainForm(string baseDir, LauncherConfig config)
@@ -38,326 +52,438 @@ internal sealed class MainForm : Form
         _baseDir = baseDir;
         _config = config;
         _logoImage = LoadEmbeddedImage("Nage9Launcher.Assets.Logo.png");
+        _bannerImage = LoadEmbeddedImage("Nage9Launcher.Assets.Banner.png");
 
         Text = $"{_config.ServerName} — Launcher";
-        ClientSize = new Size(740, 500);
-        FormBorderStyle = FormBorderStyle.FixedSingle;
-        MaximizeBox = false;
+        ClientSize = new Size(748, 488);
+        FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
-        BackColor = BgDark;
-        ForeColor = Color.White;
-        Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
+        BackColor = ChassisDark;
+        ForeColor = TextBright;
+        Font = new Font("Tahoma", 8.5f, FontStyle.Regular);
         DoubleBuffered = true;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
 
         var appIcon = LoadEmbeddedIcon("Nage9Launcher.Assets.App.ico");
         if (appIcon is not null) Icon = appIcon;
 
-        // 1. Header Banner
-        var header = new Panel
+        // 1. Custom 2004 Metallic Title Bar (Draggable)
+        var titleBar = new Panel
         {
-            Location = new Point(0, 0),
-            Size = new Size(740, 116),
-            BackColor = Color.FromArgb(16, 27, 48)
+            Location = new Point(2, 2),
+            Size = new Size(744, 34),
+            BackColor = Color.Transparent
         };
-        header.Paint += (_, e) =>
-        {
-            using var brush = new LinearGradientBrush(
-                header.ClientRectangle,
-                Color.FromArgb(14, 24, 44),
-                Color.FromArgb(24, 39, 68),
-                LinearGradientMode.Horizontal);
-            e.Graphics.FillRectangle(brush, header.ClientRectangle);
-            using var accentBrush = new LinearGradientBrush(
-                new Rectangle(0, header.Height - 3, header.Width, 3),
-                AccentOrange,
-                AccentBlue,
-                LinearGradientMode.Horizontal);
-            e.Graphics.FillRectangle(accentBrush, 0, header.Height - 3, header.Width, 3);
-        };
+        titleBar.Paint += PaintTitleBar;
+        titleBar.MouseDown += DragWindow_MouseDown;
 
-        var picLogo = new PictureBox
+        var picMiniIcon = new PictureBox
         {
-            Location = new Point(22, 13),
-            Size = new Size(88, 88),
+            Location = new Point(10, 6),
+            Size = new Size(22, 22),
             BackColor = Color.Transparent,
             SizeMode = PictureBoxSizeMode.Zoom,
             Image = _logoImage
         };
-        header.Controls.Add(picLogo);
+        picMiniIcon.MouseDown += DragWindow_MouseDown;
+        titleBar.Controls.Add(picMiniIcon);
 
-        var lblTitle = new Label
+        var lblWinTitle = new Label
         {
-            Text = _config.ServerName,
-            Location = new Point(124, 20),
-            Size = new Size(440, 38),
-            Font = new Font("Segoe UI", 19f, FontStyle.Bold),
-            ForeColor = Color.White,
+            Text = $"N-AGE ONLINE  ::  {_config.ServerName.ToUpperInvariant()}",
+            Location = new Point(36, 9),
+            Size = new Size(385, 18),
+            Font = new Font("Tahoma", 8.5f, FontStyle.Bold),
+            ForeColor = TextBright,
             BackColor = Color.Transparent
         };
-        header.Controls.Add(lblTitle);
+        lblWinTitle.MouseDown += DragWindow_MouseDown;
+        titleBar.Controls.Add(lblWinTitle);
 
-        var lblSub = new Label
-        {
-            Text = _config.ServerSubtitle,
-            Location = new Point(126, 62),
-            Size = new Size(420, 26),
-            Font = new Font("Segoe UI", 10f, FontStyle.Regular),
-            ForeColor = MutedText,
-            BackColor = Color.Transparent
-        };
-        header.Controls.Add(lblSub);
+        // Compact 2004 Hardware Glass LEDs in Title Bar (GAME / WEB / SHOP)
+        _ledGame = new LedIndicator("GAME") { Location = new Point(456, 8), Size = new Size(64, 18) };
+        _ledWeb = new LedIndicator("WEB") { Location = new Point(524, 8), Size = new Size(56, 18) };
+        _ledShop = new LedIndicator("SHOP") { Location = new Point(584, 8), Size = new Size(64, 18) };
+        titleBar.Controls.Add(_ledGame);
+        titleBar.Controls.Add(_ledWeb);
+        titleBar.Controls.Add(_ledShop);
 
-        var lblHostBadge = new Label
-        {
-            Text = $"Server: {_config.ServerHost}",
-            Location = new Point(544, 24),
-            Size = new Size(174, 28),
-            TextAlign = ContentAlignment.MiddleCenter,
-            Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(220, 232, 250),
-            BackColor = Color.FromArgb(28, 45, 76)
-        };
-        header.Controls.Add(lblHostBadge);
+        var btnMin = CreateWindowControlButton("_", new Point(686, 6), false);
+        btnMin.Click += (_, _) => WindowState = FormWindowState.Minimized;
+        titleBar.Controls.Add(btnMin);
 
-        var lblVer = new Label
-        {
-            Text = $"Launcher v{Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0"}",
-            Location = new Point(544, 60),
-            Size = new Size(174, 22),
-            TextAlign = ContentAlignment.MiddleRight,
-            Font = new Font("Segoe UI", 8.5f, FontStyle.Regular),
-            ForeColor = MutedText,
-            BackColor = Color.Transparent
-        };
-        header.Controls.Add(lblVer);
-        Controls.Add(header);
+        var btnClose = CreateWindowControlButton("X", new Point(714, 6), true);
+        btnClose.Click += (_, _) => Close();
+        titleBar.Controls.Add(btnClose);
 
-        // 2. Live Status Cards (3 columns)
-        (_lblGameStatus, var cardGame) = CreateStatusCard("เซิร์ฟเวอร์เกม (100 / 300)", new Point(22, 132), 222);
-        (_lblWebStatus, var cardWeb) = CreateStatusCard("ระบบสมัครสมาชิก (8443)", new Point(259, 132), 222);
-        (_lblGatewayStatus, var cardGw) = CreateStatusCard("ร้านค้าออฟไลน์ (8444)", new Point(496, 132), 222);
-        Controls.Add(cardGame);
-        Controls.Add(cardWeb);
-        Controls.Add(cardGw);
+        Controls.Add(titleBar);
 
-        // 3. Announcement Card
-        var cardNotice = new Panel
+        // 2. Left Main Hero Key-Art Monitor Frame (Authentic 2004 N-Age artwork!)
+        var heroPanel = new Panel
         {
-            Location = new Point(22, 206),
-            Size = new Size(696, 86),
-            BackColor = Color.FromArgb(16, 26, 46)
+            Location = new Point(14, 46),
+            Size = new Size(494, 272),
+            BackColor = InsetBg
         };
-        cardNotice.Paint += (_, e) =>
+        heroPanel.Paint += PaintHeroBanner;
+        Controls.Add(heroPanel);
+
+        // 3. Classic Inset Notice / Patch News Console (below Hero Art)
+        var noticePanel = new Panel
         {
-            using var pen = new Pen(CardBorder);
-            e.Graphics.DrawRectangle(pen, 0, 0, cardNotice.Width - 1, cardNotice.Height - 1);
-            using var bar = new SolidBrush(AccentBlue);
-            e.Graphics.FillRectangle(bar, 0, 0, 4, cardNotice.Height);
+            Location = new Point(14, 326),
+            Size = new Size(494, 96),
+            BackColor = InsetBg
         };
-        var lblNoticeTitle = new Label
-        {
-            Text = "ประกาศและคำแนะนำการเข้าเล่น",
-            Location = new Point(16, 10),
-            Size = new Size(320, 22),
-            Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-            ForeColor = Color.FromArgb(120, 188, 255),
-            BackColor = Color.Transparent
-        };
+        noticePanel.Paint += (_, e) => PaintTechInsetFrame(e.Graphics, noticePanel.ClientRectangle, "ประกาศเซิร์ฟเวอร์ / SERVER NOTICE");
+
         var lblNoticeBody = new Label
         {
-            Text = _config.Announcement,
-            Location = new Point(16, 34),
-            Size = new Size(666, 44),
-            Font = new Font("Segoe UI", 9f, FontStyle.Regular),
-            ForeColor = Color.FromArgb(222, 232, 245),
+            Text = BuildClassicNoticeText(_config.Announcement),
+            Location = new Point(12, 27),
+            Size = new Size(470, 62),
+            Font = new Font("Tahoma", 8.25f, FontStyle.Regular),
+            ForeColor = Color.FromArgb(212, 236, 240),
             BackColor = Color.Transparent
         };
-        cardNotice.Controls.Add(lblNoticeTitle);
-        cardNotice.Controls.Add(lblNoticeBody);
-        Controls.Add(cardNotice);
+        noticePanel.Controls.Add(lblNoticeBody);
+        Controls.Add(noticePanel);
 
-        // 4. Primary & Secondary Action Buttons
-        var btnPlayNormal = CreateStyledButton(
-            "เข้าเกม (โหมดปกติ)\nเล่นปกติ • เปิดหลายจอได้",
-            new Point(22, 308),
-            new Size(342, 104),
-            AccentOrange,
-            AccentOrangeHover,
-            new Font("Segoe UI", 12.5f, FontStyle.Bold));
-        btnPlayNormal.Name = "btnPlayNormal";
-        btnPlayNormal.Click += (_, _) => LaunchNormalGame();
-        Controls.Add(btnPlayNormal);
+        // 4. Right Brushed-Steel Command Column (Server Info Plate + Bevel Buttons + Hero START)
+        var infoPlate = new Panel
+        {
+            Location = new Point(520, 46),
+            Size = new Size(214, 64),
+            BackColor = InsetBg
+        };
+        infoPlate.Paint += PaintInfoPlate;
+        Controls.Add(infoPlate);
 
-        var btnOfflineShop = CreateStyledButton(
-            "เปิดร้านค้าออฟไลน์  (ฝากร้านปิดจอได้)",
-            new Point(378, 308),
-            new Size(340, 48),
-            AccentBlue,
-            AccentBlueHover,
-            new Font("Segoe UI", 10.5f, FontStyle.Bold));
+        int btnX = 520;
+        int btnW = 214;
+        int btnH = 38;
+        int gap = 8;
+        int curY = 120;
+
+        var btnOfflineShop = CreateClassicButton("เปิดร้านค้าออฟไลน์  (ฝากร้านปิดจอ)", new Point(btnX, curY), new Size(btnW, btnH), ButtonTheme.SteelCyan);
         btnOfflineShop.Name = "btnOfflineShop";
         btnOfflineShop.Click += (_, _) => LaunchOfflineShop();
         Controls.Add(btnOfflineShop);
+        curY += btnH + gap;
 
-        var btnRegister = CreateStyledButton(
-            "สมัครสมาชิกใหม่",
-            new Point(378, 364),
-            new Size(166, 48),
-            AccentTeal,
-            AccentTealHover,
-            new Font("Segoe UI", 10f, FontStyle.Bold));
+        var btnRegister = CreateClassicButton("สมัครสมาชิกใหม่", new Point(btnX, curY), new Size(btnW, btnH), ButtonTheme.SteelTeal);
         btnRegister.Name = "btnRegister";
         btnRegister.Click += (_, _) => LaunchRegister();
         Controls.Add(btnRegister);
+        curY += btnH + gap;
 
-        var btnMemberPortal = CreateStyledButton(
-            "เติมเงิน / เว็บมอลล์",
-            new Point(552, 364),
-            new Size(166, 48),
-            Color.FromArgb(139, 92, 246),
-            Color.FromArgb(158, 115, 255),
-            new Font("Segoe UI", 10f, FontStyle.Bold));
+        var btnMemberPortal = CreateClassicButton("เติมเงิน / โปรสะสม & เว็บมอลล์", new Point(btnX, curY), new Size(btnW, btnH), ButtonTheme.SteelTeal);
         btnMemberPortal.Name = "btnMemberPortal";
         btnMemberPortal.Click += (_, _) => OpenMemberPortal();
         Controls.Add(btnMemberPortal);
+        curY += btnH + gap;
 
-        // 5. Bottom Utility Bar
-        var footerBar = new Panel
-        {
-            Location = new Point(0, 434),
-            Size = new Size(740, 66),
-            BackColor = Color.FromArgb(14, 22, 38)
-        };
-        footerBar.Paint += (_, e) =>
-        {
-            using var pen = new Pen(CardBorder);
-            e.Graphics.DrawLine(pen, 0, 0, footerBar.Width, 0);
-        };
-
-        _lblFooterStatus = new Label
-        {
-            Text = "กำลังตรวจสอบสถานะเซิร์ฟเวอร์...",
-            Location = new Point(22, 20),
-            Size = new Size(345, 26),
-            Font = new Font("Segoe UI", 9f, FontStyle.Regular),
-            ForeColor = MutedText,
-            BackColor = Color.Transparent,
-            AutoEllipsis = true
-        };
-        footerBar.Controls.Add(_lblFooterStatus);
-
-        int rightX = 718;
-        _btnRefresh = CreateFooterButton("รีเฟรช", new Size(76, 32));
-        rightX -= _btnRefresh.Width;
-        _btnRefresh.Location = new Point(rightX, 17);
-        _btnRefresh.Click += async (_, _) => await RefreshServerStatusAsync();
-        footerBar.Controls.Add(_btnRefresh);
-
-        var btnGuide = CreateFooterButton("คู่มือ", new Size(72, 32));
-        rightX -= (btnGuide.Width + 8);
-        btnGuide.Location = new Point(rightX, 17);
-        btnGuide.Click += (_, _) => OpenGuideFile();
-        footerBar.Controls.Add(btnGuide);
-
-        _btnVerify = CreateFooterButton("ตรวจไฟล์เกม", new Size(102, 32));
-        rightX -= (_btnVerify.Width + 8);
-        _btnVerify.Location = new Point(rightX, 17);
+        _btnVerify = CreateClassicButton("ตรวจไฟล์เกม (SHA-256)", new Point(btnX, curY), new Size(btnW, btnH), ButtonTheme.SteelDark);
         _btnVerify.Click += async (_, _) => await RunIntegrityCheckAsync();
-        footerBar.Controls.Add(_btnVerify);
+        Controls.Add(_btnVerify);
+        curY += btnH + gap;
 
         if (!string.IsNullOrWhiteSpace(_config.PatchManifestUrl))
         {
-            _btnPatch = CreateFooterButton("อัปเดตแพตช์", new Size(98, 32));
-            rightX -= (_btnPatch.Width + 8);
-            _btnPatch.Location = new Point(rightX, 17);
+            var halfW = (btnW - 6) / 2;
+            _btnPatch = CreateClassicButton("อัปเดตแพตช์", new Point(btnX, curY), new Size(halfW, 34), ButtonTheme.SteelDark);
             _btnPatch.Click += async (_, _) => await RunPatchUpdateAsync();
-            footerBar.Controls.Add(_btnPatch);
+            Controls.Add(_btnPatch);
+
+            var btnGuide = CreateClassicButton("คู่มือเข้าเล่น", new Point(btnX + halfW + 6, curY), new Size(btnW - halfW - 6, 34), ButtonTheme.SteelDark);
+            btnGuide.Click += (_, _) => OpenGuideFile();
+            Controls.Add(btnGuide);
+        }
+        else
+        {
+            var btnGuide = CreateClassicButton("คู่มือ & วิธีเข้าเล่น", new Point(btnX, curY), new Size(btnW, 34), ButtonTheme.SteelDark);
+            btnGuide.Click += (_, _) => OpenGuideFile();
+            Controls.Add(btnGuide);
         }
 
-        Controls.Add(footerBar);
+        // Classic 2004 MMO Glossy Amber-Gold GAME START Hero Button (tight balanced alignment with left column)
+        var btnPlayNormal = new NageBevelButton
+        {
+            Name = "btnPlayNormal",
+            Text = "GAME START",
+            SubText = "เข้าเกม (โหมดปกติ • เปิดหลายจอได้)",
+            Location = new Point(520, 360),
+            Size = new Size(214, 112),
+            Theme = ButtonTheme.AmberStart,
+            Font = new Font("Tahoma", 16f, FontStyle.Bold),
+            Cursor = Cursors.Hand
+        };
+        btnPlayNormal.Click += (_, _) => LaunchNormalGame();
+        Controls.Add(btnPlayNormal);
+
+        // 5. Bottom Retro Segmented Patcher Status Bar
+        _lblFooterStatus = new Label
+        {
+            Text = "กำลังตรวจสอบสถานะเซิร์ฟเวอร์...",
+            Location = new Point(16, 430),
+            Size = new Size(412, 16),
+            Font = new Font("Tahoma", 8f, FontStyle.Regular),
+            ForeColor = TextCyan,
+            BackColor = Color.Transparent,
+            AutoEllipsis = true
+        };
+        Controls.Add(_lblFooterStatus);
+
+        _progressBar = new SegmentedProgressBar
+        {
+            Location = new Point(14, 450),
+            Size = new Size(416, 22),
+            Value = 20
+        };
+        Controls.Add(_progressBar);
+
+        _btnRefresh = CreateClassicButton("รีเฟรช", new Point(436, 446), new Size(72, 26), ButtonTheme.SteelDark);
+        _btnRefresh.Font = new Font("Tahoma", 8f, FontStyle.Bold);
+        _btnRefresh.Click += async (_, _) => await RefreshServerStatusAsync();
+        Controls.Add(_btnRefresh);
 
         Shown += async (_, _) => await RefreshServerStatusAsync();
         FormClosing += (_, _) => _probeCts?.Cancel();
     }
 
-    private (Label StatusLabel, Panel Card) CreateStatusCard(string title, Point location, int width)
+    private static string BuildClassicNoticeText(string raw)
     {
-        var card = new Panel
-        {
-            Location = location,
-            Size = new Size(width, 60),
-            BackColor = CardBg
-        };
-        card.Paint += (_, e) =>
-        {
-            using var pen = new Pen(CardBorder);
-            e.Graphics.DrawRectangle(pen, 0, 0, card.Width - 1, card.Height - 1);
-        };
-        var lblHeading = new Label
-        {
-            Text = title,
-            Location = new Point(12, 8),
-            Size = new Size(width - 24, 20),
-            Font = new Font("Segoe UI", 8.5f, FontStyle.Regular),
-            ForeColor = MutedText,
-            BackColor = Color.Transparent
-        };
-        var lblStatus = new Label
-        {
-            Text = "● กำลังตรวจสอบ...",
-            Location = new Point(12, 30),
-            Size = new Size(width - 24, 22),
-            Font = new Font("Segoe UI", 10f, FontStyle.Bold),
-            ForeColor = CheckingAmber,
-            BackColor = Color.Transparent
-        };
-        card.Controls.Add(lblHeading);
-        card.Controls.Add(lblStatus);
-        return (lblStatus, card);
+        if (string.IsNullOrWhiteSpace(raw))
+            return "• กด GAME START เพื่อเข้าเล่นเกมปกติ หรือเปิดหลายจอพร้อมกันได้\n• กด \"เปิดร้านค้าออฟไลน์\" เพื่อตั้งร้านฝากขายแล้วปิดหน้าจอได้\n• กด \"เติมเงิน / เว็บมอลล์\" เพื่อเติมเงิน เช็กยอดสะสม และซื้อชุดแฟชั่น";
+        var parts = raw.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return parts.Length > 1
+            ? string.Join(Environment.NewLine, parts.Select(p => "• " + p))
+            : "• " + raw.Trim();
     }
 
-    private static Button CreateStyledButton(string text, Point location, Size size, Color normal, Color hover, Font font)
+    protected override void OnPaint(PaintEventArgs e)
     {
-        var btn = new Button
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.None;
+        var rect = ClientRectangle;
+
+        // 1. Authentic N-Age Dark Teal-Gunmetal Horizontal Scanline Background
+        using (var bgBrush = new LinearGradientBrush(rect, Color.FromArgb(17, 37, 42), Color.FromArgb(10, 21, 25), LinearGradientMode.Vertical))
+            g.FillRectangle(bgBrush, rect);
+
+        using (var scanPen = new Pen(Color.FromArgb(24, 0, 0, 0)))
+        {
+            for (int y = 36; y < rect.Height - 2; y += 2)
+                g.DrawLine(scanPen, 2, y, rect.Width - 3, y);
+        }
+
+        // Subtle cyan side ambient glow like charsel/charcreate.ntb
+        using (var leftGlow = new LinearGradientBrush(new Rectangle(2, 36, 26, rect.Height - 38), Color.FromArgb(32, 74, 180, 194), Color.Transparent, LinearGradientMode.Horizontal))
+            g.FillRectangle(leftGlow, 2, 36, 26, rect.Height - 38);
+
+        // Vertical brushed metallic divider between Left Viewport and Right Command Column
+        using (var divDark = new Pen(ChromeDark))
+        using (var divLight = new Pen(Color.FromArgb(95, ChromeMid)))
+        {
+            g.DrawLine(divDark, 513, 44, 513, rect.Height - 10);
+            g.DrawLine(divLight, 514, 44, 514, rect.Height - 10);
+        }
+
+        // Outer 2px 3D Metallic Bevel Chassis Frame
+        using (var outerDark = new Pen(Color.FromArgb(6, 12, 14)))
+        using (var topHighlight = new Pen(ChromeLight))
+        using (var botShadow = new Pen(Color.FromArgb(28, 60, 68)))
+        {
+            g.DrawRectangle(outerDark, 0, 0, rect.Width - 1, rect.Height - 1);
+            g.DrawLine(topHighlight, 1, 1, rect.Width - 2, 1);
+            g.DrawLine(topHighlight, 1, 1, 1, rect.Height - 2);
+            g.DrawLine(botShadow, 1, rect.Height - 2, rect.Width - 2, rect.Height - 2);
+            g.DrawLine(botShadow, rect.Width - 2, 1, rect.Width - 2, rect.Height - 2);
+        }
+
+        // 4 Classic Metallic Corner Rivets
+        DrawRivet(g, 6, rect.Height - 10);
+        DrawRivet(g, rect.Width - 10, rect.Height - 10);
+    }
+
+    private void PaintTitleBar(object? sender, PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        var r = ((Control)sender!).ClientRectangle;
+
+        using (var bg = new LinearGradientBrush(r, Color.FromArgb(46, 98, 108), Color.FromArgb(14, 34, 40), LinearGradientMode.Vertical))
+            g.FillRectangle(bg, r);
+
+        // Top glossy metallic sheen (classic 2004 Windows XP / MMO titlebar gloss)
+        using (var sheen = new LinearGradientBrush(new Rectangle(0, 0, r.Width, r.Height / 2), Color.FromArgb(72, 210, 245, 250), Color.FromArgb(10, 140, 210, 220), LinearGradientMode.Vertical))
+            g.FillRectangle(sheen, 0, 0, r.Width, r.Height / 2);
+
+        // 45-degree N-Age angled tech accent line along bottom of title bar
+        using var cyanPen = new Pen(Color.FromArgb(135, 216, 226));
+        using var darkPen = new Pen(ChromeDark);
+        g.DrawLine(cyanPen, 0, r.Height - 2, r.Width, r.Height - 2);
+        g.DrawLine(darkPen, 0, r.Height - 1, r.Width, r.Height - 1);
+
+        // Angled bracket separating title & LEDs
+        using var techPen = new Pen(Color.FromArgb(110, 190, 200));
+        g.DrawLine(techPen, 434, 6, 444, r.Height - 7);
+        g.DrawLine(techPen, 658, 6, 668, r.Height - 7);
+    }
+
+    private void PaintHeroBanner(object? sender, PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+
+        var r = ((Control)sender!).ClientRectangle;
+        var inner = new Rectangle(3, 3, r.Width - 6, r.Height - 6);
+
+        if (_bannerImage is not null)
+        {
+            g.DrawImage(_bannerImage, inner);
+        }
+        else
+        {
+            using var fallback = new LinearGradientBrush(inner, Color.FromArgb(20, 56, 70), Color.FromArgb(8, 22, 28), LinearGradientMode.Vertical);
+            g.FillRectangle(fallback, inner);
+        }
+
+        // Subtle bottom cinematic dark vignette for crisp caption legibility
+        var vigRect = new Rectangle(inner.Left, inner.Bottom - 54, inner.Width, 54);
+        using (var vig = new LinearGradientBrush(vigRect, Color.FromArgb(0, 6, 16, 20), Color.FromArgb(215, 6, 16, 20), LinearGradientMode.Vertical))
+            g.FillRectangle(vig, vigRect);
+
+        // Draw authentic N-Station Logo badge in top-right sky corner (with soft glow shadow)
+        if (_logoImage is not null)
+        {
+            var logoRect = new Rectangle(inner.Right - 104, inner.Top + 6, 94, 94);
+            using var shadowBg = new SolidBrush(Color.FromArgb(45, 6, 18, 24));
+            g.FillEllipse(shadowBg, logoRect.X + 4, logoRect.Y + 6, logoRect.Width - 8, logoRect.Height - 8);
+            g.DrawImage(_logoImage, logoRect);
+        }
+
+        // Bottom-left classic 2004 metallic subtitle strip
+        using (var titleFont = new Font("Tahoma", 11.5f, FontStyle.Bold))
+        using (var subFont = new Font("Tahoma", 8f, FontStyle.Regular))
+        {
+            DrawShadowText(g, _config.ServerName, titleFont, TextBright, new PointF(14, inner.Bottom - 40));
+            DrawShadowText(g, $"{_config.ServerSubtitle}  •  Server {_config.ServerHost}", subFont, TextCyan, new PointF(15, inner.Bottom - 20));
+        }
+
+        // Authentic 2004 N-Age Recessed Metallic Monitor Border + 4 Corner Tech Brackets
+        using var outerPen = new Pen(ChromeDark);
+        using var midPen = new Pen(ChromeMid);
+        using var hiPen = new Pen(ChromeLight);
+        g.DrawRectangle(outerPen, 0, 0, r.Width - 1, r.Height - 1);
+        g.DrawRectangle(midPen, 1, 1, r.Width - 3, r.Height - 3);
+        g.DrawRectangle(outerPen, 2, 2, r.Width - 5, r.Height - 5);
+
+        // Crisp silver corner brackets (L-shapes)
+        int b = 14;
+        g.DrawLines(hiPen, new[] { new Point(1, b), new Point(1, 1), new Point(b, 1) });
+        g.DrawLines(hiPen, new[] { new Point(r.Width - 1 - b, 1), new Point(r.Width - 2, 1), new Point(r.Width - 2, b) });
+        g.DrawLines(hiPen, new[] { new Point(1, r.Height - 1 - b), new Point(1, r.Height - 2), new Point(b, r.Height - 2) });
+        g.DrawLines(hiPen, new[] { new Point(r.Width - 1 - b, r.Height - 2), new Point(r.Width - 2, r.Height - 2), new Point(r.Width - 2, r.Height - 1 - b) });
+    }
+
+    private void PaintInfoPlate(object? sender, PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+        var r = ((Control)sender!).ClientRectangle;
+
+        PaintTechInsetFrame(g, r, "ข้อมูลเซิร์ฟเวอร์ / SERVER");
+
+        var ver = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.2.0";
+        using var fKey = new Font("Tahoma", 8f, FontStyle.Regular);
+        using var fVal = new Font("Tahoma", 8f, FontStyle.Bold);
+        using var bMuted = new SolidBrush(TextMuted);
+        using var bBright = new SolidBrush(TextBright);
+        using var bCyan = new SolidBrush(TextCyan);
+
+        g.DrawString("โฮสต์:", fKey, bMuted, 10, 26);
+        g.DrawString(_config.ServerHost, fVal, bBright, 58, 26);
+
+        g.DrawString("เวอร์ชัน:", fKey, bMuted, 10, 43);
+        g.DrawString($"N-Age 9.0 TH  (v{ver})", fVal, bCyan, 58, 43);
+    }
+
+    private static void PaintTechInsetFrame(Graphics g, Rectangle r, string headerTitle)
+    {
+        // Recessed dark glass interior
+        using (var bg = new LinearGradientBrush(r, Color.FromArgb(10, 22, 26), Color.FromArgb(6, 14, 17), LinearGradientMode.Vertical))
+            g.FillRectangle(bg, r);
+
+        // Classic 2004 metallic header bar (20px)
+        var hdr = new Rectangle(1, 1, r.Width - 2, 20);
+        using (var hdrBrush = new LinearGradientBrush(hdr, Color.FromArgb(42, 90, 100), Color.FromArgb(20, 48, 56), LinearGradientMode.Vertical))
+            g.FillRectangle(hdrBrush, hdr);
+
+        using (var sep = new Pen(ChromeMid))
+            g.DrawLine(sep, 1, 21, r.Width - 2, 21);
+
+        using (var f = new Font("Tahoma", 8f, FontStyle.Bold))
+        using (var b = new SolidBrush(Color.FromArgb(220, 246, 250)))
+            g.DrawString(headerTitle, f, b, 9, 4);
+
+        // Beveled metallic border
+        using var darkPen = new Pen(ChromeDark);
+        using var midPen = new Pen(ChromeMid);
+        using var hiPen = new Pen(Color.FromArgb(130, ChromeLight));
+        g.DrawRectangle(midPen, 0, 0, r.Width - 1, r.Height - 1);
+        g.DrawLine(hiPen, 1, 1, r.Width - 2, 1);
+        g.DrawRectangle(darkPen, 1, 21, r.Width - 3, r.Height - 23);
+    }
+
+    private static void DrawRivet(Graphics g, int x, int y)
+    {
+        using var dark = new SolidBrush(Color.FromArgb(8, 18, 20));
+        using var light = new SolidBrush(Color.FromArgb(120, 184, 194));
+        g.FillEllipse(dark, x, y, 5, 5);
+        g.FillEllipse(light, x, y, 3, 3);
+    }
+
+    private static void DrawShadowText(Graphics g, string text, Font font, Color color, PointF pt)
+    {
+        using var shadow = new SolidBrush(Color.FromArgb(210, 0, 0, 0));
+        using var fg = new SolidBrush(color);
+        g.DrawString(text, font, shadow, pt.X + 1, pt.Y + 1);
+        g.DrawString(text, font, fg, pt.X, pt.Y);
+    }
+
+    private void DragWindow_MouseDown(object? sender, MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left) return;
+        ReleaseCapture();
+        SendMessage(Handle, WmNclButtonDown, (IntPtr)HtCaption, IntPtr.Zero);
+    }
+
+    private static NageBevelButton CreateClassicButton(string text, Point location, Size size, ButtonTheme theme)
+    {
+        return new NageBevelButton
         {
             Text = text,
             Location = location,
             Size = size,
-            FlatStyle = FlatStyle.Flat,
-            BackColor = normal,
-            ForeColor = Color.White,
-            Font = font,
-            Cursor = Cursors.Hand,
-            TextAlign = ContentAlignment.MiddleCenter
-        };
-        btn.FlatAppearance.BorderSize = 0;
-        btn.FlatAppearance.MouseOverBackColor = hover;
-        btn.FlatAppearance.MouseDownBackColor = normal;
-        return btn;
-    }
-
-    private static Button CreateFooterButton(string text, Size size)
-    {
-        var btn = new Button
-        {
-            Text = text,
-            Size = size,
-            FlatStyle = FlatStyle.Flat,
-            BackColor = Color.FromArgb(26, 40, 68),
-            ForeColor = Color.FromArgb(224, 234, 248),
-            Font = new Font("Segoe UI", 8.8f, FontStyle.Regular),
+            Theme = theme,
+            Font = new Font("Tahoma", 8.5f, FontStyle.Bold),
             Cursor = Cursors.Hand
         };
-        btn.FlatAppearance.BorderColor = CardBorder;
-        btn.FlatAppearance.BorderSize = 1;
-        btn.FlatAppearance.MouseOverBackColor = Color.FromArgb(38, 58, 94);
-        return btn;
     }
 
-    private static void SetPill(Label label, bool online)
+    private static NageBevelButton CreateWindowControlButton(string symbol, Point location, bool isClose)
     {
-        label.Text = online ? "● ออนไลน์" : "● ออฟไลน์";
-        label.ForeColor = online ? OnlineGreen : OfflineRed;
+        return new NageBevelButton
+        {
+            Text = symbol,
+            Location = location,
+            Size = new Size(24, 21),
+            Theme = isClose ? ButtonTheme.CloseRed : ButtonTheme.SteelDark,
+            Font = new Font("Tahoma", 8f, FontStyle.Bold),
+            Cursor = Cursors.Hand
+        };
     }
 
     private async Task RefreshServerStatusAsync()
@@ -367,27 +493,28 @@ internal sealed class MainForm : Form
         var token = _probeCts.Token;
 
         _btnRefresh.Enabled = false;
-        _lblGameStatus.Text = "● กำลังตรวจสอบ...";
-        _lblGameStatus.ForeColor = CheckingAmber;
-        _lblWebStatus.Text = "● กำลังตรวจสอบ...";
-        _lblWebStatus.ForeColor = CheckingAmber;
-        _lblGatewayStatus.Text = "● กำลังตรวจสอบ...";
-        _lblGatewayStatus.ForeColor = CheckingAmber;
-        _lblFooterStatus.Text = $"กำลังเช็กสถานะ {_config.ServerHost}...";
+        _ledGame.SetState(LedChecking, "กำลังเช็กเซิร์ฟเวอร์เกม...");
+        _ledWeb.SetState(LedChecking, "กำลังเช็กเว็บสมาชิก...");
+        _ledShop.SetState(LedChecking, "กำลังเช็กร้านออฟไลน์...");
+        _progressBar.Value = 35;
+        _lblFooterStatus.Text = $"กำลังเชื่อมต่อเซิร์ฟเวอร์ {_config.ServerHost}...";
 
         try
         {
             var snap = await ServerProbe.CheckAsync(_config, token);
             if (IsDisposed || token.IsCancellationRequested) return;
 
-            SetPill(_lblGameStatus, snap.GameOnline);
-            SetPill(_lblWebStatus, snap.WebOnline);
-            SetPill(_lblGatewayStatus, snap.GatewayOnline);
+            _ledGame.SetState(snap.GameOnline ? LedOnline : LedOffline, snap.GameOnline ? "เซิร์ฟเวอร์เกมออนไลน์ (100/300)" : "เซิร์ฟเวอร์เกมออฟไลน์");
+            _ledWeb.SetState(snap.WebOnline ? LedOnline : LedOffline, snap.WebOnline ? "เว็บสมาชิก/เติมเงินออนไลน์ (8443)" : "เว็บสมาชิกออฟไลน์");
+            _ledShop.SetState(snap.GatewayOnline ? LedOnline : LedOffline, snap.GatewayOnline ? "ร้านค้าออฟไลน์พร้อมใช้งาน (8444)" : "ร้านค้าออฟไลน์ปิดอยู่");
 
             var ready = snap.GameOnline && snap.WebOnline && snap.GatewayOnline;
+            _progressBar.Value = ready ? 100 : (snap.GameOnline ? 68 : 15);
             _lblFooterStatus.Text = ready
-                ? $"พร้อมเข้าเล่น ({snap.LatencyMs} ms) • ตรวจล่าสุด {snap.CheckedAtLocal:HH:mm:ss}"
-                : $"บางบริการออฟไลน์ • ตรวจล่าสุด {snap.CheckedAtLocal:HH:mm:ss}";
+                ? $"พร้อมเข้าเล่น ({snap.LatencyMs} ms)  •  อัปเดตล่าสุด {snap.CheckedAtLocal:HH:mm:ss}"
+                : (snap.GameOnline
+                    ? $"เซิร์ฟเวอร์เกมออนไลน์ (บางบริการเสริมออฟไลน์)  •  {snap.CheckedAtLocal:HH:mm:ss}"
+                    : $"ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์เกมได้  •  {snap.CheckedAtLocal:HH:mm:ss}");
         }
         catch (OperationCanceledException)
         {
@@ -406,7 +533,7 @@ internal sealed class MainForm : Form
             ShowError($"ไม่พบไฟล์ตัวเกมโหมดปกติ: {_config.NormalGameExe}\nกรุณาแตกไฟล์แพ็กเกจเกมให้ครบก่อนเข้าเล่น");
             return;
         }
-        StartProcessSafe(path, _config.NormalGameArgs, "เปิดเกมโหมดปกติแล้ว (สามารถเปิดจอที่ 2 เพิ่มได้)");
+        StartProcessSafe(path, _config.NormalGameArgs, "เปิดเกมโหมดปกติแล้ว (สามารถกด GAME START เปิดจอที่ 2 เพิ่มได้)");
     }
 
     private void LaunchOfflineShop()
@@ -480,14 +607,16 @@ internal sealed class MainForm : Form
     private async Task RunIntegrityCheckAsync()
     {
         _btnVerify.Enabled = false;
+        _progressBar.Value = 45;
         _lblFooterStatus.Text = "กำลังตรวจสอบความสมบูรณ์ไฟล์เกม (SHA-256)...";
         try
         {
             var result = await Task.Run(() => ClientIntegrity.VerifyLocalClient(_baseDir, _config));
             if (IsDisposed) return;
 
+            _progressBar.Value = result.Passed ? 100 : 25;
             _lblFooterStatus.Text = result.Passed
-                ? "ตรวจไฟล์เกมผ่านครบถ้วน พร้อมใช้งาน"
+                ? "ตรวจไฟล์เกมผ่านครบถ้วน พร้อมเข้าเล่น"
                 : "พบไฟล์ไม่ครบหรือไม่ตรง กรุณาตรวจสอบรายละเอียด";
 
             MessageBox.Show(
@@ -507,6 +636,7 @@ internal sealed class MainForm : Form
     {
         if (_btnPatch is null) return;
         _btnPatch.Enabled = false;
+        _progressBar.Value = 30;
         try
         {
             var progress = new Progress<string>(msg =>
@@ -515,6 +645,7 @@ internal sealed class MainForm : Form
             });
             var res = await ClientIntegrity.ApplyPatchFromManifestAsync(_baseDir, _config, progress);
             if (IsDisposed) return;
+            _progressBar.Value = 100;
             _lblFooterStatus.Text = res.Summary;
             MessageBox.Show(this, res.Summary, "อัปเดตแพตช์", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
@@ -522,6 +653,7 @@ internal sealed class MainForm : Form
         {
             if (!IsDisposed)
             {
+                _progressBar.Value = 0;
                 _lblFooterStatus.Text = "อัปเดตแพตช์ไม่สำเร็จ";
                 ShowError($"อัปเดตแพตช์ไม่สำเร็จ:\n{ex.Message}");
             }
@@ -575,7 +707,234 @@ internal sealed class MainForm : Form
             _probeCts?.Cancel();
             _probeCts?.Dispose();
             _logoImage?.Dispose();
+            _bannerImage?.Dispose();
         }
         base.Dispose(disposing);
+    }
+
+    private enum ButtonTheme { SteelTeal, SteelCyan, SteelDark, AmberStart, CloseRed }
+
+    // Authentic 2004 Korean MMO 3D Glossy Metallic Bevel Button
+    private sealed class NageBevelButton : Control
+    {
+        private bool _hover;
+        private bool _pressed;
+
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public ButtonTheme Theme { get; set; } = ButtonTheme.SteelTeal;
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public string? SubText { get; set; }
+
+        public NageBevelButton()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hover = false; _pressed = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { _pressed = true; Invalidate(); } base.OnMouseDown(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { _pressed = false; Invalidate(); base.OnMouseUp(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+            var r = ClientRectangle;
+            if (r.Width < 4 || r.Height < 4) return;
+
+            var (top, bot, rim, glossAlpha) = Theme switch
+            {
+                ButtonTheme.AmberStart => _hover
+                    ? (Color.FromArgb(255, 174, 46), Color.FromArgb(204, 82, 10), Color.FromArgb(255, 224, 140), 105)
+                    : (Color.FromArgb(236, 138, 22), Color.FromArgb(166, 58, 6), Color.FromArgb(255, 198, 102), 85),
+                ButtonTheme.SteelCyan => _hover
+                    ? (Color.FromArgb(52, 138, 158), Color.FromArgb(24, 72, 86), Color.FromArgb(168, 238, 246), 88)
+                    : (Color.FromArgb(36, 104, 122), Color.FromArgb(18, 52, 64), Color.FromArgb(116, 194, 206), 68),
+                ButtonTheme.SteelTeal => _hover
+                    ? (Color.FromArgb(46, 114, 126), Color.FromArgb(22, 60, 68), Color.FromArgb(156, 226, 234), 80)
+                    : (Color.FromArgb(32, 82, 92), Color.FromArgb(16, 42, 49), Color.FromArgb(100, 172, 182), 62),
+                ButtonTheme.CloseRed => _hover
+                    ? (Color.FromArgb(218, 66, 58), Color.FromArgb(136, 26, 22), Color.FromArgb(255, 174, 168), 80)
+                    : (Color.FromArgb(152, 48, 44), Color.FromArgb(92, 22, 20), Color.FromArgb(212, 126, 122), 55),
+                _ => _hover
+                    ? (Color.FromArgb(46, 78, 86), Color.FromArgb(22, 42, 48), Color.FromArgb(140, 202, 210), 68)
+                    : (Color.FromArgb(32, 58, 66), Color.FromArgb(16, 32, 37), Color.FromArgb(88, 140, 150), 50)
+            };
+
+            if (!Enabled)
+            {
+                top = Color.FromArgb(36, 48, 52);
+                bot = Color.FromArgb(22, 30, 34);
+                rim = Color.FromArgb(72, 92, 98);
+                glossAlpha = 25;
+            }
+
+            // Outer dark metallic outline + gradient fill
+            var fillRect = new Rectangle(1, 1, r.Width - 2, r.Height - 2);
+            using (var grad = new LinearGradientBrush(fillRect, _pressed ? bot : top, _pressed ? top : bot, LinearGradientMode.Vertical))
+                g.FillRectangle(grad, fillRect);
+
+            // Classic 2004 glass gloss band on top half
+            var glossRect = new Rectangle(2, 2, r.Width - 4, Math.Max(4, (r.Height - 4) / 2));
+            using (var gloss = new LinearGradientBrush(glossRect, Color.FromArgb(glossAlpha, 255, 255, 255), Color.FromArgb(8, 255, 255, 255), LinearGradientMode.Vertical))
+                g.FillRectangle(gloss, glossRect);
+
+            // 3D Metallic Bevel Highlight & Shadow
+            using (var outerPen = new Pen(ChromeDark))
+            using (var hiPen = new Pen(Color.FromArgb(200, rim)))
+            using (var loPen = new Pen(Color.FromArgb(170, 6, 14, 16)))
+            {
+                g.DrawRectangle(outerPen, 0, 0, r.Width - 1, r.Height - 1);
+                g.DrawLine(_pressed ? loPen : hiPen, 1, 1, r.Width - 2, 1);
+                g.DrawLine(_pressed ? loPen : hiPen, 1, 1, 1, r.Height - 2);
+                g.DrawLine(_pressed ? hiPen : loPen, 1, r.Height - 2, r.Width - 2, r.Height - 2);
+                g.DrawLine(_pressed ? hiPen : loPen, r.Width - 2, 1, r.Width - 2, r.Height - 2);
+            }
+
+            // Subtle corner tech ticks on larger buttons
+            if (r.Height >= 32)
+            {
+                using var tickBrush = new SolidBrush(Color.FromArgb(150, rim));
+                g.FillRectangle(tickBrush, 4, 4, 3, 3);
+                g.FillRectangle(tickBrush, r.Width - 7, 4, 3, 3);
+            }
+
+            int shift = _pressed ? 1 : 0;
+            using var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+
+            if (!string.IsNullOrEmpty(SubText))
+            {
+                var mainRect = new RectangleF(shift, (r.Height - 54) / 2f + shift, r.Width, 32);
+                var subRect = new RectangleF(shift, mainRect.Bottom + 2, r.Width, 20);
+                using var sh = new SolidBrush(Color.FromArgb(200, 40, 12, 0));
+                using var fg = new SolidBrush(Color.White);
+                using var subFont = new Font("Tahoma", 8.25f, FontStyle.Bold);
+                using var subBrush = new SolidBrush(Color.FromArgb(255, 245, 212));
+
+                g.DrawString(Text, Font, sh, new RectangleF(mainRect.X + 1, mainRect.Y + 1, mainRect.Width, mainRect.Height), sf);
+                g.DrawString(Text, Font, fg, mainRect, sf);
+                g.DrawString(SubText, subFont, sh, new RectangleF(subRect.X + 1, subRect.Y + 1, subRect.Width, subRect.Height), sf);
+                g.DrawString(SubText, subFont, subBrush, subRect, sf);
+            }
+            else
+            {
+                var textRect = new RectangleF(shift, shift, r.Width, r.Height);
+                using var sh = new SolidBrush(Color.FromArgb(190, 0, 0, 0));
+                using var fg = new SolidBrush(Enabled ? TextBright : TextMuted);
+                g.DrawString(Text, Font, sh, new RectangleF(textRect.X + 1, textRect.Y + 1, textRect.Width, textRect.Height), sf);
+                g.DrawString(Text, Font, fg, textRect, sf);
+            }
+        }
+    }
+
+    // Authentic 2004 Glowing Glass Hardware LED Bead
+    private sealed class LedIndicator : Control
+    {
+        private readonly string _caption;
+        private readonly ToolTip _tip = new();
+        private Color _ledColor = LedChecking;
+
+        public LedIndicator(string caption)
+        {
+            _caption = caption;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.SupportsTransparentBackColor, true);
+            BackColor = Color.Transparent;
+        }
+
+        public void SetState(Color color, string tooltip)
+        {
+            _ledColor = color;
+            _tip.SetToolTip(this, tooltip);
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+
+            // Bezel socket + glowing glass bead
+            using (var bezel = new SolidBrush(Color.FromArgb(8, 18, 20)))
+                g.FillEllipse(bezel, 1, 3, 12, 12);
+            using (var glow = new SolidBrush(Color.FromArgb(70, _ledColor)))
+                g.FillEllipse(glow, 0, 2, 14, 14);
+            using (var core = new SolidBrush(_ledColor))
+                g.FillEllipse(core, 3, 5, 8, 8);
+            using (var spec = new SolidBrush(Color.FromArgb(220, 255, 255, 255)))
+                g.FillEllipse(spec, 4, 6, 3, 3);
+
+            using var f = new Font("Tahoma", 7.5f, FontStyle.Bold);
+            using var sh = new SolidBrush(Color.FromArgb(190, 0, 0, 0));
+            using var fg = new SolidBrush(Color.FromArgb(215, 240, 244));
+            g.DrawString(_caption, f, sh, 17, 4);
+            g.DrawString(_caption, f, fg, 16, 3);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _tip.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
+    // Authentic 2004 Segmented Glowing Patcher Progress Bar
+    private sealed class SegmentedProgressBar : Control
+    {
+        private int _value;
+        [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+        public int Value
+        {
+            get => _value;
+            set { _value = Math.Clamp(value, 0, 100); Invalidate(); }
+        }
+
+        public SegmentedProgressBar()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            var r = ClientRectangle;
+
+            // Inset dark glass trough
+            using (var bg = new SolidBrush(InsetBg))
+                g.FillRectangle(bg, r);
+
+            using (var darkPen = new Pen(ChromeDark))
+            using (var midPen = new Pen(ChromeMid))
+            {
+                g.DrawRectangle(midPen, 0, 0, r.Width - 1, r.Height - 1);
+                g.DrawRectangle(darkPen, 1, 1, r.Width - 3, r.Height - 3);
+            }
+
+            int pad = 4;
+            int totalW = r.Width - pad * 2;
+            int segCount = 24;
+            int gap = 2;
+            int segW = Math.Max(4, (totalW - gap * (segCount - 1)) / segCount);
+            int litCount = (int)Math.Round(segCount * (_value / 100.0));
+
+            for (int i = 0; i < segCount; i++)
+            {
+                int sx = pad + i * (segW + gap);
+                var segRect = new Rectangle(sx, pad, segW, r.Height - pad * 2);
+                if (i < litCount)
+                {
+                    var topC = _value >= 100 ? Color.FromArgb(128, 250, 206) : Color.FromArgb(100, 224, 240);
+                    var botC = _value >= 100 ? Color.FromArgb(26, 166, 128) : Color.FromArgb(24, 128, 152);
+                    using var sb = new LinearGradientBrush(segRect, topC, botC, LinearGradientMode.Vertical);
+                    g.FillRectangle(sb, segRect);
+                }
+                else
+                {
+                    using var dim = new SolidBrush(Color.FromArgb(18, 36, 42));
+                    g.FillRectangle(dim, segRect);
+                }
+            }
+        }
     }
 }
