@@ -84,9 +84,16 @@
 4. **ตั้งค่า GMTool 3.3.1 บนเครื่องแอดมิน:** เปิด `GMToolConfig.exe` ใส่ IP ใหม่ + พอร์ต SQL → กด `ทดสอบ SQL / ฐานข้อมูล` → บันทึก → เปิด `Nage9-GMTool.exe`
 
 ### ขั้นที่ 7 (ตัวเลือก): ปรับดรอปไอเท็ม ×2 ด้วย `Nage9-Drop-X2`
-1. รัน `C:\N-age\Nage9-Drop-X2\Export-Drop-Scope.cmd` บน Server (อ่านอย่างเดียว) เพื่อส่งออกรายชื่อ NPC และ `NpcNameBytes` (Hex)
-2. คัดรายชื่อ `@NormalNpcIds` ที่ตรวจแล้วใส่ใน `Preview.sql` → รันใน SSMS จนได้ `ELIGIBLE_FOR_REVIEWED_APPLY`
-3. สำรองฐาน `NAGE` → หยุดเกม → รัน `Apply.sql` → เปิดเกมทดสอบดรอปจริง (ย้อนคืนได้ทุกเมื่อด้วย `Rollback.sql`)
+1. รัน `C:\N-age\Nage9-Drop-X2\Export-Drop-Scope.cmd` บน Server (อ่านอย่างเดียว) เพื่อส่งออกรายชื่อ NPC และ `NpcNameBytes` (Hex) พร้อมตรวจ `SERVERPROPERTY('ServerName')` จริงของเครื่อง
+2. คัดรายชื่อ `@NormalNpcIds` ที่ตรวจแล้ว (เฉพาะโซนมอนสเตอร์ปกติ 15 โซน / 132 ตัว — กัน `BossQuest` 6 ตัว, กลุ่ม `6` `小BOSS`, กลุ่ม `17` `寶箱` และแถวเงิน `45001` ไว้เดิม) ใส่ใน `Preview.sql` และ `Apply.sql` → รัน `Preview.sql` จนได้ `ELIGIBLE_FOR_REVIEWED_APPLY` (`ScopeIssues = 0`, `BlockedGroups = 0`, `BlockedRows = 0`)
+3. สำรองฐาน `NAGE` → หยุดเฉพาะโปรเซสเกม N-age → รัน `Apply.sql` (หรือ `2-Apply-Drop-X2.cmd` ในแพ็ก VM) → เปิดเกมใหม่เพื่อให้ `system_server` / `map_server` โหลดตารางดรอปใหม่ (ย้อนคืนได้ทุกเมื่อด้วย `Rollback.sql` + `BatchId`)
+
+### ขั้นที่ 8: แพ็กตัวเกมสำหรับแจกผู้เล่น
+- เก็บ `N-Age-Play.exe` ไว้เป็นตัวโหมดร้านออฟไลน์ (ตรงกับ `GameSha256` ใน `Nage9-Offline-Shop.json`) และเก็บ `N-Age-Play.normal-192.exe` สำหรับโหมดปกติแยกไฟล์กัน เพื่อไม่ต้องสลับไฟล์ไปมา:
+  - `1-เปิดเกม-ร้านออฟไลน์.cmd` → เปิด `Nage9-Offline-Shop.exe`
+  - `2-เปิดเกม-โหมดปกติ.cmd` และ `PLAY.cmd` → เปิด `N-Age-Play.normal-192.exe 1 0` โดยตรง
+  - `3-สมัครสมาชิก.cmd` → เปิด `Nage9-Register.exe` โดยตรง
+- ตัดไฟล์ที่ไม่เกี่ยวกับฝั่งผู้เล่นออกก่อนบีบอัด ZIP (`settings.json`, `settings.example.json`, `DeviceInfo.txt`, `verification.txt`, `WIDESCREEN-*.json`, ไฟล์สำรอง `.orig-*.exe`) และตรวจ `MANIFEST-SHA256.csv` หลังแตกไฟล์ทุกครั้ง
 
 ---
 
