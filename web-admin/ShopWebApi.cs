@@ -23,11 +23,38 @@ public static class ShopWebApi
         return (id, login);
     }
 
+    static async Task ResolvePlayerPrincipal(HttpContext c)
+    {
+        var pr = await c.AuthenticateAsync(PlayerScheme);
+        c.User = (pr.Succeeded && pr.Principal != null) ? pr.Principal : new ClaimsPrincipal(new ClaimsIdentity());
+    }
+
     static async ValueTask<object?> CsrfAnyContent(EndpointFilterInvocationContext f, EndpointFilterDelegate next)
     {
         var c = f.HttpContext;
         if (!string.Equals(c.Request.Headers.Origin.ToString(), c.Request.Scheme + "://" + c.Request.Host.Value, StringComparison.OrdinalIgnoreCase))
             throw new ApiError(403, "Origin ไม่ตรงกับเว็บไซต์");
+        await c.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(c);
+        return await next(f);
+    }
+
+    static async ValueTask<object?> PlayerCsrf(EndpointFilterInvocationContext f, EndpointFilterDelegate next)
+    {
+        var c = f.HttpContext;
+        if (!c.Request.HasJsonContentType()) throw new ApiError(415, "กรุณาส่งข้อมูลแบบ JSON");
+        if (!string.Equals(c.Request.Headers.Origin.ToString(), c.Request.Scheme + "://" + c.Request.Host.Value, StringComparison.OrdinalIgnoreCase))
+            throw new ApiError(403, "Origin ไม่ตรงกับเว็บไซต์");
+        await ResolvePlayerPrincipal(c);
+        await c.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(c);
+        return await next(f);
+    }
+
+    static async ValueTask<object?> PlayerCsrfAnyContent(EndpointFilterInvocationContext f, EndpointFilterDelegate next)
+    {
+        var c = f.HttpContext;
+        if (!string.Equals(c.Request.Headers.Origin.ToString(), c.Request.Scheme + "://" + c.Request.Host.Value, StringComparison.OrdinalIgnoreCase))
+            throw new ApiError(403, "Origin ไม่ตรงกับเว็บไซต์");
+        await ResolvePlayerPrincipal(c);
         await c.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(c);
         return await next(f);
     }
@@ -133,7 +160,14 @@ public static class ShopWebApi
             await c.Response.SendFileAsync(Path.Combine(pagesRoot, "admin-shop.html"));
         }).RequireAuthorization(p => p.RequireRole("owner", "editor"));
 
-        // Player Auth
+        // Player Auth & dedicated Player-scoped CSRF (isolated from AdminCookie so both tabs work side-by-side)
+        app.MapGet("/api/member/csrf", async (HttpContext c, IAntiforgery af) =>
+        {
+            await ResolvePlayerPrincipal(c);
+            c.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(new { token = af.GetAndStoreTokens(c).RequestToken });
+        });
+
         app.MapPost("/api/member/login", async (MemberLoginRequest r, HttpContext c) =>
         {
             var (propId, loginId) = await db.VerifyPlayerLogin(r.Login, r.Password);
@@ -145,13 +179,13 @@ public static class ShopWebApi
             }, PlayerScheme);
             await c.SignInAsync(PlayerScheme, new ClaimsPrincipal(identity), new AuthenticationProperties { IsPersistent = false });
             return Results.Ok(new { message = "เข้าสู่ระบบสมาชิกแล้ว", loginId, propId });
-        }).AddEndpointFilter(WebApi.Csrf).RequireRateLimiting("login");
+        }).AddEndpointFilter(PlayerCsrf).RequireRateLimiting("login");
 
         app.MapPost("/api/member/logout", async (HttpContext c) =>
         {
             await c.SignOutAsync(PlayerScheme);
             return Results.Ok(new { message = "ออกจากระบบสมาชิกแล้ว" });
-        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser()).AddEndpointFilter(WebApi.Csrf);
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser()).AddEndpointFilter(PlayerCsrf);
 
         app.MapGet("/api/member/me", (HttpContext c) =>
         {
@@ -217,7 +251,7 @@ public static class ShopWebApi
                 throw;
             }
         }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
-          .AddEndpointFilter(CsrfAnyContent)
+          .AddEndpointFilter(PlayerCsrfAnyContent)
           .RequireRateLimiting("write");
 
         app.MapPost("/api/member/tiers/{tierId:int}/claim", async (int tierId, HttpContext c) =>
@@ -225,14 +259,14 @@ public static class ShopWebApi
             var (memId, login) = CurrentPlayer(c);
             return Results.Ok(await db.ClaimTopupTier(memId, login, tierId));
         }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
-          .AddEndpointFilter(WebApi.Csrf).RequireRateLimiting("write");
+          .AddEndpointFilter(PlayerCsrf).RequireRateLimiting("write");
 
         app.MapPost("/api/member/mall/{mallId:int}/buy", async (int mallId, BuyMallRequest r, HttpContext c) =>
         {
             var (memId, login) = CurrentPlayer(c);
             return Results.Ok(await db.BuyMallItem(memId, login, mallId, r.Quantity));
         }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
-          .AddEndpointFilter(WebApi.Csrf).RequireRateLimiting("write");
+          .AddEndpointFilter(PlayerCsrf).RequireRateLimiting("write");
 
         app.MapPost("/api/member/inbox/{inboxId:long}/deliver", async (long inboxId, DeliverInboxRequest r, HttpContext c) =>
         {
@@ -240,7 +274,7 @@ public static class ShopWebApi
             var ip = c.Connection.RemoteIpAddress?.ToString() ?? "unknown";
             return Results.Ok(await db.DeliverInboxToWarehouse(memId, login, inboxId, r.CharPropId, ip));
         }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
-          .AddEndpointFilter(WebApi.Csrf).RequireRateLimiting("write");
+          .AddEndpointFilter(PlayerCsrf).RequireRateLimiting("write");
 
         // Admin Shop / Topup / Promotion Management
         app.MapGet("/api/admin/shop/overview", async () => Results.Ok(await db.GetAdminShopOverview()))

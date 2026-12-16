@@ -30,7 +30,7 @@ public static class WebApi
         app.MapGet("/admin/login",async c=>{c.Response.ContentType="text/html; charset=utf-8";await c.Response.SendFileAsync(Path.Combine(root,"login.html"));});
         app.MapGet("/admin",async c=>{c.Response.ContentType="text/html; charset=utf-8";await c.Response.SendFileAsync(Path.Combine(root,"admin.html"));}).RequireAuthorization();
         app.MapGet("/health",()=>Results.Ok(new{status="ok"}));
-        app.MapGet("/api/csrf",async(HttpContext c,IAntiforgery af)=>{if(c.User?.Identity?.IsAuthenticated!=true){var pr=await c.AuthenticateAsync(ShopWebApi.PlayerScheme);if(pr.Succeeded&&pr.Principal!=null)c.User=pr.Principal;}c.Response.Headers.CacheControl="no-store";return Results.Ok(new{token=af.GetAndStoreTokens(c).RequestToken});});
+        app.MapGet("/api/csrf",(HttpContext c,IAntiforgery af)=>{c.Response.Headers.CacheControl="no-store";return Results.Ok(new{token=af.GetAndStoreTokens(c).RequestToken});});
         app.MapPost("/api/register",async(RegisterRequest r)=>{await db.Register(r);return Results.Ok(new{message="สมัครสำเร็จ ใช้บัญชีเข้าเกมและหน้าสมาชิกได้เลย"});}).AddEndpointFilter(Csrf).RequireRateLimiting("register");
         app.MapPost("/api/admin/login",async(LoginRequest r,HttpContext c)=>
         {

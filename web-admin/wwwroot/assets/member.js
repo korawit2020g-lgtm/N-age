@@ -18,7 +18,7 @@
   }
 
   async function ensureCsrf() {
-    const r = await fetch('/api/csrf', { credentials: 'same-origin' });
+    const r = await fetch('/api/member/csrf', { credentials: 'same-origin' });
     const d = await r.json();
     csrf = d.token;
   }

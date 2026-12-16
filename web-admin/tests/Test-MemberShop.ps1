@@ -74,8 +74,8 @@ try {
     }
     Assert-QA 'Nage9WebAdmin started and /health returned 200' $ready
 
-    function Get-Csrf($client) {
-        return ($client.GetStringAsync("$base/api/csrf").GetAwaiter().GetResult() | ConvertFrom-Json).token
+    function Get-Csrf($client, [string]$ep = '/api/csrf') {
+        return ($client.GetStringAsync("$base$ep").GetAwaiter().GetResult() | ConvertFrom-Json).token
     }
     function Send-Json($client, [string]$method, [string]$path, [object]$obj, [string]$csrf) {
         $req = New-Object System.Net.Http.HttpRequestMessage((New-Object System.Net.Http.HttpMethod($method)), "$base$path")
@@ -110,9 +110,10 @@ try {
     Assert-QA 'Linked fixture char 900004 to shopqa1' ($shopQaPropId -gt 0)
 
     # 3. Player Login & Dashboard
+    $pCsrf = Get-Csrf $playerHttp '/api/member/csrf'
     $plog = Send-Json $playerHttp 'POST' '/api/member/login' @{ login = 'shopqa1'; password = 'Player123!' } $pCsrf
     Assert-QA 'Player login succeeds (PlayerCookie)' ($plog.Status -eq 200) $plog.Body
-    $pCsrf = Get-Csrf $playerHttp
+    $pCsrf = Get-Csrf $playerHttp '/api/member/csrf'
 
     # Verify player cookie CANNOT access /api/admin/status (strict scheme isolation!)
     $adminLeak = $playerHttp.GetAsync("$base/api/admin/status").GetAwaiter().GetResult()
@@ -212,6 +213,17 @@ try {
     $whIds = @($wh | ForEach-Object { [int]$_.itemId })
     $hasAll3 = ($whIds -contains 33008) -and ($whIds -contains 33009) -and ($whIds -contains 36076)
     Assert-QA 'REAL CharInfo.titem_ warehouse contains all 3 Marine Fashion items (33008,33009,36076)' $hasAll3 ("warehouse ids=" + ($whIds -join ','))
+
+    # 9. Same-Browser Dual-Cookie CSRF Test (PlayerCookie already active -> Admin login -> Admin add points -> Player buy!)
+    $dualAdminCsrf = Get-Csrf $playerHttp '/api/csrf'
+    $dualAdminLogin = Send-Json $playerHttp 'POST' '/api/admin/login' @{ userName = 'qaowner'; password = 'AdminQaPass123!' } $dualAdminCsrf
+    Assert-QA 'Same-browser /admin/login succeeds while PlayerCookie is active (no CSRF collision)' ($dualAdminLogin.Status -eq 200) $dualAdminLogin.Body
+    $dualAdminCsrf = Get-Csrf $playerHttp '/api/csrf'
+    $dualAdj = Send-Json $playerHttp 'POST' '/api/admin/shop/wallets/adjust' @{ loginId = 'shopqa1'; deltaPoints = 10000; addTopupBaht = 0; reason = 'Dual-session GM add points test' } $dualAdminCsrf
+    Assert-QA 'Same-browser GM add points succeeds (+10000 -> 14000 pts)' ($dualAdj.Status -eq 200 -and (($dualAdj.Body | ConvertFrom-Json).balance -eq 14000)) $dualAdj.Body
+    $dualMemberCsrf = Get-Csrf $playerHttp '/api/member/csrf'
+    $dualBuy = Send-Json $playerHttp 'POST' "/api/member/mall/$($marine.MallId)/buy" @{ quantity = 1 } $dualMemberCsrf
+    Assert-QA 'Same-browser /member buy succeeds while AdminCookie is also active (14000 - 1500 = 12500)' ($dualBuy.Status -eq 200 -and (($dualBuy.Body | ConvertFrom-Json).balanceAfter -eq 12500)) $dualBuy.Body
 
     Write-Output ("=== Member Portal & Warehouse Delivery E2E QA SUMMARY: {0}/{1} PASS ===" -f $passed, $total)
 } finally {
