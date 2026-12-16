@@ -45,6 +45,8 @@ internal sealed class MainForm : Form
     private readonly NageBevelButton _btnRefresh;
     private readonly NageBevelButton _btnVerify;
     private readonly NageBevelButton? _btnPatch;
+    private readonly NageBevelButton _btnPlayNormal;
+    private bool _isPatching;
     private CancellationTokenSource? _probeCts;
 
     public MainForm(string baseDir, LauncherConfig config)
@@ -207,7 +209,7 @@ internal sealed class MainForm : Form
         }
 
         // Classic 2004 MMO Glossy Amber-Gold GAME START Hero Button (tight balanced alignment with left column)
-        var btnPlayNormal = new NageBevelButton
+        _btnPlayNormal = new NageBevelButton
         {
             Name = "btnPlayNormal",
             Text = "GAME START",
@@ -218,8 +220,8 @@ internal sealed class MainForm : Form
             Font = new Font("Tahoma", 16f, FontStyle.Bold),
             Cursor = Cursors.Hand
         };
-        btnPlayNormal.Click += (_, _) => LaunchNormalGame();
-        Controls.Add(btnPlayNormal);
+        _btnPlayNormal.Click += (_, _) => LaunchNormalGame();
+        Controls.Add(_btnPlayNormal);
 
         // 5. Bottom Retro Segmented Patcher Status Bar
         _lblFooterStatus = new Label
@@ -247,7 +249,11 @@ internal sealed class MainForm : Form
         _btnRefresh.Click += async (_, _) => await RefreshServerStatusAsync();
         Controls.Add(_btnRefresh);
 
-        Shown += async (_, _) => await RefreshServerStatusAsync();
+        Shown += async (_, _) =>
+        {
+            ClientIntegrity.CleanupOldLauncherBackup(_baseDir);
+            await RefreshServerStatusAsync(autoPatchOnStartup: true);
+        };
         FormClosing += (_, _) => _probeCts?.Cancel();
     }
 
@@ -485,7 +491,7 @@ internal sealed class MainForm : Form
         };
     }
 
-    private async Task RefreshServerStatusAsync()
+    private async Task RefreshServerStatusAsync(bool autoPatchOnStartup = false)
     {
         _probeCts?.Cancel();
         _probeCts = new CancellationTokenSource();
@@ -498,11 +504,13 @@ internal sealed class MainForm : Form
         _progressBar.Value = 35;
         _lblFooterStatus.Text = "กำลังเชื่อมต่อเซิร์ฟเวอร์...";
 
+        var webOnline = false;
         try
         {
             var snap = await ServerProbe.CheckAsync(_config, token);
             if (IsDisposed || token.IsCancellationRequested) return;
 
+            webOnline = snap.WebOnline;
             _ledGame.SetState(snap.GameOnline ? LedOnline : LedOffline, snap.GameOnline ? "เซิร์ฟเวอร์เกมออนไลน์" : "เซิร์ฟเวอร์เกมออฟไลน์");
             _ledWeb.SetState(snap.WebOnline ? LedOnline : LedOffline, snap.WebOnline ? "เว็บสมาชิกและเติมเงินออนไลน์" : "เว็บสมาชิกออฟไลน์");
             _ledShop.SetState(snap.GatewayOnline ? LedOnline : LedOffline, snap.GatewayOnline ? "ระบบร้านค้าออฟไลน์พร้อมใช้งาน" : "ระบบร้านค้าออฟไลน์ปิดอยู่");
@@ -517,10 +525,16 @@ internal sealed class MainForm : Form
         }
         catch (OperationCanceledException)
         {
+            return;
         }
         finally
         {
             if (!IsDisposed) _btnRefresh.Enabled = true;
+        }
+
+        if (autoPatchOnStartup && webOnline && !string.IsNullOrWhiteSpace(_config.PatchManifestUrl))
+        {
+            await RunPatchUpdateAsync(silentIfUpToDate: true);
         }
     }
 
@@ -635,35 +649,69 @@ internal sealed class MainForm : Form
         }
     }
 
-    private async Task RunPatchUpdateAsync()
+    private async Task RunPatchUpdateAsync(bool silentIfUpToDate = false)
     {
-        if (_btnPatch is null) return;
-        _btnPatch.Enabled = false;
-        _progressBar.Value = 30;
+        if (_isPatching) return;
+        _isPatching = true;
+        if (_btnPatch is not null) _btnPatch.Enabled = false;
+        _btnPlayNormal.Enabled = false;
+        _btnRefresh.Enabled = false;
+        _progressBar.Value = 15;
         try
         {
-            var progress = new Progress<string>(msg =>
+            var progress = new Progress<PatchProgress>(p =>
             {
-                if (!IsDisposed) _lblFooterStatus.Text = msg;
+                if (!IsDisposed)
+                {
+                    _lblFooterStatus.Text = p.Message;
+                    _progressBar.Value = p.Percent;
+                }
             });
-            var res = await ClientIntegrity.ApplyPatchFromManifestAsync(_baseDir, _config, progress);
+            var res = await ClientIntegrity.ApplyPatchWithProgressAsync(_baseDir, _config, progress);
             if (IsDisposed) return;
+
             _progressBar.Value = 100;
             _lblFooterStatus.Text = res.Summary;
-            MessageBox.Show(this, res.Summary, "อัปเดตแพตช์", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+            if (res.LauncherRestartRequired)
+            {
+                MessageBox.Show(this, "อัปเดตตัวเปิดเกมเวอร์ชันใหม่เรียบร้อยแล้ว กำลังเริ่มเปิดใหม่อัตโนมัติ", _config.ServerName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                if (!string.IsNullOrWhiteSpace(Environment.ProcessPath))
+                {
+                    Process.Start(new ProcessStartInfo { FileName = Environment.ProcessPath, WorkingDirectory = _baseDir, UseShellExecute = false });
+                }
+                Close();
+                return;
+            }
+
+            if (!silentIfUpToDate || res.UpdatedFiles > 0)
+            {
+                MessageBox.Show(this, res.Summary, "อัปเดตแพตช์", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
         }
         catch (Exception ex)
         {
             if (!IsDisposed)
             {
-                _progressBar.Value = 0;
-                _lblFooterStatus.Text = "อัปเดตแพตช์ไม่สำเร็จ";
-                ShowError($"อัปเดตแพตช์ไม่สำเร็จ:\n{ex.Message}");
+                _progressBar.Value = 100;
+                _lblFooterStatus.Text = silentIfUpToDate
+                    ? "ข้ามการตรวจแพตช์ชั่วคราว • พร้อมเข้าเล่น"
+                    : "อัปเดตแพตช์ไม่สำเร็จ";
+                if (!silentIfUpToDate)
+                {
+                    ShowError($"อัปเดตแพตช์ไม่สำเร็จ:\n{ex.Message}");
+                }
             }
         }
         finally
         {
-            if (!IsDisposed) _btnPatch.Enabled = true;
+            _isPatching = false;
+            if (!IsDisposed)
+            {
+                if (_btnPatch is not null) _btnPatch.Enabled = true;
+                _btnPlayNormal.Enabled = true;
+                _btnRefresh.Enabled = true;
+            }
         }
     }
 

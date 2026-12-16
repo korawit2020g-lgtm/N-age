@@ -26,6 +26,7 @@ public static class WebApi
         var dummyHash=hasher.HashPassword(null!,"unavailable-account-"+Guid.NewGuid().ToString("N"));
         ContentWebApi.Map(app,db);
         ShopWebApi.Map(app,db);
+        PatchWebApi.Map(app);
         app.MapGet("/",async c=>{c.Response.ContentType="text/html; charset=utf-8";await c.Response.SendFileAsync(Path.Combine(root,"register.html"));});
         app.MapGet("/admin/login",async c=>{c.Response.ContentType="text/html; charset=utf-8";await c.Response.SendFileAsync(Path.Combine(root,"login.html"));});
         app.MapGet("/admin",async c=>{c.Response.ContentType="text/html; charset=utf-8";await c.Response.SendFileAsync(Path.Combine(root,"admin.html"));}).RequireAuthorization();

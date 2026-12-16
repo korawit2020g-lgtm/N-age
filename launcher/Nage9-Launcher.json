@@ -13,7 +13,7 @@
   "OfflineGameExe": "N-Age-Play.exe",
   "RegisterExe": "Nage9-Register.exe",
   "GuideFile": "อ่านก่อนเข้าเกม.txt",
-  "PatchManifestUrl": "",
+  "PatchManifestUrl": "https://192.168.1.13:8443/patch/manifest.json",
   "WebsiteUrl": "https://192.168.1.13:8443/member",
   "DiscordUrl": "",
   "Announcement": "เข้าเล่นปกติหรือเปิดหลายจอ กด \"เข้าเกม (โหมดปกติ)\" | ตั้งร้านฝากขายกด \"ร้านค้าออฟไลน์\" | เติมเงิน เช็กยอดสะสม และซื้อชุดแฟชั่นกด \"เติมเงิน / เว็บมอลล์\""

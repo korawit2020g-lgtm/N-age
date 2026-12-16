@@ -29,7 +29,7 @@ public static class Bootstrap
         {
             var user=Option("--admin-name");if(user==""){Console.Write("Admin username: ");user=Console.ReadLine()??"";}
             if(!Regex.IsMatch(user,@"\A[A-Za-z0-9_]{3,32}\z"))throw new Exception("Admin name: 3-32 ASCII letters/digits/underscore.");
-            string Password(string prompt){Console.Write(prompt);if(Console.IsInputRedirected)return Console.ReadLine()??"";var b=new StringBuilder();while(true){var k=Console.ReadKey(true);if(k.Key==ConsoleKey.Enter)break;if(k.Key==ConsoleKey.Backspace){if(b.Length>0)b.Length--;}else if(!char.IsControl(k.KeyChar)&&b.Length<128)b.Append(k.KeyChar);}Console.WriteLine();return b.ToString();}
+            string Password(string prompt){Console.Write(prompt);if(Console.IsInputRedirected)return (Console.ReadLine()??"").TrimStart('\uFEFF');var b=new StringBuilder();while(true){var k=Console.ReadKey(true);if(k.Key==ConsoleKey.Enter)break;if(k.Key==ConsoleKey.Backspace){if(b.Length>0)b.Length--;}else if(!char.IsControl(k.KeyChar)&&b.Length<128)b.Append(k.KeyChar);}Console.WriteLine();return b.ToString();}
             var pw=Password("Admin password (12-128 characters, hidden): ");if(pw.Length<12||pw.Length>128||pw!=Password("Confirm password: "))throw new Exception("Password length/confirmation invalid.");
             using var c=await db.Open();using var tx=c.BeginTransaction(IsolationLevel.Serializable);
             try
@@ -49,6 +49,8 @@ public static class Bootstrap
         var keys=Path.Combine(dataRoot,"keys");Directory.CreateDirectory(keys);
         var slips=Path.Combine(dataRoot,"slips");Directory.CreateDirectory(slips);
         bld.Services.AddSingleton(new ShopStorage(slips));
+        var patches=Path.Combine(Path.GetDirectoryName(path)!,"patches");Directory.CreateDirectory(Path.Combine(patches,"files"));
+        bld.Services.AddSingleton(new PatchStorage(patches));
         bld.Services.AddSingleton(new ItemIconService(Path.Combine(root,"wwwroot","assets","item-sheets")));
         bld.Services.AddDataProtection().SetApplicationName("Nage9WebAdmin").PersistKeysToFileSystem(new DirectoryInfo(keys)).ProtectKeysWithDpapi(true);
         bld.Services.AddAntiforgery(o=>{o.HeaderName="X-CSRF-TOKEN";o.Cookie.Name="NageWeb.Csrf";o.Cookie.SameSite=SameSiteMode.Strict;o.Cookie.SecurePolicy=CookieSecurePolicy.SameAsRequest;});

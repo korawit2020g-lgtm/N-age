@@ -45,8 +45,23 @@ try {
     $savedLogin = $cfgObj.TestSqlLogin
     $cfgObj.TestSqlLogin = ''
     $cfgObj | ConvertTo-Json | Set-Content -LiteralPath $settingsPath -Encoding UTF8
-    "AdminQaPass123!`nAdminQaPass123!" | & $exe --config $settingsPath --create-admin --admin-name qaowner | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw '--create-admin failed' }
+    $psiAdm = New-Object System.Diagnostics.ProcessStartInfo
+    $psiAdm.FileName = $exe
+    $psiAdm.Arguments = "--config `"$settingsPath`" --create-admin --admin-name qaowner"
+    $psiAdm.UseShellExecute = $false
+    $psiAdm.RedirectStandardInput = $true
+    $psiAdm.RedirectStandardOutput = $true
+    $psiAdm.RedirectStandardError = $true
+    $pAdm = [System.Diagnostics.Process]::Start($psiAdm)
+    $pAdm.StandardInput.WriteLine('AdminQaPass123!')
+    $pAdm.StandardInput.WriteLine('AdminQaPass123!')
+    $pAdm.StandardInput.Close()
+    $admOut = $pAdm.StandardOutput.ReadToEnd()
+    $admErr = $pAdm.StandardError.ReadToEnd()
+    $pAdm.WaitForExit()
+    if ($admOut) { Write-Host $admOut.Trim() }
+    if ($admErr) { Write-Host $admErr.Trim() }
+    if ($pAdm.ExitCode -ne 0) { throw "--create-admin failed (exit=$($pAdm.ExitCode))" }
     $cfgObj.TestSqlLogin = $savedLogin
     $cfgObj | ConvertTo-Json | Set-Content -LiteralPath $settingsPath -Encoding UTF8
 
@@ -224,6 +239,27 @@ try {
     $dualMemberCsrf = Get-Csrf $playerHttp '/api/member/csrf'
     $dualBuy = Send-Json $playerHttp 'POST' "/api/member/mall/$($marine.MallId)/buy" @{ quantity = 1 } $dualMemberCsrf
     Assert-QA 'Same-browser /member buy succeeds while AdminCookie is also active (14000 - 1500 = 12500)' ($dualBuy.Status -eq 200 -and (($dualBuy.Body | ConvertFrom-Json).balanceAfter -eq 12500)) $dualBuy.Body
+
+    # 10. Auto-Patch Hosting (/patch/manifest.json + /patch/files/* + path traversal guard)
+    $emptyMan = ($playerHttp.GetStringAsync("$base/patch/manifest.json").GetAwaiter().GetResult() | ConvertFrom-Json)
+    Assert-QA 'GET /patch/manifest.json returns valid empty manifest when no patch published yet' ($emptyMan.version -eq '0' -and $emptyMan.files.Count -eq 0)
+
+    $cfgDir = Split-Path -Parent $settingsPath
+    $patchFilesDir = Join-Path $cfgDir 'patches\files\sub'
+    New-Item -ItemType Directory -Force -Path $patchFilesDir | Out-Null
+    [IO.File]::WriteAllText((Join-Path $patchFilesDir 'hello.txt'), 'Nage9 AutoPatch OK', [Text.Encoding]::UTF8)
+    $helloSha = (Get-FileHash -LiteralPath (Join-Path $patchFilesDir 'hello.txt') -Algorithm SHA256).Hash.ToLowerInvariant()
+    $manJson = (@{ version = '2026.12.16.2245'; files = @(@{ path = 'sub/hello.txt'; sha256 = $helloSha; size = 18; url = '/patch/files/sub/hello.txt' }) } | ConvertTo-Json -Depth 4)
+    [IO.File]::WriteAllText((Join-Path $cfgDir 'patches\manifest.json'), $manJson, (New-Object Text.UTF8Encoding($false)))
+
+    $liveMan = ($playerHttp.GetStringAsync("$base/patch/manifest.json").GetAwaiter().GetResult() | ConvertFrom-Json)
+    Assert-QA 'GET /patch/manifest.json serves published manifest version 2026.12.16.2245' ($liveMan.version -eq '2026.12.16.2245' -and $liveMan.files.Count -eq 1)
+
+    $dlFile = $playerHttp.GetStringAsync("$base/patch/files/sub/hello.txt").GetAwaiter().GetResult()
+    Assert-QA 'GET /patch/files/sub/hello.txt serves exact patch file content' ($dlFile -eq 'Nage9 AutoPatch OK')
+
+    $travResp = $playerHttp.GetAsync("$base/patch/files/..%2F..%2Fsettings.json").GetAwaiter().GetResult()
+    Assert-QA 'GET /patch/files/ traversal is blocked (400/404)' ([int]$travResp.StatusCode -in @(400, 404)) ("status=$([int]$travResp.StatusCode)")
 
     Write-Output ("=== Member Portal & Warehouse Delivery E2E QA SUMMARY: {0}/{1} PASS ===" -f $passed, $total)
 } finally {
