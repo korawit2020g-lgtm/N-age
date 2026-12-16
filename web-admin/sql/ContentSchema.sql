@@ -7,9 +7,9 @@ BEGIN
  RAISERROR(N'Install the Admin schema before ContentSchema.sql.',16,1);
  RETURN;
 END;
-IF NOT EXISTS(SELECT 1 FROM dbo.WebSchemaInfo WHERE Id=1 AND Product='Nage9WebAdmin' AND Version=2)
+IF NOT EXISTS(SELECT 1 FROM dbo.WebSchemaInfo WHERE Id=1 AND Product='Nage9WebAdmin' AND Version IN(2,3))
 BEGIN
- RAISERROR(N'ContentSchema.sql requires the dedicated Nage9WebAdmin schema Version2.',16,1);
+ RAISERROR(N'ContentSchema.sql requires the dedicated Nage9WebAdmin schema Version2 or 3.',16,1);
  RETURN;
 END;
 DECLARE @ContentOwnTransaction bit;
