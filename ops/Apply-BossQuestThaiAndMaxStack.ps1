@@ -120,6 +120,9 @@ function Translate-BossLabel([string]$gbkText, [string]$fallbackNpcName) {
 
 function Has-GarbledOrCjk([byte[]]$rawBytes) {
     if ($null -eq $rawBytes -or $rawBytes.Length -eq 0) { return $false }
+    # Also catch rows that previously became '???' due to Thai_CI_AS -> CP1252 ODBC conversion
+    $asciiStr = [System.Text.Encoding]::ASCII.GetString($rawBytes)
+    if ($asciiStr -match '\?\?\?') { return $true }
     $highCount = 0
     foreach ($b in $rawBytes) {
         if ($b -ge 0x80) { $highCount++ }
@@ -135,13 +138,13 @@ function Has-GarbledOrCjk([byte[]]$rawBytes) {
     return ($cjkCount -ge 2)
 }
 
-function Fit-Cp874([string]$text, [int]$maxBytes) {
+function Fit-Cp874Bytes([string]$text, [int]$maxBytes) {
     if ($maxBytes -le 0) { $maxBytes = 200 }
     $t = $text
     while ($cp874Enc.GetByteCount($t) -gt $maxBytes -and $t.Length -gt 1) {
         $t = $t.Substring(0, $t.Length - 1)
     }
-    return $t
+    return [byte[]]$cp874Enc.GetBytes($t)
 }
 
 $connStr = "Server=$SqlInstance;Database=$GameDatabase;Integrated Security=True;Connect Timeout=15;Application Name=Nage9.BossQuestAndMaxStack"
@@ -164,7 +167,13 @@ try {
         $cmd.CommandTimeout = 60
         $cmd.CommandText = $sql
         foreach ($k in $params.Keys) {
-            [void]$cmd.Parameters.AddWithValue($k, $params[$k])
+            $val = $params[$k]
+            if ($val -is [byte[]]) {
+                $p = $cmd.Parameters.Add($k, [System.Data.SqlDbType]::VarBinary, -1)
+                $p.Value = $val
+            } else {
+                [void]$cmd.Parameters.AddWithValue($k, $val)
+            }
         }
         return $cmd.ExecuteNonQuery()
     }
@@ -239,7 +248,9 @@ FROM dbo.BossQuest
                 Write-Output "1/4 Backup dbo.NageOps_Backup_BossQuest already exists (preserved)."
             }
 
-            # Ensure text columns use Thai_CI_AS collation so CP874 bytes are stored cleanly
+            # Keep text columns on DATABASE_DEFAULT (matches VM Windows CP1252 ODBC 1:1 byte pass-through
+            # so raw CP874 Thai bytes are NOT converted into '???' by the 32-bit SQL ODBC driver!)
+            $dbCollation = [string](Query-Dt "SELECT CONVERT(nvarchar(128), DATABASEPROPERTYEX(DB_NAME(), 'Collation')) AS c").Rows[0]['c']
             $bqCols = @('text_all', 'text_b30', 'text_b5', 'text_boss', 'text_end')
             $colMaxLen = @{}
             foreach ($col in $bqCols) {
@@ -247,23 +258,25 @@ FROM dbo.BossQuest
                 if ($null -ne $ci) {
                     $ml = [int]$ci['max_length']
                     $colMaxLen[$col] = if ($ml -le 0) { 200 } elseif ($ci['type_name'] -like 'n*') { [int]($ml / 2) } else { $ml }
-                    if ($ci['type_name'] -in @('varchar', 'char') -and $ci['collation_name'] -ne 'Thai_CI_AS') {
+                    if ($ci['type_name'] -in @('varchar', 'char') -and $ci['collation_name'] -ne $dbCollation) {
                         $nullSql = if ([bool]$ci['is_nullable']) { 'NULL' } else { 'NOT NULL' }
                         $lenSql = if ($ml -lt 0) { 'MAX' } else { "$ml" }
-                        Write-Output "   Altering BossQuest.$col -> $($ci['type_name'])($lenSql) COLLATE Thai_CI_AS..."
-                        [void](Exec-NonQuery "ALTER TABLE dbo.BossQuest ALTER COLUMN [$col] $($ci['type_name'])($lenSql) COLLATE Thai_CI_AS $nullSql")
+                        Write-Output "   Restoring BossQuest.$col -> $($ci['type_name'])($lenSql) COLLATE $dbCollation (ODBC 1:1 raw CP874)..."
+                        [void](Exec-NonQuery "ALTER TABLE dbo.BossQuest ALTER COLUMN [$col] $($ci['type_name'])($lenSql) COLLATE $dbCollation $nullSql")
                     }
                 }
             }
 
+            # Prefer original raw bytes from backup table when present so Boss names & X/Y coords are preserved even on re-apply
             $bqRows = Query-Dt @"
 SELECT b.map, b.npcpropid, ISNULL(n.e_name, '') AS npc_name,
-       CAST(b.text_all  AS varbinary(max)) AS b_all,
-       CAST(b.text_b30  AS varbinary(max)) AS b_b30,
-       CAST(b.text_b5   AS varbinary(max)) AS b_b5,
-       CAST(b.text_boss AS varbinary(max)) AS b_boss,
-       CAST(b.text_end  AS varbinary(max)) AS b_end
+       ISNULL(bak.text_all_bin,  CAST(b.text_all  AS varbinary(max))) AS b_all,
+       ISNULL(bak.text_b30_bin,  CAST(b.text_b30  AS varbinary(max))) AS b_b30,
+       ISNULL(bak.text_b5_bin,   CAST(b.text_b5   AS varbinary(max))) AS b_b5,
+       ISNULL(bak.text_boss_bin, CAST(b.text_boss AS varbinary(max))) AS b_boss,
+       ISNULL(bak.text_end_bin,  CAST(b.text_end  AS varbinary(max))) AS b_end
 FROM dbo.BossQuest b
+LEFT JOIN dbo.NageOps_Backup_BossQuest bak ON bak.map = b.map AND bak.npcpropid = b.npcpropid
 LEFT JOIN dbo.npcinfo n ON n.propid = b.npcpropid
 ORDER BY b.map
 "@
@@ -291,29 +304,36 @@ ORDER BY b.map
                 $bossTh = Translate-BossLabel $gbkSample $npcName
                 $coords = Extract-Coords $gbkSample
 
-                $newAll  = Fit-Cp874 ("[กิจกรรมบอส] $bossTh จะปรากฏตัวที่$mapTh$coords เตรียมพร้อมล่าบอส!") ($colMaxLen['text_all'])
-                $newB30  = Fit-Cp874 ("[แจ้งเตือนบอส] อีก 30 นาที $bossTh จะปรากฏตัวที่$mapTh$coords") ($colMaxLen['text_b30'])
-                $newB5   = Fit-Cp874 ("[แจ้งเตือนบอส] อีก 5 นาที $bossTh จะปรากฏตัวที่$mapTh$coords") ($colMaxLen['text_b5'])
-                $newBoss = Fit-Cp874 ("[บอสเกิดแล้ว!] $bossTh ปรากฏตัวที่$mapTh$coords รีบไปจัดการเลย!") ($colMaxLen['text_boss'])
-                $newEnd  = Fit-Cp874 ("[จบบอสกิจกรรม] $bossTh ที่$mapTh ถูกกำจัดเรียบร้อยแล้ว!") ($colMaxLen['text_end'])
+                $txtAll  = "[กิจกรรมบอส] $bossTh จะปรากฏตัวที่$mapTh$coords เตรียมพร้อมล่าบอส!"
+                $txtB30  = "[แจ้งเตือนบอส] อีก 30 นาที $bossTh จะปรากฏตัวที่$mapTh$coords"
+                $txtB5   = "[แจ้งเตือนบอส] อีก 5 นาที $bossTh จะปรากฏตัวที่$mapTh$coords"
+                $txtBoss = "[บอสเกิดแล้ว!] $bossTh ปรากฏตัวที่$mapTh$coords รีบไปจัดการเลย!"
+                $txtEnd  = "[จบบอสกิจกรรม] $bossTh ที่$mapTh ถูกกำจัดเรียบร้อยแล้ว!"
+
+                $binAll  = Fit-Cp874Bytes $txtAll  ($colMaxLen['text_all'])
+                $binB30  = Fit-Cp874Bytes $txtB30  ($colMaxLen['text_b30'])
+                $binB5   = Fit-Cp874Bytes $txtB5   ($colMaxLen['text_b5'])
+                $binBoss = Fit-Cp874Bytes $txtBoss ($colMaxLen['text_boss'])
+                $binEnd  = Fit-Cp874Bytes $txtEnd  ($colMaxLen['text_end'])
 
                 [void](Exec-NonQuery @"
 UPDATE dbo.BossQuest
-SET text_all  = CASE WHEN DATALENGTH(text_all)  > 0 THEN @all  ELSE text_all  END,
-    text_b30  = CASE WHEN DATALENGTH(text_b30)  > 0 THEN @b30  ELSE text_b30  END,
-    text_b5   = CASE WHEN DATALENGTH(text_b5)   > 0 THEN @b5   ELSE text_b5   END,
-    text_boss = CASE WHEN DATALENGTH(text_boss) > 0 THEN @boss ELSE text_boss END,
-    text_end  = CASE WHEN DATALENGTH(text_end)  > 0 THEN @end  ELSE text_end  END
+SET text_all  = CASE WHEN DATALENGTH(text_all)  > 0 THEN CAST(@all  AS varchar(max)) ELSE text_all  END,
+    text_b30  = CASE WHEN DATALENGTH(text_b30)  > 0 THEN CAST(@b30  AS varchar(max)) ELSE text_b30  END,
+    text_b5   = CASE WHEN DATALENGTH(text_b5)   > 0 THEN CAST(@b5   AS varchar(max)) ELSE text_b5   END,
+    text_boss = CASE WHEN DATALENGTH(text_boss) > 0 THEN CAST(@boss AS varchar(max)) ELSE text_boss END,
+    text_end  = CASE WHEN DATALENGTH(text_end)  > 0 THEN CAST(@end  AS varchar(max)) ELSE text_end  END
 WHERE map = @map AND npcpropid = @npc
-"@ @{ '@all' = $newAll; '@b30' = $newB30; '@b5' = $newB5; '@boss' = $newBoss; '@end' = $newEnd; '@map' = $mId; '@npc' = $npcId })
+"@ @{ '@all' = $binAll; '@b30' = $binB30; '@b5' = $binB5; '@boss' = $binBoss; '@end' = $binEnd; '@map' = $mId; '@npc' = $npcId })
                 $bqUpdated++
-                Write-Output "   Translated BossQuest Map=$mId ($mapTh) -> $newBoss"
+                Write-Output "   Translated BossQuest Map=$mId ($mapTh) -> $txtBoss"
             }
             Write-Output "   Total BossQuest rows translated: $bqUpdated"
         }
 
         # 2. Clean giftitem.onmsg & snowball.onmsg if garbled GBK exists
         Write-Output "2/4 Checking dbo.giftitem & dbo.snowball event notices..."
+        $dbCollation2 = [string](Query-Dt "SELECT CONVERT(nvarchar(128), DATABASEPROPERTYEX(DB_NAME(), 'Collation')) AS c").Rows[0]['c']
         foreach ($tbl in @('giftitem', 'snowball')) {
             if (-not (Table-Exists $tbl)) { continue }
             $ci = Get-ColInfo $tbl 'onmsg'
@@ -324,18 +344,18 @@ WHERE map = @map AND npcpropid = @npc
             }
             $ml = [int]$ci['max_length']
             $maxChars = if ($ml -le 0) { 200 } elseif ($ci['type_name'] -like 'n*') { [int]($ml / 2) } else { $ml }
-            if ($ci['type_name'] -in @('varchar', 'char') -and $ci['collation_name'] -ne 'Thai_CI_AS') {
+            if ($ci['type_name'] -in @('varchar', 'char') -and $ci['collation_name'] -ne $dbCollation2) {
                 $nullSql = if ([bool]$ci['is_nullable']) { 'NULL' } else { 'NOT NULL' }
                 $lenSql = if ($ml -lt 0) { 'MAX' } else { "$ml" }
-                [void](Exec-NonQuery "ALTER TABLE dbo.$tbl ALTER COLUMN [onmsg] $($ci['type_name'])($lenSql) COLLATE Thai_CI_AS $nullSql")
+                [void](Exec-NonQuery "ALTER TABLE dbo.$tbl ALTER COLUMN [onmsg] $($ci['type_name'])($lenSql) COLLATE $dbCollation2 $nullSql")
             }
-            $rows = Query-Dt "SELECT idx, CAST(onmsg AS varbinary(max)) AS msg_bin FROM dbo.$tbl WHERE onmsg IS NOT NULL"
+            $rows = Query-Dt "SELECT t.idx, ISNULL(b.onmsg_bin, CAST(t.onmsg AS varbinary(max))) AS msg_bin FROM dbo.$tbl t LEFT JOIN dbo.$bak b ON b.idx = t.idx WHERE t.onmsg IS NOT NULL"
             $cnt = 0
             foreach ($r in $rows.Rows) {
                 $raw = if ($r.IsNull('msg_bin')) { [byte[]]@() } else { [byte[]]$r['msg_bin'] }
                 if (Has-GarbledOrCjk $raw) {
-                    $msgTh = Fit-Cp874 "[กิจกรรม] ยินดีด้วย! คุณได้รับไอเท็มของรางวัลจากกิจกรรมแล้ว" $maxChars
-                    [void](Exec-NonQuery "UPDATE dbo.$tbl SET onmsg = @msg WHERE idx = @idx" @{ '@msg' = $msgTh; '@idx' = [int]$r['idx'] })
+                    $msgBin = Fit-Cp874Bytes "[กิจกรรม] ยินดีด้วย! คุณได้รับไอเท็มของรางวัลจากกิจกรรมแล้ว" $maxChars
+                    [void](Exec-NonQuery "UPDATE dbo.$tbl SET onmsg = CAST(@msg AS varchar(max)) WHERE idx = @idx" @{ '@msg' = $msgBin; '@idx' = [int]$r['idx'] })
                     $cnt++
                 }
             }

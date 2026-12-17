@@ -897,9 +897,17 @@ public sealed partial class Db
                     }
                 }
 
-                // Check if Item_to_Game.idx is IDENTITY (default in NageMember) or manual int
-                using var idChk = Cmd(c, $"SELECT ISNULL(COLUMNPROPERTY(OBJECT_ID(N'{M}Item_to_Game'), N'idx', 'IsIdentity'), 0)", tx);
-                bool idxIsIdentity = Convert.ToInt32(await idChk.ExecuteScalarAsync()) == 1;
+                // Check [NageMember].sys.columns (cross-DB safe; COLUMNPROPERTY returns NULL across databases).
+                // Default to true because native dbo.insert_item_to_game omits idx (IDENTITY column).
+                bool idxIsIdentity = true;
+                try
+                {
+                    using var idChk = Cmd(c, $"SELECT TOP 1 CONVERT(int, c.is_identity) FROM [{s.MemberDatabase}].sys.columns c WHERE c.object_id = OBJECT_ID(N'{M}Item_to_Game') AND c.name = N'idx'", tx);
+                    var idObj = await idChk.ExecuteScalarAsync();
+                    if (idObj != null && idObj != DBNull.Value) idxIsIdentity = Convert.ToInt32(idObj) == 1;
+                }
+                catch { idxIsIdentity = true; }
+
                 int nextManualIdx = 0;
                 if (!idxIsIdentity)
                 {
@@ -919,7 +927,7 @@ public sealed partial class Db
                     {
                         using var ins = Cmd(c,
                             $"INSERT INTO {M}Item_to_Game(recv_charid,recv_name,recv_serv,recv_loginid,itemid,in_itemid,in_itemcnt,send_charid,send_name,send_serv,send_loginid,period) " +
-                            "OUTPUT INSERTED.idx VALUES(@rcid,@rname,@rserv,@rlid,@iid,@inid,@incnt,0,'SHOP',@rserv,'SHOP',0)",
+                            "VALUES(@rcid,@rname,@rserv,@rlid,@iid,@inid,@incnt,0,'SHOP',@rserv,'SHOP',0); SELECT CONVERT(int, SCOPE_IDENTITY());",
                             tx,
                             P("@rcid", charPropId, SqlDbType.Int),
                             P("@rname", safeCharName, SqlDbType.VarChar, 16),
@@ -928,7 +936,17 @@ public sealed partial class Db
                             P("@iid", entry.ItemId, SqlDbType.Int),
                             P("@inid", entry.InItemId, SqlDbType.Int),
                             P("@incnt", entry.InItemCnt, SqlDbType.Int));
-                        newIdx = Convert.ToInt32(await ins.ExecuteScalarAsync());
+                        var scObj = await ins.ExecuteScalarAsync();
+                        if (scObj == null || scObj == DBNull.Value)
+                        {
+                            using var fb = Cmd(c, $"SELECT ISNULL(MAX(idx), 0) FROM {M}Item_to_Game WHERE recv_charid=@rcid AND recv_serv=@rserv", tx,
+                                P("@rcid", charPropId, SqlDbType.Int), P("@rserv", servGroup, SqlDbType.Int));
+                            newIdx = Convert.ToInt32(await fb.ExecuteScalarAsync());
+                        }
+                        else
+                        {
+                            newIdx = Convert.ToInt32(scObj);
+                        }
                     }
                     else
                     {

@@ -1,7 +1,7 @@
 {
-    "version":  "2026.12.17.2320",
-    "generatedUtc":  "2026-12-17T16:20:23Z",
-    "notes":  "v2.4.1: Instant online Shop item delivery (no logout / 0s wait via Item_to_Game), Pull Pending button, rapid potion anti-disconnect, standalone SHOP HUD \u0026 Inventory vertical tab",
+    "version":  "2026.12.17.2342",
+    "generatedUtc":  "2026-12-17T16:42:46Z",
+    "notes":  "v2.4.1 fix: instant Item_to_Game SCOPE_IDENTITY, hide Inv Shop tab while Shop open, raw CP874 BossQuest",
     "files":  [
                   {
                       "path":  "chatact.msg",
@@ -12,7 +12,7 @@
                   {
                       "path":  "ijl11.dll",
                       "size":  497664,
-                      "sha256":  "e67a55e69aff1a42db708362c9a640bbc61944a5bdc5c43c1897e33c857f0046",
+                      "sha256":  "f806621cd82b44b9be03c49832a1df755f7faa4964dca100f9c437807da02793",
                       "url":  "/patches/files/ijl11.dll"
                   },
                   {

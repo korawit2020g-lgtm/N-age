@@ -809,7 +809,8 @@ void ShopUI::UpdateShopBtnPosition() {
 void ShopUI::UpdateInvTabPosition() {
     if (!initialized_ || !invTabHwnd_ || !gameHwnd_ || !IsWindow(gameHwnd_)) return;
     int bx = 0, by = 0, bh = 0;
-    bool invOpen = IsWindowVisible(gameHwnd_) && !IsIconic(gameHwnd_) && ReadInventoryBoxAnchor(bx, by, bh);
+    // Hide the docked inventory tab while the full Shop window is open so it never overlaps Shop UI
+    bool invOpen = !visible_ && IsWindowVisible(gameHwnd_) && !IsIconic(gameHwnd_) && ReadInventoryBoxAnchor(bx, by, bh);
     if (!invOpen) {
         if (IsWindowVisible(invTabHwnd_)) ShowWindow(invTabHwnd_, SW_HIDE);
         return;
