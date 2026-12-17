@@ -18,6 +18,9 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# Defensively strip stray quotes/trailing slash (e.g. batch "%~dp0" passes trailing \" to PowerShell)
+$WebRoot = $WebRoot.Trim().Trim('"').TrimEnd('\', '/')
+
 # Support being run directly from WebRoot (e.g. C:\N-age\Web-Registration\scripts\ or WebRoot itself)
 if (-not (Test-Path -LiteralPath (Join-Path $WebRoot 'settings.json'))) {
     if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'settings.json')) {
