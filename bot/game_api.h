@@ -62,6 +62,8 @@ namespace addr {
     constexpr uintptr_t PING_CHALLENGE_ACTIVE = 0x0290A350; // uint32_t: 1 when replying to server 0x292F speed-hack challenge
     constexpr uintptr_t PING_CHALLENGE_DELAY  = 0x0290A354; // uint32_t: server requested delay D (1000..3000ms)
     constexpr uintptr_t PING_CHALLENGE_START  = 0x0290A358; // uint32_t: client timeGetTime() when challenge arrived
+    constexpr uintptr_t ITEM_TABLE_COUNT      = 0x006F3D64; // uint32_t: embedded item table count (18710)
+    constexpr uintptr_t ITEM_PAGE_TABLE       = 0x0265A052; // uint16_t[200]: page-to-index lookup table (0xFFFF = missing)
     constexpr uintptr_t MAP_MGR_PTR       = 0x030CDAF8; // *(void**) -> +0x100 MapId, +0x65E68 Indoor
     constexpr uintptr_t PATH_MGR_PTR      = 0x030E2140; // *(void**)
     constexpr uintptr_t ITEM_TABLE_PTR    = 0x027A376C; // *(uintptr_t*) -> stride 0x160 (+0x00 u16 id, +0x04 char* name, +0x60 int type, +0xA0 int price, +0xA8 u16 maxDur)
@@ -93,6 +95,8 @@ namespace addr {
 
     // Verified Client Functions
     constexpr uintptr_t FN_CAN_ACT            = 0x00454B50; // uint8_t __cdecl ()
+    constexpr uintptr_t FN_FIND_ITEM_TBL_IDX  = 0x00454DD0; // int __cdecl (uint32_t itemId)
+    constexpr uintptr_t BOX_TOOLTIP_INNER_LOC = 0x004CC0DE; // call 0x00454DD0 .. mov edx,[ecx+eax+4] (24 bytes)
     constexpr uintptr_t FN_GET_SKILL_MELEE    = 0x004987C0; // int __thiscall (void* skillMgr, int slot0to9)
     constexpr uintptr_t FN_GET_SKILL_RANGE    = 0x00498840; // int __thiscall (void* skillMgr, int slot0to9)
     constexpr uintptr_t FN_INV_SLOT_BYTE      = 0x004C22D0; // uint8_t __thiscall (void* invMgr, int invIdx)
@@ -230,6 +234,9 @@ std::vector<GroundDropInfo> ScanGroundDrops(float playerX, float playerZ, float 
 PickupResult PickupGroundDropEx(const GroundDropInfo& drop);
 bool PickupGroundDrop(const GroundDropInfo& drop);
 void StabilizeServerPingChallenge();
+void InstallClientStabilityPatches();
+void RemoveClientStabilityPatches();
+void SyncStackableItemMaxCount();
 
 void BotLog(const char* fmt, ...);
 std::string GetGameDir();

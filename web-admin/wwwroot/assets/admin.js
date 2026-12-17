@@ -24,9 +24,339 @@ function addPointsForm(loginId){if(me.role!=='owner')throw Error('เฉพา�
 async function characters(){const p=panel('ค้นหาตัวละคร'),results=el('div');p.append(searchBar('ชื่อตัวละคร หรือ charPropID',q=>load(q)),results);content.replaceChildren(p);async function load(q=''){const rows=await api('/api/admin/characters?q='+encodeURIComponent(q));results.replaceChildren(table(['ID','ตัวละคร','เลเวล','เงินตัว','เงินธนาคาร','แผนที่',''],rows.map(r=>[r.charPropID,r.charName,r.Lv,number(r.money),number(r.bankmoney),r.cmap,button('เปิดข้อมูล →',()=>editCharacter(r.charPropID))])));}await load();}
 const fields={Lv:['เลเวลต่อสู้',1,350],Exp:['EXP ต่อสู้',0,'9223372036854775807'],ecLv:['เลเวล ecLv',0,255],ecExp:['EXP ecExp',0,2147483647],HP:['HP',0,65535],SP:['SP',0,65535],STM:['Stamina',0,65535],Str:['STR',0,10000],Dex:['DEX',0,10000],Esp:['ESP',0,10000],Spt:['SPT',0,10000],Int:['INT',0,10000],lvpoint:['แต้มความสามารถ',0,100000],skpoint:['แต้มทักษะ',0,255],money:['เงินตัวละคร',0,2147483647],bankmoney:['เงินธนาคาร',0,2147483647],ccity:['เมือง ccity',0,255],cmap:['แผนที่ cmap',1,31],x:['พิกัด X',-32768,32767],z:['พิกัด Z',-32768,32767],struct:['โครงสร้าง struct',-32768,32767],layer:['ชั้น layer',0,255]};
 const groups={stats:['Lv','Exp','ecLv','ecExp','HP','SP','STM','Str','Dex','Esp','Spt','Int','lvpoint','skpoint'],money:['money','bankmoney']};
-async function editCharacter(id){const seq=++navSeq,row=await api('/api/admin/characters/'+id);if(seq!==navSeq)return;selectedChar=row;content.replaceChildren();const head=el('div',null,'editor-head');const name=el('div');name.append(el('h2',selectedChar.charName),el('p','charPropID '+id+' · เข้าล่าสุด '+date(selectedChar.glogin)+' · ออกล่าสุด '+date(selectedChar.glogout),'subtle'));head.append(name,button('← กลับรายการ',characters));content.append(head,el('div','ให้ออกจากเกมก่อนและรอ 30 วินาที หากยังไม่มี mapping บัญชี ต้องหยุดเซิร์ฟเวอร์ก่อนแก้ตัวละครนี้','info-box'));
-if(me.role==='viewer')content.append(el('div','สิทธิ์ Viewer: อ่านข้อมูลได้ แต่บันทึกการเปลี่ยนไม่ได้','info-box warning'));
-for(const [group,keys]of Object.entries(groups)){const title={stats:'ค่าสถานะและเลเวล',money:'เงินตัวละคร',location:'ตำแหน่งตัวละคร'}[group],p=panel(title),f=el('form'),grid=el('div',null,'form-grid');if(group==='stats')p.append(el('div','กฎเดิม SetChrValue อาจล้าง EXP เมื่อเลเวลมากกว่า 300 แม้เว็บจะไม่เรียก SP นี้ การบันทึกจากเกมเดิมยังมีผลได้','info-box warning'));for(const key of keys){const [name,min,max]=fields[key];grid.append(label(name+' · '+key,key,selectedChar[key],key==='Exp'?'text':'number',key==='Exp'?{inputMode:'numeric',pattern:'[0-9]+',maxLength:19,required:true,readOnly:me.role==='viewer'}:{min:String(min),max:String(max),step:'1',required:true,readOnly:me.role==='viewer'}));}f.append(grid);const foot=el('div',null,'form-footer'),why=reasonLabel(),save=el('button','ตรวจสอบและบันทึก','primary');save.type='submit';save.disabled=me.role==='viewer';foot.append(why,save);f.append(foot);f.addEventListener('submit',async e=>{e.preventDefault();formBusy(f,true);try{const data=Object.fromEntries(new FormData(f)),reason=data.reason;const values={};for(const key of keys)if(String(data[key])!==String(selectedChar[key]??''))values[key]=String(data[key]);if(!Object.keys(values).length)throw Error('ยังไม่มีค่าที่เปลี่ยน');const rows=Object.keys(values).map(k=>[k,selectedChar[k],values[k]]);if(!await review('แก้ '+selectedChar.charName+' · '+title,rows,reason))return;await api('/api/admin/characters/'+id,'PATCH',{group,editToken:selectedChar.editToken,values,reason});await editCharacter(id);message('บันทึก '+title+' พร้อมประวัติแล้ว',true);}catch(e){message(e.message);}finally{formBusy(f,false);if(me.role==='viewer')save.disabled=true;}});p.append(f);content.append(p);}const position=panel('ตำแหน่งปัจจุบัน');position.append(table(['ccity','cmap','x','z','struct','layer'],[[selectedChar.ccity,selectedChar.cmap,selectedChar.x,selectedChar.z,selectedChar.struct,selectedChar.layer]]));content.append(position);}
+const classNames={0:'หมัด (Fighter)',2:'อาวุธ (Martial)',6:'พลังจิตโจมตี (ESP)',7:'ปืน / สนับสนุน (Gunner)'};
+function itemIconImg(itemId){const img=document.createElement('img');img.className='item-icon';img.src='/api/item-icon/'+itemId;img.alt='';img.loading='lazy';return img;}
+async function editCharacter(id,subTab='overview'){
+  const seq=++navSeq;
+  const [row,mapList]=await Promise.all([api('/api/admin/characters/'+id),maps.length?Promise.resolve(maps):api('/api/admin/maps').catch(()=>[])]);
+  if(seq!==navSeq)return;
+  if(!maps.length&&Array.isArray(mapList))maps=mapList;
+  selectedChar=row;
+  content.replaceChildren();
+  const head=el('div',null,'editor-head');
+  const name=el('div');
+  name.append(el('h2',selectedChar.charName+' (Lv.'+selectedChar.Lv+')'),el('p','charPropID '+id+' · เข้าล่าสุด '+date(selectedChar.glogin)+' · ออกล่าสุด '+date(selectedChar.glogout),'subtle'));
+  head.append(name,button('← กลับรายการตัวละคร',characters));
+  content.append(head);
+
+  if(selectedChar.owner&&selectedChar.owner.loginId){
+    const ob=el('div',null,'owner-banner');
+    ob.append(el('div','บัญชีเจ้าของ: '+selectedChar.owner.loginId+' (propid '+selectedChar.owner.memberPropId+') · พอยต์ระบบ Member: '+number(selectedChar.owner.pointsBalance)+' Pt'));
+    if(me.role==='owner')ob.append(button('＋ แอดพอยต์ให้ไอดี '+selectedChar.owner.loginId,()=>addPointsForm(selectedChar.owner.loginId),'primary'));
+    content.append(ob);
+  }
+
+  const subBar=el('div',null,'subtabs');
+  for(const [k,t]of [['overview','ข้อมูล / สเตตัส / วาร์ป / เปลี่ยนชื่อ'],['skills','จัดการสกิลตัวละคร'],['inventory','จัดการไอเท็ม & เสกของ (พร้อมไอคอน)']]){
+    const b=el('button',t,subTab===k?'active':'');
+    b.type='button';
+    b.addEventListener('click',()=>run(()=>editCharacter(id,k)));
+    subBar.append(b);
+  }
+  content.append(subBar);
+
+  if(subTab==='overview'){
+    content.append(el('div','ให้ออกจากเกมก่อนและรอ 30 วินาที หากยังไม่มี mapping บัญชี ต้องหยุดเซิร์ฟเวอร์ก่อนแก้ตัวละครนี้','info-box'));
+    if(me.role==='viewer')content.append(el('div','สิทธิ์ Viewer: อ่านข้อมูลได้ แต่บันทึกการเปลี่ยนไม่ได้','info-box warning'));
+    for(const [group,keys]of Object.entries(groups)){
+      const title={stats:'ค่าสถานะและเลเวล',money:'เงินตัวละครและธนาคาร'}[group],p=panel(title),f=el('form'),grid=el('div',null,'form-grid');
+      if(group==='stats')p.append(el('div','กฎเดิม SetChrValue อาจล้าง EXP เมื่อเลเวลมากกว่า 300 แม้เว็บจะไม่เรียก SP นี้ การบันทึกจากเกมเดิมยังมีผลได้','info-box warning'));
+      for(const key of keys){
+        const [fname,min,max]=fields[key];
+        grid.append(label(fname+' · '+key,key,selectedChar[key],key==='Exp'?'text':'number',key==='Exp'?{inputMode:'numeric',pattern:'[0-9]+',maxLength:19,required:true,readOnly:me.role==='viewer'}:{min:String(min),max:String(max),step:'1',required:true,readOnly:me.role==='viewer'}));
+      }
+      f.append(grid);
+      const foot=el('div',null,'form-footer'),why=reasonLabel(),save=el('button','ตรวจสอบและบันทึก','primary');
+      save.type='submit';save.disabled=me.role==='viewer';foot.append(why,save);f.append(foot);
+      f.addEventListener('submit',async e=>{
+        e.preventDefault();formBusy(f,true);
+        try{
+          const data=Object.fromEntries(new FormData(f)),reason=data.reason,values={};
+          for(const key of keys)if(String(data[key])!==String(selectedChar[key]??''))values[key]=String(data[key]);
+          if(!Object.keys(values).length)throw Error('ยังไม่มีค่าที่เปลี่ยน');
+          const rows=Object.keys(values).map(k=>[k,selectedChar[k],values[k]]);
+          if(!await review('แก้ '+selectedChar.charName+' · '+title,rows,reason))return;
+          await api('/api/admin/characters/'+id,'PATCH',{group,editToken:selectedChar.editToken,values,reason});
+          await editCharacter(id,'overview');message('บันทึก '+title+' พร้อมประวัติแล้ว',true);
+        }catch(e){message(e.message);}finally{formBusy(f,false);if(me.role==='viewer')save.disabled=true;}
+      });
+      p.append(f);content.append(p);
+    }
+
+    // Warp / Location editor using mapprop
+    const wp=panel('วาร์ปย้ายแผนที่ / แก้ตำแหน่งตัวละคร','เลือกแผนที่จาก mapprop เพื่อกรอกพิกัดอัตโนมัติ (แก้ตัวละครติดแมพหรือย้ายเมือง)');
+    const wf=el('form');
+    if(maps.length){
+      const mapRow=el('div',null,'inline-actions');mapRow.style.flexWrap='wrap';mapRow.style.marginBottom='10px';
+      const msel=el('select');msel.style.maxWidth='360px';msel.style.marginTop='0';
+      const ph=el('option','— เลือกแผนที่ปลายทางจาก mapprop —');ph.value='';msel.append(ph);
+      for(const m of maps){const o=el('option',`Map ${m.mid} · ${m.mapname||''} (city=${m.city}, ${m.px},${m.pz})`);o.value=String(m.mid);msel.append(o);}
+      const applyMap=()=>{const m=maps.find(x=>String(x.mid)===msel.value);if(!m)return;wf.elements.ccity.value=String(m.city);wf.elements.cmap.value=String(m.mid);wf.elements.x.value=String(m.logx??m.px??0);wf.elements.z.value=String(m.logz??m.pz??0);wf.elements.struct.value='0';wf.elements.layer.value='0';};
+      msel.addEventListener('change',applyMap);
+      const borbonBtn=button('รีเซ็ตพิกัดกลับเมืองบอร์บอน',()=>{const b=maps.find(x=>Number(x.mid)===1);if(b){msel.value='1';applyMap();}else{wf.elements.ccity.value='1';wf.elements.cmap.value='1';wf.elements.x.value='480';wf.elements.z.value='480';wf.elements.struct.value='0';wf.elements.layer.value='0';}});
+      mapRow.append(msel,borbonBtn);wf.append(mapRow);
+    }
+    const wgrid=el('div',null,'form-grid');
+    for(const key of ['ccity','cmap','x','z','struct','layer']){
+      const [fname,min,max]=fields[key];
+      wgrid.append(label(fname+' · '+key,key,selectedChar[key],'number',{min:String(min),max:String(max),step:'1',required:true,readOnly:me.role==='viewer'}));
+    }
+    wf.append(wgrid);
+    const wfoot=el('div',null,'form-footer'),wsave=el('button','ยืนยันวาร์ปตำแหน่ง','primary');wsave.type='submit';wsave.disabled=me.role==='viewer';
+    wfoot.append(reasonLabel(),wsave);wf.append(wfoot);
+    wf.addEventListener('submit',async e=>{
+      e.preventDefault();formBusy(wf,true);
+      try{
+        const data=Object.fromEntries(new FormData(wf)),reason=data.reason,values={};
+        for(const key of ['ccity','cmap','x','z','struct','layer'])values[key]=String(data[key]);
+        const rows=Object.keys(values).map(k=>[k,selectedChar[k],values[k]]);
+        if(!await review('วาร์ปตำแหน่ง '+selectedChar.charName,rows,reason))return;
+        await api('/api/admin/characters/'+id,'PATCH',{group:'location',editToken:selectedChar.editToken,values,reason});
+        await editCharacter(id,'overview');message('บันทึกตำแหน่งใหม่พร้อมประวัติแล้ว',true);
+      }catch(e){message(e.message);}finally{formBusy(wf,false);if(me.role==='viewer')wsave.disabled=true;}
+    });
+    wp.append(wf);content.append(wp);
+
+    // Rename character
+    const rp=panel('เปลี่ยนชื่อตัวละคร','รองรับภาษาไทยและอังกฤษ ความยาว 2–15 ตัวอักษร (อัปเดตทั้ง CharInfo และ charname_1)');
+    const rf=el('form'),rgrid=el('div',null,'form-grid two');
+    rgrid.append(label('ชื่อตัวละครใหม่','newName',selectedChar.charName,'text',{required:true,minLength:2,maxLength:15,readOnly:me.role==='viewer'}),reasonLabel());
+    rf.append(rgrid);
+    const racts=el('div',null,'actions'),rsave=el('button','เปลี่ยนชื่อตัวละคร','primary');rsave.type='submit';rsave.disabled=me.role==='viewer';
+    racts.append(rsave);rf.append(racts);
+    rf.addEventListener('submit',async e=>{
+      e.preventDefault();formBusy(rf,true);
+      try{
+        const data=Object.fromEntries(new FormData(rf)),newName=String(data.newName||'').trim();
+        if(newName===selectedChar.charName)throw Error('ชื่อใหม่ต้องต่างจากชื่อเดิม');
+        if(!await review('เปลี่ยนชื่อตัวละคร',[['charName',selectedChar.charName,newName]],data.reason))return;
+        await api('/api/admin/characters/'+id+'/rename','POST',{newName,editToken:selectedChar.editToken,reason:data.reason});
+        await editCharacter(id,'overview');message('เปลี่ยนชื่อตัวละครเป็น "'+newName+'" แล้ว',true);
+      }catch(e){message(e.message);}finally{formBusy(rf,false);if(me.role==='viewer')rsave.disabled=true;}
+    });
+    rp.append(rf);content.append(rp);
+  }
+  else if(subTab==='skills'){
+    await renderCharacterSkillsTab(id,seq);
+  }
+  else if(subTab==='inventory'){
+    await renderCharacterInventoryTab(id,seq);
+  }
+}
+
+async function renderCharacterSkillsTab(id,seq){
+  const [sk,baks]=await Promise.all([api('/api/admin/characters/'+id+'/skills'),me.role==='owner'?api('/api/admin/characters/'+id+'/packed-backups?scope=skills').catch(()=>[]):Promise.resolve([])]);
+  if(seq!==navSeq)return;
+  const ro=me.role!=='owner'||sk.gameRunning;
+  if(sk.gameRunning)content.append(el('div','เซิร์ฟเวอร์เกมกำลังทำงาน: ดูสกิลได้ แต่ต้องหยุดเกมก่อนบันทึกสกิล (เพื่อป้องกันเซิร์ฟเวอร์เซฟทับข้อมูล binary)','info-box warning'));
+  else if(me.role!=='owner')content.append(el('div','เฉพาะสิทธิ์ Owner เท่านั้นที่บันทึกการแก้ไขสกิลได้','info-box warning'));
+
+  const p=panel('จัดการสกิลตัวละคร · สายอาชีพ: '+(classNames[sk.baseSkill]||'รหัส '+sk.baseSkill),'ปรับเลเวลสกิลพื้นฐาน 8 สาย, เพิ่ม/ลดแต้มสกิลพิเศษทั้งหมด และแต้มสกิลคงเหลือ (สำรองอัตโนมัติก่อนบันทึก)');
+  const f=el('form');
+
+  const topTools=el('div',null,'inline-actions');topTools.style.flexWrap='wrap';topTools.style.marginBottom='12px';
+  const availLbl=label('แต้มสกิลคงเหลือ (skpoint)','availablePoints',sk.availablePoints,'number',{min:'0',max:'255',step:'1',readOnly:ro});
+  availLbl.style.marginTop='0';availLbl.style.maxWidth='220px';
+  const bMaxSp=button('ตั้งสกิลพิเศษทุกสกิล = เต็ม (Max)',()=>{f.querySelectorAll('[data-sp-input]').forEach(inp=>{inp.value=inp.max;});});
+  const bZeroSp=button('รีเซ็ตสกิลพิเศษทั้งหมด = 0',()=>{f.querySelectorAll('[data-sp-input]').forEach(inp=>{inp.value='0';});});
+  bMaxSp.disabled=bZeroSp.disabled=ro;
+  topTools.append(availLbl,bMaxSp,bZeroSp);
+  f.append(topTools);
+
+  f.append(el('h3','1) สกิลพื้นฐาน (Basic Skills 8 สาย)'));
+  const bgrid=el('div',null,'skill-grid');
+  for(const b of sk.basic){
+    const card=el('div',null,'skill-card');
+    const info=el('div');info.append(el('strong',b.name),el('div','Lv ปัจจุบัน: '+b.level+' · EXP: '+number(b.exp),'subtle'));
+    const sel=el('select');sel.dataset.basicName=b.name;sel.dataset.origExp=String(b.exp);sel.disabled=ro;
+    let matched=false;
+    for(const lvRow of (b.levels||[])){
+      const o=el('option','Lv '+lvRow.level+' (EXP '+number(lvRow.exp)+')');
+      o.value=String(lvRow.exp);
+      if(Number(lvRow.level)===Number(b.level)){o.selected=true;matched=true;}
+      sel.append(o);
+    }
+    if(!matched){const o=el('option','ค่าเดิม (EXP '+b.exp+')');o.value=String(b.exp);o.selected=true;sel.prepend(o);}
+    card.append(info,sel);bgrid.append(card);
+  }
+  f.append(bgrid);
+
+  const hSp=el('h3','2) สกิลพิเศษประจำสายอาชีพ ('+(sk.special?.length||0)+' สกิล)');hSp.style.marginTop='20px';
+  f.append(hSp);
+  if(!sk.special||!sk.special.length){
+    f.append(el('div','ไม่พบรายการสกิลพิเศษสำหรับสายอาชีพนี้ในฐานข้อมูล','info-box'));
+  }else{
+    const sgrid=el('div',null,'skill-grid');
+    for(const sp of sk.special){
+      const card=el('div',null,'skill-card');
+      const info=el('div');
+      info.append(el('strong','#'+sp.id+' · '+(sp.name||'Skill '+sp.id)),el('div','สูงสุด '+sp.maxPoints+' แต้ม · ต้องการสกิลพื้นฐาน Lv '+sp.needSkillLevel,'subtle'));
+      const inp=el('input');inp.type='number';inp.min='0';inp.max=String(sp.maxPoints);inp.step='1';inp.value=String(sp.points);inp.readOnly=ro;
+      inp.dataset.spInput='1';inp.dataset.spId=String(sp.id);inp.dataset.origPt=String(sp.points);
+      card.append(info,inp);sgrid.append(card);
+    }
+    f.append(sgrid);
+  }
+
+  const foot=el('div',null,'form-footer'),save=el('button','ตรวจสอบและบันทึกสกิล','primary');save.type='submit';save.disabled=ro;
+  foot.append(reasonLabel(),save);f.append(foot);
+  f.addEventListener('submit',async e=>{
+    e.preventDefault();formBusy(f,true);
+    try{
+      const reason=String(new FormData(f).get('reason')||'').trim();
+      const basicExp={},points={},diff=[];
+      f.querySelectorAll('select[data-basic-name]').forEach(sel=>{
+        if(sel.value!==sel.dataset.origExp){basicExp[sel.dataset.basicName]=sel.value;diff.push(['Basic: '+sel.dataset.basicName,sel.dataset.origExp,sel.value]);}
+      });
+      f.querySelectorAll('input[data-sp-input]').forEach(inp=>{
+        if(inp.value!==inp.dataset.origPt){points[inp.dataset.spId]=Number(inp.value);diff.push(['Special #'+inp.dataset.spId,inp.dataset.origPt,inp.value]);}
+      });
+      const apVal=Number(f.elements.availablePoints.value);
+      const availablePoints=apVal!==Number(sk.availablePoints)?apVal:null;
+      if(availablePoints!==null)diff.push(['skpoint',sk.availablePoints,availablePoints]);
+      if(!diff.length)throw Error('ยังไม่มีค่าสกิลที่เปลี่ยน');
+      if(!await review('บันทึกสกิล '+sk.name,diff,reason))return;
+      const res=await api('/api/admin/characters/'+id+'/skills','PATCH',{basicExp,points,availablePoints,editToken:sk.editToken,reason});
+      await editCharacter(id,'skills');message(res.message+' (Backup: '+res.backupId+')',true);
+    }catch(err){message(err.message);}finally{formBusy(f,false);if(ro)save.disabled=true;}
+  });
+  p.append(f);content.append(p);
+
+  if(baks.length){
+    const bp=panel('ประวัติสำรองสกิล (Packed Backups)');
+    bp.append(table(['เวลา','Backup ID','ผู้ทำ','เหตุผล','กู้คืน'],baks.slice(0,15).map(b=>[date(b.CreatedUtc),b.BackupId,b.Actor,b.Reason,button('กู้คืนชุดนี้',async()=>{
+      if(sk.gameRunning)throw Error('ต้องหยุดเซิร์ฟเวอร์เกมก่อนกู้คืน');
+      const reason=prompt('ระบุเหตุผลการกู้คืนสกิล (5–250 ตัวอักษร):','กู้คืนข้อมูลสกิลก่อนหน้า');if(!reason)return;
+      await api('/api/admin/characters/'+id+'/packed-restore','POST',{backupId:b.BackupId,editToken:sk.editToken,reason});
+      await editCharacter(id,'skills');message('กู้คืนสกิลเรียบร้อยแล้ว',true);
+    })])));
+    content.append(bp);
+  }
+}
+
+async function renderCharacterInventoryTab(id,seq){
+  const [inv,baks]=await Promise.all([api('/api/admin/characters/'+id+'/inventory'),me.role==='owner'?api('/api/admin/characters/'+id+'/packed-backups?scope=inventory').catch(()=>[]):Promise.resolve([])]);
+  if(seq!==navSeq)return;
+  const ro=me.role!=='owner'||inv.gameRunning;
+  if(inv.gameRunning)content.append(el('div','เซิร์ฟเวอร์เกมกำลังทำงาน: ดูไอเท็มได้ แต่ต้องหยุดเกมก่อนเสก/แก้/ลบไอเท็มในตัวละคร (หรือใช้ระบบเว็บมอลล์/กล่องของขวัญเพื่อส่งของขณะเปิดเซิร์ฟเวอร์)','info-box warning'));
+  else if(me.role!=='owner')content.append(el('div','เฉพาะสิทธิ์ Owner เท่านั้นที่เสกหรือแก้ไอเท็มได้','info-box warning'));
+
+  // Grant Item panel with real icon catalog search
+  const gp=panel('เสก / เพิ่มไอเท็มให้ตัวละคร (พร้อมค้นหาและรูปไอคอนจริง)','ค้นหาจากชื่อหรือ ItemID แล้วคลิกเลือกเพื่อเสกเข้ากระเป๋า (18 ช่อง) หรือคลัง/กล่อง (12 ช่อง)');
+  const searchRow=el('div',null,'toolbar');searchRow.style.margin='10px 0';
+  const sInp=el('input');sInp.placeholder='พิมพ์ชื่อไอเท็ม หรือเลข ItemID เช่น 12010, 33006';sInp.style.maxWidth='360px';
+  const sBtn=el('button','ค้นหาไอเท็ม','secondary');sBtn.type='button';
+  searchRow.append(sInp,sBtn);
+  const pickList=el('div',null,'item-picker-list');
+  gp.append(searchRow,pickList);
+
+  const gf=el('form'),ggrid=el('div',null,'form-grid');
+  const fItemId=label('รหัสไอเท็ม (ItemID)','itemId','','number',{min:'1',max:'65535',required:true,readOnly:ro});
+  const fCount=label('จำนวนชิ้น (แบ่งกองอัตโนมัติตาม maxcount)','count','1','number',{min:'1',max:'500',required:true,readOnly:ro});
+  const fDur=label('ความทนทาน (เว้นว่าง = ค่าเริ่มต้นของไอเท็ม)','durability','','number',{min:'0',max:'32767',readOnly:ro});
+  const fAreaLbl=el('label','ปลายทาง');const fArea=el('select');fArea.name='area';fArea.disabled=ro;
+  for(const [v,t]of [['inventory','กระเป๋าหลัก (18 ช่อง)'],['warehouse','คลัง / ช่องวางกล่อง (12 ช่อง)']]){const o=el('option',t);o.value=v;fArea.append(o);}
+  fAreaLbl.append(fArea);
+  ggrid.append(fItemId,fCount,fDur,fAreaLbl);
+  const gSelected=el('div','ยังไม่ได้เลือกไอเท็มจากรายการค้นหา','role-note');
+  gf.append(gSelected,ggrid);
+  const gfoot=el('div',null,'form-footer'),gsave=el('button','เสกไอเท็มเข้าตัวละคร','primary');gsave.type='submit';gsave.disabled=ro;
+  gfoot.append(reasonLabel(),gsave);gf.append(gfoot);
+  gp.append(gf);content.append(gp);
+
+  async function doSearch(){
+    pickList.replaceChildren(el('div','กำลังค้นหา…','subtle'));
+    try{
+      const rows=await api('/api/admin/items?q='+encodeURIComponent(sInp.value.trim()));
+      pickList.replaceChildren();
+      if(!rows.length){pickList.append(el('div','ไม่พบไอเท็มที่ตรงกัน','subtle'));return;}
+      for(const r of rows.slice(0,30)){
+        const row=el('div',null,'item-pick-row');
+        const info=el('div');info.style.flex='1';
+        info.append(el('strong','#'+r.ItemID+' · '+(r.ItemName||'')),el('div','maxcount: '+(r.maxcount??1)+' · durability: '+(r.durability??0)+' · catag: '+(r.catag??'-'),'subtle'));
+        const pickBtn=button('เลือกเสก',()=>{
+          fItemId.querySelector('input').value=String(r.ItemID);
+          fDur.querySelector('input').value=String(Math.trunc(Number(r.durability??0)));
+          gSelected.replaceChildren(itemIconImg(r.ItemID),el('span',' เลือกแล้ว: #'+r.ItemID+' '+r.ItemName+' (max/กอง = '+(r.maxcount??1)+')'));
+          gSelected.style.display='flex';gSelected.style.alignItems='center';gSelected.style.gap='8px';
+        },'primary');
+        pickBtn.disabled=ro;
+        row.append(itemIconImg(r.ItemID),info,pickBtn);
+        pickList.append(row);
+      }
+    }catch(err){pickList.replaceChildren(el('div',err.message,'subtle'));}
+  }
+  sBtn.addEventListener('click',()=>run(doSearch));
+  sInp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();run(doSearch);}});
+
+  gf.addEventListener('submit',async e=>{
+    e.preventDefault();formBusy(gf,true);
+    try{
+      const fd=Object.fromEntries(new FormData(gf));
+      const itemId=Number(fd.itemId),count=Number(fd.count),dur=fd.durability!==''?Number(fd.durability):null;
+      if(!await review('เสกไอเท็มให้ '+inv.name,[['ItemID', '—', itemId],['จำนวน','—',count],['ปลายทาง','—',fd.area]],fd.reason))return;
+      const res=await api('/api/admin/characters/'+id+'/inventory','POST',{operation:'grant',area:fd.area,slot:0,itemId,count,durability:dur,destinationArea:null,destinationSlot:0,editToken:inv.editToken,reason:fd.reason});
+      await editCharacter(id,'inventory');message(res.message+' (Backup: '+res.backupId+')',true);
+    }catch(err){message(err.message);}finally{formBusy(gf,false);if(ro)gsave.disabled=true;}
+  });
+
+  // Render all 4 areas with real icons
+  const areaLabels={inventory:'กระเป๋าหลัก (Inventory · 18 ช่อง)',warehouse:'คลัง / ช่องวางกล่อง (Warehouse · 12 ช่อง)',equipment:'อุปกรณ์สวมใส่ (Equipment · 9 ช่อง · อ่านอย่างเดียว)',hand:'มือ / ถือชั่วคราว (Hand · 1 ช่อง · อ่านอย่างเดียว)'};
+  for(const area of inv.areas){
+    const ap=panel(areaLabels[area.key]||area.key);
+    const grid=el('div',null,'slot-grid');
+    for(const sl of area.slots){
+      const card=el('div',null,'slot-card'+(sl.empty?'':' filled'));
+      const sh=el('div',null,'slot-head');sh.append(el('span','ช่อง #'+(sl.slot+1)),el('span',sl.empty?'ว่าง':'ID '+sl.itemId));
+      card.append(sh);
+      if(!sl.empty){
+        const si=el('div',null,'slot-item');
+        si.append(itemIconImg(sl.itemId),el('div',sl.name||('Item #'+sl.itemId),'slot-name'));
+        card.append(si,el('div','จำนวน '+sl.count+'/'+sl.maxCount+' · ทนทาน '+sl.durability,'slot-meta'));
+        if(area.writable&&!ro){
+          const acts=el('div',null,'slot-acts');
+          const bEdit=button('แก้',async()=>{
+            const newCnt=prompt('จำนวนใหม่ (1–'+sl.maxCount+'):',String(sl.count));if(newCnt===null)return;
+            const newDur=prompt('ความทนทานใหม่ (0–32767):',String(sl.durability));if(newDur===null)return;
+            const reason=prompt('เหตุผลการแก้ (5–250 ตัวอักษร):','ปรับจำนวน/ความทนทานไอเท็ม');if(!reason)return;
+            await api('/api/admin/characters/'+id+'/inventory','POST',{operation:'edit',area:area.key,slot:sl.slot,itemId:sl.itemId,count:Number(newCnt),durability:Number(newDur),destinationArea:null,destinationSlot:0,editToken:inv.editToken,reason});
+            await editCharacter(id,'inventory');message('แก้ไขไอเท็มเรียบร้อยแล้ว',true);
+          });
+          const otherArea=area.key==='inventory'?'warehouse':'inventory';
+          const bMove=button(area.key==='inventory'?'→ คลัง':'→ กระเป๋า',async()=>{
+            const targetAreaObj=inv.areas.find(a=>a.key===otherArea);
+            const free=targetAreaObj?.slots.find(x=>x.empty);
+            if(!free)throw Error('ไม่มีช่องว่างใน '+(otherArea==='warehouse'?'คลัง':'กระเป๋า'));
+            const reason=prompt('เหตุผลการย้ายช่อง (5–250 ตัวอักษร):','ย้ายไอเท็มระหว่างกระเป๋าและคลัง');if(!reason)return;
+            await api('/api/admin/characters/'+id+'/inventory','POST',{operation:'move',area:area.key,slot:sl.slot,itemId:sl.itemId,count:sl.count,durability:sl.durability,destinationArea:otherArea,destinationSlot:free.slot,editToken:inv.editToken,reason});
+            await editCharacter(id,'inventory');message('ย้ายไอเท็มแล้ว',true);
+          });
+          const bDel=button('ลบ',async()=>{
+            const reason=prompt('ยืนยันลบ '+sl.name+' ช่อง #'+(sl.slot+1)+'? ระบุเหตุผล (5–250 ตัวอักษร):','ลบไอเท็มออกจากช่อง');if(!reason)return;
+            await api('/api/admin/characters/'+id+'/inventory','POST',{operation:'delete',area:area.key,slot:sl.slot,itemId:sl.itemId,count:sl.count,durability:sl.durability,destinationArea:null,destinationSlot:0,editToken:inv.editToken,reason});
+            await editCharacter(id,'inventory');message('ลบไอเท็มแล้ว',true);
+          },'danger-button');
+          acts.append(bEdit,bMove,bDel);card.append(acts);
+        }
+      }else{
+        card.append(el('div','— ช่องว่าง —','subtle'));
+      }
+      grid.append(card);
+    }
+    ap.append(grid);content.append(ap);
+  }
+
+  if(baks.length){
+    const bp=panel('ประวัติสำรองไอเท็ม (Packed Backups)');
+    bp.append(table(['เวลา','Backup ID','ผู้ทำ','เหตุผล','กู้คืน'],baks.slice(0,15).map(b=>[date(b.CreatedUtc),b.BackupId,b.Actor,b.Reason,button('กู้คืนชุดนี้',async()=>{
+      if(inv.gameRunning)throw Error('ต้องหยุดเซิร์ฟเวอร์เกมก่อนกู้คืน');
+      const reason=prompt('ระบุเหตุผลการกู้คืนไอเท็ม (5–250 ตัวอักษร):','กู้คืนไอเท็มก่อนหน้า');if(!reason)return;
+      await api('/api/admin/characters/'+id+'/packed-restore','POST',{backupId:b.BackupId,editToken:inv.editToken,reason});
+      await editCharacter(id,'inventory');message('กู้คืนไอเท็มเรียบร้อยแล้ว',true);
+    })])));
+    content.append(bp);
+  }
+}
 async function gmPage(){const seq=navSeq,rows=await api('/api/admin/gms');if(seq!==navSeq)return;gms=rows;const p=panel('GM ในเกม'),top=el('div',null,'section-title');top.append(el('h3','บัญชีและสิทธิ์ดั้งเดิม'),button('＋ สร้าง GM',()=>gmForm(),'primary'));p.append(top);if(status.gameRunning)p.append(el('div','เกมกำลังทำงาน: ดูข้อมูลได้ แต่ต้องหยุดเกมก่อนสร้าง แก้ หรือลบ GM และเปิดใหม่หลังบันทึก','info-box warning'));p.append(el('p','ค่ารหัส ac_1..ac_5 จะแสดงตามฐานเดิม การสร้างบัญชีใหม่ต้องคัดจาก GM ต้นแบบ จึงไม่เปิดให้เดารหัสสิทธิ์','role-note'));
 p.append(table(['รหัส GM','ชื่อบัญชี','IP / พอร์ตเดิม','ac_1..5','จัดการ'],gms.map(g=>{const actions=el('div',null,'inline-actions'),edit=button('แก้ไข',()=>gmForm(g)),del=button('ลบ',async()=>{const reason=prompt('เหตุผลในการลบบัญชี GM (5–250 ตัว)');if(!reason)return;if(!await review('ลบ GM '+g.mlogin_id,[['บัญชี GM',g.mlogin_id,'ลบบัญชี']],reason))return;await api('/api/admin/gms/'+g.mpropid,'DELETE',{login:g.mlogin_id,password:null,templateId:0,editToken:g.editToken,reason});await gmPage();message('ลบ GM และบันทึกประวัติแล้ว',true);},'danger-button');edit.disabled=del.disabled=status.gameRunning;actions.append(edit,del);return[g.mpropid,g.mlogin_id,(g.ip??'')+' / '+(g.port??''),[g.ac_1,g.ac_2,g.ac_3,g.ac_4,g.ac_5].join(' / '),actions];})));content.replaceChildren(p);}
 function gmForm(g){if(status.gameRunning)throw Error('หยุดเซิร์ฟเวอร์เกมก่อนเปลี่ยนบัญชี GM');const p=panel(g?'แก้บัญชี GM':'สร้าง GM จากต้นแบบ'),f=el('form'),grid=el('div',null,'form-grid two');grid.append(label('ชื่อบัญชี GM','login',g?.mlogin_id??'','text',{required:true,minLength:3,maxLength:15,pattern:'[A-Za-z0-9_]{3,15}',autocomplete:'off'}),label(g?'รหัสใหม่ (เว้นว่างเพื่อใช้เดิม)':'รหัสผ่าน GM','password','','password',{required:!g,minLength:6,maxLength:15,autocomplete:'new-password'}));f.append(grid);if(!g){const l=el('label','คัดสิทธิ์จาก GM ต้นแบบ'),sel=el('select');sel.name='templateId';sel.required=true;for(const row of gms){const o=el('option',row.mpropid+' · '+row.mlogin_id);o.value=row.mpropid;sel.append(o);}l.append(sel);f.append(l);if(!gms.length)f.append(el('div','ยังไม่มี GM ต้นแบบ เว็บจะไม่เดาค่าสิทธิ์ กรุณาตรวจข้อมูลเซิร์ฟเวอร์ก่อน','info-box warning'));}f.append(reasonLabel());const actions=el('div',null,'actions'),save=el('button','ตรวจสอบก่อนบันทึก','primary');save.type='submit';save.disabled=!g&&!gms.length;actions.append(button('ยกเลิก',gmPage,'secondary'),save);f.append(actions);f.addEventListener('submit',async e=>{e.preventDefault();formBusy(f,true);try{const data=Object.fromEntries(new FormData(f));if(!await review(g?'แก้บัญชี GM':'สร้างบัญชี GM',[['ชื่อ',g?.mlogin_id??'บัญชีใหม่',data.login],['รหัสผ่าน','ปกปิด',data.password?'ตั้งรหัสใหม่':'คงเดิม'],['สิทธิ์',g?'คงเดิม':'คัดจากต้นแบบ',g?'คงเดิม':data.templateId]],data.reason))return;await api('/api/admin/gms'+(g?'/'+g.mpropid:''),g?'PATCH':'POST',{...data,templateId:Number(data.templateId??0),editToken:g?.editToken??null});await gmPage();message('บันทึก GM แล้ว เปิดเซิร์ฟเวอร์ใหม่เพื่อโหลดบัญชี',true);}catch(e){message(e.message);}finally{formBusy(f,false);}});p.append(f);content.replaceChildren(p);}

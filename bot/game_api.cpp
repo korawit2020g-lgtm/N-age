@@ -6,6 +6,7 @@
 #include <cstring>
 #include <algorithm>
 #include <mutex>
+#include <unordered_map>
 
 #pragma comment(lib, "winmm.lib")
 
@@ -937,6 +938,200 @@ void StabilizeServerPingChallenge() {
         }
         s_lastPaddedStart = startTick;
         s_paddedCurrent = true;
+    }
+}
+
+namespace {
+
+bool g_findItemPatched = false;
+uint8_t g_origFindItemBytes[6] = {};
+
+bool g_boxTooltipPatched = false;
+uint8_t g_origBoxTooltipBytes[24] = {};
+
+uintptr_t g_itemIdMapTablePtr = 0;
+uint32_t g_itemIdMapCount = 0;
+std::unordered_map<uint16_t, int> g_itemIdToIndexMap;
+std::mutex g_itemMapMutex;
+
+uintptr_t g_syncedMaxCountTablePtr = 0;
+
+bool PatchCodeBytes(uintptr_t targetVa, const uint8_t* newBytes, size_t len) {
+    DWORD oldProt = 0;
+    if (!VirtualProtect(reinterpret_cast<void*>(targetVa), len, PAGE_EXECUTE_READWRITE, &oldProt)) {
+        return false;
+    }
+    std::memcpy(reinterpret_cast<void*>(targetVa), newBytes, len);
+    DWORD dummy = 0;
+    VirtualProtect(reinterpret_cast<void*>(targetVa), len, oldProt, &dummy);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(targetVa), len);
+    return true;
+}
+
+int LookupExactItemIndex(uint32_t itemId) {
+    if (itemId == 0 || itemId > 65535) return -1;
+    uintptr_t tablePtr = 0;
+    uint32_t totalCount = 0;
+    if (!SafeRead<uintptr_t>(addr::ITEM_TABLE_PTR, tablePtr) || tablePtr < 0x10000) return -1;
+    if (!SafeRead<uint32_t>(addr::ITEM_TABLE_COUNT, totalCount) || totalCount == 0 || totalCount > 65535) return -1;
+
+    // Fast path: replicate client page table lookup with strict bounds + ID verification
+    uint32_t page = itemId / 500;
+    uint32_t rem = itemId % 500;
+    if (page < 200) {
+        uint16_t base = 0xFFFF;
+        if (SafeRead<uint16_t>(addr::ITEM_PAGE_TABLE + page * 2, base) && base != 0xFFFF) {
+            int idx = static_cast<int>(base) + static_cast<int>(rem) - 1;
+            if (idx >= 0 && static_cast<uint32_t>(idx) < totalCount) {
+                uint16_t foundId = 0;
+                if (SafeRead<uint16_t>(tablePtr + static_cast<uintptr_t>(idx) * 0x160, foundId) &&
+                    foundId == static_cast<uint16_t>(itemId)) {
+                    return idx;
+                }
+            }
+        }
+    }
+
+    // Slow path: cached exact lookup table built lazily from g_ItemTable
+    std::lock_guard<std::mutex> lock(g_itemMapMutex);
+    if (g_itemIdMapTablePtr != tablePtr || g_itemIdMapCount != totalCount) {
+        g_itemIdToIndexMap.clear();
+        g_itemIdToIndexMap.reserve(totalCount);
+        for (uint32_t i = 0; i < totalCount; ++i) {
+            uint16_t entryId = 0;
+            if (SafeRead<uint16_t>(tablePtr + static_cast<uintptr_t>(i) * 0x160, entryId) && entryId != 0) {
+                g_itemIdToIndexMap.emplace(entryId, static_cast<int>(i));
+            }
+        }
+        g_itemIdMapTablePtr = tablePtr;
+        g_itemIdMapCount = totalCount;
+    }
+
+    auto it = g_itemIdToIndexMap.find(static_cast<uint16_t>(itemId));
+    return (it != g_itemIdToIndexMap.end()) ? it->second : -1;
+}
+
+int __cdecl SafeFindItemTableIndex(uint32_t itemId) {
+    int idx = LookupExactItemIndex(itemId);
+    // All 112 native callers index g_ItemTable[eax] without bounds checking.
+    // Returning 0 for missing IDs (e.g. server items 19913 / 20xxx absent from EXE table)
+    // prevents 0xC0000005 out-of-bounds access across the entire client.
+    return (idx >= 0) ? idx : 0;
+}
+
+const char* __cdecl SafeResolveBoxInnerName(uint32_t innerItemId) {
+    int idx = LookupExactItemIndex(innerItemId);
+    if (idx >= 0) {
+        uintptr_t tablePtr = 0;
+        uintptr_t namePtr = 0;
+        if (SafeRead<uintptr_t>(addr::ITEM_TABLE_PTR, tablePtr) && tablePtr >= 0x10000 &&
+            SafeRead<uintptr_t>(tablePtr + static_cast<uintptr_t>(idx) * 0x160 + 4, namePtr) &&
+            namePtr >= 0x10000) {
+            char probe = 0;
+            if (SafeRead<char>(namePtr, probe)) {
+                return reinterpret_cast<const char*>(namePtr);
+            }
+        }
+    }
+
+    static char s_fallbackRing[8][48] = {};
+    static volatile LONG s_ringIdx = 0;
+    LONG slot = (InterlockedIncrement(&s_ringIdx) & 7);
+    if (innerItemId > 0) {
+        std::snprintf(s_fallbackRing[slot], sizeof(s_fallbackRing[slot]), "Item #%u", innerItemId);
+    } else {
+        std::snprintf(s_fallbackRing[slot], sizeof(s_fallbackRing[slot]), "Empty");
+    }
+    return s_fallbackRing[slot];
+}
+
+} // namespace
+
+void InstallClientStabilityPatches() {
+    if (!IsClientSupported()) return;
+
+    // 1. Guard FindItemTableIndex (0x00454DD0) against OOB 0xFFFF page-table returns
+    if (!g_findItemPatched) {
+        static const uint8_t kExpectedFind[6] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x4C };
+        if (SafeMatchBytes(addr::FN_FIND_ITEM_TBL_IDX, kExpectedFind, sizeof(kExpectedFind))) {
+            std::memcpy(g_origFindItemBytes, kExpectedFind, sizeof(kExpectedFind));
+            uint8_t patch[6] = { 0xE9, 0, 0, 0, 0, 0x90 };
+            int32_t rel = static_cast<int32_t>(
+                reinterpret_cast<uintptr_t>(&SafeFindItemTableIndex) - (addr::FN_FIND_ITEM_TBL_IDX + 5));
+            std::memcpy(patch + 1, &rel, sizeof(rel));
+            if (PatchCodeBytes(addr::FN_FIND_ITEM_TBL_IDX, patch, sizeof(patch))) {
+                g_findItemPatched = true;
+                BotLog("Installed SafeFindItemTableIndex guard @ 0x%08X", addr::FN_FIND_ITEM_TBL_IDX);
+            }
+        } else {
+            BotLog("WARN: FindItemTableIndex prologue mismatch; skipping patch");
+        }
+    }
+
+    // 2. Guard Inventory Box Tooltip inner item name lookup (0x004CC0DE..0x004CC0F5)
+    // Prevents 0xC0000005 crash at 0x004CC0F2 & 0x00636403 when hovering boxes containing
+    // server-side item IDs (e.g. 19913, 20xxx) absent from the EXE's 18,710-item table.
+    if (!g_boxTooltipPatched) {
+        static const uint8_t kExpectedBox[24] = {
+            0xE8, 0xED, 0x8C, 0xF8, 0xFF,       // call 0x00454DD0
+            0x83, 0xC4, 0x04,                   // add esp, 4
+            0x69, 0xC0, 0x60, 0x01, 0x00, 0x00, // imul eax, eax, 0x160
+            0x8B, 0x0D, 0x6C, 0x37, 0x7A, 0x02, // mov ecx, [0x027A376C]
+            0x8B, 0x54, 0x01, 0x04              // mov edx, [ecx+eax+4]
+        };
+        if (SafeMatchBytes(addr::BOX_TOOLTIP_INNER_LOC, kExpectedBox, sizeof(kExpectedBox))) {
+            std::memcpy(g_origBoxTooltipBytes, kExpectedBox, sizeof(kExpectedBox));
+            uint8_t patch[24];
+            std::memset(patch, 0x90, sizeof(patch));
+            patch[0] = 0xE8; // call SafeResolveBoxInnerName
+            int32_t rel = static_cast<int32_t>(
+                reinterpret_cast<uintptr_t>(&SafeResolveBoxInnerName) - (addr::BOX_TOOLTIP_INNER_LOC + 5));
+            std::memcpy(patch + 1, &rel, sizeof(rel));
+            patch[5] = 0x83; patch[6] = 0xC4; patch[7] = 0x04; // add esp, 4
+            patch[8] = 0x89; patch[9] = 0xC2;                  // mov edx, eax
+            if (PatchCodeBytes(addr::BOX_TOOLTIP_INNER_LOC, patch, sizeof(patch))) {
+                g_boxTooltipPatched = true;
+                BotLog("Installed SafeResolveBoxInnerName guard @ 0x%08X", addr::BOX_TOOLTIP_INNER_LOC);
+            }
+        } else {
+            BotLog("WARN: BoxTooltip bytes mismatch; skipping patch");
+        }
+    }
+
+    SyncStackableItemMaxCount();
+}
+
+void RemoveClientStabilityPatches() {
+    if (g_boxTooltipPatched) {
+        PatchCodeBytes(addr::BOX_TOOLTIP_INNER_LOC, g_origBoxTooltipBytes, sizeof(g_origBoxTooltipBytes));
+        g_boxTooltipPatched = false;
+    }
+    if (g_findItemPatched) {
+        PatchCodeBytes(addr::FN_FIND_ITEM_TBL_IDX, g_origFindItemBytes, sizeof(g_origFindItemBytes));
+        g_findItemPatched = false;
+    }
+}
+
+void SyncStackableItemMaxCount() {
+    uintptr_t tablePtr = 0;
+    uint32_t totalCount = 0;
+    if (!SafeRead<uintptr_t>(addr::ITEM_TABLE_PTR, tablePtr) || tablePtr < 0x10000) return;
+    if (g_syncedMaxCountTablePtr == tablePtr) return;
+    if (!SafeRead<uint32_t>(addr::ITEM_TABLE_COUNT, totalCount) || totalCount == 0 || totalCount > 65535) return;
+
+    int upgraded = 0;
+    for (uint32_t i = 0; i < totalCount; ++i) {
+        uintptr_t entry = tablePtr + static_cast<uintptr_t>(i) * 0x160;
+        uint8_t curMax = 0;
+        if (SafeRead<uint8_t>(entry + 0xB0, curMax) && curMax >= 2 && curMax < 255) {
+            if (SafeWrite<uint8_t>(entry + 0xB0, static_cast<uint8_t>(255))) {
+                ++upgraded;
+            }
+        }
+    }
+    g_syncedMaxCountTablePtr = tablePtr;
+    if (upgraded > 0) {
+        BotLog("Synced client stackable item maxCount -> 255 (%d items)", upgraded);
     }
 }
 

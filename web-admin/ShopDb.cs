@@ -17,6 +17,9 @@ public sealed record MemberLoginRequest(string Login, string Password);
 public sealed record TopupReviewRequest(bool Approve, string Reason);
 public sealed record DeliverInboxRequest(int CharPropId);
 public sealed record BuyMallRequest(int Quantity = 1);
+public sealed record InGameShopBuyRequest(int MallId, int Quantity = 1);
+public sealed record InGameShopDeliverRequest(long InboxId, int CharPropId);
+public sealed record RenameCharacterRequest(string NewName, string EditToken, string Reason);
 public sealed record WalletAdjustRequest(string LoginId, int DeltaPoints, int AddTopupBaht, string Reason);
 public sealed record ShopSettingsUpdate(
     string PromptPayNumber,
@@ -1028,5 +1031,83 @@ public sealed partial class Db
             tx.Commit();
         }
         catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task<object> GetPublicMallCatalog()
+    {
+        using var c = await Open();
+        using var mq = Cmd(c, $"SELECT MallId,Category,Title,Description,Badge,PricePoints,ItemsJson,StockLimit,SoldCount,SortOrder FROM {W}MallItems WHERE Enabled=1 ORDER BY SortOrder,MallId");
+        var rows = await Rows(mq);
+        var items = new List<object>(rows.Count);
+        foreach (var r in rows)
+        {
+            List<BundleItem> bundle = [];
+            try { bundle = JsonSerializer.Deserialize<List<BundleItem>>(r["ItemsJson"]?.ToString() ?? "[]", ShopJsonOpts) ?? []; } catch { }
+            int? stock = r["StockLimit"] == null ? null : Convert.ToInt32(r["StockLimit"]);
+            int sold = Convert.ToInt32(r["SoldCount"]);
+            int? remaining = stock == null ? null : Math.Max(0, stock.Value - sold);
+            int primaryItemId = bundle.Count > 0 ? bundle[0].ItemId : 0;
+            items.Add(new
+            {
+                mallId = Convert.ToInt32(r["MallId"]),
+                category = r["Category"]?.ToString() ?? "utility",
+                title = r["Title"]?.ToString() ?? "",
+                description = r["Description"]?.ToString() ?? "",
+                badge = r["Badge"]?.ToString() ?? "",
+                pricePoints = Convert.ToInt32(r["PricePoints"]),
+                stockLimit = stock,
+                soldCount = sold,
+                remaining,
+                primaryItemId,
+                items = bundle.Select(b => new { itemId = b.ItemId, count = b.Count, label = b.Label ?? "" })
+            });
+        }
+        return new { items };
+    }
+
+    public async Task<object> GetInGameShopPlayerState(int memberPropId, string loginId)
+    {
+        using var c = await Open();
+        using (var tx = c.BeginTransaction(IsolationLevel.Serializable))
+        {
+            await EnsureWallet(c, tx, memberPropId, loginId);
+            tx.Commit();
+        }
+        using var wq = Cmd(c, $"SELECT PointsBalance,TotalTopupBaht,SeasonTopupBaht FROM {W}PlayerWallets WHERE MemberPropId=@id", null, P("@id", memberPropId, SqlDbType.Int));
+        var wRows = await Rows(wq);
+        int pointsBalance = wRows.Count == 1 ? Convert.ToInt32(wRows[0]["PointsBalance"]) : 0;
+        int totalTopupBaht = wRows.Count == 1 ? Convert.ToInt32(wRows[0]["TotalTopupBaht"]) : 0;
+
+        using var cq = Cmd(c, $"SELECT c.charPropID, c.charName, c.Lv FROM {M}charname_1 m JOIN {G}CharInfo c ON c.charPropID=m.charpropid WHERE m.propid=@id AND c.used=1 ORDER BY c.charPropID", null, P("@id", memberPropId, SqlDbType.Int));
+        var charRows = await Rows(cq);
+        var characters = charRows.Select(r => new
+        {
+            charPropId = Convert.ToInt32(r["charPropID"]),
+            charName = r["charName"]?.ToString()?.Trim() ?? "",
+            lv = Convert.ToInt32(r["Lv"])
+        }).ToList();
+
+        using var iq = Cmd(c, $"SELECT TOP 30 InboxId,Title,ItemsJson,Status,TargetCharName FROM {W}PlayerInbox WHERE MemberPropId=@id ORDER BY CASE WHEN Status='pending' THEN 0 ELSE 1 END, InboxId DESC", null, P("@id", memberPropId, SqlDbType.Int));
+        var inbRows = await Rows(iq);
+        var inbox = inbRows.Select(r =>
+        {
+            int primaryItemId = 0;
+            try
+            {
+                var bl = JsonSerializer.Deserialize<List<BundleItem>>(r["ItemsJson"]?.ToString() ?? "[]", ShopJsonOpts);
+                if (bl != null && bl.Count > 0) primaryItemId = bl[0].ItemId;
+            }
+            catch { }
+            return new
+            {
+                inboxId = Convert.ToInt64(r["InboxId"]),
+                title = r["Title"]?.ToString() ?? "",
+                status = r["Status"]?.ToString() ?? "pending",
+                targetCharName = r["TargetCharName"]?.ToString() ?? "",
+                primaryItemId
+            };
+        }).ToList();
+
+        return new { propId = memberPropId, loginId, pointsBalance, totalTopupBaht, characters, inbox };
     }
 }

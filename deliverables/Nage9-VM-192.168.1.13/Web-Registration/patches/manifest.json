@@ -1,38 +1,50 @@
 {
-    "version":  "2026.12.17.1706",
-    "generatedUtc":  "2026-12-17T10:06:06.7701136Z",
-    "fileCount":  5,
-    "totalBytes":  349610524,
+    "version":  "2026.12.17.2213",
+    "generatedUtc":  "2026-12-17T15:13:10.7777495Z",
+    "fileCount":  7,
+    "totalBytes":  349860104,
     "files":  [
                   {
+                      "path":  "chatact.msg",
+                      "sha256":  "38a345dd5de846d03cf8eb956ea5b7bea02e73cf50b168b1aa477cb52da904f7",
+                      "size":  1734,
+                      "url":  "https://192.168.1.13:8443/patch/files/chatact.msg"
+                  },
+                  {
                       "path":  "ijl11.dll",
-                      "sha256":  "6ed1b33a6e7001cf85bfcb70367686547d16ff21b801ebb22c79bf2af56bb4a3",
-                      "size":  305152,
-                      "url":  "/patch/files/ijl11.dll"
+                      "sha256":  "695e6bdf67d4714068780e2f904f7f8dae09c53ad06be0f6c13b7d9df8e0b264",
+                      "size":  477184,
+                      "url":  "https://192.168.1.13:8443/patch/files/ijl11.dll"
                   },
                   {
                       "path":  "ijl11_orig.dll",
                       "sha256":  "5a0b1c4e5d91fd67a1ad23e5ce869899b79a7282cb6e5533dc5c074eb59306ec",
                       "size":  180224,
-                      "url":  "/patch/files/ijl11_orig.dll"
+                      "url":  "https://192.168.1.13:8443/patch/files/ijl11_orig.dll"
+                  },
+                  {
+                      "path":  "MSGFILE.msg",
+                      "sha256":  "716a5aa4b6b48664c650537a5ae3890d25ecb342c392ddc6b2531f517ad14e23",
+                      "size":  75814,
+                      "url":  "https://192.168.1.13:8443/patch/files/MSGFILE.msg"
                   },
                   {
                       "path":  "Nage9-Launcher.exe",
                       "sha256":  "e9dcf3f73712e7f8e0126e8e0bb9381bcb69854353340f4425154b3dbe494e84",
                       "size":  116869292,
-                      "url":  "/patch/files/Nage9-Launcher.exe"
+                      "url":  "https://192.168.1.13:8443/patch/files/Nage9-Launcher.exe"
                   },
                   {
                       "path":  "Nage9-Offline-Shop.exe",
                       "sha256":  "481994e4558fb4f82ff019a4c2dd0cee5f08cf4956a021d5be0736395ed59cc7",
                       "size":  116156612,
-                      "url":  "/patch/files/Nage9-Offline-Shop.exe"
+                      "url":  "https://192.168.1.13:8443/patch/files/Nage9-Offline-Shop.exe"
                   },
                   {
                       "path":  "Nage9-Register.exe",
                       "sha256":  "e732c19683e15040197cd44444b00c4eba60d15abff9f4c6f814467de58f1903",
                       "size":  116099244,
-                      "url":  "/patch/files/Nage9-Register.exe"
+                      "url":  "https://192.168.1.13:8443/patch/files/Nage9-Register.exe"
                   }
               ]
 }

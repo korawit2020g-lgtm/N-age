@@ -10,6 +10,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http.Features;
 
 namespace NageWeb;
@@ -371,7 +372,70 @@ public static class ShopWebApi
     {
         var storage = app.Services.GetRequiredService<ShopStorage>();
         var icons = app.Services.GetRequiredService<ItemIconService>();
+        var tokenProtector = app.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("NageWeb.InGameShopToken.v1");
         var pagesRoot = Path.Combine(AppContext.BaseDirectory, "pages");
+
+        string IssueShopToken(int propId, string loginId, string stamp)
+        {
+            long exp = DateTimeOffset.UtcNow.AddHours(12).ToUnixTimeSeconds();
+            var json = JsonSerializer.Serialize(new { p = propId, l = loginId, s = stamp, e = exp });
+            return tokenProtector.Protect(json);
+        }
+
+        async Task<(int PropId, string LoginId)> VerifyShopToken(HttpContext c)
+        {
+            var raw = c.Request.Headers["X-Shop-Token"].ToString();
+            if (string.IsNullOrWhiteSpace(raw)) throw new ApiError(401, "กรุณาเข้าสู่ระบบร้านค้าก่อน");
+            try
+            {
+                var json = tokenProtector.Unprotect(raw);
+                using var doc = JsonDocument.Parse(json);
+                var root = doc.RootElement;
+                int propId = root.GetProperty("p").GetInt32();
+                string loginId = root.GetProperty("l").GetString() ?? "";
+                string stamp = root.GetProperty("s").GetString() ?? "";
+                long exp = root.GetProperty("e").GetInt64();
+                if (exp < DateTimeOffset.UtcNow.ToUnixTimeSeconds() || string.IsNullOrWhiteSpace(loginId) || string.IsNullOrWhiteSpace(stamp))
+                    throw new ApiError(401, "เซสชันร้านค้าหมดอายุ กรุณาเข้าสู่ระบบใหม่");
+                var liveStamp = await db.GetPlayerSessionStamp(propId);
+                if (string.IsNullOrEmpty(liveStamp) || !string.Equals(liveStamp, stamp, StringComparison.Ordinal))
+                    throw new ApiError(401, "เซสชันร้านค้าถูกยกเลิก กรุณาเข้าสู่ระบบใหม่");
+                return (propId, loginId);
+            }
+            catch (ApiError) { throw; }
+            catch { throw new ApiError(401, "โทเคนร้านค้าไม่ถูกต้อง กรุณาเข้าสู่ระบบใหม่"); }
+        }
+
+        // In-Game Point Shop API (WinHTTP / Native Client Overlay)
+        app.MapGet("/api/ingame-shop/catalog", async () => Results.Ok(await db.GetPublicMallCatalog()))
+           .RequireRateLimiting("read");
+
+        app.MapPost("/api/ingame-shop/login", async (MemberLoginRequest r) =>
+        {
+            var (propId, loginId, stamp) = await db.VerifyPlayerLogin(r.Login, r.Password);
+            var token = IssueShopToken(propId, loginId, stamp);
+            var state = await db.GetInGameShopPlayerState(propId, loginId);
+            return Results.Ok(new { token, state, message = "เข้าสู่ระบบร้านค้าแล้ว" });
+        }).RequireRateLimiting("login");
+
+        app.MapGet("/api/ingame-shop/me", async (HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            return Results.Ok(await db.GetInGameShopPlayerState(propId, loginId));
+        }).RequireRateLimiting("read");
+
+        app.MapPost("/api/ingame-shop/buy", async (InGameShopBuyRequest r, HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            return Results.Ok(await db.BuyMallItem(propId, loginId, r.MallId, r.Quantity));
+        }).RequireRateLimiting("write");
+
+        app.MapPost("/api/ingame-shop/deliver", async (InGameShopDeliverRequest r, HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            var ip = c.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            return Results.Ok(await db.DeliverInboxToWarehouse(propId, loginId, r.InboxId, r.CharPropId, ip));
+        }).RequireRateLimiting("deliver");
 
         // Real in-game item icon PNG endpoint (cached in memory + browser)
         app.MapGet("/api/item-icon/{itemId:int}", async (int itemId, HttpContext c) =>

@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>web_admin</RootNamespace>
     <AssemblyName>Nage9WebAdmin</AssemblyName>
-    <Version>2.3.1</Version>
+    <Version>2.4.0</Version>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <NoWarn>$(NoWarn);CS0618</NoWarn>
   </PropertyGroup>

@@ -20,9 +20,9 @@ $outDll = Join-Path $outDir 'ijl11.dll'
 $cmd = @"
 call "$vcvars" >nul
 cd /d "$botDir"
-cl.exe /nologo /O2 /MT /EHsc /W3 /GS /guard:cf /D_CRT_SECURE_NO_WARNINGS /DUNICODE /D_UNICODE /utf-8 /LD ^
-  dllmain.cpp game_api.cpp bot_config.cpp bot_engine.cpp bot_ui.cpp ^
-  /Fe:"$outDll" /Fo:"$outDir\\" /link /DEF:"$botDir\ijl11_proxy.def" /DYNAMICBASE /NXCOMPAT /SAFESEH user32.lib gdi32.lib comctl32.lib bcrypt.lib
+cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W3 /GS /guard:cf /D_CRT_SECURE_NO_WARNINGS /DUNICODE /D_UNICODE /utf-8 /LD ^
+  dllmain.cpp game_api.cpp bot_config.cpp bot_engine.cpp bot_ui.cpp shop_ui.cpp ^
+  /Fe:"$outDll" /Fo:"$outDir\\" /link /DEF:"$botDir\ijl11_proxy.def" /DYNAMICBASE /NXCOMPAT /SAFESEH user32.lib gdi32.lib comctl32.lib bcrypt.lib winhttp.lib gdiplus.lib ole32.lib
 "@
 
 Write-Host "Building 32-bit ijl11.dll (N-Age 9.0 Auto-Bot)..." -ForegroundColor Cyan

@@ -6,6 +6,7 @@
 #include "game_api.h"
 #include "bot_engine.h"
 #include "bot_ui.h"
+#include "shop_ui.h"
 
 #pragma comment(lib, "bcrypt.lib")
 
@@ -111,7 +112,9 @@ void TeardownOnGameThread(HWND hwnd) {
     if (InterlockedExchange(&g_shuttingDown, 1) != 0) return;
     KillTimer(hwnd, BOT_TIMER_ID);
     nage::GetBotEngine().Stop(L"กำลังปิดเกม");
+    nage::GetShopUI().Shutdown();
     nage::GetBotUI().Shutdown();
+    nage::RemoveClientStabilityPatches();
     WNDPROC orig = ExchangeOrigWndProcAtomic(nullptr);
     if (orig && hwnd && IsWindow(hwnd)) {
         SetWindowLongPtrA(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(orig));
@@ -124,9 +127,11 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     case WM_BOT_INIT: {
         WPARAM expected = g_initNonce;
         if (expected != 0 && wp == expected && InterlockedCompareExchange(&g_botInited, 1, 0) == 0) {
+            nage::InstallClientStabilityPatches();
             nage::GetBotUI().Init(hwnd);
+            nage::GetShopUI().Init(hwnd);
             SetTimer(hwnd, BOT_TIMER_ID, 200, nullptr);
-            nage::BotLog("Auto-Bot v2.0 initialized on game main thread (HWND=%p).", hwnd);
+            nage::BotLog("Auto-Bot v2.0 + In-Game Shop initialized on game main thread (HWND=%p).", hwnd);
         }
         return 0;
     }
@@ -162,6 +167,11 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             return reinterpret_cast<LRESULT>(nage::GetBotUI().GetPanelHwnd());
         case 11:
             return reinterpret_cast<LRESULT>(nage::GetBotUI().GetHudHwnd());
+        case 12:
+            nage::GetShopUI().SetVisible(lp != 0);
+            return 1;
+        case 13:
+            return reinterpret_cast<LRESULT>(nage::GetShopUI().GetHwnd());
         }
         return 0;
 #endif
@@ -170,6 +180,7 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         if (wp == BOT_TIMER_ID) {
             nage::GetBotEngine().TickOnMainThread();
             nage::GetBotUI().OnTimerTick();
+            nage::GetShopUI().OnTimerTick();
             return 0;
         }
         break;
@@ -178,6 +189,7 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     case WM_SIZE:
     case WM_ACTIVATE:
         nage::GetBotUI().OnGameWindowMoved();
+        nage::GetShopUI().OnGameWindowMoved();
         break;
 
     case WM_KEYDOWN:
@@ -185,6 +197,10 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             if (wp == VK_F9) {
                 nage::GetBotEngine().Toggle();
                 nage::GetBotUI().RefreshFromEngine();
+                return 0;
+            }
+            if (wp == VK_F10) {
+                nage::GetShopUI().Toggle();
                 return 0;
             }
             if (wp == VK_HOME) {

@@ -24,12 +24,13 @@ GRANT SELECT ON dbo.chr_log_info(propid,id_loginid,id_passwd,sta_num,id_eday,typ
 GRANT EXECUTE ON dbo.sp_member_regist TO [NageWebApp];
 GRANT EXECUTE ON dbo.sp_member_regist2 TO [NageWebApp];
 GRANT SELECT ON dbo.LoginTable(propid) TO [NageWebApp];
-GRANT SELECT ON dbo.charname_1(propid,charpropid) TO [NageWebApp];
+GRANT SELECT ON dbo.charname_1(propid,charpropid,charname) TO [NageWebApp];
+GRANT UPDATE ON dbo.charname_1(charname) TO [NageWebApp];
 USE [NAGE];
 IF USER_ID(N'NageWebApp') IS NULL CREATE USER [NageWebApp] FOR LOGIN [NT SERVICE\Nage9WebAdmin];
 GRANT CONNECT TO [NageWebApp];
 GRANT SELECT ON dbo.CharInfo(charPropID,charName,used,Lv,Exp,ecLv,ecExp,HP,SP,STM,Str,Dex,Esp,Spt,Int,money,bankmoney,lvpoint,skpoint,ccity,cmap,x,z,struct,layer,glogin,glogout) TO [NageWebApp];
-REVOKE UPDATE ON dbo.CharInfo(ccity,cmap,x,z,struct,layer) FROM [NageWebApp];
+GRANT UPDATE ON dbo.CharInfo(charName,ccity,cmap,x,z,struct,layer) TO [NageWebApp];
 GRANT UPDATE ON dbo.CharInfo(Lv,Exp,ecLv,ecExp,HP,SP,STM,Str,Dex,Esp,Spt,Int,money,bankmoney,lvpoint,skpoint) TO [NageWebApp];
 DENY EXECUTE ON dbo.SetChrValue TO [NageWebApp];
 GRANT SELECT ON dbo.manage(mindex,mpropid,mlogin_id,ip,port,ac_1,ac_2,ac_3,ac_4,ac_5) TO [NageWebApp];

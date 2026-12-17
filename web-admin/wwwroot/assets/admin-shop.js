@@ -140,12 +140,13 @@
     });
 
     // Mall table
+    const catNames = { fashion_set: 'แฟชั่นเซ็ต', fashion_head: 'ประดับ/หมวก', vehicle: 'พาหนะ', utility: 'ช่วยเล่น', rare: 'ของแรร์' };
     const mb = $('#admin-mall-table tbody');
     mb.replaceChildren();
     (d.mall || []).forEach((m) => {
       const tr = el('tr');
       tr.appendChild(el('td', '', m.MallId));
-      tr.appendChild(el('td', '', m.Category));
+      tr.appendChild(el('td', '', catNames[m.Category] || m.Category));
       const tdTitle = el('td');
       const wrap = el('div');
       wrap.style.display = 'flex';
@@ -158,12 +159,23 @@
         img.alt = '';
         wrap.appendChild(img);
       });
-      wrap.appendChild(el('span', '', m.Title));
+      const titleSpan = el('span', '', m.Title + (m.Badge ? ` [${m.Badge}]` : ''));
+      wrap.appendChild(titleSpan);
       tdTitle.appendChild(wrap);
       tr.appendChild(tdTitle);
-      tr.appendChild(el('td', '', fmt(m.PricePoints)));
-      tr.appendChild(el('td', '', fmt(m.SoldCount)));
+      tr.appendChild(el('td', 'm-accent-orange', fmt(m.PricePoints)));
+      const stockText = m.StockLimit == null
+        ? `ขายแล้ว ${fmt(m.SoldCount)} / ไม่จำกัด`
+        : `เหลือ ${fmt(Math.max(0, Number(m.StockLimit) - Number(m.SoldCount)))} / ${fmt(m.StockLimit)} (ขาย ${fmt(m.SoldCount)})`;
+      tr.appendChild(el('td', '', stockText));
+      const tdEn = el('td');
+      tdEn.appendChild(el('span', m.Enabled ? 'm-pill ok' : 'm-pill warn', m.Enabled ? 'เปิดขาย' : 'ปิดไว้'));
+      tr.appendChild(tdEn);
       const td = el('td');
+      const bEdit = el('button', 'm-btn-secondary', 'แก้ไข');
+      bEdit.type = 'button';
+      bEdit.style.marginRight = '6px';
+      bEdit.addEventListener('click', () => loadMallForEdit(m));
       const bDel = el('button', 'm-btn-danger', 'ลบ');
       bDel.type = 'button';
       bDel.addEventListener('click', async () => {
@@ -175,6 +187,7 @@
           await loadOverview();
         } catch (e) { toast(e.message, true); }
       });
+      td.appendChild(bEdit);
       td.appendChild(bDel);
       tr.appendChild(td);
       mb.appendChild(tr);
@@ -264,28 +277,151 @@
     } catch (err) { toast(err.message, true); }
   });
 
+  // --- Mall Item Bundle Picker with Real Item Icons ---
+  let mallBundle = [{ itemId: 33006, count: 1, label: 'เสื้อทหารป่า' }];
+
+  function syncBundleToJson() {
+    const f = $('#mall-add-form');
+    if (f?.elements?.itemsJson) f.elements.itemsJson.value = JSON.stringify(mallBundle);
+    renderBundlePreview();
+  }
+
+  function renderBundlePreview() {
+    const box = $('#mall-bundle-preview');
+    const cnt = $('#mall-bundle-count');
+    if (cnt) cnt.textContent = String(mallBundle.length);
+    if (!box) return;
+    box.replaceChildren();
+    mallBundle.forEach((it, idx) => {
+      const row = el('div');
+      row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:6px;background:rgba(255,255,255,.06);font-size:13px';
+      const img = document.createElement('img');
+      img.className = 'm-icon-sm';
+      img.src = `/api/item-icon/${it.itemId}`;
+      img.alt = '';
+      const txt = el('span', '', `${it.label || ('Item #' + it.itemId)} (#${it.itemId}) x${it.count}`);
+      txt.style.flex = '1';
+      const rm = el('button', 'm-btn-danger', '×');
+      rm.type = 'button';
+      rm.style.padding = '2px 8px';
+      rm.addEventListener('click', () => { mallBundle.splice(idx, 1); syncBundleToJson(); });
+      row.append(img, txt, rm);
+      box.appendChild(row);
+    });
+  }
+
+  function loadMallForEdit(m) {
+    const f = $('#mall-add-form');
+    if (!f) return;
+    f.elements.mallId.value = String(m.MallId);
+    f.elements.category.value = m.Category || 'fashion_set';
+    f.elements.title.value = m.Title || '';
+    f.elements.description.value = m.Description || '';
+    f.elements.badge.value = m.Badge || '';
+    f.elements.pricePoints.value = String(m.PricePoints || 100);
+    f.elements.stockLimit.value = m.StockLimit == null ? '' : String(m.StockLimit);
+    f.elements.sortOrder.value = String(m.SortOrder ?? 10);
+    f.elements.enabled.checked = !!m.Enabled;
+    f.elements.reason.value = `แก้ไขสินค้า #${m.MallId} ${m.Title}`;
+    mallBundle = (m.items || []).map((x) => ({ itemId: Number(x.itemId), count: Number(x.count), label: x.label || '' }));
+    syncBundleToJson();
+    $('#mall-form-heading').textContent = `แก้ไขสินค้า #${m.MallId}: ${m.Title}`;
+    $('#mall-submit-btn').textContent = `บันทึกการแก้ไขสินค้า #${m.MallId}`;
+    $('#mall-cancel-edit').hidden = false;
+    f.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function resetMallFormMode() {
+    const f = $('#mall-add-form');
+    if (!f) return;
+    f.reset();
+    f.elements.mallId.value = '';
+    f.elements.enabled.checked = true;
+    f.elements.sortOrder.value = '10';
+    f.elements.badge.value = 'NEW';
+    f.elements.reason.value = 'เพิ่มสินค้าใหม่ในร้านค้าพ้อยต์';
+    mallBundle = [];
+    syncBundleToJson();
+    $('#mall-form-heading').textContent = 'เพิ่มสินค้าแฟชั่น / ร้านค้าพ้อยต์ (ซิงก์ทั้งหน้าเว็บและปุ่ม SHOP ในเกม)';
+    $('#mall-submit-btn').textContent = 'บันทึกสินค้าลงร้านค้า';
+    $('#mall-cancel-edit').hidden = true;
+  }
+
+  $('#mall-cancel-edit')?.addEventListener('click', resetMallFormMode);
+
+  async function searchMallItems() {
+    const q = ($('#mall-item-search')?.value || '').trim();
+    const resBox = $('#mall-item-results');
+    if (!resBox) return;
+    resBox.replaceChildren(el('div', 'm-muted', 'กำลังค้นหา...'));
+    try {
+      const rows = await api('/api/admin/items?q=' + encodeURIComponent(q));
+      resBox.replaceChildren();
+      if (!rows.length) { resBox.appendChild(el('div', 'm-muted', 'ไม่พบไอเท็มที่ตรงกัน')); return; }
+      rows.slice(0, 30).forEach((r) => {
+        const row = el('div');
+        row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:6px;background:rgba(255,255,255,.04);font-size:12.5px';
+        const img = document.createElement('img');
+        img.className = 'm-icon-sm';
+        img.src = `/api/item-icon/${r.ItemID}`;
+        img.alt = '';
+        const info = el('span', '', `#${r.ItemID} ${r.ItemName || ''} (max ${r.maxcount ?? 1})`);
+        info.style.flex = '1';
+        const addBtn = el('button', 'm-btn-teal', '+ เพิ่ม');
+        addBtn.type = 'button';
+        addBtn.style.padding = '2px 8px';
+        addBtn.addEventListener('click', () => {
+          const qty = Math.max(1, Math.min(255, Number($('#mall-item-qty')?.value || 1)));
+          const existing = mallBundle.find((x) => x.itemId === Number(r.ItemID));
+          if (existing) existing.count = Math.min(500, existing.count + qty);
+          else mallBundle.push({ itemId: Number(r.ItemID), count: qty, label: String(r.ItemName || '').trim() });
+          syncBundleToJson();
+          const titleInp = $('#mall-add-form')?.elements?.title;
+          if (titleInp && !titleInp.value.trim()) titleInp.value = String(r.ItemName || '').trim();
+        });
+        row.append(img, info, addBtn);
+        resBox.appendChild(row);
+      });
+    } catch (err) {
+      resBox.replaceChildren(el('div', 'm-muted', err.message));
+    }
+  }
+
+  $('#mall-item-search-btn')?.addEventListener('click', searchMallItems);
+  $('#mall-item-search')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); searchMallItems(); } });
+  $('#mall-add-form')?.elements?.itemsJson?.addEventListener('change', (e) => {
+    try {
+      const parsed = JSON.parse(e.target.value);
+      if (Array.isArray(parsed)) { mallBundle = parsed; renderBundlePreview(); }
+    } catch { }
+  });
+  renderBundlePreview();
+
   $('#mall-add-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     try {
       const items = JSON.parse(fd.get('itemsJson'));
+      const rawId = (fd.get('mallId') || '').toString().trim();
+      const rawStock = (fd.get('stockLimit') || '').toString().trim();
       const res = await api('/api/admin/shop/mall', {
         method: 'POST',
         json: {
-          mallId: null,
+          mallId: rawId ? Number(rawId) : null,
           category: fd.get('category'),
           title: fd.get('title'),
           description: fd.get('description'),
           badge: fd.get('badge'),
           pricePoints: Number(fd.get('pricePoints')),
           items,
-          stockLimit: null,
-          enabled: true,
-          sortOrder: 100,
+          stockLimit: rawStock ? Number(rawStock) : null,
+          enabled: !!e.target.elements.enabled.checked,
+          sortOrder: Number(fd.get('sortOrder') || 10),
           reason: fd.get('reason')
         }
       });
       toast(res.message);
+      resetMallFormMode();
       await loadOverview();
     } catch (err) { toast(err.message, true); }
   });

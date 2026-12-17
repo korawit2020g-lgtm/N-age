@@ -176,8 +176,63 @@ public sealed partial class Db(IDbSettings s)
     public static readonly Dictionary<string, string[]> Groups = new()
     {
         ["stats"]=["Lv","Exp","ecLv","ecExp","HP","SP","STM","Str","Dex","Esp","Spt","Int","lvpoint","skpoint"],
-        ["money"]=["money","bankmoney"]
+        ["money"]=["money","bankmoney"],
+        ["location"]=["ccity","cmap","x","z","struct","layer"]
     };
+    public async Task<Dictionary<string, object?>?> CharacterOwner(int charId)
+    {
+        using var c = await Open();
+        var ids = await AccountIds(c, null, charId);
+        if (ids.Count != 1) return null;
+        int propId = ids[0];
+        using var q = Cmd(c, $"SELECT TOP 1 propid, id_loginid FROM {M}chr_log_info WHERE propid=@id", null, P("@id", propId, SqlDbType.Int));
+        var rows = await Rows(q);
+        if (rows.Count != 1) return null;
+        int pts = 0;
+        try
+        {
+            using var wq = Cmd(c, $"SELECT TOP 1 PointsBalance FROM {W}PlayerWallets WHERE MemberPropId=@id", null, P("@id", propId, SqlDbType.Int));
+            var v = await wq.ExecuteScalarAsync();
+            if (v != null && v != DBNull.Value) pts = Convert.ToInt32(v);
+        }
+        catch { }
+        return new Dictionary<string, object?> { ["memberPropId"] = propId, ["loginId"] = rows[0]["id_loginid"]?.ToString()?.Trim(), ["pointsBalance"] = pts };
+    }
+    public async Task RenameCharacter(int id, RenameCharacterRequest r, Actor a)
+    {
+        Reason(r.Reason);
+        string newName = (r.NewName ?? "").Trim();
+        if (newName.Length < 2 || newName.Length > 15) throw new ApiError(400, "ชื่อตัวละครต้องยาว 2–15 ตัวอักษร");
+        if (Regex.IsMatch(newName, @"[\x00-\x1F\x7F'"";\\<>]")) throw new ApiError(400, "ชื่อตัวละครมีอักขระต้องห้าม");
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            using var sessions = Cmd(c, $"SELECT propid FROM {M}LoginTable WITH(TABLOCKX,HOLDLOCK)", tx);
+            var online = await Rows(sessions);
+            var before = await Character(id, c, tx);
+            if (!TokensEqual(Token(before), r.EditToken)) throw new ApiError(409, "ข้อมูลเปลี่ยนแล้ว กรุณาโหลดตัวละครใหม่");
+            if (Convert.ToByte(before["used"]) != 1) throw new ApiError(409, "ตัวละครนี้ไม่ได้อยู่ในสถานะใช้งาน");
+            if (s.GameRunning())
+            {
+                var ids = await AccountIds(c, tx, id);
+                if (ids.Count != 1) throw new ApiError(409, "ยังยืนยันบัญชีเจ้าของไม่ได้ ต้องหยุดเซิร์ฟเวอร์เกมก่อนแก้ตัวละครนี้");
+                if (online.Any(x => Convert.ToInt32(x["propid"]) == ids[0])) throw new ApiError(409, "บัญชีนี้ออนไลน์อยู่ ให้ออกจากเกมก่อน");
+                using var settled = Cmd(c, $"SELECT CASE WHEN glogout IS NOT NULL AND (glogin IS NULL OR glogin<=glogout) AND glogout<=DATEADD(second,-30,GETDATE()) THEN 1 ELSE 0 END FROM {G}CharInfo WHERE charPropID=@id", tx, P("@id", id, SqlDbType.Int));
+                if (before["glogout"] is not DateTime || Convert.ToInt32(await settled.ExecuteScalarAsync()) != 1)
+                    throw new ApiError(409, "ต้องออกจากเกมและรออย่างน้อย 30 วินาที หรือหยุดเซิร์ฟเวอร์ก่อนแก้");
+            }
+            using var dup = Cmd(c, $"SELECT COUNT(*) FROM {G}CharInfo WHERE charName=@n AND charPropID<>@id", tx, P("@n", newName, SqlDbType.NVarChar, 20), P("@id", id, SqlDbType.Int));
+            if (Convert.ToInt32(await dup.ExecuteScalarAsync()) > 0) throw new ApiError(409, "ชื่อตัวละครนี้ถูกใช้แล้ว");
+            using var upd = Cmd(c, $"UPDATE {G}CharInfo SET charName=@n WHERE charPropID=@id", tx, P("@n", newName, SqlDbType.NVarChar, 20), P("@id", id, SqlDbType.Int));
+            if (await upd.ExecuteNonQueryAsync() != 1) throw new ApiError(409, "เปลี่ยนชื่อไม่สำเร็จ");
+            using var updMap = Cmd(c, $"UPDATE {M}charname_1 SET charname=@n WHERE charpropid=@id", tx, P("@n", newName, SqlDbType.NVarChar, 20), P("@id", id, SqlDbType.Int));
+            await updMap.ExecuteNonQueryAsync();
+            var after = await Character(id, c, tx);
+            await Audit(c, tx, a, "character.rename", id.ToString(), r.Reason.Trim(), before, after);
+            tx.Commit();
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
     public async Task ChangeCharacter(int id, CharacterChange r, Actor a)
     {
         Reason(r.Reason);

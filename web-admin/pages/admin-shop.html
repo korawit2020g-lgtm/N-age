@@ -128,38 +128,66 @@
     <!-- Tab 4: Mall Items -->
     <section id="atab-mall" class="m-tab-panel" hidden>
       <div class="m-card">
-        <h3>เพิ่มสินค้าแฟชั่น / เว็บมอลล์ใหม่</h3>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+          <h3 id="mall-form-heading">เพิ่มสินค้าแฟชั่น / ร้านค้าพ้อยต์ (ซิงก์ทั้งหน้าเว็บและปุ่ม SHOP ในเกม)</h3>
+          <button type="button" id="mall-cancel-edit" class="m-btn-secondary" hidden>ยกเลิกการแก้ไข (กลับโหมดเพิ่มใหม่)</button>
+        </div>
         <form id="mall-add-form">
+          <input type="hidden" name="mallId" value="">
           <div class="m-two-col">
             <div>
               <label class="m-field">
                 <span>หมวดหมู่</span>
                 <select name="category">
                   <option value="fashion_set">แฟชั่นครบเซ็ต</option>
-                  <option value="fashion_head">เครื่องประดับ / แขน</option>
+                  <option value="fashion_head">เครื่องประดับ / หมวก / แขน</option>
                   <option value="vehicle">มอเตอร์ไซค์ / พาหนะ</option>
                   <option value="utility">ไอเทมช่วยเล่น</option>
                   <option value="rare">ของแรร์</option>
                 </select>
               </label>
               <label class="m-field"><span>ชื่อสินค้า</span><input name="title" required maxlength="100" placeholder="เช่น เซ็ตชุดทหารป่าครบเซ็ต"></label>
-              <label class="m-field"><span>คำอธิบาย</span><input name="description" maxlength="300" placeholder="รายละเอียดสินค้า"></label>
+              <label class="m-field"><span>คำอธิบาย</span><input name="description" maxlength="300" placeholder="รายละเอียดสินค้าที่จะแสดงในเว็บและหน้าต่าง SHOP ในเกม"></label>
+              <div class="m-two-col" style="gap:10px">
+                <label class="m-field"><span>ป้ายกำกับ (HOT / NEW / LIMITED)</span><input name="badge" maxlength="32" value="NEW"></label>
+                <label class="m-field"><span>ราคา (พอยต์)</span><input name="pricePoints" type="number" min="1" required value="1000"></label>
+              </div>
+              <div class="m-two-col" style="gap:10px">
+                <label class="m-field"><span>จำนวนลงขาย (เว้นว่าง = ไม่จำกัด)</span><input name="stockLimit" type="number" min="1" max="1000000" placeholder="ไม่จำกัด"></label>
+                <label class="m-field"><span>ลำดับการแสดงผล (น้อยอยู่บน)</span><input name="sortOrder" type="number" min="0" max="9999" value="10"></label>
+              </div>
+              <label class="m-field" style="flex-direction:row;align-items:center;gap:8px;cursor:pointer">
+                <input type="checkbox" name="enabled" checked style="width:auto">
+                <span>เปิดวางขายทันที (แสดงบนหน้าเว็บและปุ่ม SHOP ในเกม)</span>
+              </label>
             </div>
             <div>
-              <label class="m-field"><span>ป้ายกำกับ (HOT / NEW / LIMITED)</span><input name="badge" maxlength="32" value="NEW"></label>
-              <label class="m-field"><span>ราคา (พอยต์)</span><input name="pricePoints" type="number" min="1" required value="1000"></label>
-              <label class="m-field"><span>รายการไอเทม JSON (ตรวจ ID กับ iteminfo อัตโนมัติ)</span><input name="itemsJson" required value='[{"itemId":33006,"count":1,"label":"เสื้อทหารป่า"}]'></label>
+              <div style="border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:12px;background:rgba(0,0,0,.18)">
+                <div style="font-weight:700;margin-bottom:6px">เลือกไอเท็มลงขาย (ค้นหาชื่อหรือ ID พร้อมรูปไอคอนจริง)</div>
+                <div style="display:flex;gap:6px;margin-bottom:8px">
+                  <input type="text" id="mall-item-search" placeholder="พิมพ์ชื่อไอเท็ม หรือเลข ItemID เช่น 33006" style="flex:1">
+                  <input type="number" id="mall-item-qty" min="1" max="255" value="1" title="จำนวนชิ้น" style="width:72px">
+                  <button type="button" id="mall-item-search-btn" class="m-btn-secondary">ค้นหา</button>
+                </div>
+                <div id="mall-item-results" style="max-height:175px;overflow:auto;display:grid;gap:4px;margin-bottom:10px"></div>
+                <div style="font-weight:600;font-size:13px;margin-bottom:4px">ไอเท็มในแพ็กสินค้านี้ (<span id="mall-bundle-count">0</span> รายการ):</div>
+                <div id="mall-bundle-preview" style="display:grid;gap:6px;margin-bottom:8px"></div>
+                <label class="m-field" style="margin-bottom:0">
+                  <span style="font-size:12px;opacity:.8">JSON รายการไอเท็ม (อัปเดตอัตโนมัติหรือแก้เองได้)</span>
+                  <input name="itemsJson" required value='[{"itemId":33006,"count":1,"label":"เสื้อทหารป่า"}]'>
+                </label>
+              </div>
             </div>
           </div>
-          <label class="m-field"><span>เหตุผลการเพิ่ม (5–250 ตัวอักษร)</span><input name="reason" required minlength="5" maxlength="250" value="เพิ่มสินค้าใหม่ในเว็บมอลล์"></label>
-          <button type="submit" class="m-btn-primary">เพิ่มสินค้าลงเว็บมอลล์</button>
+          <label class="m-field" style="margin-top:10px"><span>เหตุผลการบันทึก (5–250 ตัวอักษร)</span><input name="reason" required minlength="5" maxlength="250" value="เพิ่มสินค้าใหม่ในร้านค้าพ้อยต์"></label>
+          <button type="submit" id="mall-submit-btn" class="m-btn-primary">บันทึกสินค้าลงร้านค้า</button>
         </form>
       </div>
       <div class="m-card m-mt">
-        <h3>รายการสินค้าทั้งหมดในเว็บมอลล์</h3>
+        <h3>รายการสินค้าทั้งหมดในร้านค้าพ้อยต์ (เว็บมอลล์ &amp; SHOP ในเกม)</h3>
         <div class="m-table-wrap">
           <table class="m-table" id="admin-mall-table">
-            <thead><tr><th>ID</th><th>หมวด</th><th>ชื่อสินค้า</th><th>ราคา</th><th>ขายแล้ว</th><th>จัดการ</th></tr></thead>
+            <thead><tr><th>ID</th><th>หมวด</th><th>สินค้า (พร้อมไอคอน)</th><th>ราคา</th><th>สต็อก / ขายแล้ว</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
