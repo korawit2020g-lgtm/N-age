@@ -624,12 +624,18 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
         LockAndAttackMonster(currentTargetId_);
     }
 
-    if (curTarget.distFromPlayer > 14.0f) {
+    // Let N-Age's native auto-chase walk to monsters within 24m smoothly; only nudge with WalkStepToward
+    // if genuinely far away (> 24m) so we never interfere with native pathing/chase!
+    if (curTarget.distFromPlayer > 24.0f) {
         stats.statusText = L"กำลังวิ่งเข้าหามอนสเตอร์";
-        if (now - lastWalkTick_ >= 750) {
+        if (now - lastWalkTick_ >= 900) {
             WalkStepToward(ps.x, ps.z, curTarget.x, curTarget.z, true);
             lastWalkTick_ = now;
         }
+        return;
+    }
+    if (curTarget.distFromPlayer > 14.0f) {
+        stats.statusText = L"กำลังวิ่งเข้าหามอนสเตอร์";
         return;
     }
 
@@ -702,6 +708,13 @@ void BotEngine::TickOnMainThread() {
 
     // Update Session Farm Tracker
     UpdateSessionTracker(ps, now);
+
+    // Safety Stop 0: Out-of-bounds / invalid coordinates guard
+    if (!std::isfinite(ps.x) || !std::isfinite(ps.z) || std::abs(ps.x) > 8000.0f || std::abs(ps.z) > 8000.0f) {
+        BotLog("OUT-OF-BOUNDS GUARD pos=(%.1f,%.1f) -> stopping bot", ps.x, ps.z);
+        Stop(L"หยุดอัตโนมัติ (พิกัดตัวละครผิดปกติ)");
+        return;
+    }
 
     // Safety Stop 1: Death
     if (ps.dead) {

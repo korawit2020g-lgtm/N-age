@@ -58,6 +58,7 @@ namespace addr {
     constexpr uintptr_t LP_LOCKED_TARGET  = 0x027AAF64; // +0x7794 (int)
 
     // Managers
+    constexpr uintptr_t APP_FRAMEWORK_PTR = 0x028DD824; // *(uintptr_t*) -> +0x40 uint32_t pauseOffsetMs for timeGetTime()
     constexpr uintptr_t MAP_MGR_PTR       = 0x030CDAF8; // *(void**) -> +0x100 MapId, +0x65E68 Indoor
     constexpr uintptr_t PATH_MGR_PTR      = 0x030E2140; // *(void**)
     constexpr uintptr_t ITEM_TABLE_PTR    = 0x027A376C; // *(uintptr_t*) -> stride 0x160 (+0x00 u16 id, +0x04 char* name, +0x60 int type, +0xA0 int price, +0xA8 u16 maxDur)

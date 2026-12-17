@@ -1,9 +1,12 @@
 #include "game_api.h"
+#include <mmsystem.h>
 #include <cmath>
 #include <cstdio>
 #include <cstdarg>
 #include <cstring>
 #include <algorithm>
+
+#pragma comment(lib, "winmm.lib")
 
 namespace nage {
 
@@ -553,20 +556,40 @@ void ClearAttackLock() {
     SafeWrite<int>(addr::LP_TARGET_ID, 0);
 }
 
+// Compute exact client game-loop clock (double seconds) matching FUN_0055c540 / FUN_00554360:
+//   fSec = (float)(timeGetTime() - *(uint32_t*)(*(uintptr_t*)0x028DD824 + 0x40)) * 0.001f
+double GetClientGameTimeDouble() {
+    uint32_t pauseOffsetMs = 0;
+    uintptr_t appPtr = 0;
+    if (SafeRead<uintptr_t>(addr::APP_FRAMEWORK_PTR, appPtr) && appPtr >= 0x10000) {
+        SafeRead<uint32_t>(appPtr + 0x40, pauseOffsetMs);
+    }
+    DWORD nowMs = timeGetTime();
+    float fSec = static_cast<float>(nowMs - pauseOffsetMs) * 0.001f;
+    return static_cast<double>(fSec);
+}
+
 void StopMoving() {
     SafeWrite<int>(addr::LP_MOVE_ACTIVE, 0);
     SafeWrite<int>(addr::LP_RUN_ACTIVE, 0);
     SafeWrite<int>(addr::WALK_DEST_ACTIVE, 0);
+    double gt = GetClientGameTimeDouble();
+    uint32_t tLo = 0, tHi = 0;
+    std::memcpy(&tLo, &gt, 4);
+    std::memcpy(&tHi, reinterpret_cast<const char*>(&gt) + 4, 4);
     __try {
         using FnSetMove = void(__thiscall*)(void*, int, int, uint32_t, uint32_t, uint32_t);
         reinterpret_cast<FnSetMove>(addr::FN_SET_MOVE_STATE)(
-            reinterpret_cast<void*>(addr::LOCAL_PLAYER), 1, 0, 0, 0, 0);
+            reinterpret_cast<void*>(addr::LOCAL_PLAYER), 1, 0, 0, tLo, tHi);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
     }
 }
 
 bool WalkStepToward(float curX, float curZ, float destX, float destZ, bool preferRun) {
     if (!IsInWorld()) return false;
+    if (!std::isfinite(curX) || !std::isfinite(curZ) || !std::isfinite(destX) || !std::isfinite(destZ)) return false;
+    if (std::abs(curX) > 8000.0f || std::abs(curZ) > 8000.0f) return false;
+
     uintptr_t pathMgr = 0;
     if (!SafeRead<uintptr_t>(addr::PATH_MGR_PTR, pathMgr) || pathMgr < 0x10000) return false;
 
@@ -600,6 +623,7 @@ bool WalkStepToward(float curX, float curZ, float destX, float destZ, bool prefe
         float wx = reinterpret_cast<FnPathCoord>(addr::FN_PATH_GET_X)(reinterpret_cast<void*>(pathMgr));
         float wz = reinterpret_cast<FnPathCoord>(addr::FN_PATH_GET_Z)(reinterpret_cast<void*>(pathMgr));
         if (!std::isfinite(wx) || !std::isfinite(wz)) return false;
+        if (DistXZ(curX, curZ, wx, wz) > 35.0f) return false;
 
         uintptr_t mapMgr = 0;
         if (SafeRead<uintptr_t>(addr::MAP_MGR_PTR, mapMgr) && mapMgr >= 0x10000) {
@@ -635,9 +659,18 @@ bool WalkStepToward(float curX, float curZ, float destX, float destZ, bool prefe
         SafeWrite<int>(addr::LP_RUN_ACTIVE, doRun ? 1 : 0);
         SafeWrite<int>(addr::LOCAL_PLAYER + 0x76B8, doRun ? 1 : 0);
 
+        // CRITICAL: Always compute the live game-loop clock double (timeGetTime() - pauseOffset) * 0.001f
+        // Never read LOCAL_PLAYER + 0x7298 directly, because it is 0.0 before the player's first manual walk
+        // and passing 0.0 causes dt = uptimeSeconds (~180,000s), flinging the character off-map!
+        double gt = GetClientGameTimeDouble();
         uint32_t tLo = 0, tHi = 0;
-        SafeRead<uint32_t>(addr::LOCAL_PLAYER + 0x7298, tLo);
-        SafeRead<uint32_t>(addr::LOCAL_PLAYER + 0x729C, tHi);
+        std::memcpy(&tLo, &gt, 4);
+        std::memcpy(&tHi, reinterpret_cast<const char*>(&gt) + 4, 4);
+        SafeWrite<uint32_t>(addr::LOCAL_PLAYER + 0x7298, tLo);
+        SafeWrite<uint32_t>(addr::LOCAL_PLAYER + 0x729C, tHi);
+        SafeWrite<uint32_t>(addr::LOCAL_PLAYER + 0x7260, tLo);
+        SafeWrite<uint32_t>(addr::LOCAL_PLAYER + 0x7264, tHi);
+
         float speed = doRun ? 2.0f : 1.0f;
         uint32_t speedBits = 0;
         std::memcpy(&speedBits, &speed, sizeof(speedBits));
