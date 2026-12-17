@@ -50,7 +50,7 @@ constexpr COLORREF COL_HP_BAR       = RGB(208, 44, 46);    // Native N-Age HP cr
 constexpr COLORREF COL_SP_BAR       = RGB(38, 122, 218);   // Native N-Age SP cobalt blue
 constexpr COLORREF COL_STM_BAR      = RGB(58, 178, 68);    // Native N-Age STM/EXP emerald green
 
-constexpr int HUD_W   = 216;
+constexpr int HUD_W   = 152;
 constexpr int HUD_H   = 32;
 constexpr int PANEL_W = 414;
 constexpr int PANEL_H = 556;
@@ -964,22 +964,13 @@ void BotUI::PaintHud(HDC hdc, const RECT& rc) {
     DrawTextW(hdc, on ? L"BOT ON" : L"BOT OFF", -1, &lblRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(hdc, oldF);
 
-    // Middle classic khaki-olive button ("ตั้งค่า")
-    RECT rightRc = { 96, 4, 148, rc.bottom - 4 };
+    // Right classic khaki-olive button ("ตั้งค่า")
+    RECT rightRc = { 96, 4, rc.right - 8, rc.bottom - 4 };
     DrawBevelButton(hdc, rightRc, L"ตั้งค่า",
         (hudHoverPart_ == 2 || panelOpen_) ? RGB(154, 142, 92) : COL_BTN_OLIVE_T,
         (hudHoverPart_ == 2 || panelOpen_) ? RGB(104, 96, 60)  : COL_BTN_OLIVE_B,
         (hudHoverPart_ == 2 || panelOpen_) ? COL_FRAME_HI      : COL_BORDER_GOLD,
         COL_TEXT_MAIN, panelOpen_);
-
-    // Right gold-amber Point Shop button ("★ SHOP")
-    bool shopOpen = GetShopUI().IsVisible();
-    RECT shopRc = { 152, 4, rc.right - 8, rc.bottom - 4 };
-    DrawBevelButton(hdc, shopRc, L"★ SHOP",
-        (hudHoverPart_ == 3 || shopOpen) ? RGB(236, 174, 62) : COL_BTN_START_T,
-        (hudHoverPart_ == 3 || shopOpen) ? RGB(166, 108, 24) : COL_BTN_START_B,
-        (hudHoverPart_ == 3 || shopOpen) ? COL_FRAME_HI      : COL_BORDER_GOLD,
-        RGB(255, 250, 232), shopOpen);
 }
 
 void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
@@ -1254,7 +1245,7 @@ LRESULT CALLBACK BotUI::HudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         int x = LOWORD(lp);
-        int part = (x < 94) ? 1 : ((x < 150) ? 2 : 3);
+        int part = (x < 94) ? 1 : 2;
         if (part != self->hudHoverPart_) {
             self->hudHoverPart_ = part;
             InvalidateRect(hwnd, nullptr, FALSE);
@@ -1274,11 +1265,8 @@ LRESULT CALLBACK BotUI::HudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (x < 94) {
             GetBotEngine().Toggle();
             self->RefreshFromEngine();
-        } else if (x < 150) {
-            self->TogglePanel();
         } else {
-            GetShopUI().Toggle();
-            InvalidateRect(hwnd, nullptr, FALSE);
+            self->TogglePanel();
         }
         return 0;
     }

@@ -14,18 +14,29 @@ public:
     void OnGameWindowMoved();
     void Toggle();
     void SetVisible(bool show);
+    void OpenInboxTab();
     bool IsVisible() const { return visible_; }
     bool IsShopWindow(HWND h) const;
     HWND GetHwnd() const { return shopHwnd_; }
+    HWND GetHudBtnHwnd() const { return shopBtnHwnd_; }
+    HWND GetInvTabHwnd() const { return invTabHwnd_; }
 
 private:
     static LRESULT CALLBACK ShopWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+    static LRESULT CALLBACK ShopBtnWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+    static LRESULT CALLBACK InvTabWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
     void CreateShopWindow();
+    void CreateShopBtnWindow();
+    void CreateInvTabWindow();
     void CreateLoginControls();
+    void UpdateShopBtnPosition();
+    void UpdateInvTabPosition();
     void ShowLoginOverlay(bool show);
     void LayoutControls();
     void PaintShop(HDC hdc, const RECT& rc);
+    void PaintShopBtn(HDC hdc, const RECT& rc);
+    void PaintInvTab(HDC hdc, const RECT& rc);
     void EnsureCursorVisible(HCURSOR cur);
     void RestoreCursor();
     void SyncCursorVisibility();
@@ -46,6 +57,8 @@ private:
 
     HWND gameHwnd_ = nullptr;
     HWND shopHwnd_ = nullptr;
+    HWND shopBtnHwnd_ = nullptr;
+    HWND invTabHwnd_ = nullptr;
     HWND edtLogin_ = nullptr;
     HWND edtPass_ = nullptr;
     HWND btnDoLogin_ = nullptr;
@@ -59,6 +72,16 @@ private:
     POINT dragStartScreen_ = {};
     int dragStartWinX_ = 0;
     int dragStartWinY_ = 0;
+    bool btnDragging_ = false;
+    bool btnHasCustomOffset_ = false;
+    int btnOffsetX_ = 0;
+    int btnOffsetY_ = 0;
+    POINT btnDragStartScreen_ = {};
+    int btnDragStartOffX_ = 0;
+    int btnDragStartOffY_ = 0;
+    bool btnHover_ = false;
+    bool invTabHover_ = false;
+    int invTabHeight_ = 94;
     int cursorShowBoost_ = 0;
 
     int activeCat_ = 0; // 0=all,1=fashion_set,2=fashion_head,3=vehicle,4=utility,5=rare,6=inbox

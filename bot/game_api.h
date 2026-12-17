@@ -67,7 +67,10 @@ namespace addr {
     constexpr uintptr_t MAP_MGR_PTR       = 0x030CDAF8; // *(void**) -> +0x100 MapId, +0x65E68 Indoor
     constexpr uintptr_t PATH_MGR_PTR      = 0x030E2140; // *(void**)
     constexpr uintptr_t ITEM_TABLE_PTR    = 0x027A376C; // *(uintptr_t*) -> stride 0x160 (+0x00 u16 id, +0x04 char* name, +0x60 int type, +0xA0 int price, +0xA8 u16 maxDur)
+    constexpr uintptr_t INV_ROOT          = 0x023D89F4; // +0x04 uint8_t isInventoryOpen
+    constexpr uintptr_t INV_WINDOW_OPEN   = 0x023D89F8; // uint8_t: != 0 when Inventory ('I') window is open
     constexpr uintptr_t INV_MGR           = 0x023D89FC; // +0x164 pendingUseIdx, +0x180 pendingPickupTblIdx
+    constexpr uintptr_t INV_BOX_MGR       = 0x023D8EA8; // +0x910 -> BoxSlot[12] (stride 0x160: +0xC0 left, +0xC4 top, +0xD8 w, +0xDC h)
     constexpr uintptr_t EQUIP_MGR         = 0x023DA448; // *(uintptr_t*)(+0x360) -> 9 slots * 0x160 (+0x100 active, +0x108 tblIdx, +0x12C curDur)
     constexpr uintptr_t PARTY_MGR         = 0x024016F0; // +0x158 count (0..7); stride 0x54 (+0x08 name, +0x1C id, +0x24 lv, +0x28 dead, +0x38 x, +0x3C z)
     constexpr uintptr_t QUICKSLOT_MGR     = 0x02407060; // +0xB0 pendingSlot, +0xE00 + s*0x160 active, +0xE84 + s*0x160 tblIdx
@@ -237,6 +240,7 @@ void StabilizeServerPingChallenge();
 void InstallClientStabilityPatches();
 void RemoveClientStabilityPatches();
 void SyncStackableItemMaxCount();
+bool ReadInventoryBoxAnchor(int& outBox0Left, int& outBox0Top, int& outBox0Height);
 
 void BotLog(const char* fmt, ...);
 std::string GetGameDir();

@@ -29,6 +29,9 @@ constexpr UINT WM_SHOP_DATA_READY = WM_APP + 0x61;
 
 constexpr int SHOP_W = 584;
 constexpr int SHOP_H = 524;
+constexpr int SHOP_BTN_W = 96;
+constexpr int SHOP_BTN_H = 30;
+constexpr int INV_TAB_W  = 24;
 
 // Authentic 2004 N-Age metallic khaki-olive palette (matching bot_ui.cpp)
 constexpr COLORREF COL_FRAME_OUTER  = RGB(26, 22, 14);
@@ -616,6 +619,8 @@ bool ShopUI::Init(HWND gameHwnd) {
 
     LoadServerBaseUrl();
     CreateShopWindow();
+    CreateShopBtnWindow();
+    CreateInvTabWindow();
     CreateLoginControls();
     initialized_ = true;
     return true;
@@ -625,6 +630,14 @@ void ShopUI::Shutdown() {
     if (!initialized_) return;
     g_shop.shuttingDown.store(true);
     RestoreCursor();
+    if (invTabHwnd_ && IsWindow(invTabHwnd_)) {
+        DestroyWindow(invTabHwnd_);
+        invTabHwnd_ = nullptr;
+    }
+    if (shopBtnHwnd_ && IsWindow(shopBtnHwnd_)) {
+        DestroyWindow(shopBtnHwnd_);
+        shopBtnHwnd_ = nullptr;
+    }
     if (shopHwnd_ && IsWindow(shopHwnd_)) {
         DestroyWindow(shopHwnd_);
         shopHwnd_ = nullptr;
@@ -707,6 +720,293 @@ void ShopUI::CreateShopWindow() {
         gameHwnd_, nullptr, GetModuleHandleW(nullptr), this);
 }
 
+void ShopUI::CreateShopBtnWindow() {
+    static bool regBtn = false;
+    if (!regBtn) {
+        WNDCLASSEXW wc = {};
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = ShopBtnWndProc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.hCursor = LoadCursorW(nullptr, IDC_HAND);
+        wc.lpszClassName = L"Nage9ShopHudBtnWnd";
+        RegisterClassExW(&wc);
+        regBtn = true;
+    }
+    shopBtnHwnd_ = CreateWindowExW(
+        WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+        L"Nage9ShopHudBtnWnd",
+        L"N-Age Shop Button",
+        WS_POPUP,
+        0, 0, SHOP_BTN_W, SHOP_BTN_H,
+        gameHwnd_, nullptr, GetModuleHandleW(nullptr), this);
+}
+
+void ShopUI::CreateInvTabWindow() {
+    static bool regTab = false;
+    if (!regTab) {
+        WNDCLASSEXW wc = {};
+        wc.cbSize = sizeof(wc);
+        wc.lpfnWndProc = InvTabWndProc;
+        wc.hInstance = GetModuleHandleW(nullptr);
+        wc.hCursor = LoadCursorW(nullptr, IDC_HAND);
+        wc.lpszClassName = L"Nage9InvShopTabWnd";
+        RegisterClassExW(&wc);
+        regTab = true;
+    }
+    invTabHwnd_ = CreateWindowExW(
+        WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+        L"Nage9InvShopTabWnd",
+        L"N-Age Inv Shop Tab",
+        WS_POPUP,
+        0, 0, INV_TAB_W, invTabHeight_,
+        gameHwnd_, nullptr, GetModuleHandleW(nullptr), this);
+}
+
+void ShopUI::UpdateShopBtnPosition() {
+    if (!initialized_ || !shopBtnHwnd_ || !gameHwnd_ || !IsWindow(gameHwnd_)) return;
+    bool show = IsInWorld() && IsWindowVisible(gameHwnd_) && !IsIconic(gameHwnd_);
+    if (!show) {
+        if (IsWindowVisible(shopBtnHwnd_)) ShowWindow(shopBtnHwnd_, SW_HIDE);
+        return;
+    }
+    RECT cli = {};
+    GetClientRect(gameHwnd_, &cli);
+    POINT tl = { 0, 0 };
+    ClientToScreen(gameHwnd_, &tl);
+    int cliW = cli.right - cli.left;
+    int cliH = cli.bottom - cli.top;
+    if (cliW < 200 || cliH < 150) return;
+
+    int ox = btnHasCustomOffset_ ? btnOffsetX_ : (cliW - SHOP_BTN_W - 10);
+    int oy = btnHasCustomOffset_ ? btnOffsetY_ : 92; // Cleanly right below BOT HUD (56+32+4)
+    if (ox < 0) ox = 0;
+    if (oy < 0) oy = 0;
+    if (ox > cliW - SHOP_BTN_W) ox = cliW - SHOP_BTN_W;
+    if (oy > cliH - SHOP_BTN_H) oy = cliH - SHOP_BTN_H;
+
+    SetWindowPos(shopBtnHwnd_, HWND_TOP, tl.x + ox, tl.y + oy, SHOP_BTN_W, SHOP_BTN_H, SWP_NOACTIVATE);
+    if (!IsWindowVisible(shopBtnHwnd_)) {
+        ShowWindow(shopBtnHwnd_, SW_SHOWNOACTIVATE);
+    }
+    InvalidateRect(shopBtnHwnd_, nullptr, FALSE);
+}
+
+void ShopUI::UpdateInvTabPosition() {
+    if (!initialized_ || !invTabHwnd_ || !gameHwnd_ || !IsWindow(gameHwnd_)) return;
+    int bx = 0, by = 0, bh = 0;
+    bool invOpen = IsWindowVisible(gameHwnd_) && !IsIconic(gameHwnd_) && ReadInventoryBoxAnchor(bx, by, bh);
+    if (!invOpen) {
+        if (IsWindowVisible(invTabHwnd_)) ShowWindow(invTabHwnd_, SW_HIDE);
+        return;
+    }
+
+    POINT tl = { 0, 0 };
+    ClientToScreen(gameHwnd_, &tl);
+    int tabH = std::max(84, std::min(112, bh * 2 + 6));
+    invTabHeight_ = tabH;
+    // Dock flush onto the left spine of Inventory ('I') right under the pink "กระเป๋า" tab
+    int sx = tl.x + bx - 36;
+    int sy = tl.y + by - 4;
+    SetWindowPos(invTabHwnd_, HWND_TOP, sx, sy, INV_TAB_W, tabH, SWP_NOACTIVATE);
+    if (!IsWindowVisible(invTabHwnd_)) {
+        ShowWindow(invTabHwnd_, SW_SHOWNOACTIVATE);
+    }
+    InvalidateRect(invTabHwnd_, nullptr, FALSE);
+}
+
+void ShopUI::PaintShopBtn(HDC hdc, const RECT& rc) {
+    FillVertGrad(hdc, rc, COL_FRAME_TOP, COL_FRAME_BOT);
+    RECT bevel = { 1, 1, rc.right - 1, rc.bottom - 1 };
+    Draw3DBevel(hdc, bevel, COL_FRAME_HI, COL_FRAME_SHAD);
+    DrawBorderRect(hdc, rc, COL_FRAME_OUTER);
+
+    DrawRivet(hdc, 4, 4);
+    DrawRivet(hdc, rc.right - 5, 4);
+    DrawRivet(hdc, 4, rc.bottom - 5);
+    DrawRivet(hdc, rc.right - 5, rc.bottom - 5);
+
+    RECT inner = { 8, 4, rc.right - 8, rc.bottom - 4 };
+    DrawButton(hdc, inner, L"★ SHOP", fontBold_,
+        (btnHover_ || visible_) ? RGB(236, 174, 62) : COL_BTN_GOLD_T,
+        (btnHover_ || visible_) ? RGB(166, 108, 24) : COL_BTN_GOLD_B,
+        (btnHover_ || visible_) ? COL_FRAME_HI : COL_BORDER_GOLD,
+        RGB(255, 250, 232), visible_);
+}
+
+void ShopUI::PaintInvTab(HDC hdc, const RECT& rc) {
+    // Vertical N-Age tab matching the left spine of the Inventory ('I') window
+    bool active = (visible_ && activeCat_ == 6);
+    COLORREF tCol = (invTabHover_ || active) ? RGB(228, 166, 62) : RGB(194, 136, 44);
+    COLORREF bCol = (invTabHover_ || active) ? RGB(160, 102, 22) : RGB(128, 78, 18);
+    FillVertGrad(hdc, rc, tCol, bCol);
+
+    RECT inner = { 1, 1, rc.right - 1, rc.bottom - 1 };
+    Draw3DBevel(hdc, inner, COL_FRAME_HI, COL_FRAME_SHAD);
+    DrawBorderRect(hdc, rc, COL_FRAME_OUTER);
+
+    int pendingCnt = 0;
+    {
+        std::lock_guard<std::mutex> lk(g_shop.mtx);
+        for (const auto& ie : g_shop.inbox) {
+            if (ie.status == "pending") ++pendingCnt;
+        }
+    }
+
+    // Small star / badge at top
+    SetBkMode(hdc, TRANSPARENT);
+    HFONT oldF = static_cast<HFONT>(SelectObject(hdc, fontSmall_));
+    if (pendingCnt > 0) {
+        RECT bRc = { 3, 4, rc.right - 3, 20 };
+        HBRUSH redBr = CreateSolidBrush(RGB(196, 44, 38));
+        FillRect(hdc, &bRc, redBr);
+        DeleteObject(redBr);
+        DrawBorderRect(hdc, bRc, COL_FRAME_HI);
+        SetTextColor(hdc, RGB(255, 252, 240));
+        wchar_t buf[16];
+        std::swprintf(buf, 16, L"%d", pendingCnt > 99 ? 99 : pendingCnt);
+        DrawTextW(hdc, buf, -1, &bRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    } else {
+        RECT sRc = { 2, 4, rc.right - 2, 18 };
+        SetTextColor(hdc, RGB(255, 246, 200));
+        DrawTextW(hdc, L"★", -1, &sRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    }
+    SelectObject(hdc, oldF);
+
+    // Vertical upward text "คลัง Shop" matching native "กระเป๋า" spine orientation
+    HFONT vFont = CreateFontW(-12, 0, 900, 900, FW_BOLD, FALSE, FALSE, FALSE,
+        THAI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Tahoma");
+    oldF = static_cast<HFONT>(SelectObject(hdc, vFont));
+    const wchar_t* label = L"คลัง Shop";
+    SIZE sz = {};
+    GetTextExtentPoint32W(hdc, label, static_cast<int>(wcslen(label)), &sz);
+    int tx = (rc.right - sz.cy) / 2;
+    int ty = 22 + ((rc.bottom - 26) + sz.cx) / 2;
+    if (ty > rc.bottom - 6) ty = rc.bottom - 6;
+    SetTextColor(hdc, RGB(34, 22, 8));
+    TextOutW(hdc, tx + 1, ty + 1, label, static_cast<int>(wcslen(label)));
+    SetTextColor(hdc, RGB(255, 250, 232));
+    TextOutW(hdc, tx, ty, label, static_cast<int>(wcslen(label)));
+    SelectObject(hdc, oldF);
+    DeleteObject(vFont);
+}
+
+LRESULT CALLBACK ShopUI::ShopBtnWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    ShopUI* self = reinterpret_cast<ShopUI*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (msg == WM_CREATE) {
+        auto* cs = reinterpret_cast<CREATESTRUCTW*>(lp);
+        self = reinterpret_cast<ShopUI*>(cs->lpCreateParams);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+        return 0;
+    }
+    if (!self) return DefWindowProcW(hwnd, msg, wp, lp);
+
+    switch (msg) {
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        HDC hdc = BeginPaint(hwnd, &ps);
+        RECT rc; GetClientRect(hwnd, &rc);
+        self->PaintShopBtn(hdc, rc);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    case WM_MOUSEACTIVATE:
+        return MA_NOACTIVATE;
+    case WM_SETCURSOR:
+        self->EnsureCursorVisible(LoadCursorW(nullptr, self->btnDragging_ ? IDC_SIZEALL : IDC_HAND));
+        return TRUE;
+    case WM_MOUSEMOVE: {
+        if (self->btnDragging_) {
+            POINT pt; GetCursorPos(&pt);
+            self->btnHasCustomOffset_ = true;
+            self->btnOffsetX_ = std::max<int>(0, self->btnDragStartOffX_ + static_cast<int>(pt.x - self->btnDragStartScreen_.x));
+            self->btnOffsetY_ = std::max<int>(0, self->btnDragStartOffY_ + static_cast<int>(pt.y - self->btnDragStartScreen_.y));
+            self->UpdateShopBtnPosition();
+            return 0;
+        }
+        if (!self->btnHover_) {
+            self->btnHover_ = true;
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, hwnd, 0 };
+        TrackMouseEvent(&tme);
+        return 0;
+    }
+    case WM_MOUSELEAVE:
+        self->btnHover_ = false;
+        InvalidateRect(hwnd, nullptr, FALSE);
+        self->SyncCursorVisibility();
+        return 0;
+    case WM_LBUTTONDOWN:
+        self->Toggle();
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+    case WM_RBUTTONDOWN: {
+        self->btnDragging_ = true;
+        SetCapture(hwnd);
+        GetCursorPos(&self->btnDragStartScreen_);
+        RECT wr = {}; GetWindowRect(hwnd, &wr);
+        POINT tl = { 0, 0 }; ClientToScreen(self->gameHwnd_, &tl);
+        self->btnDragStartOffX_ = wr.left - tl.x;
+        self->btnDragStartOffY_ = wr.top - tl.y;
+        self->EnsureCursorVisible(LoadCursorW(nullptr, IDC_SIZEALL));
+        return 0;
+    }
+    case WM_RBUTTONUP:
+    case WM_CAPTURECHANGED:
+        if (self->btnDragging_) {
+            self->btnDragging_ = false;
+            if (msg == WM_RBUTTONUP && GetCapture() == hwnd) ReleaseCapture();
+            self->SyncCursorVisibility();
+        }
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+LRESULT CALLBACK ShopUI::InvTabWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    ShopUI* self = reinterpret_cast<ShopUI*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (msg == WM_CREATE) {
+        auto* cs = reinterpret_cast<CREATESTRUCTW*>(lp);
+        self = reinterpret_cast<ShopUI*>(cs->lpCreateParams);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+        return 0;
+    }
+    if (!self) return DefWindowProcW(hwnd, msg, wp, lp);
+
+    switch (msg) {
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        HDC hdc = BeginPaint(hwnd, &ps);
+        RECT rc; GetClientRect(hwnd, &rc);
+        self->PaintInvTab(hdc, rc);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    case WM_MOUSEACTIVATE:
+        return MA_NOACTIVATE;
+    case WM_SETCURSOR:
+        self->EnsureCursorVisible(LoadCursorW(nullptr, IDC_HAND));
+        return TRUE;
+    case WM_MOUSEMOVE:
+        if (!self->invTabHover_) {
+            self->invTabHover_ = true;
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        { TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, hwnd, 0 }; TrackMouseEvent(&tme); }
+        return 0;
+    case WM_MOUSELEAVE:
+        self->invTabHover_ = false;
+        InvalidateRect(hwnd, nullptr, FALSE);
+        self->SyncCursorVisibility();
+        return 0;
+    case WM_LBUTTONDOWN:
+        self->OpenInboxTab();
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
 void ShopUI::CreateLoginControls() {
     if (!shopHwnd_) return;
     HINSTANCE hi = GetModuleHandleW(nullptr);
@@ -764,8 +1064,11 @@ void ShopUI::ClampToVirtualScreen(int& x, int& y) const {
 }
 
 bool ShopUI::IsShopWindow(HWND h) const {
-    if (!h || !shopHwnd_) return false;
-    return h == shopHwnd_ || IsChild(shopHwnd_, h) != FALSE;
+    if (!h) return false;
+    if (shopBtnHwnd_ && h == shopBtnHwnd_) return true;
+    if (invTabHwnd_ && h == invTabHwnd_) return true;
+    if (shopHwnd_ && (h == shopHwnd_ || IsChild(shopHwnd_, h) != FALSE)) return true;
+    return false;
 }
 
 void ShopUI::EnsureCursorVisible(HCURSOR cur) {
@@ -788,12 +1091,13 @@ void ShopUI::RestoreCursor() {
 }
 
 void ShopUI::SyncCursorVisibility() {
-    if (!visible_) { RestoreCursor(); return; }
+    bool anyVis = visible_ || (shopBtnHwnd_ && IsWindowVisible(shopBtnHwnd_)) || (invTabHwnd_ && IsWindowVisible(invTabHwnd_));
+    if (!anyVis) { RestoreCursor(); return; }
     POINT pt = {};
     if (!GetCursorPos(&pt)) return;
     HWND under = WindowFromPoint(pt);
-    if (dragging_ || IsShopWindow(under)) {
-        EnsureCursorVisible(LoadCursorW(nullptr, dragging_ ? IDC_SIZEALL : IDC_ARROW));
+    if (dragging_ || btnDragging_ || IsShopWindow(under)) {
+        EnsureCursorVisible(LoadCursorW(nullptr, (dragging_ || btnDragging_) ? IDC_SIZEALL : IDC_ARROW));
     } else {
         RestoreCursor();
     }
@@ -801,6 +1105,16 @@ void ShopUI::SyncCursorVisibility() {
 
 void ShopUI::Toggle() {
     SetVisible(!visible_);
+}
+
+void ShopUI::OpenInboxTab() {
+    activeCat_ = 6;
+    scrollY_ = 0;
+    pendingBuyMallId_ = 0;
+    SetVisible(true);
+    LayoutControls();
+    InvalidateRect(shopHwnd_, nullptr, FALSE);
+    if (invTabHwnd_) InvalidateRect(invTabHwnd_, nullptr, FALSE);
 }
 
 void ShopUI::SetVisible(bool show) {
@@ -826,10 +1140,14 @@ void ShopUI::SetVisible(bool show) {
         ShowWindow(shopHwnd_, SW_HIDE);
         RestoreCursor();
     }
+    if (shopBtnHwnd_) InvalidateRect(shopBtnHwnd_, nullptr, FALSE);
+    if (invTabHwnd_) InvalidateRect(invTabHwnd_, nullptr, FALSE);
 }
 
 void ShopUI::OnTimerTick() {
     if (!initialized_) return;
+    UpdateShopBtnPosition();
+    UpdateInvTabPosition();
     if (visible_ && gameHwnd_ && IsIconic(gameHwnd_)) {
         ShowWindow(shopHwnd_, SW_HIDE);
     } else if (visible_ && shopHwnd_ && !IsWindowVisible(shopHwnd_) && gameHwnd_ && !IsIconic(gameHwnd_)) {
@@ -839,7 +1157,8 @@ void ShopUI::OnTimerTick() {
 }
 
 void ShopUI::OnGameWindowMoved() {
-    // Keep shop window freely positioned wherever player dragged it
+    UpdateShopBtnPosition();
+    UpdateInvTabPosition();
 }
 
 // --- Async API Calls ---

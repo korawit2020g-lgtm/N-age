@@ -949,6 +949,57 @@ uint8_t g_origFindItemBytes[6] = {};
 bool g_boxTooltipPatched = false;
 uint8_t g_origBoxTooltipBytes[24] = {};
 
+// Anti-flood throttle for rapid potion/food usage (agent_server.exe @ 0x00410B09 disconnects
+// on >=30 consecutive identical packets averaging <100ms/packet -> "Warning same msg over cnt!!").
+// Throttling SendUseQSlot (0x00603810) and SendUseInvItem (0x00603850) to >=150ms prevents
+// rapid potion spamming from ever tripping agent_server's flood kick while keeping 6.67 uses/sec.
+bool g_useQSlotPatched = false;
+uint8_t g_origUseQSlotBytes[6] = {};
+uint8_t* g_useQSlotTrampoline = nullptr;
+DWORD g_lastUseQSlotTick = 0;
+
+bool g_useInvItemPatched = false;
+uint8_t g_origUseInvItemBytes[6] = {};
+uint8_t* g_useInvItemTrampoline = nullptr;
+DWORD g_lastUseInvItemTick = 0;
+
+constexpr DWORD MIN_USE_ITEM_INTERVAL_MS = 150;
+
+using FnSendUseByte = void(__cdecl*)(uint8_t);
+
+uint8_t* CreateSixByteTrampoline(uintptr_t targetVa, const uint8_t orig6[6]) {
+    uint8_t* stub = static_cast<uint8_t*>(VirtualAlloc(nullptr, 16, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    if (!stub) return nullptr;
+    std::memcpy(stub, orig6, 6);
+    stub[6] = 0xE9; // JMP back to targetVa + 6
+    int32_t relBack = static_cast<int32_t>((targetVa + 6) - (reinterpret_cast<uintptr_t>(stub) + 11));
+    std::memcpy(stub + 7, &relBack, sizeof(relBack));
+    FlushInstructionCache(GetCurrentProcess(), stub, 16);
+    return stub;
+}
+
+void __cdecl ThrottledSendUseQSlot(uint8_t slot) {
+    DWORD now = timeGetTime();
+    if (g_lastUseQSlotTick != 0 && (now - g_lastUseQSlotTick) < MIN_USE_ITEM_INTERVAL_MS) {
+        return;
+    }
+    g_lastUseQSlotTick = now;
+    if (g_useQSlotTrampoline) {
+        reinterpret_cast<FnSendUseByte>(g_useQSlotTrampoline)(slot);
+    }
+}
+
+void __cdecl ThrottledSendUseInvItem(uint8_t invSlotByte) {
+    DWORD now = timeGetTime();
+    if (g_lastUseInvItemTick != 0 && (now - g_lastUseInvItemTick) < MIN_USE_ITEM_INTERVAL_MS) {
+        return;
+    }
+    g_lastUseInvItemTick = now;
+    if (g_useInvItemTrampoline) {
+        reinterpret_cast<FnSendUseByte>(g_useInvItemTrampoline)(invSlotByte);
+    }
+}
+
 uintptr_t g_itemIdMapTablePtr = 0;
 uint32_t g_itemIdMapCount = 0;
 std::unordered_map<uint16_t, int> g_itemIdToIndexMap;
@@ -1099,9 +1150,57 @@ void InstallClientStabilityPatches() {
     }
 
     SyncStackableItemMaxCount();
+
+    // 3. Throttle rapid potion/food usage packets (0x00603810 & 0x00603850) to >=150ms
+    // Prevents agent_server.exe (0x00410B09: >=30 identical msgs at <100ms/msg) from kicking players.
+    static const uint8_t kExpectedUsePrologue[6] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x44 };
+    if (!g_useQSlotPatched && SafeMatchBytes(addr::FN_SEND_USE_QSLOT, kExpectedUsePrologue, 6)) {
+        std::memcpy(g_origUseQSlotBytes, kExpectedUsePrologue, 6);
+        g_useQSlotTrampoline = CreateSixByteTrampoline(addr::FN_SEND_USE_QSLOT, g_origUseQSlotBytes);
+        if (g_useQSlotTrampoline) {
+            uint8_t patch[6] = { 0xE9, 0, 0, 0, 0, 0x90 };
+            int32_t rel = static_cast<int32_t>(
+                reinterpret_cast<uintptr_t>(&ThrottledSendUseQSlot) - (addr::FN_SEND_USE_QSLOT + 5));
+            std::memcpy(patch + 1, &rel, sizeof(rel));
+            if (PatchCodeBytes(addr::FN_SEND_USE_QSLOT, patch, sizeof(patch))) {
+                g_useQSlotPatched = true;
+                BotLog("Installed anti-flood potion throttle @ 0x%08X (%ums)", addr::FN_SEND_USE_QSLOT, MIN_USE_ITEM_INTERVAL_MS);
+            }
+        }
+    }
+    if (!g_useInvItemPatched && SafeMatchBytes(addr::FN_SEND_USE_INVITEM, kExpectedUsePrologue, 6)) {
+        std::memcpy(g_origUseInvItemBytes, kExpectedUsePrologue, 6);
+        g_useInvItemTrampoline = CreateSixByteTrampoline(addr::FN_SEND_USE_INVITEM, g_origUseInvItemBytes);
+        if (g_useInvItemTrampoline) {
+            uint8_t patch[6] = { 0xE9, 0, 0, 0, 0, 0x90 };
+            int32_t rel = static_cast<int32_t>(
+                reinterpret_cast<uintptr_t>(&ThrottledSendUseInvItem) - (addr::FN_SEND_USE_INVITEM + 5));
+            std::memcpy(patch + 1, &rel, sizeof(rel));
+            if (PatchCodeBytes(addr::FN_SEND_USE_INVITEM, patch, sizeof(patch))) {
+                g_useInvItemPatched = true;
+                BotLog("Installed anti-flood inv-item throttle @ 0x%08X (%ums)", addr::FN_SEND_USE_INVITEM, MIN_USE_ITEM_INTERVAL_MS);
+            }
+        }
+    }
 }
 
 void RemoveClientStabilityPatches() {
+    if (g_useInvItemPatched) {
+        PatchCodeBytes(addr::FN_SEND_USE_INVITEM, g_origUseInvItemBytes, sizeof(g_origUseInvItemBytes));
+        g_useInvItemPatched = false;
+    }
+    if (g_useInvItemTrampoline) {
+        VirtualFree(g_useInvItemTrampoline, 0, MEM_RELEASE);
+        g_useInvItemTrampoline = nullptr;
+    }
+    if (g_useQSlotPatched) {
+        PatchCodeBytes(addr::FN_SEND_USE_QSLOT, g_origUseQSlotBytes, sizeof(g_origUseQSlotBytes));
+        g_useQSlotPatched = false;
+    }
+    if (g_useQSlotTrampoline) {
+        VirtualFree(g_useQSlotTrampoline, 0, MEM_RELEASE);
+        g_useQSlotTrampoline = nullptr;
+    }
     if (g_boxTooltipPatched) {
         PatchCodeBytes(addr::BOX_TOOLTIP_INNER_LOC, g_origBoxTooltipBytes, sizeof(g_origBoxTooltipBytes));
         g_boxTooltipPatched = false;
@@ -1110,6 +1209,28 @@ void RemoveClientStabilityPatches() {
         PatchCodeBytes(addr::FN_FIND_ITEM_TBL_IDX, g_origFindItemBytes, sizeof(g_origFindItemBytes));
         g_findItemPatched = false;
     }
+}
+
+bool ReadInventoryBoxAnchor(int& outBox0Left, int& outBox0Top, int& outBox0Height) {
+    outBox0Left = 0;
+    outBox0Top = 0;
+    outBox0Height = 0;
+    if (!IsInWorld()) return false;
+    uint8_t isOpen = 0;
+    if (!SafeRead<uint8_t>(addr::INV_WINDOW_OPEN, isOpen) || isOpen == 0) return false;
+    uintptr_t boxArr = 0;
+    if (!SafeRead<uintptr_t>(addr::INV_BOX_MGR + 0x910, boxArr) || boxArr < 0x10000) return false;
+    int left = 0, top = 0, h = 0;
+    if (!SafeRead<int>(boxArr + 0xC0, left) ||
+        !SafeRead<int>(boxArr + 0xC4, top) ||
+        !SafeRead<int>(boxArr + 0xDC, h)) {
+        return false;
+    }
+    if (h < 16 || h > 120 || left < -100 || top < -100 || left > 4000 || top > 3000) return false;
+    outBox0Left = left;
+    outBox0Top = top;
+    outBox0Height = h;
+    return true;
 }
 
 void SyncStackableItemMaxCount() {
