@@ -559,6 +559,21 @@ RECT GetContentArea() {
 RECT GetHeaderRefreshRect() { return { SHOP_W - 188, 37, SHOP_W - 122, 62 }; }
 RECT GetHeaderAuthRect()    { return { SHOP_W - 116, 37, SHOP_W - 18, 62 }; }
 RECT GetCloseBtnRect()      { return { SHOP_W - 36, 9, SHOP_W - 14, 27 }; }
+RECT GetInboxPullBtnRect()  { return { SHOP_W - 188, 106, SHOP_W - 22, 134 }; }
+
+std::vector<MileageClaimItem> ParseMileageRows(const JVal* arr) {
+    std::vector<MileageClaimItem> out;
+    if (!arr || arr->type != JVal::Array) return out;
+    for (const auto& r : arr->arr) {
+        MileageClaimItem it;
+        it.idx = static_cast<uint32_t>(r.getInt("idx", 0));
+        it.itemId = static_cast<uint16_t>(r.getInt("itemId", 0));
+        const JVal* bx = r.get("isBox");
+        it.isBox = (bx && bx->type == JVal::Bool) ? bx->b : (it.itemId >= 42501 && it.itemId <= 42507);
+        if (it.idx > 0 && it.itemId > 0) out.push_back(it);
+    }
+    return out;
+}
 
 void ParsePlayerStateInto(const JVal& st) {
     g_shop.loginId = Utf8ToWide(st.getStr("loginId"));
@@ -1021,7 +1036,7 @@ void ShopUI::CreateLoginControls() {
         326, 306, 76, 28, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_BTN_CANCEL)), hi, nullptr);
 
     cmbChar_ = CreateWindowExW(0, L"COMBOBOX", L"", WS_CHILD | CBS_DROPDOWNLIST | WS_VSCROLL,
-        164, 108, 220, 180, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_CMB_CHAR)), hi, nullptr);
+        122, 108, 250, 180, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_CMB_CHAR)), hi, nullptr);
 
     for (HWND h : { edtLogin_, edtPass_, btnDoLogin_, btnCancelLogin_, cmbChar_ }) {
         if (h) SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(fontMain_), TRUE);
@@ -1148,6 +1163,33 @@ void ShopUI::OnTimerTick() {
     if (!initialized_) return;
     UpdateShopBtnPosition();
     UpdateInvTabPosition();
+
+    int sentDelta = 0, fullDelta = 0, rem = 0;
+    if (ProcessPendingMileageClaims(sentDelta, fullDelta, rem)) {
+        bool changedStatus = false;
+        if (sentDelta > 0) {
+            mileageClaimSentTotal_ += sentDelta;
+            std::lock_guard<std::mutex> lk(g_shop.mtx);
+            if (rem == 0) {
+                g_shop.statusText = L"รับไอเท็มเข้ากระเป๋าเรียบร้อยแล้ว (" + std::to_wstring(mileageClaimSentTotal_) + L" ชิ้น) เปิดช่อง I ดูได้เลย!";
+                mileageClaimSentTotal_ = 0;
+            } else {
+                g_shop.statusText = L"กำลังรับไอเท็มเข้ากระเป๋า... (" + std::to_wstring(mileageClaimSentTotal_) + L" ชิ้น, เหลือ " + std::to_wstring(rem) + L")";
+            }
+            g_shop.statusIsError = false;
+            changedStatus = true;
+        } else if (fullDelta > 0) {
+            mileageClaimSentTotal_ = 0;
+            std::lock_guard<std::mutex> lk(g_shop.mtx);
+            g_shop.statusText = L"กระเป๋า/ช่องกล่องเต็ม! เคลียร์ช่องว่างแล้วกด 'ดึงของค้างเข้าตัว' (ยังค้าง " + std::to_wstring(fullDelta) + L" ชิ้น)";
+            g_shop.statusIsError = true;
+            changedStatus = true;
+        }
+        if (changedStatus && shopHwnd_ && IsWindow(shopHwnd_)) {
+            InvalidateRect(shopHwnd_, nullptr, FALSE);
+        }
+    }
+
     if (visible_ && gameHwnd_ && IsIconic(gameHwnd_)) {
         ShowWindow(shopHwnd_, SW_HIDE);
     } else if (visible_ && shopHwnd_ && !IsWindowVisible(shopHwnd_) && gameHwnd_ && !IsIconic(gameHwnd_)) {
@@ -1408,18 +1450,23 @@ void ShopUI::StartBuy(int mallId, int quantity) {
 void ShopUI::StartDeliver(long long inboxId, int charPropId) {
     HWND target = shopHwnd_;
     std::string tok;
+    std::wstring activeCharName;
+    if (IsInWorld()) {
+        activeCharName = AnsiToWideCP874(ReadPlayerState().name);
+    }
     {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
         tok = g_shop.sessionToken;
         g_shop.loading = true;
-        g_shop.statusText = L"กำลังส่งไอเท็มเข้าคลังตัวละคร...";
+        g_shop.statusText = L"กำลังส่งไอเท็มเข้าตัวละคร...";
         g_shop.statusIsError = false;
     }
     InvalidateRect(target, nullptr, FALSE);
     std::string body = "{\"inboxId\":" + std::to_string(inboxId) + ",\"charPropId\":" + std::to_string(charPropId) + "}";
 
-    std::thread([tok, body, target]() {
+    std::thread([tok, body, target, activeCharName]() {
         HttpResp r = HttpRequest(L"POST", L"/api/ingame-shop/deliver", body, tok);
+        std::vector<MileageClaimItem> claimsToRun;
         {
             std::lock_guard<std::mutex> lk(g_shop.mtx);
             g_shop.loading = false;
@@ -1430,8 +1477,21 @@ void ShopUI::StartDeliver(long long inboxId, int charPropId) {
                 g_shop.statusText = r.err;
                 g_shop.statusIsError = true;
             } else if (r.status == 200 && parsed) {
-                std::wstring msg = Utf8ToWide(root.getStr("message"));
-                g_shop.statusText = msg.empty() ? L"ส่งไอเท็มเข้าคลังสำเร็จ!" : msg;
+                std::string mode = root.getStr("deliveryMode");
+                std::wstring targetChar = Utf8ToWide(root.getStr("charName"));
+                auto rows = ParseMileageRows(root.get("claimedRows"));
+                if (mode == "online_instant" && !rows.empty()) {
+                    bool isSameOnlineChar = !activeCharName.empty() && _wcsicmp(activeCharName.c_str(), targetChar.c_str()) == 0;
+                    if (isSameOnlineChar) {
+                        claimsToRun = std::move(rows);
+                        g_shop.statusText = L"กำลังดึงไอเท็ม " + std::to_wstring(claimsToRun.size()) + L" ชิ้นเข้ากระเป๋าทันที...";
+                    } else {
+                        g_shop.statusText = L"ส่งเข้ากล่องรับของ " + targetChar + L" แล้ว! สลับตัวนั้นแล้วกด 'ดึงของค้างเข้าตัว'";
+                    }
+                } else {
+                    std::wstring msg = Utf8ToWide(root.getStr("message"));
+                    g_shop.statusText = msg.empty() ? L"ส่งไอเท็มสำเร็จ!" : msg;
+                }
                 g_shop.statusIsError = false;
             } else {
                 std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : L"ส่งไอเท็มไม่สำเร็จ";
@@ -1439,8 +1499,80 @@ void ShopUI::StartDeliver(long long inboxId, int charPropId) {
                 g_shop.statusIsError = true;
             }
         }
+        if (!claimsToRun.empty()) {
+            QueueMileageClaims(claimsToRun);
+        }
         PostShopRefresh(target);
         GetShopUI().StartFetchMe();
+    }).detach();
+}
+
+void ShopUI::StartPullPendingMileage(int charPropId) {
+    HWND target = shopHwnd_;
+    std::string tok;
+    if (!IsInWorld()) {
+        std::lock_guard<std::mutex> lk(g_shop.mtx);
+        g_shop.statusText = L"กรุณาเข้าตัวละครในเกมก่อนกดดึงของค้างเข้าตัว";
+        g_shop.statusIsError = true;
+        InvalidateRect(target, nullptr, FALSE);
+        return;
+    }
+    std::wstring activeCharName = AnsiToWideCP874(ReadPlayerState().name);
+    int matchedCharId = charPropId;
+    {
+        std::lock_guard<std::mutex> lk(g_shop.mtx);
+        tok = g_shop.sessionToken;
+        for (const auto& c : g_shop.characters) {
+            if (!activeCharName.empty() && _wcsicmp(c.charName.c_str(), activeCharName.c_str()) == 0) {
+                matchedCharId = c.charPropId;
+                break;
+            }
+        }
+        g_shop.loading = true;
+        g_shop.statusText = L"กำลังตรวจสอบของค้างรับในกล่องออนไลน์...";
+        g_shop.statusIsError = false;
+    }
+    if (tok.empty() || matchedCharId <= 0) {
+        std::lock_guard<std::mutex> lk(g_shop.mtx);
+        g_shop.loading = false;
+        g_shop.statusText = L"กรุณาเข้าสู่ระบบร้านค้าก่อน";
+        g_shop.statusIsError = true;
+        InvalidateRect(target, nullptr, FALSE);
+        return;
+    }
+    InvalidateRect(target, nullptr, FALSE);
+    std::wstring path = L"/api/ingame-shop/pending-mileage?charPropId=" + std::to_wstring(matchedCharId);
+
+    std::thread([tok, path, target]() {
+        HttpResp r = HttpRequest(L"GET", path, "", tok);
+        std::vector<MileageClaimItem> claimsToRun;
+        {
+            std::lock_guard<std::mutex> lk(g_shop.mtx);
+            g_shop.loading = false;
+            std::string s(r.body.begin(), r.body.end());
+            JVal root;
+            bool parsed = JsonParser(s).Parse(root);
+            if (!r.err.empty()) {
+                g_shop.statusText = r.err;
+                g_shop.statusIsError = true;
+            } else if (r.status == 200 && parsed) {
+                claimsToRun = ParseMileageRows(root.get("rows"));
+                if (claimsToRun.empty()) {
+                    g_shop.statusText = L"ไม่มีไอเท็มค้างรับในกล่องออนไลน์ของตัวละครนี้";
+                } else {
+                    g_shop.statusText = L"พบของค้าง " + std::to_wstring(claimsToRun.size()) + L" ชิ้น กำลังดึงเข้ากระเป๋าทันที...";
+                }
+                g_shop.statusIsError = false;
+            } else {
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : L"ตรวจสอบของค้างไม่สำเร็จ";
+                g_shop.statusText = msg.empty() ? L"ตรวจสอบของค้างไม่สำเร็จ" : msg;
+                g_shop.statusIsError = true;
+            }
+        }
+        if (!claimsToRun.empty()) {
+            QueueMileageClaims(claimsToRun);
+        }
+        PostShopRefresh(target);
     }).detach();
 }
 
@@ -1594,9 +1726,14 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
             // Inbox Tab
             oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
             SetTextColor(mem, COL_TEXT_GOLD);
-            RECT chLbl = { area.left + 10, area.top + 8, 158, area.top + 32 };
-            DrawTextW(mem, L"ส่งเข้าคลังตัวละคร:", -1, &chLbl, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            RECT chLbl = { area.left + 10, area.top + 8, 120, area.top + 32 };
+            DrawTextW(mem, L"รับเข้าตัว:", -1, &chLbl, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             SelectObject(mem, oldF);
+
+            DrawButton(mem, GetInboxPullBtnRect(), L"ดึงของค้างเข้าตัว", fontSmall_,
+                hoverPullBtn_ ? RGB(232, 170, 62) : COL_BTN_GOLD_T,
+                hoverPullBtn_ ? RGB(160, 102, 22) : COL_BTN_GOLD_B,
+                COL_BORDER_GOLD, RGB(255, 250, 232));
 
             if (!isLoggedIn) {
                 oldF = static_cast<HFONT>(SelectObject(mem, fontMain_));
@@ -1641,14 +1778,14 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     SelectObject(mem, fontSmall_);
                     bool pending = (ie.status == "pending");
                     SetTextColor(mem, pending ? COL_TEXT_GOLD : COL_TEXT_OK);
-                    std::wstring sub = pending ? L"รอรับเข้าคลัง (ออกเกม 30 วิ แล้วกดส่ง หรือส่งเมื่อปิดเกม)" : (L"ส่งเข้าคลังแล้ว -> " + ie.targetCharName);
-                    RECT sRc = { card.left + 54, card.top + 26, card.right - 114, card.top + 46 };
+                    std::wstring sub = pending ? L"พร้อมรับเข้ากระเป๋าทันทีขณะออนไลน์ (ไม่ต้องออกเกม!)" : (L"ส่งแล้ว -> " + ie.targetCharName);
+                    RECT sRc = { card.left + 54, card.top + 26, card.right - 122, card.top + 46 };
                     DrawTextW(mem, sub.c_str(), -1, &sRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
                     SelectObject(mem, oldF);
 
                     if (pending) {
-                        RECT btnRc = { card.right - 104, card.top + 11, card.right - 10, card.bottom - 11 };
-                        DrawButton(mem, btnRc, L"ส่งเข้าคลัง", fontBold_,
+                        RECT btnRc = { card.right - 114, card.top + 11, card.right - 10, card.bottom - 11 };
+                        DrawButton(mem, btnRc, L"รับเข้าตัวทันที", fontBold_,
                             hoverBtnIdx_ == static_cast<int>(i) ? RGB(112, 166, 94) : COL_BTN_GREEN_T,
                             hoverBtnIdx_ == static_cast<int>(i) ? RGB(68, 108, 56) : COL_BTN_GREEN_B,
                             COL_BORDER_GOLD, COL_TEXT_MAIN);
@@ -1806,14 +1943,20 @@ void ShopUI::HandleMouseMove(int x, int y) {
     }
 
     int newBtn = -1;
+    bool newPull = false;
     RECT area = GetContentArea();
     if (!loginOverlayOpen_ && PtInRect(&area, pt)) {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
         if (activeCat_ == 6) {
-            for (size_t i = 0; i < g_shop.inbox.size(); ++i) {
-                int cy = area.top + 42 + static_cast<int>(i) * 58 - scrollY_;
-                RECT btnRc = { area.right - 112, cy + 11, area.right - 18, cy + 41 };
-                if (PtInRect(&btnRc, pt)) { newBtn = static_cast<int>(i); break; }
+            RECT pullRc = GetInboxPullBtnRect();
+            if (PtInRect(&pullRc, pt)) {
+                newPull = true;
+            } else {
+                for (size_t i = 0; i < g_shop.inbox.size(); ++i) {
+                    int cy = area.top + 42 + static_cast<int>(i) * 58 - scrollY_;
+                    RECT btnRc = { area.right - 122, cy + 11, area.right - 18, cy + 41 };
+                    if (PtInRect(&btnRc, pt)) { newBtn = static_cast<int>(i); break; }
+                }
             }
         } else {
             const char* want = kCatKeys[activeCat_];
@@ -1830,10 +1973,11 @@ void ShopUI::HandleMouseMove(int x, int y) {
         }
     }
 
-    if (newHdr != hoverHeaderBtn_ || newTab != hoverTabIdx_ || newBtn != hoverBtnIdx_) {
+    if (newHdr != hoverHeaderBtn_ || newTab != hoverTabIdx_ || newBtn != hoverBtnIdx_ || newPull != hoverPullBtn_) {
         hoverHeaderBtn_ = newHdr;
         hoverTabIdx_ = newTab;
         hoverBtnIdx_ = newBtn;
+        hoverPullBtn_ = newPull;
         InvalidateRect(shopHwnd_, nullptr, FALSE);
     }
 }
@@ -1879,14 +2023,22 @@ void ShopUI::HandleClick(int x, int y) {
     }
 
     if (activeCat_ == 6) {
-        // Click "ส่งเข้าคลัง" on an inbox row
+        RECT pullRc = GetInboxPullBtnRect();
+        if (PtInRect(&pullRc, pt)) {
+            int charPropId = 0;
+            int sel = static_cast<int>(SendMessageW(cmbChar_, CB_GETCURSEL, 0, 0));
+            if (sel >= 0) charPropId = static_cast<int>(SendMessageW(cmbChar_, CB_GETITEMDATA, sel, 0));
+            StartPullPendingMileage(charPropId);
+            return;
+        }
+        // Click "รับเข้าตัวทันที" on an inbox row
         long long deliverInboxId = 0;
         {
             std::lock_guard<std::mutex> lk(g_shop.mtx);
             for (size_t i = 0; i < g_shop.inbox.size(); ++i) {
                 if (g_shop.inbox[i].status != "pending") continue;
                 int cy = area.top + 42 + static_cast<int>(i) * 58 - scrollY_;
-                RECT btnRc = { area.right - 112, cy + 11, area.right - 18, cy + 41 };
+                RECT btnRc = { area.right - 122, cy + 11, area.right - 18, cy + 41 };
                 if (PtInRect(&btnRc, pt)) {
                     deliverInboxId = g_shop.inbox[i].inboxId;
                     break;
@@ -2004,7 +2156,7 @@ LRESULT CALLBACK ShopUI::ShopWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     case WM_SETCURSOR: {
         HCURSOR cur = self->dragging_
             ? LoadCursorW(nullptr, IDC_SIZEALL)
-            : LoadCursorW(nullptr, (self->hoverHeaderBtn_ || self->hoverTabIdx_ >= 0 || self->hoverBtnIdx_ >= 0) ? IDC_HAND : IDC_ARROW);
+            : LoadCursorW(nullptr, (self->hoverHeaderBtn_ || self->hoverTabIdx_ >= 0 || self->hoverBtnIdx_ >= 0 || self->hoverPullBtn_) ? IDC_HAND : IDC_ARROW);
         self->EnsureCursorVisible(cur);
         return TRUE;
     }
@@ -2028,6 +2180,7 @@ LRESULT CALLBACK ShopUI::ShopWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         self->hoverBtnIdx_ = -1;
         self->hoverTabIdx_ = -1;
         self->hoverHeaderBtn_ = 0;
+        self->hoverPullBtn_ = false;
         InvalidateRect(hwnd, nullptr, FALSE);
         self->SyncCursorVisibility();
         return 0;
@@ -2086,18 +2239,26 @@ LRESULT CALLBACK ShopUI::ShopWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         if (wp == 1) {
             self->ShowLoginOverlay(false);
         }
-        // Populate character combobox
+        // Populate character combobox (auto-select active online character if matched)
         if (self->cmbChar_) {
             int prevSel = static_cast<int>(SendMessageW(self->cmbChar_, CB_GETCURSEL, 0, 0));
+            std::wstring onlineName = IsInWorld() ? AnsiToWideCP874(ReadPlayerState().name) : L"";
+            int matchedOnlineIdx = -1;
             SendMessageW(self->cmbChar_, CB_RESETCONTENT, 0, 0);
             std::lock_guard<std::mutex> lk(g_shop.mtx);
-            for (const auto& c : g_shop.characters) {
+            for (size_t i = 0; i < g_shop.characters.size(); ++i) {
+                const auto& c = g_shop.characters[i];
                 std::wstring lbl = c.charName + L" (Lv." + std::to_wstring(c.lv) + L")";
                 int idx = static_cast<int>(SendMessageW(self->cmbChar_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(lbl.c_str())));
                 if (idx >= 0) SendMessageW(self->cmbChar_, CB_SETITEMDATA, idx, c.charPropId);
+                if (!onlineName.empty() && _wcsicmp(c.charName.c_str(), onlineName.c_str()) == 0) {
+                    matchedOnlineIdx = static_cast<int>(i);
+                }
             }
             if (!g_shop.characters.empty()) {
-                int sel = (prevSel >= 0 && prevSel < static_cast<int>(g_shop.characters.size())) ? prevSel : 0;
+                int sel = (matchedOnlineIdx >= 0)
+                    ? matchedOnlineIdx
+                    : ((prevSel >= 0 && prevSel < static_cast<int>(g_shop.characters.size())) ? prevSel : 0);
                 SendMessageW(self->cmbChar_, CB_SETCURSEL, sel, 0);
             }
         }

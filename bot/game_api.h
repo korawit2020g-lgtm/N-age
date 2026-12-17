@@ -116,6 +116,9 @@ namespace addr {
     constexpr uintptr_t FN_SEND_PICKUP_MONEY  = 0x00603580; // void __cdecl (uint32_t fieldSerial, uint32_t moneyAmt)
     constexpr uintptr_t FN_SEND_USE_QSLOT     = 0x00603810; // void __cdecl (uint8_t slot0to3)
     constexpr uintptr_t FN_SEND_USE_INVITEM   = 0x00603850; // void __cdecl (uint8_t invSlotByte)
+    constexpr uintptr_t FN_SEND_MILEAGE_LIST  = 0x006073E0; // void __cdecl () -> 0x2A3B
+    constexpr uintptr_t FN_SEND_MILEAGE_NPC   = 0x00607480; // void __cdecl () -> 0x2A38
+    constexpr uintptr_t FN_SEND_DETACH_MILEAGE= 0x00607590; // void __cdecl (uint16_t itemId, uint32_t idx, uint8_t invenType, uint8_t slotIndex) -> 0x2A3E
     constexpr uintptr_t FN_PATHFIND           = 0x0060FFA0; // int __thiscall (void* pathMgr, float curX, float curZ, float dstX, float dstZ)
 }
 
@@ -239,8 +242,17 @@ bool PickupGroundDrop(const GroundDropInfo& drop);
 void StabilizeServerPingChallenge();
 void InstallClientStabilityPatches();
 void RemoveClientStabilityPatches();
+struct MileageClaimItem {
+    uint32_t idx = 0;
+    uint16_t itemId = 0;
+    bool isBox = false;
+};
+
 void SyncStackableItemMaxCount();
 bool ReadInventoryBoxAnchor(int& outBox0Left, int& outBox0Top, int& outBox0Height);
+void QueueMileageClaims(const std::vector<MileageClaimItem>& items);
+bool ProcessPendingMileageClaims(int& outSentDelta, int& outFullDelta, int& outRemaining);
+void RequestNativeMileageList();
 
 void BotLog(const char* fmt, ...);
 std::string GetGameDir();

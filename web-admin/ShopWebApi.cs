@@ -434,8 +434,14 @@ public static class ShopWebApi
         {
             var (propId, loginId) = await VerifyShopToken(c);
             var ip = c.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-            return Results.Ok(await db.DeliverInboxToWarehouse(propId, loginId, r.InboxId, r.CharPropId, ip));
+            return Results.Ok(await db.DeliverInboxToWarehouse(propId, loginId, r.InboxId, r.CharPropId, ip, preferOnline: true));
         }).RequireRateLimiting("deliver");
+
+        app.MapGet("/api/ingame-shop/pending-mileage", async (int charPropId, HttpContext c) =>
+        {
+            var (propId, _) = await VerifyShopToken(c);
+            return Results.Ok(await db.GetPendingMileageItems(propId, charPropId));
+        }).RequireRateLimiting("read");
 
         // Real in-game item icon PNG endpoint (cached in memory + browser)
         app.MapGet("/api/item-icon/{itemId:int}", async (int itemId, HttpContext c) =>

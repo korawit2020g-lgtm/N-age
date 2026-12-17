@@ -48,6 +48,7 @@ private:
     void StartLogin(const std::wstring& loginId, const std::wstring& password);
     void StartBuy(int mallId, int quantity);
     void StartDeliver(long long inboxId, int charPropId);
+    void StartPullPendingMileage(int charPropId);
     void RequestIconAsync(int itemId);
 
     void HandleClick(int x, int y);
@@ -89,7 +90,9 @@ private:
     int hoverBtnIdx_ = -1;
     int hoverTabIdx_ = -1;
     int hoverHeaderBtn_ = 0; // 1=refresh, 2=login/logout, 3=close
+    bool hoverPullBtn_ = false;
     int pendingBuyMallId_ = 0;
+    int mileageClaimSentTotal_ = 0;
 
     HFONT fontMain_ = nullptr;
     HFONT fontBold_ = nullptr;

@@ -737,7 +737,58 @@ public sealed partial class Db
         catch { try { tx.Rollback(); } catch { } throw; }
     }
 
-    public async Task<object> DeliverInboxToWarehouse(int memberPropId, string loginId, long inboxId, int charPropId, string clientIp)
+    async Task<int> ResolveMileageServGroup(SqlConnection c, SqlTransaction? tx)
+    {
+        try
+        {
+            using var q = Cmd(c, "IF DB_ID(N'NageManager') IS NOT NULL AND OBJECT_ID(N'[NageManager].dbo.ServInfo', N'U') IS NOT NULL SELECT TOP 1 servGroup FROM [NageManager].dbo.ServInfo WHERE servname='system' ELSE SELECT NULL", tx);
+            var val = await q.ExecuteScalarAsync();
+            if (val != null && val != DBNull.Value) return Convert.ToInt32(val);
+        }
+        catch { /* fallback to server group 1 */ }
+        return 1;
+    }
+
+    async Task<bool> HasItemToGameTable(SqlConnection c, SqlTransaction? tx)
+    {
+        try
+        {
+            using var q = Cmd(c, $"SELECT CASE WHEN OBJECT_ID(N'{M}Item_to_Game', N'U') IS NOT NULL THEN 1 ELSE 0 END", tx);
+            return Convert.ToInt32(await q.ExecuteScalarAsync()) == 1;
+        }
+        catch { return false; }
+    }
+
+    public async Task<object> GetPendingMileageItems(int memberPropId, int charPropId)
+    {
+        using var c = await Open();
+        using (var own = Cmd(c, $"SELECT COUNT(*) FROM {M}charname_1 WHERE propid=@mid AND charpropid=@cid", null, P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int)))
+        {
+            if (Convert.ToInt32(await own.ExecuteScalarAsync()) != 1)
+                throw new ApiError(403, "ตัวละครนี้ไม่ได้อยู่ในบัญชีของคุณ");
+        }
+        if (!await HasItemToGameTable(c, null))
+            return new { charPropId, rows = Array.Empty<object>() };
+
+        int servGroup = await ResolveMileageServGroup(c, null);
+        using var q = Cmd(c, $"SELECT TOP 60 idx, itemid, in_itemid, in_itemcnt FROM {M}Item_to_Game WHERE recv_charid=@cid AND recv_serv=@serv ORDER BY idx ASC", null,
+            P("@cid", charPropId, SqlDbType.Int), P("@serv", servGroup, SqlDbType.Int));
+        var rows = (await Rows(q)).Select(r =>
+        {
+            int iid = Convert.ToInt32(r["itemid"]);
+            return new
+            {
+                idx = Convert.ToInt32(r["idx"]),
+                itemId = iid,
+                inItemId = r["in_itemid"] == null ? 0 : Convert.ToInt32(r["in_itemid"]),
+                inItemCnt = r["in_itemcnt"] == null ? 0 : Convert.ToInt32(r["in_itemcnt"]),
+                isBox = (iid >= 42501 && iid <= 42507)
+            };
+        }).ToList();
+        return new { charPropId, servGroup, rows };
+    }
+
+    public async Task<object> DeliverInboxToWarehouse(int memberPropId, string loginId, long inboxId, int charPropId, string clientIp, bool preferOnline = false)
     {
         using var c = await Open();
 
@@ -773,23 +824,166 @@ public sealed partial class Db
             using var own = Cmd(c, $"SELECT COUNT(*) FROM {M}charname_1 WHERE propid=@mid AND charpropid=@cid", tx, P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int));
             if (Convert.ToInt32(await own.ExecuteScalarAsync()) != 1) throw new ApiError(403, "ตัวละครนี้ไม่ได้อยู่ในบัญชีของคุณ");
 
-            // Row/key-scoped offline check so legitimate game logins for other accounts are not globally blocked
+            // Row/key-scoped online check
             using var sess = Cmd(c, $"SELECT propid FROM {M}LoginTable WITH(UPDLOCK,HOLDLOCK) WHERE propid=@mid", tx, P("@mid", memberPropId, SqlDbType.Int));
             var online = await Rows(sess);
 
             var row = await ReadPacked(charPropId, c, tx);
             if (row.Used != 1) throw new ApiError(409, "ตัวละครนี้ไม่ได้อยู่ในสถานะใช้งาน");
 
-            if (s.GameRunning())
+            bool gameRunning = s.GameRunning();
+            bool settledOffline = true;
+            if (gameRunning)
             {
                 if (online.Count > 0)
-                    throw new ApiError(409, "บัญชีของคุณยังออนไลน์ในเกมอยู่ กรุณาออกจากเกมก่อนแล้วรอ 30 วินาทีจึงกดรับของเข้าคลัง");
-                using var settled = Cmd(c, $"SELECT CASE WHEN glogout IS NOT NULL AND (glogin IS NULL OR glogin<=glogout) AND glogout<=DATEADD(second,-30,GETDATE()) THEN 1 ELSE 0 END FROM {G}CharInfo WHERE charPropID=@cid", tx, P("@cid", charPropId, SqlDbType.Int));
-                if (Convert.ToInt32(await settled.ExecuteScalarAsync()) != 1)
-                    throw new ApiError(409, "กรุณารออย่างน้อย 30 วินาทีหลังจากออกจากเกม เพื่อให้เซิร์ฟเวอร์บันทึกตัวละครเสร็จก่อนรับของเข้าคลัง");
+                {
+                    settledOffline = false;
+                }
+                else
+                {
+                    using var settled = Cmd(c, $"SELECT CASE WHEN glogout IS NOT NULL AND (glogin IS NULL OR glogin<=glogout) AND glogout<=DATEADD(second,-30,GETDATE()) THEN 1 ELSE 0 END FROM {G}CharInfo WHERE charPropID=@cid", tx, P("@cid", charPropId, SqlDbType.Int));
+                    settledOffline = Convert.ToInt32(await settled.ExecuteScalarAsync()) == 1;
+                }
             }
 
             var items = ParseAndValidateBundle(irows[0]["ItemsJson"]!.ToString()!);
+            string title = irows[0]["Title"]!.ToString()!;
+
+            // Instant Online Delivery via native N-Age system_server Mileage table ([NageMember].dbo.Item_to_Game)
+            // Used whenever the player is online / not yet offline-settled (or explicitly requested in-game while server is running)
+            if (gameRunning && (!settledOffline || preferOnline) && await HasItemToGameTable(c, tx))
+            {
+                int servGroup = await ResolveMileageServGroup(c, tx);
+                bool hasGiftBox42502 = false;
+                try
+                {
+                    using var bq = Cmd(c, $"SELECT COUNT(*) FROM {G}iteminfo WHERE ItemID=42502", tx);
+                    hasGiftBox42502 = Convert.ToInt32(await bq.ExecuteScalarAsync()) > 0;
+                }
+                catch { hasGiftBox42502 = false; }
+
+                // Expand bundle into Item_to_Game rows:
+                // - Single items or small counts (<= 10) -> direct item rows (lands right in main 18-slot bag!)
+                // - Large stack counts (> 10) -> packed in native GiftBox 42502 (lands in 12-slot box bay!) when available
+                var toInsert = new List<(int ItemId, int InItemId, int InItemCnt, bool IsBox, string Label)>();
+                foreach (var it in items)
+                {
+                    var def = await ItemDefinition(it.ItemId, c, tx);
+                    int max = Math.Clamp(Convert.ToInt32(def["maxcount"]), 1, 255);
+                    string lbl = it.Label ?? ("#" + it.ItemId);
+
+                    if (it.Count == 1)
+                    {
+                        toInsert.Add((it.ItemId, 0, 0, it.ItemId is >= 42501 and <= 42507, $"{lbl} x1"));
+                    }
+                    else if (it.Count > 10 && hasGiftBox42502 && max >= 2)
+                    {
+                        int left = it.Count;
+                        while (left > 0)
+                        {
+                            int chunk = Math.Min(left, max);
+                            left -= chunk;
+                            toInsert.Add((42502, it.ItemId, chunk, true, $"กล่อง {lbl} x{chunk}"));
+                        }
+                    }
+                    else
+                    {
+                        if (toInsert.Count + it.Count > 36)
+                            throw new ApiError(409, $"สินค้านี้มีจำนวนรวมมากเกินไปสำหรับรับออนไลน์ครั้งเดียว กรุณาออกจากเกม 30 วินาทีแล้วกดส่งเข้าคลังส่วนตัว (Warehouse) แทน");
+                        for (int k = 0; k < it.Count; k++)
+                        {
+                            toInsert.Add((it.ItemId, 0, 0, it.ItemId is >= 42501 and <= 42507, $"{lbl} x1"));
+                        }
+                    }
+                }
+
+                // Check if Item_to_Game.idx is IDENTITY (default in NageMember) or manual int
+                using var idChk = Cmd(c, $"SELECT ISNULL(COLUMNPROPERTY(OBJECT_ID(N'{M}Item_to_Game'), N'idx', 'IsIdentity'), 0)", tx);
+                bool idxIsIdentity = Convert.ToInt32(await idChk.ExecuteScalarAsync()) == 1;
+                int nextManualIdx = 0;
+                if (!idxIsIdentity)
+                {
+                    using var mxq = Cmd(c, $"SELECT ISNULL(MAX(idx), 0) FROM {M}Item_to_Game WITH(TABLOCKX,HOLDLOCK)", tx);
+                    nextManualIdx = Convert.ToInt32(await mxq.ExecuteScalarAsync());
+                }
+
+                string safeCharName = row.Name.Length <= 16 ? row.Name : row.Name[..16];
+                string safeLogin = loginId.Length <= 16 ? loginId : loginId[..16];
+                var claimedRows = new List<object>();
+                var onlineDeliveredParts = new List<string>();
+
+                foreach (var entry in toInsert)
+                {
+                    int newIdx;
+                    if (idxIsIdentity)
+                    {
+                        using var ins = Cmd(c,
+                            $"INSERT INTO {M}Item_to_Game(recv_charid,recv_name,recv_serv,recv_loginid,itemid,in_itemid,in_itemcnt,send_charid,send_name,send_serv,send_loginid,period) " +
+                            "OUTPUT INSERTED.idx VALUES(@rcid,@rname,@rserv,@rlid,@iid,@inid,@incnt,0,'SHOP',@rserv,'SHOP',0)",
+                            tx,
+                            P("@rcid", charPropId, SqlDbType.Int),
+                            P("@rname", safeCharName, SqlDbType.VarChar, 16),
+                            P("@rserv", servGroup, SqlDbType.Int),
+                            P("@rlid", safeLogin, SqlDbType.VarChar, 16),
+                            P("@iid", entry.ItemId, SqlDbType.Int),
+                            P("@inid", entry.InItemId, SqlDbType.Int),
+                            P("@incnt", entry.InItemCnt, SqlDbType.Int));
+                        newIdx = Convert.ToInt32(await ins.ExecuteScalarAsync());
+                    }
+                    else
+                    {
+                        newIdx = ++nextManualIdx;
+                        using var ins = Cmd(c,
+                            $"INSERT INTO {M}Item_to_Game(idx,recv_charid,recv_name,recv_serv,recv_loginid,itemid,in_itemid,in_itemcnt,send_charid,send_name,send_serv,send_loginid,period) " +
+                            "VALUES(@idx,@rcid,@rname,@rserv,@rlid,@iid,@inid,@incnt,0,'SHOP',@rserv,'SHOP',0)",
+                            tx,
+                            P("@idx", newIdx, SqlDbType.Int),
+                            P("@rcid", charPropId, SqlDbType.Int),
+                            P("@rname", safeCharName, SqlDbType.VarChar, 16),
+                            P("@rserv", servGroup, SqlDbType.Int),
+                            P("@rlid", safeLogin, SqlDbType.VarChar, 16),
+                            P("@iid", entry.ItemId, SqlDbType.Int),
+                            P("@inid", entry.InItemId, SqlDbType.Int),
+                            P("@incnt", entry.InItemCnt, SqlDbType.Int));
+                        await ins.ExecuteNonQueryAsync();
+                    }
+
+                    claimedRows.Add(new { idx = newIdx, itemId = entry.ItemId, inItemId = entry.InItemId, inItemCnt = entry.InItemCnt, isBox = entry.IsBox });
+                    onlineDeliveredParts.Add(entry.Label);
+                }
+
+                string summaryOnline = "ออนไลน์ทันที: " + string.Join(", ", onlineDeliveredParts);
+                if (summaryOnline.Length > 390) summaryOnline = summaryOnline[..390] + "...";
+
+                using (var mark = Cmd(c, $"UPDATE {W}PlayerInbox SET Status='delivered',TargetCharId=@cid,TargetCharName=@cname,DeliverySummary=@sum,DeliveredUtc=GETUTCDATE() WHERE InboxId=@id AND Status='pending'", tx,
+                    P("@cid", charPropId, SqlDbType.Int), P("@cname", row.Name, SqlDbType.NVarChar, 32),
+                    P("@sum", summaryOnline, SqlDbType.NVarChar, 400), P("@id", inboxId, SqlDbType.BigInt)))
+                {
+                    if (await mark.ExecuteNonQueryAsync() != 1) throw new ApiError(409, "รายการนี้ถูกส่งไปแล้ว");
+                }
+
+                await Audit(c, tx, new Actor(0, ("p:" + loginId)[..Math.Min(32, ("p:" + loginId).Length)], "player", clientIp), "inbox.deliver.online", charPropId.ToString(), $"Inbox #{inboxId} (Online): {title}", null, new { inboxId, charPropId, charName = row.Name, servGroup, count = claimedRows.Count, summary = summaryOnline });
+                tx.Commit();
+                return new
+                {
+                    inboxId,
+                    charPropId,
+                    charName = row.Name,
+                    deliveryMode = "online_instant",
+                    servGroup,
+                    claimedRows,
+                    summary = summaryOnline,
+                    message = $"ส่งของให้ {row.Name} แบบออนไลน์ทันทีแล้ว! (เข้ากระเป๋าในเกมทันที ไม่ต้องออกเกม)"
+                };
+            }
+
+            if (gameRunning && !settledOffline)
+            {
+                if (online.Count > 0)
+                    throw new ApiError(409, "บัญชีของคุณยังออนไลน์ในเกมอยู่ กรุณาออกจากเกมก่อนแล้วรอ 30 วินาทีจึงกดรับของเข้าคลัง");
+                throw new ApiError(409, "กรุณารออย่างน้อย 30 วินาทีหลังจากออกจากเกม เพื่อให้เซิร์ฟเวอร์บันทึกตัวละครเสร็จก่อนรับของเข้าคลัง");
+            }
+
             var before = row.Scope("inventory").ToDictionary(x => x.Key, x => x.Value.ToArray());
             var area = PackedCodec.Areas["warehouse"];
             var data = row.Fields[area.column];
@@ -880,7 +1074,6 @@ public sealed partial class Db
                 if (await upd.ExecuteNonQueryAsync() != 1) throw new ApiError(409, "อัปเดตคลังตัวละครไม่สำเร็จ");
             }
             string backupId = Guid.NewGuid().ToString("N");
-            string title = irows[0]["Title"]!.ToString()!;
             string summary = string.Join(", ", deliveredParts);
             if (summary.Length > 390) summary = summary[..390] + "...";
             using (var bk = Cmd(c, $"INSERT {W}PackedBackups(BackupId,CharId,Scope,Actor,Reason,BeforeJson,AfterHash,RestoredFrom,CreatedUtc) VALUES(@b,@cid,'inventory',@actor,@reason,@json,@hash,NULL,GETUTCDATE())", tx,
@@ -901,7 +1094,7 @@ public sealed partial class Db
 
             await Audit(c, tx, new Actor(0, ("p:" + loginId)[..Math.Min(32, ("p:" + loginId).Length)], "player", clientIp), "inbox.deliver", charPropId.ToString(), $"Inbox #{inboxId}: {title}", null, new { inboxId, charPropId, charName = row.Name, summary, backupId });
             tx.Commit();
-            return new { inboxId, charPropId, charName = row.Name, summary, message = $"ส่งของเข้าคลังส่วนตัว (Warehouse) ของ {row.Name} เรียบร้อยแล้ว! เข้าเกมไปรับที่ NPC คลังได้เลย" };
+            return new { inboxId, charPropId, charName = row.Name, deliveryMode = "warehouse_offline", summary, message = $"ส่งของเข้าคลังส่วนตัว (Warehouse) ของ {row.Name} เรียบร้อยแล้ว! เข้าเกมไปรับที่ NPC คลังได้เลย" };
         }
         catch { try { tx.Rollback(); } catch { } throw; }
     }

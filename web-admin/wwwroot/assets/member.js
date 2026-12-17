@@ -251,14 +251,14 @@
       card.appendChild(left);
 
       if (item.Status === 'pending') {
-        const btn = el('button', 'm-btn-blue', 'ส่งเข้าคลัง (Warehouse)');
+        const btn = el('button', 'm-btn-blue', 'ส่งเข้าตัวทันที / คลัง');
         btn.type = 'button';
         btn.disabled = !chars.length;
         btn.addEventListener('click', async () => {
           const cid = Number(sel.value);
           if (!cid) return;
           const cname = sel.options[sel.selectedIndex]?.textContent || 'ตัวละครที่เลือก';
-          if (!confirm(`ยืนยันส่ง "${item.Title}" เข้าคลังส่วนตัวของ ${cname}?\n(กรุณาแน่ใจว่าออกจากเกมแล้วอย่างน้อย 30 วินาที)`)) return;
+          if (!confirm(`ยืนยันส่ง "${item.Title}" ให้ตัวละคร ${cname}?\n• หากกำลังออนไลน์อยู่ จะส่งเข้ากล่องรับของออนไลน์ทันที (รับในเกมได้โดยไม่ต้องออกเกม)\n• หากออฟไลน์อยู่ จะส่งเข้าคลังส่วนตัว (Warehouse) อัตโนมัติ`)) return;
           btn.disabled = true;
           try {
             const res = await api(`/api/member/inbox/${item.InboxId}/deliver`, { method: 'POST', json: { charPropId: cid } });
@@ -271,7 +271,7 @@
         });
         card.appendChild(btn);
       } else {
-        card.appendChild(el('span', 'm-pill ok', 'ส่งเข้าคลังแล้ว ✓'));
+        card.appendChild(el('span', 'm-pill ok', 'ส่งแล้ว ✓'));
       }
       list.appendChild(card);
     });

@@ -1,50 +1,49 @@
 {
-    "version":  "2026.12.17.2257",
-    "generatedUtc":  "2026-12-17T15:57:08.3323280Z",
-    "fileCount":  7,
-    "totalBytes":  349866248,
+    "version":  "2026.12.17.2320",
+    "generatedUtc":  "2026-12-17T16:20:23Z",
+    "notes":  "v2.4.1: Instant online Shop item delivery (no logout / 0s wait via Item_to_Game), Pull Pending button, rapid potion anti-disconnect, standalone SHOP HUD \u0026 Inventory vertical tab",
     "files":  [
                   {
                       "path":  "chatact.msg",
-                      "sha256":  "38a345dd5de846d03cf8eb956ea5b7bea02e73cf50b168b1aa477cb52da904f7",
                       "size":  1734,
-                      "url":  "https://192.168.1.13:8443/patch/files/chatact.msg"
+                      "sha256":  "38a345dd5de846d03cf8eb956ea5b7bea02e73cf50b168b1aa477cb52da904f7",
+                      "url":  "/patches/files/chatact.msg"
                   },
                   {
                       "path":  "ijl11.dll",
-                      "sha256":  "ed578ee608d2e453ceea9dd7b5836de51ff7dca11211b90d520c533a0eb84d04",
-                      "size":  483328,
-                      "url":  "https://192.168.1.13:8443/patch/files/ijl11.dll"
+                      "size":  497664,
+                      "sha256":  "e67a55e69aff1a42db708362c9a640bbc61944a5bdc5c43c1897e33c857f0046",
+                      "url":  "/patches/files/ijl11.dll"
                   },
                   {
                       "path":  "ijl11_orig.dll",
-                      "sha256":  "5a0b1c4e5d91fd67a1ad23e5ce869899b79a7282cb6e5533dc5c074eb59306ec",
                       "size":  180224,
-                      "url":  "https://192.168.1.13:8443/patch/files/ijl11_orig.dll"
+                      "sha256":  "5a0b1c4e5d91fd67a1ad23e5ce869899b79a7282cb6e5533dc5c074eb59306ec",
+                      "url":  "/patches/files/ijl11_orig.dll"
                   },
                   {
                       "path":  "MSGFILE.msg",
-                      "sha256":  "716a5aa4b6b48664c650537a5ae3890d25ecb342c392ddc6b2531f517ad14e23",
                       "size":  75814,
-                      "url":  "https://192.168.1.13:8443/patch/files/MSGFILE.msg"
+                      "sha256":  "716a5aa4b6b48664c650537a5ae3890d25ecb342c392ddc6b2531f517ad14e23",
+                      "url":  "/patches/files/MSGFILE.msg"
                   },
                   {
                       "path":  "Nage9-Launcher.exe",
-                      "sha256":  "e9dcf3f73712e7f8e0126e8e0bb9381bcb69854353340f4425154b3dbe494e84",
                       "size":  116869292,
-                      "url":  "https://192.168.1.13:8443/patch/files/Nage9-Launcher.exe"
+                      "sha256":  "e9dcf3f73712e7f8e0126e8e0bb9381bcb69854353340f4425154b3dbe494e84",
+                      "url":  "/patches/files/Nage9-Launcher.exe"
                   },
                   {
                       "path":  "Nage9-Offline-Shop.exe",
-                      "sha256":  "481994e4558fb4f82ff019a4c2dd0cee5f08cf4956a021d5be0736395ed59cc7",
                       "size":  116156612,
-                      "url":  "https://192.168.1.13:8443/patch/files/Nage9-Offline-Shop.exe"
+                      "sha256":  "481994e4558fb4f82ff019a4c2dd0cee5f08cf4956a021d5be0736395ed59cc7",
+                      "url":  "/patches/files/Nage9-Offline-Shop.exe"
                   },
                   {
                       "path":  "Nage9-Register.exe",
-                      "sha256":  "e732c19683e15040197cd44444b00c4eba60d15abff9f4c6f814467de58f1903",
                       "size":  116099244,
-                      "url":  "https://192.168.1.13:8443/patch/files/Nage9-Register.exe"
+                      "sha256":  "e732c19683e15040197cd44444b00c4eba60d15abff9f4c6f814467de58f1903",
+                      "url":  "/patches/files/Nage9-Register.exe"
                   }
               ]
 }

@@ -26,6 +26,11 @@ GRANT EXECUTE ON dbo.sp_member_regist2 TO [NageWebApp];
 GRANT SELECT ON dbo.LoginTable(propid) TO [NageWebApp];
 GRANT SELECT ON dbo.charname_1(propid,charpropid,charname) TO [NageWebApp];
 GRANT UPDATE ON dbo.charname_1(charname) TO [NageWebApp];
+IF OBJECT_ID(N'dbo.Item_to_Game', N'U') IS NOT NULL GRANT SELECT,INSERT ON dbo.Item_to_Game TO [NageWebApp];
+IF DB_ID(N'NageManager') IS NOT NULL AND OBJECT_ID(N'[NageManager].dbo.ServInfo', N'U') IS NOT NULL
+BEGIN
+    EXEC(N'USE [NageManager]; IF USER_ID(N''NageWebApp'') IS NULL CREATE USER [NageWebApp] FOR LOGIN [NT SERVICE\Nage9WebAdmin]; GRANT CONNECT TO [NageWebApp]; GRANT SELECT ON dbo.ServInfo(servGroup,servname) TO [NageWebApp];');
+END
 USE [NAGE];
 IF USER_ID(N'NageWebApp') IS NULL CREATE USER [NageWebApp] FOR LOGIN [NT SERVICE\Nage9WebAdmin];
 GRANT CONNECT TO [NageWebApp];
