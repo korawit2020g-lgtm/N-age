@@ -78,6 +78,7 @@ private:
     std::string loadedCharName_;
     int startMapId_ = -1;
     int currentTargetId_ = 0;
+    bool targetEngaged_ = false;
     DWORD targetAcquiredTick_ = 0;
     float targetAcquirePlayerX_ = 0.0f;
     float targetAcquirePlayerZ_ = 0.0f;

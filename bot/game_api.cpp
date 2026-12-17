@@ -556,17 +556,17 @@ void ClearAttackLock() {
     SafeWrite<int>(addr::LP_TARGET_ID, 0);
 }
 
-// Compute exact client game-loop clock (double seconds) matching FUN_0055c540 / FUN_00554360:
-//   fSec = (float)(timeGetTime() - *(uint32_t*)(*(uintptr_t*)0x028DD824 + 0x40)) * 0.001f
+// Read the EXACT client frame-clock double at 0x02EB0130 (DAT_02eb0130/DAT_02eb0134).
+// functions-0014.c:5149 passes this exact double into FUN_00516760, which computes:
+//   dt = *(double*)0x02EB0130 - *(double*)(LOCAL_PLAYER + 0x7358)
+// Passing anything on a different epoch (e.g. 0.0 or time-since-launch) causes dt = ~uptimeSeconds (~188,000s)
+// and teleports the character off-map (-265000, -265000)!
 double GetClientGameTimeDouble() {
-    uint32_t pauseOffsetMs = 0;
-    uintptr_t appPtr = 0;
-    if (SafeRead<uintptr_t>(addr::APP_FRAMEWORK_PTR, appPtr) && appPtr >= 0x10000) {
-        SafeRead<uint32_t>(appPtr + 0x40, pauseOffsetMs);
+    double gt = 0.0;
+    if (SafeRead<double>(addr::GAME_CLOCK_DOUBLE, gt) && std::isfinite(gt) && gt > 0.0) {
+        return gt;
     }
-    DWORD nowMs = timeGetTime();
-    float fSec = static_cast<float>(nowMs - pauseOffsetMs) * 0.001f;
-    return static_cast<double>(fSec);
+    return static_cast<double>(static_cast<float>(timeGetTime()) * 0.001f);
 }
 
 void StopMoving() {
@@ -600,8 +600,8 @@ bool WalkStepToward(float curX, float curZ, float destX, float destZ, bool prefe
 
     float stepX = destX;
     float stepZ = destZ;
-    if (dist > 22.0f) {
-        float scale = 22.0f / dist;
+    if (dist > 45.0f) {
+        float scale = 45.0f / dist;
         stepX = curX + dxAll * scale;
         stepZ = curZ + dzAll * scale;
     }
@@ -614,9 +614,44 @@ bool WalkStepToward(float curX, float curZ, float destX, float destZ, bool prefe
 
         int ok = reinterpret_cast<FnPathfind>(addr::FN_PATHFIND)(
             reinterpret_cast<void*>(pathMgr), curX, curZ, stepX, stepZ);
-        if (ok == 0) return false;
+        float chosenX = stepX, chosenZ = stepZ;
+        if (ok == 0) {
+            // Try shorter/angled fallback points around buildings or fences (consistent detour side to avoid ping-pong)
+            static int s_altSign = 1;
+            const float angles[5] = { 0.0f, 0.785398f * s_altSign, 1.570796f * s_altSign, -0.785398f * s_altSign, -1.570796f * s_altSign };
+            float baseAng = std::atan2(dzAll, dxAll);
+            float tryLens[2] = { std::min(dist, 20.0f), std::min(dist, 10.0f) };
+            for (int l = 0; l < 2 && ok == 0; ++l) {
+                for (int a = 0; a < 5 && ok == 0; ++a) {
+                    float tx = curX + std::cos(baseAng + angles[a]) * tryLens[l];
+                    float tz = curZ + std::sin(baseAng + angles[a]) * tryLens[l];
+                    ok = reinterpret_cast<FnPathfind>(addr::FN_PATHFIND)(
+                        reinterpret_cast<void*>(pathMgr), curX, curZ, tx, tz);
+                    if (ok != 0) {
+                        chosenX = tx;
+                        chosenZ = tz;
+                        if (a >= 3) s_altSign = -s_altSign; // stick with whichever side actually succeeded!
+                    }
+                }
+            }
+            if (ok == 0) s_altSign = -s_altSign;
+        }
+        if (ok == 0) {
+            static DWORD s_lastFailLog = 0;
+            DWORD now = GetTickCount();
+            if (now - s_lastFailLog > 3000) {
+                s_lastFailLog = now;
+                BotLog("WALK pathfind failed cur=(%.1f,%.1f) dst=(%.1f,%.1f)", curX, curZ, destX, destZ);
+            }
+            return false;
+        }
 
-        SafeWrite<int>(addr::WALK_DEST_ACTIVE, 0);
+        float curY = 0.0f;
+        SafeRead<float>(addr::LP_POS_Y, curY);
+        SafeWrite<float>(addr::WALK_DEST_X, chosenX);
+        SafeWrite<float>(addr::WALK_DEST_Y, curY);
+        SafeWrite<float>(addr::WALK_DEST_Z, chosenZ);
+        SafeWrite<int>(addr::WALK_DEST_ACTIVE, 1);
 
         void* node = reinterpret_cast<FnPathNext>(addr::FN_PATH_NEXT)(reinterpret_cast<void*>(pathMgr));
         if (!node) return false;
@@ -641,13 +676,24 @@ bool WalkStepToward(float curX, float curZ, float destX, float destZ, bool prefe
         int degInt = (static_cast<int>(deg) % 360 + 360) % 360;
         int dirIdx = static_cast<int>(degInt / 11.25f) & 31;
 
+        SafeWrite<float>(addr::LOCAL_PLAYER + 0x30BC, static_cast<float>(degInt));
         SafeWrite<float>(addr::LOCAL_PLAYER + 0x30B8, static_cast<float>(degInt));
+        SafeWrite<float>(addr::LOCAL_PLAYER + 0x30C0, 0.0f);
         SafeWrite<int>(addr::LOCAL_PLAYER + 0x324, dirIdx);
         SafeWrite<int>(addr::LOCAL_PLAYER + 0x30B4, 0);
         SafeWrite<float>(addr::LOCAL_PLAYER + 0x76C4, wx);
+        SafeWrite<float>(addr::LOCAL_PLAYER + 0x76C8, curY);
         SafeWrite<float>(addr::LOCAL_PLAYER + 0x76CC, wz);
+        SafeWrite<float>(addr::LOCAL_PLAYER + 0x76D0, curX);
+        SafeWrite<float>(addr::LOCAL_PLAYER + 0x76D4, curY);
+        SafeWrite<float>(addr::LOCAL_PLAYER + 0x76D8, curZ);
         SafeWrite<float>(addr::LOCAL_PLAYER + 0x76DC, wx);
+        SafeWrite<float>(addr::LOCAL_PLAYER + 0x76E0, curY);
         SafeWrite<float>(addr::LOCAL_PLAYER + 0x76E4, wz);
+
+        using FnUpdateHeading = void(__fastcall*)(void*);
+        reinterpret_cast<FnUpdateHeading>(addr::FN_UPDATE_HEADING)(
+            reinterpret_cast<void*>(addr::LOCAL_PLAYER));
 
         int stm = 0;
         uint8_t runOpt = 0;
@@ -678,6 +724,17 @@ bool WalkStepToward(float curX, float curZ, float destX, float destZ, bool prefe
         reinterpret_cast<FnSetMove>(addr::FN_SET_MOVE_STATE)(
             reinterpret_cast<void*>(addr::LOCAL_PLAYER),
             doRun ? 0x17 : 0x16, 0, speedBits, tLo, tHi);
+
+        static DWORD s_lastOkLog = 0;
+        DWORD now = GetTickCount();
+        if (now - s_lastOkLog > 2500) {
+            s_lastOkLog = now;
+            float fx = 0, fz = 0;
+            SafeRead<float>(addr::LOCAL_PLAYER + 0x318, fx);
+            SafeRead<float>(addr::LOCAL_PLAYER + 0x320, fz);
+            BotLog("WALK ok cur=(%.1f,%.1f) wp=(%.1f,%.1f) deg=%d fwd=(%.2f,%.2f) gt=%.2f run=%d",
+                   curX, curZ, wx, wz, degInt, fx, fz, gt, doRun ? 1 : 0);
+        }
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         BotLog("Exception in WalkStepToward");

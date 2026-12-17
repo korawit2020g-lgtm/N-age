@@ -544,15 +544,23 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
     bool curAlive = (currentTargetId_ != 0) && FindEntityById(currentTargetId_, curTarget);
 
     if (currentTargetId_ != 0 && !curAlive) {
-        stats.kills++;
-        BotLog("MONSTER KILLED/CLEARED id=%d (0x%08X) totalKills=%d",
-            currentTargetId_, static_cast<uint32_t>(currentTargetId_), stats.kills);
+        if (targetEngaged_) {
+            stats.kills++;
+            BotLog("MONSTER KILLED id=%d (0x%08X) totalKills=%d",
+                currentTargetId_, static_cast<uint32_t>(currentTargetId_), stats.kills);
+        } else {
+            BotLog("TARGET LOST OUT-OF-RANGE id=%d (not counted as kill)", currentTargetId_);
+        }
         currentTargetId_ = 0;
+        targetEngaged_ = false;
         ClearAttackLock();
         return;
     }
 
     if (curAlive) {
+        if (curTarget.distFromPlayer <= 16.0f) {
+            targetEngaged_ = true;
+        }
         DWORD elapsed = now - targetAcquiredTick_;
         if (elapsed > 14000 && curTarget.distFromPlayer > 14.0f) {
             float moved = Dist2D(ps.x, ps.z, targetAcquirePlayerX_, targetAcquirePlayerZ_);
@@ -583,11 +591,13 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
 
     if (!curAlive) {
         for (const auto& m : monsters) {
+            if (m.distFromPlayer > 36.0f) continue; // Ignore mobs flickering at ~48m render-distance edge
             if (IsMonsterBlacklisted(m.entityId, now)) continue;
             if (!PassesMonsterFilter(m.name)) continue;
             if (isContestedByOtherPlayer(m)) continue;
 
             currentTargetId_ = m.entityId;
+            targetEngaged_ = (m.distFromPlayer <= 16.0f);
             curTarget = m;
             curAlive = true;
             targetAcquiredTick_ = now;
@@ -605,8 +615,8 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
         stats.statusText = stats.bagFull ? L"ค้นหามอน... (กระเป๋าเต็ม)" : L"กำลังค้นหามอนสเตอร์...";
         if (config.useAnchor && config.returnToAnchor) {
             float distAnchor = Dist2D(ps.x, ps.z, config.anchorX, config.anchorZ);
-            if (distAnchor > 10.0f && (now - lastWalkTick_ >= 1200)) {
-                WalkStepToward(ps.x, ps.z, config.anchorX, config.anchorZ, false);
+            if (distAnchor > 5.0f && (now - lastWalkTick_ >= 1200)) {
+                WalkStepToward(ps.x, ps.z, config.anchorX, config.anchorZ, distAnchor > 12.0f);
                 lastWalkTick_ = now;
                 stats.statusText = L"เดินกลับจุดเฝ้า...";
             }

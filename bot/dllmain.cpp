@@ -80,6 +80,22 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             nage::BotLog("SCAN-MONS result='%s'", found.c_str());
             return 1;
         }
+        case 9: {
+            // Set anchor to custom coords (lp = (zInt << 16) | (xInt & 0xFFFF)) for automated walk/hunt test
+            int ax = static_cast<int>(LOWORD(lp));
+            int az = static_cast<int>(HIWORD(lp));
+            auto& eng = nage::GetBotEngine();
+            eng.config.useAnchor = true;
+            eng.config.returnToAnchor = true;
+            eng.config.anchorX = static_cast<float>(ax);
+            eng.config.anchorZ = static_cast<float>(az);
+            nage::BotLog("CTRL ANCHOR SET -> (%d, %d)", ax, az);
+            return 1;
+        }
+        case 10:
+            return reinterpret_cast<LRESULT>(nage::GetBotUI().GetPanelHwnd());
+        case 11:
+            return reinterpret_cast<LRESULT>(nage::GetBotUI().GetHudHwnd());
         }
         return 0;
 

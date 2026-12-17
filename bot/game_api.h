@@ -57,8 +57,8 @@ namespace addr {
     constexpr uintptr_t LP_SHIFT_CAST     = 0x027AAF60; // +0x7790 (int)
     constexpr uintptr_t LP_LOCKED_TARGET  = 0x027AAF64; // +0x7794 (int)
 
-    // Managers
-    constexpr uintptr_t APP_FRAMEWORK_PTR = 0x028DD824; // *(uintptr_t*) -> +0x40 uint32_t pauseOffsetMs for timeGetTime()
+    // Managers & Frame Clock
+    constexpr uintptr_t GAME_CLOCK_DOUBLE = 0x02EB0130; // double: exact frame clock passed to FUN_00516760 / FUN_005340A0 (prevents dt=uptime map-fall!)
     constexpr uintptr_t MAP_MGR_PTR       = 0x030CDAF8; // *(void**) -> +0x100 MapId, +0x65E68 Indoor
     constexpr uintptr_t PATH_MGR_PTR      = 0x030E2140; // *(void**)
     constexpr uintptr_t ITEM_TABLE_PTR    = 0x027A376C; // *(uintptr_t*) -> stride 0x160 (+0x00 u16 id, +0x04 char* name, +0x60 int type, +0xA0 int price, +0xA8 u16 maxDur)
@@ -97,6 +97,7 @@ namespace addr {
     constexpr uintptr_t FN_INV_FIND_FREE      = 0x004C4AC0; // int __thiscall (void* invMgr, int itemTblIdx, int count)
     constexpr uintptr_t FN_CLASSIFY_SKILL     = 0x00522A30; // int __thiscall (void* localPlayer, int skillId)
     constexpr uintptr_t FN_SET_MOVE_STATE     = 0x005340A0; // void __thiscall (void* player, int mode, int dirSign, uint32_t speedBits, uint32_t tLo, uint32_t tHi)
+    constexpr uintptr_t FN_UPDATE_HEADING     = 0x00535AA0; // void __fastcall (void* player) -> recomputes +0x2D8 matrix & +0x318/+0x320 forward vec
     constexpr uintptr_t FN_PATH_NEXT          = 0x00540A50; // void* __fastcall (void* pathMgr)
     constexpr uintptr_t FN_PATH_GET_X         = 0x00540A80; // float __fastcall (void* pathMgr)
     constexpr uintptr_t FN_PATH_GET_Z         = 0x00540AA0; // float __fastcall (void* pathMgr)
