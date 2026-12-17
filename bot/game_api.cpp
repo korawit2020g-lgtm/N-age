@@ -910,4 +910,34 @@ bool PickupGroundDrop(const GroundDropInfo& drop) {
     return PickupGroundDropEx(drop) == PickupResult::Ok;
 }
 
+void StabilizeServerPingChallenge() {
+    // map_server (0x0047663F) verifies: (challengeSentTick + D) > serverNow -> instant disconnect!
+    // Because it has 0ms tolerance, on LAN (<1ms RTT) + 15.625ms Windows tick granularity / VM clock drift,
+    // replying at client's D+1ms frequently arrives 1..20ms "early" on the server's clock and kicks the player.
+    // Adding +250ms padding to the client's reply wait eliminates false disconnects on all 31 maps
+    // while remaining >26 seconds under the 30,000ms TIME OUT limit.
+    static uint32_t s_lastPaddedStart = 0;
+    static bool s_paddedCurrent = false;
+
+    uint32_t active = 0;
+    if (!SafeRead<uint32_t>(addr::PING_CHALLENGE_ACTIVE, active) || active == 0) {
+        s_paddedCurrent = false;
+        return;
+    }
+
+    uint32_t startTick = 0, delay = 0;
+    if (!SafeRead<uint32_t>(addr::PING_CHALLENGE_START, startTick) ||
+        !SafeRead<uint32_t>(addr::PING_CHALLENGE_DELAY, delay)) {
+        return;
+    }
+
+    if (!s_paddedCurrent || startTick != s_lastPaddedStart) {
+        if (delay >= 500 && delay <= 10000) {
+            SafeWrite<uint32_t>(addr::PING_CHALLENGE_DELAY, delay + 250);
+        }
+        s_lastPaddedStart = startTick;
+        s_paddedCurrent = true;
+    }
+}
+
 } // namespace nage

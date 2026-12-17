@@ -58,7 +58,10 @@ namespace addr {
     constexpr uintptr_t LP_LOCKED_TARGET  = 0x027AAF64; // +0x7794 (int)
 
     // Managers & Frame Clock
-    constexpr uintptr_t GAME_CLOCK_DOUBLE = 0x02EB0130; // double: exact frame clock passed to FUN_00516760 / FUN_005340A0 (prevents dt=uptime map-fall!)
+    constexpr uintptr_t GAME_CLOCK_DOUBLE     = 0x02EB0130; // double: exact frame clock passed to FUN_00516760 / FUN_005340A0 (prevents dt=uptime map-fall!)
+    constexpr uintptr_t PING_CHALLENGE_ACTIVE = 0x0290A350; // uint32_t: 1 when replying to server 0x292F speed-hack challenge
+    constexpr uintptr_t PING_CHALLENGE_DELAY  = 0x0290A354; // uint32_t: server requested delay D (1000..3000ms)
+    constexpr uintptr_t PING_CHALLENGE_START  = 0x0290A358; // uint32_t: client timeGetTime() when challenge arrived
     constexpr uintptr_t MAP_MGR_PTR       = 0x030CDAF8; // *(void**) -> +0x100 MapId, +0x65E68 Indoor
     constexpr uintptr_t PATH_MGR_PTR      = 0x030E2140; // *(void**)
     constexpr uintptr_t ITEM_TABLE_PTR    = 0x027A376C; // *(uintptr_t*) -> stride 0x160 (+0x00 u16 id, +0x04 char* name, +0x60 int type, +0xA0 int price, +0xA8 u16 maxDur)
@@ -226,6 +229,7 @@ bool WalkStepToward(float curX, float curZ, float destX, float destZ, bool prefe
 std::vector<GroundDropInfo> ScanGroundDrops(float playerX, float playerZ, float maxDist);
 PickupResult PickupGroundDropEx(const GroundDropInfo& drop);
 bool PickupGroundDrop(const GroundDropInfo& drop);
+void StabilizeServerPingChallenge();
 
 void BotLog(const char* fmt, ...);
 std::string GetGameDir();

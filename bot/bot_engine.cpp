@@ -690,6 +690,10 @@ void BotEngine::TickOnMainThread() {
         return;
     }
 
+    // Always stabilize server 0x292F ping challenge (even when Auto-Bot is OFF)
+    // to prevent false zero-tolerance VM/LAN clock-skew disconnects.
+    StabilizeServerPingChallenge();
+
     // Auto-load per-character config upon entering world
     if (!ps.name.empty() && loadedCharName_ != ps.name) {
         loadedCharName_ = ps.name;
