@@ -144,7 +144,7 @@ function Fit-Cp874Bytes([string]$text, [int]$maxBytes) {
     while ($cp874Enc.GetByteCount($t) -gt $maxBytes -and $t.Length -gt 1) {
         $t = $t.Substring(0, $t.Length - 1)
     }
-    return [byte[]]$cp874Enc.GetBytes($t)
+    return ,([byte[]]$cp874Enc.GetBytes($t))
 }
 
 $connStr = "Server=$SqlInstance;Database=$GameDatabase;Integrated Security=True;Connect Timeout=15;Application Name=Nage9.BossQuestAndMaxStack"
@@ -168,9 +168,9 @@ try {
         $cmd.CommandText = $sql
         foreach ($k in $params.Keys) {
             $val = $params[$k]
-            if ($val -is [byte[]]) {
+            if ($val -is [byte[]] -or $val -is [object[]]) {
                 $p = $cmd.Parameters.Add($k, [System.Data.SqlDbType]::VarBinary, -1)
-                $p.Value = $val
+                $p.Value = [byte[]]$val
             } else {
                 [void]$cmd.Parameters.AddWithValue($k, $val)
             }
