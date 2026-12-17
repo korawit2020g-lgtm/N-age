@@ -91,6 +91,15 @@ std::wstring AnsiToWideCP874(const std::string& s) {
     return out;
 }
 
+std::string WideToAnsiCP874(const std::wstring& s) {
+    if (s.empty()) return "";
+    int len = WideCharToMultiByte(874, 0, s.c_str(), -1, nullptr, 0, nullptr, nullptr);
+    if (len <= 0) return "";
+    std::string out(len - 1, '\0');
+    WideCharToMultiByte(874, 0, s.c_str(), -1, &out[0], len, nullptr, nullptr);
+    return out;
+}
+
 void BotLog(const char* fmt, ...) {
     static CRITICAL_SECTION cs;
     static bool csInit = false;
@@ -117,7 +126,6 @@ void BotLog(const char* fmt, ...) {
 }
 
 bool IsClientSupported() {
-    // Verify expected prologue bytes at FUN_00454B50 & FUN_00603810 so we never run on wrong EXE
     uint8_t b1 = 0, b2 = 0, b3 = 0;
     if (!SafeRead<uint8_t>(addr::FN_CAN_ACT, b1)) return false;
     if (!SafeRead<uint8_t>(addr::FN_SEND_USE_QSLOT, b2)) return false;
@@ -128,6 +136,11 @@ bool IsClientSupported() {
 bool IsInWorld() {
     int st = 0;
     return SafeRead<int>(addr::GAME_STATE, st) && st == 7;
+}
+
+bool IsChatInputActive() {
+    uint8_t ch = 0;
+    return SafeRead<uint8_t>(addr::CHAT_INPUT_ACTIVE, ch) && ch != 0;
 }
 
 HWND GetGameHwnd() {
@@ -159,6 +172,7 @@ PlayerState ReadPlayerState() {
     uint8_t modal = 0;
     SafeRead<uint8_t>(addr::MODAL_DIALOG_OPEN, modal);
     ps.modalOpen = (modal != 0);
+    ps.chatInputActive = IsChatInputActive();
 
     int dead = 0, sit = 0;
     SafeRead<int>(addr::LP_DEAD, dead);
@@ -175,6 +189,13 @@ PlayerState ReadPlayerState() {
     SafeRead<int>(addr::MAX_SP, ps.maxSp);
     SafeRead<int>(addr::CUR_STM, ps.stm);
     SafeRead<int>(addr::MAX_STM, ps.maxStm);
+    SafeRead<uint32_t>(addr::LP_MONEY, ps.money);
+
+    uint32_t expLo = 0, expHi = 0;
+    SafeRead<uint32_t>(addr::LP_REM_EXP_LO, expLo);
+    SafeRead<uint32_t>(addr::LP_REM_EXP_HI, expHi);
+    ps.remExp = (static_cast<uint64_t>(expHi) << 32) | static_cast<uint64_t>(expLo);
+
     SafeRead<float>(addr::LP_POS_X, ps.x);
     SafeRead<float>(addr::LP_POS_Y, ps.y);
     SafeRead<float>(addr::LP_POS_Z, ps.z);
@@ -196,6 +217,78 @@ PlayerState ReadPlayerState() {
     }
 
     return ps;
+}
+
+DurabilityInfo ReadDurabilityStatus() {
+    DurabilityInfo info;
+    if (!IsInWorld()) return info;
+
+    uintptr_t equipBase = 0;
+    if (!SafeRead<uintptr_t>(addr::EQUIP_MGR + 0x360, equipBase) || equipBase < 0x10000) {
+        return info;
+    }
+    uintptr_t tablePtr = 0;
+    if (!SafeRead<uintptr_t>(addr::ITEM_TABLE_PTR, tablePtr) || tablePtr < 0x10000) {
+        return info;
+    }
+
+    int lowest = 101;
+    for (int i = 0; i < 9; ++i) {
+        uintptr_t slotAddr = equipBase + static_cast<uintptr_t>(i) * 0x160;
+        uint8_t active = 0;
+        if (!SafeRead<uint8_t>(slotAddr + 0x100, active) || active == 0) continue;
+
+        int tblIdx = -1;
+        if (!SafeRead<int>(slotAddr + 0x108, tblIdx) || tblIdx < 0 || tblIdx > 200000) continue;
+
+        uint16_t maxDur = 0;
+        if (!SafeRead<uint16_t>(tablePtr + 0xA8 + static_cast<uintptr_t>(tblIdx) * 0x160, maxDur)) continue;
+        if (maxDur == 0) continue; // Accessories/costumes without durability
+
+        int curDur = 0;
+        if (!SafeRead<int>(slotAddr + 0x12C, curDur)) continue;
+        if (curDur < 0) curDur = 0;
+        int pct = curDur * 100 / static_cast<int>(maxDur);
+        if (pct > 100) pct = 100;
+
+        info.equippedCount++;
+        if (pct < lowest) {
+            lowest = pct;
+            info.hasEquipped = true;
+            info.lowestPct = pct;
+            info.curDur = curDur;
+            info.maxDur = static_cast<int>(maxDur);
+            info.slotIndex = i;
+            info.itemName = GetItemTableName(tblIdx);
+        }
+    }
+    return info;
+}
+
+std::vector<PartyMemberInfo> ReadPartyMembers() {
+    std::vector<PartyMemberInfo> out;
+    if (!IsInWorld()) return out;
+
+    int count = 0;
+    if (!SafeRead<int>(addr::PARTY_MGR + 0x158, count) || count <= 0) return out;
+    if (count > 7) count = 7;
+
+    for (int i = 0; i < count; ++i) {
+        uintptr_t base = addr::PARTY_MGR + static_cast<uintptr_t>(i) * 0x54;
+        PartyMemberInfo m;
+        m.name = SafeReadCString(base + 0x08, 20);
+        SafeRead<int>(base + 0x1C, m.entityId);
+        SafeRead<int>(base + 0x24, m.level);
+        uint8_t dead = 0;
+        SafeRead<uint8_t>(base + 0x28, dead);
+        m.dead = (dead != 0);
+        SafeRead<float>(base + 0x38, m.x);
+        SafeRead<float>(base + 0x3C, m.z);
+        if (!m.name.empty() || m.entityId != 0) {
+            out.push_back(m);
+        }
+    }
+    return out;
 }
 
 std::string GetQuickSlotItemName(int slot0to3) {
@@ -223,7 +316,7 @@ bool UseQuickSlot(int slot0to3) {
     if (!SafeRead<uintptr_t>(addr::ITEM_TABLE_PTR, tablePtr) || tablePtr < 0x10000) return false;
     int itemType = 0;
     if (!SafeRead<int>(tablePtr + 0x60 + static_cast<uintptr_t>(tblIdx) * 0x160, itemType)) return false;
-    if (itemType == 1 || itemType == 2) return false; // non-consumable / equipment
+    if (itemType == 1 || itemType == 2) return false;
 
     __try {
         using FnFindInv = int(__thiscall*)(void*, int);
@@ -289,7 +382,6 @@ bool TriggerSkillSlot(int slot0to9) {
     int skillId = GetHotbarSkillId(slot0to9);
     if (skillId <= 0) return false;
 
-    // Exclude passive skills on melee classes (0x2d..0x36 check from FUN_005210c0)
     if ((classId != 6 && classId != 7) && (skillId > 0x2C && skillId < 0x37)) {
         return false;
     }
@@ -298,7 +390,6 @@ bool TriggerSkillSlot(int slot0to9) {
     SafeRead<int>(addr::SKILL_HOTBAR_ARR + static_cast<uintptr_t>(slot0to9) * 4, hotbarIdx);
     SafeWrite<int>(addr::SKILL_CUR_HOTBAR, hotbarIdx);
 
-    // Sync active page & slot so game's skill loop keeps our selected skill
     int page = (slot0to9 >= 5) ? 1 : 0;
     SafeWrite<int>(addr::SKILL_MGR + 0x78, page + 1);
     SafeWrite<int>(addr::SKILL_CUR_PAGE, page);
@@ -314,7 +405,6 @@ bool TriggerSkillSlot(int slot0to9) {
     SafeWrite<int>(addr::LP_SKILL_CUR, skillId);
     SafeWrite<int>(addr::LP_SKILL_SLOT, slot0to9);
 
-    // Trigger game's native Shift-cast flag so FUN_005210c0 casts on next frame (buff OR attack!)
     SafeWrite<int>(addr::LP_SHIFT_CAST, 1);
     return true;
 }
@@ -331,14 +421,14 @@ static bool ReadMonsterAt(int i, float playerX, float playerZ, float anchorX, fl
 
     if (!SafeRead<int>(base + 0x3158, dead) || dead != 0) return false;
     if (!SafeRead<int>(base + 0x6E7C, hidden) || hidden != 0) return false;
-    if (!SafeRead<int>(base + 0x7164, npcRole) || npcRole != 0) return false; // !=0 are town/shop/quest NPCs
+    if (!SafeRead<int>(base + 0x7164, npcRole) || npcRole != 0) return false;
     if (!SafeRead<int>(base + 0x328, entityType)) return false;
-    if (entityType <= 4 || entityType == 0x29 || entityType == 0x2A) return false; // players & buses
+    if (entityType <= 4 || entityType == 0x29 || entityType == 0x2A) return false;
 
     uintptr_t animPtr = 0;
     if (SafeRead<uintptr_t>(base + 0x370, animPtr) && animPtr >= 0x10000) {
         int anim = 0;
-        if (SafeRead<int>(animPtr, anim) && anim == 0x0D) return false; // dying
+        if (SafeRead<int>(animPtr, anim) && anim == 0x0D) return false;
     }
 
     float ex = 0, ey = 0, ez = 0;
@@ -379,6 +469,47 @@ std::vector<MonsterInfo> ScanMonsters(float playerX, float playerZ, float anchor
     return result;
 }
 
+std::vector<OtherPlayerInfo> ScanNearbyPlayers(float playerX, float playerZ, float maxDist) {
+    std::vector<OtherPlayerInfo> result;
+    int count = 0;
+    if (!SafeRead<int>(addr::ENTITY_COUNT, count) || count <= 0) return result;
+    if (count > 512) count = 512;
+
+    int localId = 0;
+    SafeRead<int>(addr::LP_ID, localId);
+
+    for (int i = 0; i < count; ++i) {
+        uintptr_t base = addr::ENTITY_BASE + static_cast<uintptr_t>(i) * addr::ENTITY_STRIDE;
+        int active = 0, entityId = 0, entityType = 0, dead = 0, hidden = 0;
+        if (!SafeRead<int>(base + 0x2D0, active) || active == 0) continue;
+        if (!SafeRead<int>(base + 0x2D4, entityId) || entityId == 0 || entityId == localId) continue;
+        if (!SafeRead<int>(base + 0x328, entityType) || entityType < 0 || entityType > 4) continue;
+        if (!SafeRead<int>(base + 0x3158, dead) || dead != 0) continue;
+        if (!SafeRead<int>(base + 0x6E7C, hidden) || hidden != 0) continue;
+
+        float ex = 0, ez = 0;
+        if (!SafeRead<float>(base + 0x32C, ex) || !SafeRead<float>(base + 0x334, ez)) continue;
+        if (!std::isfinite(ex) || !std::isfinite(ez)) continue;
+
+        float d = DistXZ(playerX, playerZ, ex, ez);
+        if (maxDist > 0.0f && d > maxDist) continue;
+
+        OtherPlayerInfo p;
+        p.index = i;
+        p.entityId = entityId;
+        p.x = ex;
+        p.z = ez;
+        p.distFromPlayer = d;
+        p.name = SafeReadCString(base + 0x2620, 32);
+        result.push_back(p);
+    }
+
+    std::sort(result.begin(), result.end(), [](const OtherPlayerInfo& a, const OtherPlayerInfo& b) {
+        return a.distFromPlayer < b.distFromPlayer;
+    });
+    return result;
+}
+
 bool FindEntityById(int entityId, MonsterInfo& outInfo) {
     if (entityId == 0) return false;
     int count = 0;
@@ -401,7 +532,6 @@ bool FindEntityById(int entityId, MonsterInfo& outInfo) {
 
 void LockAndAttackMonster(int entityId) {
     if (entityId == 0) return;
-    // Ensure game's built-in Auto-Attack option is ON so engine auto-chases & attacks
     SafeWrite<uint8_t>(addr::AUTO_ATTACK_OPT, 1);
     SafeWrite<int>(addr::LP_TARGET_ID, entityId);
     SafeWrite<int>(addr::LP_LOCKED_TARGET, entityId);
@@ -445,7 +575,6 @@ bool WalkStepToward(float curX, float curZ, float destX, float destZ, bool prefe
     float dist = std::sqrt(dxAll * dxAll + dzAll * dzAll);
     if (dist < 1.5f) return false;
 
-    // Clamp each pathfind step to <= 22 units so pathfinder always stays inside loaded terrain grid
     float stepX = destX;
     float stepZ = destZ;
     if (dist > 22.0f) {
@@ -464,17 +593,14 @@ bool WalkStepToward(float curX, float curZ, float destX, float destZ, bool prefe
             reinterpret_cast<void*>(pathMgr), curX, curZ, stepX, stepZ);
         if (ok == 0) return false;
 
-        // Do NOT enable WALK_DEST_ACTIVE (0x02F57028) ground ring to avoid out-of-tile render derefs
         SafeWrite<int>(addr::WALK_DEST_ACTIVE, 0);
 
-        // Advance one waypoint and orient player toward it
         void* node = reinterpret_cast<FnPathNext>(addr::FN_PATH_NEXT)(reinterpret_cast<void*>(pathMgr));
         if (!node) return false;
         float wx = reinterpret_cast<FnPathCoord>(addr::FN_PATH_GET_X)(reinterpret_cast<void*>(pathMgr));
         float wz = reinterpret_cast<FnPathCoord>(addr::FN_PATH_GET_Z)(reinterpret_cast<void*>(pathMgr));
         if (!std::isfinite(wx) || !std::isfinite(wz)) return false;
 
-        // Update tile grid index (LOCAL_PLAYER + 0x76BC) identically to FUN_0053ae00
         uintptr_t mapMgr = 0;
         if (SafeRead<uintptr_t>(addr::MAP_MGR_PTR, mapMgr) && mapMgr >= 0x10000) {
             int gridW = 0;
@@ -509,7 +635,6 @@ bool WalkStepToward(float curX, float curZ, float destX, float destZ, bool prefe
         SafeWrite<int>(addr::LP_RUN_ACTIVE, doRun ? 1 : 0);
         SafeWrite<int>(addr::LOCAL_PLAYER + 0x76B8, doRun ? 1 : 0);
 
-        // Read client's last valid game time double stored at LOCAL_PLAYER + 0x7298
         uint32_t tLo = 0, tHi = 0;
         SafeRead<uint32_t>(addr::LOCAL_PLAYER + 0x7298, tLo);
         SafeRead<uint32_t>(addr::LOCAL_PLAYER + 0x729C, tHi);
@@ -554,10 +679,10 @@ std::vector<GroundDropInfo> ScanGroundDrops(float playerX, float playerZ, float 
         int tblIdx = -1;
         if (!SafeRead<int>(itemPtr + 0x78, tblIdx) || tblIdx < 0) continue;
 
+        uintptr_t rowPtr = tablePtr + static_cast<uintptr_t>(tblIdx) * 0x160;
         uint16_t itemId = 0;
-        if (!SafeRead<uint16_t>(tablePtr + static_cast<uintptr_t>(tblIdx) * 0x160, itemId)) continue;
+        if (!SafeRead<uint16_t>(rowPtr, itemId)) continue;
 
-        // Skip decorative/map props (0xA029..0xA03A, 0xA223 filtered in FUN_005d44d0)
         if ((itemId >= 0xA029 && itemId <= 0xA03A) || itemId == 0xA223) continue;
 
         GroundDropInfo d;
@@ -565,6 +690,9 @@ std::vector<GroundDropInfo> ScanGroundDrops(float playerX, float playerZ, float 
         d.rawPtr = itemPtr;
         d.tblIdx = tblIdx;
         d.itemId = itemId;
+        SafeRead<int>(rowPtr + 0x60, d.itemType);
+        SafeRead<int>(rowPtr + 0xA0, d.itemPrice);
+        SafeRead<uint16_t>(rowPtr + 0xA8, d.maxDur);
         SafeRead<uint32_t>(itemPtr + 0xBC, d.serial);
         SafeRead<uint32_t>(itemPtr + 0xC0, d.moneyAmt);
         SafeRead<uint32_t>(itemPtr + 0xC4, d.extraParam);
@@ -594,24 +722,22 @@ std::vector<GroundDropInfo> ScanGroundDrops(float playerX, float playerZ, float 
     return result;
 }
 
-bool PickupGroundDrop(const GroundDropInfo& drop) {
-    if (!IsInWorld() || !CanActNow()) return false;
-    if (drop.rawPtr < 0x10000) return false;
+PickupResult PickupGroundDropEx(const GroundDropInfo& drop) {
+    if (!IsInWorld() || !CanActNow()) return PickupResult::Failed;
+    if (drop.rawPtr < 0x10000) return PickupResult::Failed;
 
-    // Verify item is still valid before sending packet
     int active = 0;
     uint8_t hidden = 1;
-    if (!SafeRead<int>(drop.rawPtr + 0x00, active) || active == 0) return false;
-    if (!SafeRead<uint8_t>(drop.rawPtr + 0xB4, hidden) || hidden != 0) return false;
+    if (!SafeRead<int>(drop.rawPtr + 0x00, active) || active == 0) return PickupResult::Failed;
+    if (!SafeRead<uint8_t>(drop.rawPtr + 0xB4, hidden) || hidden != 0) return PickupResult::Failed;
 
     __try {
-        // Critical: set DAT_024090bc to the GroundItem* so accept/reject handler cleans up cleanly
         SafeWrite<uintptr_t>(addr::PICKUP_ITEM_PTR, drop.rawPtr);
 
         if (drop.isMoney) {
             using FnSendMoney = void(__cdecl*)(uint32_t, uint32_t);
             reinterpret_cast<FnSendMoney>(addr::FN_SEND_PICKUP_MONEY)(drop.serial, drop.moneyAmt);
-            return true;
+            return PickupResult::Ok;
         } else {
             using FnFindFree = int(__thiscall*)(void*, int, int);
             using FnSendPickup = void(__cdecl*)(uint16_t, uint32_t, uint8_t, uint32_t);
@@ -619,17 +745,21 @@ bool PickupGroundDrop(const GroundDropInfo& drop) {
             void* invMgr = reinterpret_cast<void*>(addr::INV_MGR);
             int freeSlot = reinterpret_cast<FnFindFree>(addr::FN_INV_FIND_FREE)(invMgr, drop.tblIdx, 1);
             if (freeSlot == -999 || freeSlot < 0) {
-                return false; // Inventory full
+                return PickupResult::InventoryFull;
             }
             SafeWrite<int>(addr::INV_MGR + 0x180, drop.tblIdx);
             reinterpret_cast<FnSendPickup>(addr::FN_SEND_PICKUP_ITEM)(
                 drop.itemId, drop.extraParam, static_cast<uint8_t>(freeSlot), drop.serial);
-            return true;
+            return PickupResult::Ok;
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {
-        BotLog("Exception in PickupGroundDrop(serial=%u)", drop.serial);
-        return false;
+        BotLog("Exception in PickupGroundDropEx(serial=%u)", drop.serial);
+        return PickupResult::Failed;
     }
+}
+
+bool PickupGroundDrop(const GroundDropInfo& drop) {
+    return PickupGroundDropEx(drop) == PickupResult::Ok;
 }
 
 } // namespace nage

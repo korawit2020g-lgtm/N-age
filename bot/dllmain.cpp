@@ -8,6 +8,7 @@
 namespace {
 
 constexpr UINT WM_BOT_INIT = WM_APP + 0x42;
+constexpr UINT WM_BOT_CTRL = WM_APP + 0x43; // Non-intrusive control msg: wp=1 showPanel, 2 hidePanel, 3 selectTab(lp), 4 start, 5 stop, 6 presetFull, 7 presetAssist, 8 scanMons
 constexpr UINT_PTR BOT_TIMER_ID = 0x9A6E;
 
 HMODULE g_hModule = nullptr;
@@ -62,7 +63,24 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     case WM_BOT_INIT:
         nage::GetBotUI().Init(hwnd);
         SetTimer(hwnd, BOT_TIMER_ID, 200, nullptr);
-        nage::BotLog("Auto-Bot initialized on game main thread (HWND=%p).", hwnd);
+        nage::BotLog("Auto-Bot v2.0 initialized on game main thread (HWND=%p).", hwnd);
+        return 0;
+
+    case WM_BOT_CTRL:
+        switch (wp) {
+        case 1: nage::GetBotUI().SetPanelVisible(true); return 1;
+        case 2: nage::GetBotUI().SetPanelVisible(false); return 1;
+        case 3: nage::GetBotUI().SelectTab(static_cast<int>(lp)); return 1;
+        case 4: nage::GetBotEngine().Start(); nage::GetBotUI().RefreshFromEngine(); return 1;
+        case 5: nage::GetBotEngine().Stop(L"หยุดทำงาน"); nage::GetBotUI().RefreshFromEngine(); return 1;
+        case 6: nage::GetBotEngine().ApplyPresetFullFarm(); nage::GetBotUI().RefreshFromEngine(); return 1;
+        case 7: nage::GetBotEngine().ApplyPresetManualAssist(); nage::GetBotUI().RefreshFromEngine(); return 1;
+        case 8: {
+            std::string found = nage::GetBotEngine().CaptureNearbyMonsterNames();
+            nage::BotLog("SCAN-MONS result='%s'", found.c_str());
+            return 1;
+        }
+        }
         return 0;
 
     case WM_TIMER:
@@ -80,7 +98,7 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         break;
 
     case WM_KEYDOWN:
-        if (nage::IsInWorld()) {
+        if (nage::IsInWorld() && !nage::IsChatInputActive()) {
             if (wp == VK_F9) {
                 nage::GetBotEngine().Toggle();
                 nage::GetBotUI().RefreshFromEngine();

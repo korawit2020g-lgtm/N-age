@@ -26,6 +26,16 @@ void WriteIniInt(const std::string& path, const char* sec, const char* key, int 
     sprintf_s(buf, "%d", val);
     WritePrivateProfileStringA(sec, key, buf, path.c_str());
 }
+
+std::string ReadIniStr(const std::string& path, const char* sec, const char* key, const char* defVal) {
+    char buf[512] = {};
+    GetPrivateProfileStringA(sec, key, defVal, buf, sizeof(buf) - 1, path.c_str());
+    return std::string(buf);
+}
+
+void WriteIniStr(const std::string& path, const char* sec, const char* key, const std::string& val) {
+    WritePrivateProfileStringA(sec, key, val.c_str(), path.c_str());
+}
 } // namespace
 
 std::string BotConfig::GetIniPath(const std::string& charName) const {
@@ -51,6 +61,8 @@ void BotConfig::Load(const std::string& charName) {
     useAnchor             = ReadIniInt(path, "Hunt", "UseAnchor", 1) != 0;
     anchorRadius          = static_cast<float>(ReadIniInt(path, "Hunt", "AnchorRadius", 45));
     returnToAnchor        = ReadIniInt(path, "Hunt", "ReturnToAnchor", 1) != 0;
+    monsterFilterMode     = ReadIniInt(path, "Hunt", "MonsterFilterMode", 0);
+    monsterFilterList     = ReadIniStr(path, "Hunt", "MonsterFilterList", "");
     attackSkillIntervalMs = ReadIniInt(path, "Hunt", "SkillIntervalMs", 2200);
     for (int i = 0; i < 5; ++i) {
         char key[32];
@@ -71,6 +83,11 @@ void BotConfig::Load(const std::string& charName) {
     safeStopLowHp     = ReadIniInt(path, "Potion", "SafeStopLowHp", 0) != 0;
     safeStopHpPercent = ReadIniInt(path, "Potion", "SafeStopHpPercent", 18);
 
+    autoRestEnabled   = ReadIniInt(path, "Rest", "Enabled", 0) != 0;
+    restBelowHpPct    = ReadIniInt(path, "Rest", "BelowHpPct", 35);
+    restBelowSpPct    = ReadIniInt(path, "Rest", "BelowSpPct", 20);
+    restResumePct     = ReadIniInt(path, "Rest", "ResumePct", 85);
+
     for (int i = 0; i < 3; ++i) {
         char sec[16];
         sprintf_s(sec, "Buff%d", i + 1);
@@ -81,11 +98,24 @@ void BotConfig::Load(const std::string& charName) {
         if (buffs[i].intervalSec < 5) buffs[i].intervalSec = 5;
     }
 
-    lootEnabled = ReadIniInt(path, "Loot", "Enabled", 1) != 0;
-    lootMoney   = ReadIniInt(path, "Loot", "Money", 1) != 0;
-    lootItems   = ReadIniInt(path, "Loot", "Items", 1) != 0;
-    walkToLoot  = ReadIniInt(path, "Loot", "WalkToLoot", 1) != 0;
-    lootRange   = static_cast<float>(ReadIniInt(path, "Loot", "Range", 28));
+    partyAssistEnabled     = ReadIniInt(path, "Party", "AssistEnabled", 0) != 0;
+    partyAssistSlot        = ReadIniInt(path, "Party", "AssistSlot", 0);
+    partyAssistIntervalSec = ReadIniInt(path, "Party", "AssistIntervalSec", 15);
+
+    lootEnabled    = ReadIniInt(path, "Loot", "Enabled", 1) != 0;
+    lootMoney      = ReadIniInt(path, "Loot", "Money", 1) != 0;
+    lootItems      = ReadIniInt(path, "Loot", "Items", 1) != 0;
+    walkToLoot     = ReadIniInt(path, "Loot", "WalkToLoot", 1) != 0;
+    lootRange      = static_cast<float>(ReadIniInt(path, "Loot", "Range", 28));
+    lootFilterMode = ReadIniInt(path, "Loot", "FilterMode", 0);
+    lootFilterList = ReadIniStr(path, "Loot", "FilterList", "");
+
+    durabilityGuardEnabled = ReadIniInt(path, "Safety", "DurabilityGuard", 1) != 0;
+    durabilityMinPercent   = ReadIniInt(path, "Safety", "DurabilityMinPct", 15);
+    antiKsEnabled          = ReadIniInt(path, "Safety", "AntiKs", 1) != 0;
+    pvpAlertEnabled        = ReadIniInt(path, "Safety", "PvpAlert", 1) != 0;
+    pvpStopOnSuddenDmg     = ReadIniInt(path, "Safety", "PvpStopOnDmg", 0) != 0;
+    blockWarMap            = ReadIniInt(path, "Safety", "BlockWarMap", 1) != 0;
 
     hudOffsetX  = ReadIniInt(path, "UI", "HudOffsetX", -1);
     hudOffsetY  = ReadIniInt(path, "UI", "HudOffsetY", -1);
@@ -93,13 +123,25 @@ void BotConfig::Load(const std::string& charName) {
     // Clamp sensible bounds
     if (anchorRadius < 15.0f) anchorRadius = 15.0f;
     if (anchorRadius > 150.0f) anchorRadius = 150.0f;
+    if (monsterFilterMode < 0 || monsterFilterMode > 2) monsterFilterMode = 0;
+    if (lootFilterMode < 0 || lootFilterMode > 3) lootFilterMode = 0;
     if (hpPotSlot < 0 || hpPotSlot > 3) hpPotSlot = 0;
     if (spPotSlot < 0 || spPotSlot > 3) spPotSlot = 1;
     if (stmPotSlot < 0 || stmPotSlot > 3) stmPotSlot = 2;
     if (potCooldownMs < 400) potCooldownMs = 400;
     if (attackSkillIntervalMs < 500) attackSkillIntervalMs = 500;
+    if (restBelowHpPct < 10) restBelowHpPct = 10;
+    if (restBelowHpPct > 80) restBelowHpPct = 80;
+    if (restBelowSpPct < 5) restBelowSpPct = 5;
+    if (restBelowSpPct > 80) restBelowSpPct = 80;
+    if (restResumePct < 50) restResumePct = 50;
+    if (restResumePct > 99) restResumePct = 99;
+    if (partyAssistSlot < 0 || partyAssistSlot > 9) partyAssistSlot = 0;
+    if (partyAssistIntervalSec < 3) partyAssistIntervalSec = 3;
     if (lootRange < 8.0f) lootRange = 8.0f;
     if (lootRange > 60.0f) lootRange = 60.0f;
+    if (durabilityMinPercent < 1) durabilityMinPercent = 1;
+    if (durabilityMinPercent > 50) durabilityMinPercent = 50;
 }
 
 void BotConfig::Save(const std::string& charName) const {
@@ -109,6 +151,8 @@ void BotConfig::Save(const std::string& charName) const {
     WriteIniInt(path, "Hunt", "UseAnchor", useAnchor ? 1 : 0);
     WriteIniInt(path, "Hunt", "AnchorRadius", static_cast<int>(anchorRadius));
     WriteIniInt(path, "Hunt", "ReturnToAnchor", returnToAnchor ? 1 : 0);
+    WriteIniInt(path, "Hunt", "MonsterFilterMode", monsterFilterMode);
+    WriteIniStr(path, "Hunt", "MonsterFilterList", monsterFilterList);
     WriteIniInt(path, "Hunt", "SkillIntervalMs", attackSkillIntervalMs);
     for (int i = 0; i < 5; ++i) {
         char key[32];
@@ -129,6 +173,11 @@ void BotConfig::Save(const std::string& charName) const {
     WriteIniInt(path, "Potion", "SafeStopLowHp", safeStopLowHp ? 1 : 0);
     WriteIniInt(path, "Potion", "SafeStopHpPercent", safeStopHpPercent);
 
+    WriteIniInt(path, "Rest", "Enabled", autoRestEnabled ? 1 : 0);
+    WriteIniInt(path, "Rest", "BelowHpPct", restBelowHpPct);
+    WriteIniInt(path, "Rest", "BelowSpPct", restBelowSpPct);
+    WriteIniInt(path, "Rest", "ResumePct", restResumePct);
+
     for (int i = 0; i < 3; ++i) {
         char sec[16];
         sprintf_s(sec, "Buff%d", i + 1);
@@ -137,11 +186,24 @@ void BotConfig::Save(const std::string& charName) const {
         WriteIniInt(path, sec, "IntervalSec", buffs[i].intervalSec);
     }
 
+    WriteIniInt(path, "Party", "AssistEnabled", partyAssistEnabled ? 1 : 0);
+    WriteIniInt(path, "Party", "AssistSlot", partyAssistSlot);
+    WriteIniInt(path, "Party", "AssistIntervalSec", partyAssistIntervalSec);
+
     WriteIniInt(path, "Loot", "Enabled", lootEnabled ? 1 : 0);
     WriteIniInt(path, "Loot", "Money", lootMoney ? 1 : 0);
     WriteIniInt(path, "Loot", "Items", lootItems ? 1 : 0);
     WriteIniInt(path, "Loot", "WalkToLoot", walkToLoot ? 1 : 0);
     WriteIniInt(path, "Loot", "Range", static_cast<int>(lootRange));
+    WriteIniInt(path, "Loot", "FilterMode", lootFilterMode);
+    WriteIniStr(path, "Loot", "FilterList", lootFilterList);
+
+    WriteIniInt(path, "Safety", "DurabilityGuard", durabilityGuardEnabled ? 1 : 0);
+    WriteIniInt(path, "Safety", "DurabilityMinPct", durabilityMinPercent);
+    WriteIniInt(path, "Safety", "AntiKs", antiKsEnabled ? 1 : 0);
+    WriteIniInt(path, "Safety", "PvpAlert", pvpAlertEnabled ? 1 : 0);
+    WriteIniInt(path, "Safety", "PvpStopOnDmg", pvpStopOnSuddenDmg ? 1 : 0);
+    WriteIniInt(path, "Safety", "BlockWarMap", blockWarMap ? 1 : 0);
 
     WriteIniInt(path, "UI", "HudOffsetX", hudOffsetX);
     WriteIniInt(path, "UI", "HudOffsetY", hudOffsetY);

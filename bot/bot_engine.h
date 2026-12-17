@@ -9,15 +9,33 @@ namespace nage {
 struct BotTelemetry {
     bool running = false;
     bool paused = false;
+    bool resting = false;
+    bool bagFull = false;
+    bool warMapLocked = false;
+    bool pvpAlertActive = false;
+
     std::wstring statusText = L"พร้อมทำงาน";
     std::wstring targetText = L"-";
+
     int kills = 0;
     int lootCount = 0;
     int potCount = 0;
     int buffCount = 0;
+    int partyAssistCount = 0;
     int nearbyMonsters = 0;
     int nearbyDrops = 0;
+    int nearbyPlayers = 0;
+    int partyCount = 0;
+
     DWORD startTick = 0;
+    DWORD sessionElapsedSec = 0;
+    uint64_t expGained = 0;
+    int64_t moneyGained = 0;
+    double killsPerHr = 0.0;
+    double expPerHr = 0.0;
+    double moneyPerHr = 0.0;
+
+    DurabilityInfo durability;
     PlayerState lastPlayer;
 };
 
@@ -31,6 +49,10 @@ public:
     void Toggle();
     void SetAnchorHere();
     void ForceCastBuffsNow();
+    void ResetSessionStats();
+    void ApplyPresetFullFarm();
+    void ApplyPresetManualAssist();
+    std::string CaptureNearbyMonsterNames();
     void SaveConfig();
     void TickOnMainThread();
 
@@ -40,10 +62,15 @@ public:
 private:
     bool TryAutoPotion(const PlayerState& ps, DWORD now);
     bool TryAutoBuff(const PlayerState& ps, DWORD now);
+    bool TryPartyAssist(const PlayerState& ps, DWORD now);
+    bool TryAutoRest(const PlayerState& ps, DWORD now);
     bool TryAutoLoot(const PlayerState& ps, DWORD now);
     bool TryReturnToAnchor(const PlayerState& ps, DWORD now);
-    void TickAutoHunt(const PlayerState& ps, DWORD now);
+    void TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlayerInfo>& players, DWORD now);
+    void UpdateSessionTracker(const PlayerState& ps, DWORD now);
 
+    bool PassesMonsterFilter(const std::string& name) const;
+    bool PassesLootFilter(const GroundDropInfo& drop) const;
     bool IsMonsterBlacklisted(int entityId, DWORD now) const;
     bool IsDropBlacklisted(uint32_t serial, DWORD now) const;
     void PruneBlacklists(DWORD now);
@@ -58,8 +85,18 @@ private:
     DWORD lastSkillTick_ = 0;
     DWORD lastLootTick_ = 0;
     DWORD lastWalkTick_ = 0;
+    DWORD lastPartyAssistTick_ = 0;
+    DWORD bagFullUntilTick_ = 0;
+    DWORD lastPvpAlertTick_ = 0;
     DWORD lastBuffTick_[3] = { 0, 0, 0 };
     int nextSkillCursor_ = 0;
+
+    // Session tracker baselines
+    bool trackerInit_ = false;
+    uint64_t prevRemExp_ = 0;
+    int prevLevel_ = 0;
+    uint32_t sessionStartMoney_ = 0;
+    int prevHp_ = 0;
 
     std::unordered_map<int, DWORD> monsterBlacklist_;
     std::unordered_map<uint32_t, DWORD> dropBlacklist_;

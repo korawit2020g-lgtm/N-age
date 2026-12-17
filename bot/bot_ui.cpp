@@ -28,6 +28,7 @@ constexpr COLORREF COL_TEXT_MAIN    = RGB(224, 246, 246);
 constexpr COLORREF COL_TEXT_MUTED   = RGB(144, 204, 210);
 constexpr COLORREF COL_LED_ON       = RGB(54, 238, 126);
 constexpr COLORREF COL_LED_PAUSE    = RGB(255, 198, 56);
+constexpr COLORREF COL_LED_ALERT    = RGB(248, 86, 86);
 constexpr COLORREF COL_LED_OFF      = RGB(105, 122, 128);
 constexpr COLORREF COL_BTN_START_T  = RGB(236, 134, 34);
 constexpr COLORREF COL_BTN_START_B  = RGB(174, 76, 10);
@@ -39,20 +40,23 @@ constexpr COLORREF COL_HP_BAR       = RGB(214, 52, 62);
 constexpr COLORREF COL_SP_BAR       = RGB(42, 144, 232);
 constexpr COLORREF COL_STM_BAR      = RGB(228, 178, 42);
 
-constexpr int HUD_W = 148;
-constexpr int HUD_H = 30;
-constexpr int PANEL_W = 368;
-constexpr int PANEL_H = 486;
+constexpr int HUD_W   = 148;
+constexpr int HUD_H   = 30;
+constexpr int PANEL_W = 408;
+constexpr int PANEL_H = 550;
 
-// Control IDs
 enum CtrlId {
-    ID_BTN_START_STOP = 1001,
-    ID_BTN_SAVE       = 1002,
-    ID_BTN_SET_ANCHOR = 1003,
-    ID_BTN_TEST_BUFF  = 1004,
-    ID_CHK_BASE       = 1100,
-    ID_EDT_BASE       = 1200,
-    ID_CMB_BASE       = 1300,
+    ID_BTN_START_STOP   = 1001,
+    ID_BTN_SAVE         = 1002,
+    ID_BTN_SET_ANCHOR   = 1003,
+    ID_BTN_TEST_BUFF    = 1004,
+    ID_BTN_PRESET_FULL  = 1005,
+    ID_BTN_PRESET_ASST  = 1006,
+    ID_BTN_SCAN_MONS    = 1007,
+    ID_BTN_RESET_STATS  = 1008,
+    ID_CHK_BASE         = 1100,
+    ID_EDT_BASE         = 1200,
+    ID_CMB_BASE         = 1300,
 };
 
 void FillVertGrad(HDC hdc, const RECT& rc, COLORREF c1, COLORREF c2) {
@@ -116,6 +120,30 @@ void SetEditInt(HWND hwnd, int val) {
     SetWindowTextW(hwnd, buf);
 }
 
+std::string GetEditAnsi(HWND hwnd) {
+    wchar_t buf[256] = {};
+    GetWindowTextW(hwnd, buf, 255);
+    return WideToAnsiCP874(buf);
+}
+
+void SetEditAnsi(HWND hwnd, const std::string& s) {
+    std::wstring w = AnsiToWideCP874(s);
+    SetWindowTextW(hwnd, w.c_str());
+}
+
+std::wstring FormatNumber(int64_t val) {
+    bool neg = val < 0;
+    uint64_t absVal = neg ? static_cast<uint64_t>(-val) : static_cast<uint64_t>(val);
+    std::wstring digits = std::to_wstring(absVal);
+    std::wstring out;
+    int len = static_cast<int>(digits.size());
+    for (int i = 0; i < len; ++i) {
+        if (i > 0 && ((len - i) % 3 == 0)) out.push_back(L',');
+        out.push_back(digits[i]);
+    }
+    return neg ? (L"-" + out) : out;
+}
+
 } // namespace
 
 BotUI& GetBotUI() {
@@ -150,7 +178,7 @@ bool BotUI::Init(HWND gameHwnd) {
     CreateHudWindow();
     CreatePanelWindow();
     initialized_ = (hudHwnd_ != nullptr && panelHwnd_ != nullptr);
-    BotLog("BotUI::Init complete hud=%p panel=%p owner=%p", hudHwnd_, panelHwnd_, gameHwnd_);
+    BotLog("BotUI v2::Init complete hud=%p panel=%p owner=%p", hudHwnd_, panelHwnd_, gameHwnd_);
     return initialized_;
 }
 
@@ -197,9 +225,9 @@ void BotUI::CreatePanelWindow() {
     RegisterClassW(&wc);
 
     panelHwnd_ = CreateWindowExW(
-        WS_EX_TOOLWINDOW,
+        WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
         wc.lpszClassName,
-        L"N-Age 9.0 Auto-Bot",
+        L"N-Age 9.0 Auto-Bot v2.0",
         WS_POPUP,
         0, 0, PANEL_W, PANEL_H,
         gameHwnd_,
@@ -225,70 +253,111 @@ void BotUI::BuildPanelControls() {
     };
 
     // Footer buttons (always visible)
-    btnStartStop_ = makeCtrl(L"BUTTON", L"เริ่มบอท (F9)", WS_VISIBLE | BS_OWNERDRAW, 14, PANEL_H - 60, 218, 34, ID_BTN_START_STOP);
-    btnSave_      = makeCtrl(L"BUTTON", L"บันทึกตั้งค่า",  WS_VISIBLE | BS_OWNERDRAW, 240, PANEL_H - 60, 114, 34, ID_BTN_SAVE);
+    btnStartStop_ = makeCtrl(L"BUTTON", L"เริ่มบอท (F9)", WS_VISIBLE | BS_OWNERDRAW, 14, PANEL_H - 60, 246, 34, ID_BTN_START_STOP);
+    btnSave_      = makeCtrl(L"BUTTON", L"บันทึกตั้งค่า",  WS_VISIBLE | BS_OWNERDRAW, 268, PANEL_H - 60, 126, 34, ID_BTN_SAVE);
 
-    int ty = 158; // Top of tab content area
+    int ty = 164; // Top of tab content area (body is 158..478 -> 320px tall)
 
-    // ===== TAB 0: HUNT =====
-    chkHuntEnable_   = makeCtrl(L"BUTTON", L"เปิดล่ามอนสเตอร์อัตโนมัติ (Auto-Hunt)", BS_AUTOCHECKBOX, 20, ty + 6, 320, 22, ID_CHK_BASE + 1);
-    chkUseAnchor_    = makeCtrl(L"BUTTON", L"จำกัดพื้นที่รอบจุดศูนย์กลาง (Anchor)", BS_AUTOCHECKBOX, 20, ty + 34, 240, 22, ID_CHK_BASE + 2);
-    btnSetAnchor_    = makeCtrl(L"BUTTON", L"ตั้งจุดที่นี่", BS_OWNERDRAW, 266, ty + 32, 82, 24, ID_BTN_SET_ANCHOR);
-    lblAnchorCoord_  = makeCtrl(L"STATIC", L"จุดเฝ้า: (0, 0) | รัศมี:", SS_LEFT, 24, ty + 62, 192, 20, 0);
-    edtAnchorRadius_ = makeCtrl(L"EDIT",   L"45", WS_BORDER | ES_NUMBER | ES_CENTER, 218, ty + 59, 46, 22, ID_EDT_BASE + 1);
-    chkReturnAnchor_ = makeCtrl(L"BUTTON", L"เดินกลับจุดศูนย์กลางอัตโนมัติเมื่อออกนอกเขต", BS_AUTOCHECKBOX, 20, ty + 88, 326, 22, ID_CHK_BASE + 3);
+    // ===== TAB 0: HUNT + MONSTER FILTER + PRESETS =====
+    btnPresetFull_   = makeCtrl(L"BUTTON", L"พรีเซ็ต: ฟาร์มเต็มระบบ", BS_OWNERDRAW, 20, ty + 4, 178, 24, ID_BTN_PRESET_FULL);
+    btnPresetAssist_ = makeCtrl(L"BUTTON", L"พรีเซ็ต: ช่วยเล่นมือ",   BS_OWNERDRAW, 206, ty + 4, 180, 24, ID_BTN_PRESET_ASST);
 
-    // Attack Skills F1..F5
+    chkHuntEnable_   = makeCtrl(L"BUTTON", L"เปิดล่ามอนสเตอร์อัตโนมัติ (Auto-Hunt)", BS_AUTOCHECKBOX, 20, ty + 36, 340, 20, ID_CHK_BASE + 1);
+    chkUseAnchor_    = makeCtrl(L"BUTTON", L"จำกัดพื้นที่รอบจุดศูนย์กลาง (Anchor)", BS_AUTOCHECKBOX, 20, ty + 60, 258, 20, ID_CHK_BASE + 2);
+    btnSetAnchor_    = makeCtrl(L"BUTTON", L"ตั้งจุดที่นี่", BS_OWNERDRAW, 294, ty + 58, 92, 24, ID_BTN_SET_ANCHOR);
+    lblAnchorCoord_  = makeCtrl(L"STATIC", L"จุดเฝ้า: (0, 0) | รัศมี:", SS_LEFT, 24, ty + 87, 198, 20, 0);
+    edtAnchorRadius_ = makeCtrl(L"EDIT",   L"45", WS_BORDER | ES_NUMBER | ES_CENTER, 224, ty + 84, 46, 22, ID_EDT_BASE + 1);
+    chkReturnAnchor_ = makeCtrl(L"BUTTON", L"เดินกลับจุดศูนย์กลางอัตโนมัติเมื่อออกนอกเขต", BS_AUTOCHECKBOX, 20, ty + 112, 355, 20, ID_CHK_BASE + 3);
+
+    btnScanMonNames_  = makeCtrl(L"BUTTON", L"ดึงมอนรอบตัว", BS_OWNERDRAW, 282, ty + 138, 104, 22, ID_BTN_SCAN_MONS);
+    cmbMonFilterMode_ = makeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 20, ty + 164, 118, 110, ID_CMB_BASE + 20);
+    SendMessageW(cmbMonFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"ตีทุกตัว"));
+    SendMessageW(cmbMonFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"ตีเฉพาะชื่อนี้"));
+    SendMessageW(cmbMonFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"ข้ามชื่อนี้"));
+    edtMonFilterList_ = makeCtrl(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL, 144, ty + 165, 242, 22, ID_EDT_BASE + 40);
+
     const wchar_t* fNames[5] = { L"F1", L"F2", L"F3", L"F4", L"F5" };
     for (int i = 0; i < 5; ++i) {
-        chkSkillF_[i] = makeCtrl(L"BUTTON", fNames[i], BS_AUTOCHECKBOX, 24 + i * 64, ty + 140, 56, 22, ID_CHK_BASE + 10 + i);
+        chkSkillF_[i] = makeCtrl(L"BUTTON", fNames[i], BS_AUTOCHECKBOX, 22 + i * 54, ty + 216, 48, 20, ID_CHK_BASE + 10 + i);
     }
-    edtSkillInterval_ = makeCtrl(L"EDIT", L"2200", WS_BORDER | ES_NUMBER | ES_CENTER, 208, ty + 168, 60, 22, ID_EDT_BASE + 2);
-    lblHuntSummary_   = makeCtrl(L"STATIC", L"เป้าหมาย: -", SS_LEFT, 20, ty + 206, 328, 38, 0);
+    edtSkillInterval_ = makeCtrl(L"EDIT", L"2200", WS_BORDER | ES_NUMBER | ES_CENTER, 298, ty + 215, 58, 22, ID_EDT_BASE + 2);
+    lblHuntSummary_   = makeCtrl(L"STATIC", L"เป้าหมาย: -", SS_LEFT, 20, ty + 248, 366, 44, 0);
 
-    // ===== TAB 1: POTION =====
-    chkHpPot_  = makeCtrl(L"BUTTON", L"ปั๊ม HP เมื่อต่ำกว่า (%)", BS_AUTOCHECKBOX, 20, ty + 12, 165, 22, ID_CHK_BASE + 20);
-    edtHpPct_  = makeCtrl(L"EDIT",   L"65", WS_BORDER | ES_NUMBER | ES_CENTER, 190, ty + 10, 42, 22, ID_EDT_BASE + 10);
-    cmbHpSlot_ = makeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 238, ty + 9, 112, 120, ID_CMB_BASE + 1);
+    // ===== TAB 1: POTION + AUTO-REST =====
+    chkHpPot_  = makeCtrl(L"BUTTON", L"ปั๊ม HP เมื่อต่ำกว่า (%)", BS_AUTOCHECKBOX, 20, ty + 10, 165, 22, ID_CHK_BASE + 20);
+    edtHpPct_  = makeCtrl(L"EDIT",   L"65", WS_BORDER | ES_NUMBER | ES_CENTER, 188, ty + 8, 42, 22, ID_EDT_BASE + 10);
+    cmbHpSlot_ = makeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 236, ty + 7, 150, 120, ID_CMB_BASE + 1);
 
-    chkSpPot_  = makeCtrl(L"BUTTON", L"ปั๊ม SP เมื่อต่ำกว่า (%)", BS_AUTOCHECKBOX, 20, ty + 48, 165, 22, ID_CHK_BASE + 21);
-    edtSpPct_  = makeCtrl(L"EDIT",   L"40", WS_BORDER | ES_NUMBER | ES_CENTER, 190, ty + 46, 42, 22, ID_EDT_BASE + 11);
-    cmbSpSlot_ = makeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 238, ty + 45, 112, 120, ID_CMB_BASE + 2);
+    chkSpPot_  = makeCtrl(L"BUTTON", L"ปั๊ม SP เมื่อต่ำกว่า (%)", BS_AUTOCHECKBOX, 20, ty + 44, 165, 22, ID_CHK_BASE + 21);
+    edtSpPct_  = makeCtrl(L"EDIT",   L"40", WS_BORDER | ES_NUMBER | ES_CENTER, 188, ty + 42, 42, 22, ID_EDT_BASE + 11);
+    cmbSpSlot_ = makeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 236, ty + 41, 150, 120, ID_CMB_BASE + 2);
 
-    chkStmPot_  = makeCtrl(L"BUTTON", L"ปั๊ม STM เมื่อต่ำกว่า (%)", BS_AUTOCHECKBOX, 20, ty + 84, 165, 22, ID_CHK_BASE + 22);
-    edtStmPct_  = makeCtrl(L"EDIT",   L"30", WS_BORDER | ES_NUMBER | ES_CENTER, 190, ty + 82, 42, 22, ID_EDT_BASE + 12);
-    cmbStmSlot_ = makeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 238, ty + 81, 112, 120, ID_CMB_BASE + 3);
+    chkStmPot_  = makeCtrl(L"BUTTON", L"ปั๊ม STM เมื่อต่ำกว่า (%)", BS_AUTOCHECKBOX, 20, ty + 78, 165, 22, ID_CHK_BASE + 22);
+    edtStmPct_  = makeCtrl(L"EDIT",   L"30", WS_BORDER | ES_NUMBER | ES_CENTER, 188, ty + 76, 42, 22, ID_EDT_BASE + 12);
+    cmbStmSlot_ = makeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 236, ty + 75, 150, 120, ID_CMB_BASE + 3);
 
-    edtPotCooldown_ = makeCtrl(L"EDIT", L"950", WS_BORDER | ES_NUMBER | ES_CENTER, 210, ty + 126, 62, 22, ID_EDT_BASE + 13);
-    chkSafeStop_    = makeCtrl(L"BUTTON", L"หยุดบอทฉุกเฉินเมื่อ HP ต่ำกว่า (%)", BS_AUTOCHECKBOX, 20, ty + 162, 222, 22, ID_CHK_BASE + 23);
-    edtSafeStopPct_ = makeCtrl(L"EDIT", L"18", WS_BORDER | ES_NUMBER | ES_CENTER, 246, ty + 160, 44, 22, ID_EDT_BASE + 14);
+    edtPotCooldown_ = makeCtrl(L"EDIT", L"950", WS_BORDER | ES_NUMBER | ES_CENTER, 212, ty + 114, 62, 22, ID_EDT_BASE + 13);
+    chkSafeStop_    = makeCtrl(L"BUTTON", L"หยุดบอทฉุกเฉินเมื่อ HP ต่ำกว่า (%)", BS_AUTOCHECKBOX, 20, ty + 146, 232, 22, ID_CHK_BASE + 23);
+    edtSafeStopPct_ = makeCtrl(L"EDIT", L"18", WS_BORDER | ES_NUMBER | ES_CENTER, 256, ty + 144, 44, 22, ID_EDT_BASE + 14);
 
-    // ===== TAB 2: BUFF =====
-    const wchar_t* buffSlotLabels[10] = {
+    chkAutoRest_   = makeCtrl(L"BUTTON", L"พักฟื้นอัตโนมัติเมื่อ HP/SP ต่ำ (Auto-Rest)", BS_AUTOCHECKBOX, 20, ty + 196, 355, 22, ID_CHK_BASE + 24);
+    edtRestHp_     = makeCtrl(L"EDIT", L"35", WS_BORDER | ES_NUMBER | ES_CENTER, 76,  ty + 224, 38, 22, ID_EDT_BASE + 15);
+    edtRestSp_     = makeCtrl(L"EDIT", L"20", WS_BORDER | ES_NUMBER | ES_CENTER, 174, ty + 224, 38, 22, ID_EDT_BASE + 16);
+    edtRestResume_ = makeCtrl(L"EDIT", L"85", WS_BORDER | ES_NUMBER | ES_CENTER, 298, ty + 224, 40, 22, ID_EDT_BASE + 17);
+
+    // ===== TAB 2: BUFF + PARTY ASSIST =====
+    const wchar_t* skillSlotLabels[10] = {
         L"หน้า1: F1", L"หน้า1: F2", L"หน้า1: F3", L"หน้า1: F4", L"หน้า1: F5",
         L"หน้า2: F1", L"หน้า2: F2", L"หน้า2: F3", L"หน้า2: F4", L"หน้า2: F5"
     };
     for (int i = 0; i < 3; ++i) {
-        int ry = ty + 16 + i * 42;
+        int ry = ty + 12 + i * 38;
         wchar_t lbl[32];
         swprintf_s(lbl, L"บัพช่องที่ %d", i + 1);
-        chkBuff_[i]     = makeCtrl(L"BUTTON", lbl, BS_AUTOCHECKBOX, 20, ry, 96, 22, ID_CHK_BASE + 30 + i);
-        cmbBuffSlot_[i] = makeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 120, ry - 2, 108, 160, ID_CMB_BASE + 10 + i);
+        chkBuff_[i]     = makeCtrl(L"BUTTON", lbl, BS_AUTOCHECKBOX, 20, ry, 98, 22, ID_CHK_BASE + 30 + i);
+        cmbBuffSlot_[i] = makeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 122, ry - 2, 114, 160, ID_CMB_BASE + 10 + i);
         for (int s = 0; s < 10; ++s) {
-            SendMessageW(cmbBuffSlot_[i], CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(buffSlotLabels[s]));
+            SendMessageW(cmbBuffSlot_[i], CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(skillSlotLabels[s]));
         }
-        edtBuffSec_[i]  = makeCtrl(L"EDIT", L"120", WS_BORDER | ES_NUMBER | ES_CENTER, 236, ry - 1, 52, 22, ID_EDT_BASE + 20 + i);
+        edtBuffSec_[i]  = makeCtrl(L"EDIT", L"120", WS_BORDER | ES_NUMBER | ES_CENTER, 244, ry - 1, 56, 22, ID_EDT_BASE + 20 + i);
     }
-    btnTestBuff_ = makeCtrl(L"BUTTON", L"ทดสอบกดบัพตอนนี้", BS_OWNERDRAW, 20, ty + 150, 152, 28, ID_BTN_TEST_BUFF);
-    lblBuffNote_ = makeCtrl(L"STATIC", L"ใส่สกิลบัพไว้ในช่อง F1-F5 แล้วตั้งเวลาวนบัพ (วินาที)\nระบบจะสลับช่องและกดบัพให้อัตโนมัติเมื่อครบเวลา", SS_LEFT, 20, ty + 188, 326, 40, 0);
+    btnTestBuff_ = makeCtrl(L"BUTTON", L"ทดสอบกดบัพตอนนี้", BS_OWNERDRAW, 20, ty + 132, 162, 26, ID_BTN_TEST_BUFF);
 
-    // ===== TAB 3: LOOT =====
-    chkLootEnable_ = makeCtrl(L"BUTTON", L"เปิดเก็บของอัตโนมัติ (Auto-Loot)", BS_AUTOCHECKBOX, 20, ty + 8, 280, 22, ID_CHK_BASE + 40);
-    chkLootMoney_  = makeCtrl(L"BUTTON", L"เก็บเงิน (Money)", BS_AUTOCHECKBOX, 24, ty + 36, 150, 22, ID_CHK_BASE + 41);
-    chkLootItems_  = makeCtrl(L"BUTTON", L"เก็บไอเท็ม (Items)", BS_AUTOCHECKBOX, 184, ty + 36, 155, 22, ID_CHK_BASE + 42);
-    chkWalkToLoot_ = makeCtrl(L"BUTTON", L"เดินไปเก็บของที่ตกไกล", BS_AUTOCHECKBOX, 24, ty + 64, 185, 22, ID_CHK_BASE + 43);
-    edtLootRange_  = makeCtrl(L"EDIT",   L"28", WS_BORDER | ES_NUMBER | ES_CENTER, 276, ty + 62, 46, 22, ID_EDT_BASE + 30);
-    lstDrops_      = makeCtrl(L"LISTBOX", L"", WS_BORDER | WS_VSCROLL | LBS_NOINTEGRALHEIGHT, 20, ty + 110, 328, 128, 0);
+    chkPartyAssist_ = makeCtrl(L"BUTTON", L"เปิดช่วยปาร์ตี้อัตโนมัติ (สาย ESP / ซัพพอร์ต)", BS_AUTOCHECKBOX, 20, ty + 190, 355, 22, ID_CHK_BASE + 35);
+    cmbPartySlot_   = makeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 96, ty + 220, 114, 160, ID_CMB_BASE + 15);
+    for (int s = 0; s < 10; ++s) {
+        SendMessageW(cmbPartySlot_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(skillSlotLabels[s]));
+    }
+    edtPartySec_    = makeCtrl(L"EDIT", L"15", WS_BORDER | ES_NUMBER | ES_CENTER, 254, ty + 221, 50, 22, ID_EDT_BASE + 25);
+    lblPartyStatus_ = makeCtrl(L"STATIC", L"สมาชิกในปาร์ตี้: 0 คน | ช่วยปาร์ตี้แล้ว: 0 ครั้ง", SS_LEFT, 20, ty + 256, 366, 38, 0);
+
+    // ===== TAB 3: LOOT + FILTER + BAG-FULL =====
+    chkLootEnable_ = makeCtrl(L"BUTTON", L"เปิดเก็บของอัตโนมัติ (Auto-Loot)", BS_AUTOCHECKBOX, 20, ty + 6, 300, 20, ID_CHK_BASE + 40);
+    chkLootMoney_  = makeCtrl(L"BUTTON", L"เก็บเงิน (Money)", BS_AUTOCHECKBOX, 24, ty + 32, 154, 20, ID_CHK_BASE + 41);
+    chkLootItems_  = makeCtrl(L"BUTTON", L"เก็บไอเท็ม (Items)", BS_AUTOCHECKBOX, 192, ty + 32, 168, 20, ID_CHK_BASE + 42);
+    chkWalkToLoot_ = makeCtrl(L"BUTTON", L"เดินไปเก็บของที่ตกไกล", BS_AUTOCHECKBOX, 24, ty + 58, 194, 20, ID_CHK_BASE + 43);
+    edtLootRange_  = makeCtrl(L"EDIT",   L"28", WS_BORDER | ES_NUMBER | ES_CENTER, 294, ty + 56, 46, 22, ID_EDT_BASE + 30);
+
+    cmbLootFilterMode_ = makeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 20, ty + 106, 134, 120, ID_CMB_BASE + 30);
+    SendMessageW(cmbLootFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"เก็บทุกอย่าง"));
+    SendMessageW(cmbLootFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"อุปกรณ์/ของมีค่า"));
+    SendMessageW(cmbLootFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"เฉพาะชื่อนี้"));
+    SendMessageW(cmbLootFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"ยกเว้นชื่อนี้"));
+    edtLootFilterList_ = makeCtrl(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL, 160, ty + 107, 226, 22, ID_EDT_BASE + 45);
+    lblBagStatus_      = makeCtrl(L"STATIC", L"สถานะกระเป๋า: ปกติ (หากเต็มจะสลับเก็บเฉพาะเงิน)", SS_LEFT, 20, ty + 136, 366, 20, 0);
+    lstDrops_          = makeCtrl(L"LISTBOX", L"", WS_BORDER | WS_VSCROLL | LBS_NOINTEGRALHEIGHT, 20, ty + 162, 366, 136, 0);
+
+    // ===== TAB 4: SAFETY GUARDS + FARM STATS =====
+    chkDurGuard_   = makeCtrl(L"BUTTON", L"กันของพัง: หยุดบอทเมื่อความทนทาน <= (%)", BS_AUTOCHECKBOX, 20, ty + 8, 286, 22, ID_CHK_BASE + 50);
+    edtDurMin_     = makeCtrl(L"EDIT", L"15", WS_BORDER | ES_NUMBER | ES_CENTER, 310, ty + 7, 42, 22, ID_EDT_BASE + 50);
+    lblDurDetail_  = makeCtrl(L"STATIC", L"ความทนทานต่ำสุดตอนนี้: -", SS_LEFT, 24, ty + 34, 360, 20, 0);
+    chkAntiKs_     = makeCtrl(L"BUTTON", L"Anti-KS: ไม่แย่งมอนสเตอร์ที่มีผู้เล่นอื่นตีอยู่ใกล้ๆ", BS_AUTOCHECKBOX, 20, ty + 60, 364, 20, ID_CHK_BASE + 51);
+    chkPvpAlert_   = makeCtrl(L"BUTTON", L"แจ้งเตือนเสียงเมื่อโดน PvP หรือ HP ลดฮวบกะทันหัน", BS_AUTOCHECKBOX, 20, ty + 86, 364, 20, ID_CHK_BASE + 52);
+    chkPvpStop_    = makeCtrl(L"BUTTON", L"หยุดบอทฉุกเฉินทันทีเมื่อโดน PvP / ดาเมจหนัก", BS_AUTOCHECKBOX, 20, ty + 112, 364, 20, ID_CHK_BASE + 53);
+    chkBlockWar_   = makeCtrl(L"BUTTON", L"ล็อกล่ามอนอัตโนมัติในแผนที่สงคราม (Union Battle)", BS_AUTOCHECKBOX, 20, ty + 138, 364, 20, ID_CHK_BASE + 54);
+
+    lblStatsCard_  = makeCtrl(L"STATIC", L"เวลาทำงาน: 00:00:00", SS_LEFT, 26, ty + 194, 354, 72, 0);
+    btnResetStats_ = makeCtrl(L"BUTTON", L"รีเซ็ตสถิติ", BS_OWNERDRAW, 280, ty + 270, 102, 24, ID_BTN_RESET_STATS);
 
     RefreshQuickSlotCombos();
     syncingControls_ = false;
@@ -309,7 +378,7 @@ void BotUI::RefreshQuickSlotCombos() {
             labels[s] = L"ช่อง " + std::to_wstring(s + 1) + L" (ว่าง)";
         } else {
             std::wstring wn = AnsiToWideCP874(nm);
-            if (wn.size() > 14) wn = wn.substr(0, 14) + L"..";
+            if (wn.size() > 16) wn = wn.substr(0, 16) + L"..";
             labels[s] = L"ช่อง " + std::to_wstring(s + 1) + L": " + wn;
         }
     }
@@ -325,6 +394,8 @@ void BotUI::RefreshQuickSlotCombos() {
 }
 
 void BotUI::SwitchTab(int tabIndex) {
+    if (tabIndex < 0) tabIndex = 0;
+    if (tabIndex > 4) tabIndex = 4;
     activeTab_ = tabIndex;
     auto showList = [](const std::vector<HWND>& list, bool show) {
         for (HWND h : list) {
@@ -332,24 +403,36 @@ void BotUI::SwitchTab(int tabIndex) {
         }
     };
 
-    showList({ chkHuntEnable_, chkUseAnchor_, btnSetAnchor_, lblAnchorCoord_, edtAnchorRadius_,
-               chkReturnAnchor_, chkSkillF_[0], chkSkillF_[1], chkSkillF_[2], chkSkillF_[3], chkSkillF_[4],
-               edtSkillInterval_, lblHuntSummary_ }, tabIndex == 0);
+    showList({ btnPresetFull_, btnPresetAssist_, chkHuntEnable_, chkUseAnchor_, btnSetAnchor_,
+               lblAnchorCoord_, edtAnchorRadius_, chkReturnAnchor_, btnScanMonNames_,
+               cmbMonFilterMode_, edtMonFilterList_, chkSkillF_[0], chkSkillF_[1], chkSkillF_[2],
+               chkSkillF_[3], chkSkillF_[4], edtSkillInterval_, lblHuntSummary_ }, tabIndex == 0);
 
     showList({ chkHpPot_, edtHpPct_, cmbHpSlot_, chkSpPot_, edtSpPct_, cmbSpSlot_,
-               chkStmPot_, edtStmPct_, cmbStmSlot_, edtPotCooldown_, chkSafeStop_, edtSafeStopPct_ }, tabIndex == 1);
+               chkStmPot_, edtStmPct_, cmbStmSlot_, edtPotCooldown_, chkSafeStop_, edtSafeStopPct_,
+               chkAutoRest_, edtRestHp_, edtRestSp_, edtRestResume_ }, tabIndex == 1);
 
     showList({ chkBuff_[0], cmbBuffSlot_[0], edtBuffSec_[0],
                chkBuff_[1], cmbBuffSlot_[1], edtBuffSec_[1],
                chkBuff_[2], cmbBuffSlot_[2], edtBuffSec_[2],
-               btnTestBuff_, lblBuffNote_ }, tabIndex == 2);
+               btnTestBuff_, chkPartyAssist_, cmbPartySlot_, edtPartySec_, lblPartyStatus_ }, tabIndex == 2);
 
-    showList({ chkLootEnable_, chkLootMoney_, chkLootItems_, chkWalkToLoot_, edtLootRange_, lstDrops_ }, tabIndex == 3);
+    showList({ chkLootEnable_, chkLootMoney_, chkLootItems_, chkWalkToLoot_, edtLootRange_,
+               cmbLootFilterMode_, edtLootFilterList_, lblBagStatus_, lstDrops_ }, tabIndex == 3);
+
+    showList({ chkDurGuard_, edtDurMin_, lblDurDetail_, chkAntiKs_, chkPvpAlert_, chkPvpStop_,
+               chkBlockWar_, lblStatsCard_, btnResetStats_ }, tabIndex == 4);
 
     if (tabIndex == 1) {
         RefreshQuickSlotCombos();
     }
+    RefreshLiveReadout();
     InvalidateRect(panelHwnd_, nullptr, TRUE);
+}
+
+void BotUI::SelectTab(int tabIndex) {
+    if (!initialized_ || !panelHwnd_) return;
+    SwitchTab(tabIndex);
 }
 
 void BotUI::SyncControlsFromConfig() {
@@ -360,6 +443,8 @@ void BotUI::SyncControlsFromConfig() {
     SendMessageW(chkUseAnchor_, BM_SETCHECK, cfg.useAnchor ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(chkReturnAnchor_, BM_SETCHECK, cfg.returnToAnchor ? BST_CHECKED : BST_UNCHECKED, 0);
     SetEditInt(edtAnchorRadius_, static_cast<int>(cfg.anchorRadius));
+    SendMessageW(cmbMonFilterMode_, CB_SETCURSEL, cfg.monsterFilterMode, 0);
+    SetEditAnsi(edtMonFilterList_, cfg.monsterFilterList);
     SetEditInt(edtSkillInterval_, cfg.attackSkillIntervalMs);
     for (int i = 0; i < 5; ++i) {
         SendMessageW(chkSkillF_[i], BM_SETCHECK, cfg.attackSkillEnabled[i] ? BST_CHECKED : BST_UNCHECKED, 0);
@@ -381,17 +466,35 @@ void BotUI::SyncControlsFromConfig() {
     SendMessageW(chkSafeStop_, BM_SETCHECK, cfg.safeStopLowHp ? BST_CHECKED : BST_UNCHECKED, 0);
     SetEditInt(edtSafeStopPct_, cfg.safeStopHpPercent);
 
+    SendMessageW(chkAutoRest_, BM_SETCHECK, cfg.autoRestEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
+    SetEditInt(edtRestHp_, cfg.restBelowHpPct);
+    SetEditInt(edtRestSp_, cfg.restBelowSpPct);
+    SetEditInt(edtRestResume_, cfg.restResumePct);
+
     for (int i = 0; i < 3; ++i) {
         SendMessageW(chkBuff_[i], BM_SETCHECK, cfg.buffs[i].enabled ? BST_CHECKED : BST_UNCHECKED, 0);
         SendMessageW(cmbBuffSlot_[i], CB_SETCURSEL, cfg.buffs[i].slot, 0);
         SetEditInt(edtBuffSec_[i], cfg.buffs[i].intervalSec);
     }
 
+    SendMessageW(chkPartyAssist_, BM_SETCHECK, cfg.partyAssistEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(cmbPartySlot_, CB_SETCURSEL, cfg.partyAssistSlot, 0);
+    SetEditInt(edtPartySec_, cfg.partyAssistIntervalSec);
+
     SendMessageW(chkLootEnable_, BM_SETCHECK, cfg.lootEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(chkLootMoney_, BM_SETCHECK, cfg.lootMoney ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(chkLootItems_, BM_SETCHECK, cfg.lootItems ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(chkWalkToLoot_, BM_SETCHECK, cfg.walkToLoot ? BST_CHECKED : BST_UNCHECKED, 0);
     SetEditInt(edtLootRange_, static_cast<int>(cfg.lootRange));
+    SendMessageW(cmbLootFilterMode_, CB_SETCURSEL, cfg.lootFilterMode, 0);
+    SetEditAnsi(edtLootFilterList_, cfg.lootFilterList);
+
+    SendMessageW(chkDurGuard_, BM_SETCHECK, cfg.durabilityGuardEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
+    SetEditInt(edtDurMin_, cfg.durabilityMinPercent);
+    SendMessageW(chkAntiKs_, BM_SETCHECK, cfg.antiKsEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(chkPvpAlert_, BM_SETCHECK, cfg.pvpAlertEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(chkPvpStop_, BM_SETCHECK, cfg.pvpStopOnSuddenDmg ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(chkBlockWar_, BM_SETCHECK, cfg.blockWarMap ? BST_CHECKED : BST_UNCHECKED, 0);
 
     syncingControls_ = false;
 }
@@ -404,14 +507,13 @@ void BotUI::ApplyControlsToConfig() {
     cfg.useAnchor      = (SendMessageW(chkUseAnchor_, BM_GETCHECK, 0, 0) == BST_CHECKED);
     cfg.returnToAnchor = (SendMessageW(chkReturnAnchor_, BM_GETCHECK, 0, 0) == BST_CHECKED);
     int r = GetEditInt(edtAnchorRadius_, 45);
-    if (r < 15) r = 15;
-    if (r > 150) r = 150;
-    cfg.anchorRadius = static_cast<float>(r);
+    cfg.anchorRadius = static_cast<float>(std::max(15, std::min(150, r)));
 
-    int si = GetEditInt(edtSkillInterval_, 2200);
-    if (si < 500) si = 500;
-    if (si > 30000) si = 30000;
-    cfg.attackSkillIntervalMs = si;
+    int mf = static_cast<int>(SendMessageW(cmbMonFilterMode_, CB_GETCURSEL, 0, 0));
+    if (mf >= 0 && mf <= 2) cfg.monsterFilterMode = mf;
+    cfg.monsterFilterList = GetEditAnsi(edtMonFilterList_);
+
+    cfg.attackSkillIntervalMs = std::max(500, std::min(30000, GetEditInt(edtSkillInterval_, 2200)));
     for (int i = 0; i < 5; ++i) {
         cfg.attackSkillEnabled[i] = (SendMessageW(chkSkillF_[i], BM_GETCHECK, 0, 0) == BST_CHECKED);
     }
@@ -435,6 +537,11 @@ void BotUI::ApplyControlsToConfig() {
     cfg.safeStopLowHp     = (SendMessageW(chkSafeStop_, BM_GETCHECK, 0, 0) == BST_CHECKED);
     cfg.safeStopHpPercent = std::max(5, std::min(60, GetEditInt(edtSafeStopPct_, 18)));
 
+    cfg.autoRestEnabled = (SendMessageW(chkAutoRest_, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    cfg.restBelowHpPct  = std::max(10, std::min(80, GetEditInt(edtRestHp_, 35)));
+    cfg.restBelowSpPct  = std::max(5,  std::min(80, GetEditInt(edtRestSp_, 20)));
+    cfg.restResumePct   = std::max(50, std::min(99, GetEditInt(edtRestResume_, 85)));
+
     for (int i = 0; i < 3; ++i) {
         cfg.buffs[i].enabled = (SendMessageW(chkBuff_[i], BM_GETCHECK, 0, 0) == BST_CHECKED);
         int bs = static_cast<int>(SendMessageW(cmbBuffSlot_[i], CB_GETCURSEL, 0, 0));
@@ -442,14 +549,26 @@ void BotUI::ApplyControlsToConfig() {
         cfg.buffs[i].intervalSec = std::max(5, std::min(3600, GetEditInt(edtBuffSec_[i], 120)));
     }
 
+    cfg.partyAssistEnabled = (SendMessageW(chkPartyAssist_, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    int ps = static_cast<int>(SendMessageW(cmbPartySlot_, CB_GETCURSEL, 0, 0));
+    if (ps >= 0 && ps <= 9) cfg.partyAssistSlot = ps;
+    cfg.partyAssistIntervalSec = std::max(3, std::min(600, GetEditInt(edtPartySec_, 15)));
+
     cfg.lootEnabled = (SendMessageW(chkLootEnable_, BM_GETCHECK, 0, 0) == BST_CHECKED);
     cfg.lootMoney   = (SendMessageW(chkLootMoney_, BM_GETCHECK, 0, 0) == BST_CHECKED);
     cfg.lootItems   = (SendMessageW(chkLootItems_, BM_GETCHECK, 0, 0) == BST_CHECKED);
     cfg.walkToLoot  = (SendMessageW(chkWalkToLoot_, BM_GETCHECK, 0, 0) == BST_CHECKED);
-    int lr = GetEditInt(edtLootRange_, 28);
-    if (lr < 8) lr = 8;
-    if (lr > 60) lr = 60;
-    cfg.lootRange = static_cast<float>(lr);
+    cfg.lootRange   = static_cast<float>(std::max(8, std::min(60, GetEditInt(edtLootRange_, 28))));
+    int lf = static_cast<int>(SendMessageW(cmbLootFilterMode_, CB_GETCURSEL, 0, 0));
+    if (lf >= 0 && lf <= 3) cfg.lootFilterMode = lf;
+    cfg.lootFilterList = GetEditAnsi(edtLootFilterList_);
+
+    cfg.durabilityGuardEnabled = (SendMessageW(chkDurGuard_, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    cfg.durabilityMinPercent   = std::max(1, std::min(50, GetEditInt(edtDurMin_, 15)));
+    cfg.antiKsEnabled          = (SendMessageW(chkAntiKs_, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    cfg.pvpAlertEnabled        = (SendMessageW(chkPvpAlert_, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    cfg.pvpStopOnSuddenDmg     = (SendMessageW(chkPvpStop_, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    cfg.blockWarMap            = (SendMessageW(chkBlockWar_, BM_GETCHECK, 0, 0) == BST_CHECKED);
 }
 
 void BotUI::UpdateHudPosition() {
@@ -474,7 +593,6 @@ void BotUI::UpdateHudPosition() {
     int ox = cfg.hudOffsetX;
     int oy = cfg.hudOffsetY;
     if (ox < 0 || oy < 0 || ox > cliW - HUD_W || oy > cliH - HUD_H) {
-        // Default dock: top-right neatly BELOW the game's F1..F5 skill hotbar
         ox = cliW - HUD_W - 10;
         oy = 56;
     }
@@ -485,8 +603,9 @@ void BotUI::UpdateHudPosition() {
     if (panelOpen_) {
         if (!IsWindowVisible(panelHwnd_)) {
             int px = tl.x + cliW - PANEL_W - 10;
-            int py = tl.y + 92;
-            SetWindowPos(panelHwnd_, nullptr, px, py, PANEL_W, PANEL_H, SWP_NOZORDER | SWP_SHOWWINDOW);
+            int py = tl.y + 90;
+            SetWindowPos(panelHwnd_, nullptr, px, py, PANEL_W, PANEL_H,
+                SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
             SyncControlsFromConfig();
             RefreshQuickSlotCombos();
         }
@@ -499,14 +618,18 @@ void BotUI::OnGameWindowMoved() {
     UpdateHudPosition();
 }
 
-void BotUI::TogglePanel() {
+void BotUI::SetPanelVisible(bool show) {
     if (!initialized_ || !IsInWorld()) return;
-    panelOpen_ = !panelOpen_;
+    panelOpen_ = show;
     UpdateHudPosition();
     if (panelOpen_) {
         RefreshLiveReadout();
         InvalidateRect(panelHwnd_, nullptr, TRUE);
     }
+}
+
+void BotUI::TogglePanel() {
+    SetPanelVisible(!panelOpen_);
 }
 
 bool BotUI::IsPanelVisible() const {
@@ -518,21 +641,32 @@ void BotUI::RefreshLiveReadout() {
     const auto& eng = GetBotEngine();
     const auto& ps = eng.stats.lastPlayer;
 
-    // Update Start/Stop button label
     SetWindowTextW(btnStartStop_, eng.stats.running ? L"หยุดบอท (F9)" : L"เริ่มบอท (F9)");
     InvalidateRect(btnStartStop_, nullptr, FALSE);
 
-    // Update Hunt tab dynamic labels
+    // Tab 0
     wchar_t abuf[96];
     swprintf_s(abuf, L"จุดเฝ้า: (%.0f, %.0f) | รัศมี:", eng.config.anchorX, eng.config.anchorZ);
     SetWindowTextW(lblAnchorCoord_, abuf);
 
-    wchar_t sbuf[160];
-    swprintf_s(sbuf, L"เป้าหมาย: %s\nมอนใกล้เคียง: %d ตัว  |  ของตก: %d ชิ้น",
-        eng.stats.targetText.c_str(), eng.stats.nearbyMonsters, eng.stats.nearbyDrops);
+    wchar_t sbuf[192];
+    swprintf_s(sbuf, L"เป้าหมาย: %s\nมอนใกล้ตัว: %d  |  ผู้เล่นใกล้ตัว: %d  |  ของตก: %d",
+        eng.stats.targetText.c_str(), eng.stats.nearbyMonsters, eng.stats.nearbyPlayers, eng.stats.nearbyDrops);
     SetWindowTextW(lblHuntSummary_, sbuf);
 
-    // Update Loot tab live list when visible
+    // Tab 2: Party Assist
+    wchar_t pbuf[160];
+    swprintf_s(pbuf, L"สมาชิกปาร์ตี้ตอนนี้: %d คน  |  ช่วยปาร์ตี้แล้ว: %d ครั้ง\n(วางสกิลฮีล/บัพตี้ไว้ที่ F1-F5 แล้วเปิดใช้งานเมื่อเข้าปาร์ตี้)",
+        eng.stats.partyCount, eng.stats.partyAssistCount);
+    SetWindowTextW(lblPartyStatus_, pbuf);
+
+    // Tab 3: Bag-Full + Live drops
+    if (eng.stats.bagFull) {
+        SetWindowTextW(lblBagStatus_, L"สถานะกระเป๋า: กระเป๋าเต็ม! กำลังเก็บเฉพาะเงินอัตโนมัติ");
+    } else {
+        SetWindowTextW(lblBagStatus_, L"สถานะกระเป๋า: ปกติ (หากเต็มจะสลับเก็บเฉพาะเงินอัตโนมัติ)");
+    }
+
     if (activeTab_ == 3 && IsWindowVisible(lstDrops_)) {
         auto drops = ScanGroundDrops(ps.x, ps.z, eng.config.lootRange);
         SendMessageW(lstDrops_, LB_RESETCONTENT, 0, 0);
@@ -548,8 +682,41 @@ void BotUI::RefreshLiveReadout() {
         }
     }
 
-    // Repaint top telemetry header only (avoid flickering child controls!)
-    RECT topHdr = { 0, 0, PANEL_W, 152 };
+    // Tab 4: Durability & Session Stats
+    if (eng.stats.durability.hasEquipped) {
+        std::wstring dName = AnsiToWideCP874(eng.stats.durability.itemName);
+        if (dName.empty()) dName = L"อุปกรณ์ช่อง #" + std::to_wstring(eng.stats.durability.slotIndex + 1);
+        wchar_t dbuf[160];
+        swprintf_s(dbuf, L"ความทนทานต่ำสุด: %d%% (%s %d/%d)",
+            eng.stats.durability.lowestPct, dName.c_str(),
+            eng.stats.durability.curDur, eng.stats.durability.maxDur);
+        SetWindowTextW(lblDurDetail_, dbuf);
+    } else {
+        SetWindowTextW(lblDurDetail_, L"ความทนทานต่ำสุด: ยังไม่พบอุปกรณ์ที่มีค่าความทนทาน");
+    }
+
+    DWORD sec = eng.stats.sessionElapsedSec;
+    DWORD hh = sec / 3600;
+    DWORD mm = (sec % 3600) / 60;
+    DWORD ss = sec % 60;
+    std::wstring mGainStr = FormatNumber(eng.stats.moneyGained);
+    std::wstring mHrStr   = FormatNumber(static_cast<int64_t>(eng.stats.moneyPerHr));
+    std::wstring eGainStr = FormatNumber(static_cast<int64_t>(eng.stats.expGained));
+    std::wstring eHrStr   = FormatNumber(static_cast<int64_t>(eng.stats.expPerHr));
+
+    wchar_t stCard[320];
+    swprintf_s(stCard,
+        L"เวลาทำงานรอบนี้: %02u:%02u:%02u\n"
+        L"ฆ่ามอนสเตอร์: %d ตัว  (%.0f ตัว/ชม.)\n"
+        L"เงินที่ได้สุทธิ: %s  (%s/ชม.)\n"
+        L"EXP ที่ได้สุทธิ: %s  (%s/ชม.)",
+        hh, mm, ss,
+        eng.stats.kills, eng.stats.killsPerHr,
+        mGainStr.c_str(), mHrStr.c_str(),
+        eGainStr.c_str(), eHrStr.c_str());
+    SetWindowTextW(lblStatsCard_, stCard);
+
+    RECT topHdr = { 0, 0, PANEL_W, 158 };
     InvalidateRect(panelHwnd_, &topHdr, FALSE);
 }
 
@@ -573,7 +740,6 @@ void BotUI::DrawBevelButton(HDC hdc, const RECT& rc, const wchar_t* text,
                             COLORREF topCol, COLORREF botCol, COLORREF borderCol,
                             COLORREF textCol, bool pressed) {
     FillVertGrad(hdc, rc, pressed ? botCol : topCol, pressed ? topCol : botCol);
-    // Top specular highlight
     HPEN hiPen = CreatePen(PS_SOLID, 1, RGB(
         std::min(255, GetRValue(topCol) + 55),
         std::min(255, GetGValue(topCol) + 55),
@@ -598,13 +764,11 @@ void BotUI::DrawBevelButton(HDC hdc, const RECT& rc, const wchar_t* text,
 void BotUI::PaintHud(HDC hdc, const RECT& rc) {
     const auto& eng = GetBotEngine();
     bool on = eng.stats.running;
-    bool paused = eng.stats.paused;
+    bool paused = eng.stats.paused || eng.stats.resting || eng.stats.warMapLocked;
 
-    // Metallic 2004 N-Age gunmetal capsule
     FillVertGrad(hdc, rc, COL_HDR_TOP, COL_BG_DEEP);
-    DrawBorderRect(hdc, rc, on ? COL_LED_ON : COL_BORDER_CYAN);
+    DrawBorderRect(hdc, rc, eng.stats.pvpAlertActive ? COL_LED_ALERT : (on ? COL_LED_ON : COL_BORDER_CYAN));
 
-    // Subtle scanlines
     HPEN scanPen = CreatePen(PS_SOLID, 1, RGB(8, 22, 30));
     HPEN oldPen = static_cast<HPEN>(SelectObject(hdc, scanPen));
     for (int y = 2; y < rc.bottom - 2; y += 3) {
@@ -614,14 +778,13 @@ void BotUI::PaintHud(HDC hdc, const RECT& rc) {
     SelectObject(hdc, oldPen);
     DeleteObject(scanPen);
 
-    // Left section: LED + BOT ON/OFF
     RECT leftRc = { 2, 2, 88, rc.bottom - 2 };
     if (hudHoverPart_ == 1) {
         FillVertGrad(hdc, leftRc, RGB(32, 92, 108), RGB(18, 52, 64));
     }
 
-    // Glowing hardware LED
-    COLORREF ledCol = on ? (paused ? COL_LED_PAUSE : COL_LED_ON) : COL_LED_OFF;
+    COLORREF ledCol = eng.stats.pvpAlertActive ? COL_LED_ALERT
+                    : (on ? (paused ? COL_LED_PAUSE : COL_LED_ON) : COL_LED_OFF);
     HBRUSH ledBr = CreateSolidBrush(ledCol);
     HPEN ledPen = CreatePen(PS_SOLID, 1, RGB(230, 255, 240));
     HBRUSH oldBr = static_cast<HBRUSH>(SelectObject(hdc, ledBr));
@@ -639,7 +802,6 @@ void BotUI::PaintHud(HDC hdc, const RECT& rc) {
     DrawTextW(hdc, on ? L"BOT ON" : L"BOT OFF", -1, &lblRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(hdc, oldF);
 
-    // Vertical divider
     HPEN divPen = CreatePen(PS_SOLID, 1, COL_BORDER_DIM);
     oldPen = static_cast<HPEN>(SelectObject(hdc, divPen));
     MoveToEx(hdc, 90, 4, nullptr);
@@ -647,7 +809,6 @@ void BotUI::PaintHud(HDC hdc, const RECT& rc) {
     SelectObject(hdc, oldPen);
     DeleteObject(divPen);
 
-    // Right section: Settings button
     RECT rightRc = { 93, 3, rc.right - 3, rc.bottom - 3 };
     DrawBevelButton(hdc, rightRc, L"ตั้งค่า",
         (hudHoverPart_ == 2 || panelOpen_) ? RGB(44, 120, 138) : COL_BTN_TEAL_T,
@@ -658,7 +819,6 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
     const auto& eng = GetBotEngine();
     const auto& ps = eng.stats.lastPlayer;
 
-    // Outer background
     FillRect(hdc, &rc, brushBg_);
     DrawBorderRect(hdc, rc, COL_BORDER_CYAN);
     RECT innerFrame = { 1, 1, rc.right - 1, rc.bottom - 1 };
@@ -667,8 +827,8 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
     // Metallic Titlebar (0..30)
     RECT hdr = { 2, 2, rc.right - 2, 30 };
     FillVertGrad(hdc, hdr, COL_HDR_TOP, COL_HDR_BOT);
-    // Hardware LED on titlebar
-    COLORREF ledCol = eng.stats.running ? (eng.stats.paused ? COL_LED_PAUSE : COL_LED_ON) : COL_LED_OFF;
+    COLORREF ledCol = eng.stats.pvpAlertActive ? COL_LED_ALERT
+                    : (eng.stats.running ? (eng.stats.paused || eng.stats.resting ? COL_LED_PAUSE : COL_LED_ON) : COL_LED_OFF);
     HBRUSH ledBr = CreateSolidBrush(ledCol);
     HBRUSH oldBr = static_cast<HBRUSH>(SelectObject(hdc, ledBr));
     Ellipse(hdc, 11, 11, 21, 21);
@@ -679,55 +839,76 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
     SetTextColor(hdc, COL_TEXT_MAIN);
     HFONT oldF = static_cast<HFONT>(SelectObject(hdc, fontTitle_));
     RECT titleRc = { 28, 2, rc.right - 36, 30 };
-    DrawTextW(hdc, L"N-AGE 9.0 :: AUTO-BOT HELPER", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextW(hdc, L"N-AGE 9.0 :: AUTO-BOT HELPER v2.0", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(hdc, oldF);
 
-    // Close [X] button in titlebar
     RECT closeRc = { rc.right - 28, 6, rc.right - 8, 25 };
     DrawBevelButton(hdc, closeRc, L"X", RGB(165, 42, 42), RGB(105, 18, 18), COL_BORDER_DIM, RGB(255, 235, 235), false);
 
-    // Telemetry Card (36..120)
-    RECT card = { 10, 36, rc.right - 10, 120 };
+    // Telemetry Card (36..126)
+    RECT card = { 10, 36, rc.right - 10, 126 };
     FillRect(hdc, &card, brushCard_);
     DrawBorderRect(hdc, card, COL_BORDER_DIM);
 
-    // Character Name + Level + Pos
     std::wstring charW = ps.name.empty() ? L"-" : AnsiToWideCP874(ps.name);
     wchar_t infoLine[128];
     swprintf_s(infoLine, L"%s  Lv.%d  |  X:%.0f  Z:%.0f", charW.c_str(), ps.level, ps.x, ps.z);
     oldF = static_cast<HFONT>(SelectObject(hdc, fontBold_));
     SetTextColor(hdc, COL_BORDER_CYAN);
-    RECT infoRc = { 18, 41, rc.right - 18, 57 };
+    RECT infoRc = { 18, 41, rc.right - 110, 57 };
     DrawTextW(hdc, infoLine, -1, &infoRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+    // Durability Badge (top-right inside telemetry card)
+    wchar_t durBadge[48];
+    COLORREF durCol = COL_TEXT_MUTED;
+    if (eng.stats.durability.hasEquipped) {
+        swprintf_s(durBadge, L"ทนทาน: %d%%", eng.stats.durability.lowestPct);
+        durCol = (eng.stats.durability.lowestPct <= eng.config.durabilityMinPercent) ? COL_LED_ALERT
+               : (eng.stats.durability.lowestPct <= 35 ? COL_LED_PAUSE : COL_LED_ON);
+    } else {
+        swprintf_s(durBadge, L"ทนทาน: -");
+    }
+    SelectObject(hdc, fontSmall_);
+    SetTextColor(hdc, durCol);
+    RECT durRc = { rc.right - 112, 41, rc.right - 18, 57 };
+    DrawTextW(hdc, durBadge, -1, &durRc, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
 
     // HP / SP / STM mini bars
     wchar_t hpTxt[48], spTxt[48], stmTxt[48];
     swprintf_s(hpTxt, L"HP %d/%d", ps.hp, ps.maxHp);
     swprintf_s(spTxt, L"SP %d/%d", ps.sp, ps.maxSp);
     swprintf_s(stmTxt, L"STM %d/%d", ps.stm, ps.maxStm);
-    DrawProgressBar(hdc, { 18, 60, 128, 76 }, ps.hp, ps.maxHp, COL_HP_BAR, hpTxt, fontSmall_);
-    DrawProgressBar(hdc, { 134, 60, 240, 76 }, ps.sp, ps.maxSp, COL_SP_BAR, spTxt, fontSmall_);
-    DrawProgressBar(hdc, { 246, 60, rc.right - 18, 76 }, ps.stm, ps.maxStm, COL_STM_BAR, stmTxt, fontSmall_);
+    DrawProgressBar(hdc, { 18, 61, 138, 77 }, ps.hp, ps.maxHp, COL_HP_BAR, hpTxt, fontSmall_);
+    DrawProgressBar(hdc, { 144, 61, 264, 77 }, ps.sp, ps.maxSp, COL_SP_BAR, spTxt, fontSmall_);
+    DrawProgressBar(hdc, { 270, 61, rc.right - 18, 77 }, ps.stm, ps.maxStm, COL_STM_BAR, stmTxt, fontSmall_);
 
     // Live Status + Session Counters
     SelectObject(hdc, fontSmall_);
-    SetTextColor(hdc, eng.stats.running ? COL_LED_ON : COL_TEXT_MUTED);
-    RECT stRc = { 18, 80, rc.right - 18, 96 };
+    COLORREF stCol = eng.stats.pvpAlertActive ? COL_LED_ALERT
+                   : (eng.stats.bagFull || eng.stats.resting || eng.stats.warMapLocked ? COL_LED_PAUSE
+                   : (eng.stats.running ? COL_LED_ON : COL_TEXT_MUTED));
+    SetTextColor(hdc, stCol);
+    RECT stRc = { 18, 82, rc.right - 18, 98 };
     std::wstring stLine = L"สถานะ: " + eng.stats.statusText;
     DrawTextW(hdc, stLine.c_str(), -1, &stRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     SetTextColor(hdc, COL_TEXT_MAIN);
-    wchar_t cntLine[128];
-    swprintf_s(cntLine, L"ฆ่ามอน: %d   |   เก็บของ: %d   |   ปั๊มยา: %d   |   บัพ: %d",
-        eng.stats.kills, eng.stats.lootCount, eng.stats.potCount, eng.stats.buffCount);
-    RECT cntRc = { 18, 99, rc.right - 18, 115 };
+    std::wstring mShort = FormatNumber(eng.stats.moneyGained);
+    std::wstring eShort = FormatNumber(static_cast<int64_t>(eng.stats.expGained));
+    wchar_t cntLine[160];
+    swprintf_s(cntLine, L"ฆ่า: %d  |  เก็บ: %d  |  เงิน+: %s  |  EXP+: %s",
+        eng.stats.kills, eng.stats.lootCount, mShort.c_str(), eShort.c_str());
+    RECT cntRc = { 18, 102, rc.right - 18, 118 };
     DrawTextW(hdc, cntLine, -1, &cntRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-    // 4 Tabs (126..152)
-    const wchar_t* tabLabels[4] = { L"ล่ามอน", L"ปั๊มยา", L"บัพ", L"เก็บของ" };
-    int tabW = (rc.right - 20) / 4;
-    for (int t = 0; t < 4; ++t) {
-        RECT trc = { 10 + t * tabW, 126, 10 + (t + 1) * tabW - 2, 152 };
+    // 5 Tabs (132..158)
+    const wchar_t* tabLabels[5] = { L"ล่ามอน", L"ปั๊มยา", L"บัพ/ตี้", L"เก็บของ", L"ป้องกัน/สถิติ" };
+    int totalW = rc.right - 20;
+    int tabW = totalW / 5;
+    for (int t = 0; t < 5; ++t) {
+        int left = 10 + t * tabW;
+        int right = (t == 4) ? (rc.right - 10) : (left + tabW - 2);
+        RECT trc = { left, 132, right, 158 };
         bool active = (t == activeTab_);
         DrawBevelButton(hdc, trc, tabLabels[t],
             active ? RGB(38, 114, 130) : RGB(18, 44, 56),
@@ -736,37 +917,85 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
             active ? RGB(255, 255, 255) : COL_TEXT_MUTED, false);
     }
 
-    // Tab Content Frame (152..414)
-    RECT body = { 10, 152, rc.right - 10, PANEL_H - 70 };
+    // Tab Content Frame (158..478)
+    RECT body = { 10, 158, rc.right - 10, PANEL_H - 72 };
     FillRect(hdc, &body, brushCard_);
     DrawBorderRect(hdc, body, COL_BORDER_DIM);
 
-    // Static section labels painted directly onto tab body (zero flicker!)
+    // Static section labels painted directly onto tab body
     SelectObject(hdc, fontMain_);
     SetTextColor(hdc, COL_TEXT_MUTED);
-    int ty = 158;
+    int ty = 164;
+
     if (activeTab_ == 0) {
-        RECT s1 = { 20, ty + 118, 340, ty + 136 };
-        DrawTextW(hdc, L"ใช้สกิลโจมตีอัตโนมัติ (เลือกช่อง F1-F5):", -1, &s1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        RECT s2 = { 24, ty + 170, 204, ty + 190 };
-        DrawTextW(hdc, L"หน่วงเวลาใช้สกิล (มิลลิวินาที):", -1, &s2, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        RECT mr = { 274, ty + 87, 304, ty + 106 };
+        DrawTextW(hdc, L"เมตร", -1, &mr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+        RECT s1 = { 20, ty + 140, 276, ty + 158 };
+        DrawTextW(hdc, L"กรองชื่อมอนสเตอร์ (คั่นชื่อด้วยเครื่องหมาย ,):", -1, &s1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+        RECT s2 = { 20, ty + 194, 386, ty + 212 };
+        DrawTextW(hdc, L"ใช้สกิลโจมตีอัตโนมัติ (F1-F5) และหน่วงเวลา (ms):", -1, &s2, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+        RECT ms = { 360, ty + 216, 388, ty + 236 };
+        DrawTextW(hdc, L"ms", -1, &ms, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     } else if (activeTab_ == 1) {
-        RECT s1 = { 20, ty + 128, 206, ty + 148 };
+        RECT s1 = { 20, ty + 116, 208, ty + 136 };
         DrawTextW(hdc, L"หน่วงเวลาปั๊มยา (มิลลิวินาที):", -1, &s1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        RECT s2 = { 20, ty + 198, 342, ty + 236 };
+
+        HPEN sep = CreatePen(PS_SOLID, 1, COL_BORDER_DIM);
+        HPEN oldP = static_cast<HPEN>(SelectObject(hdc, sep));
+        MoveToEx(hdc, 20, ty + 180, nullptr);
+        LineTo(hdc, rc.right - 20, ty + 180);
+        SelectObject(hdc, oldP);
+        DeleteObject(sep);
+
+        RECT rh = { 20, ty + 225, 74, ty + 245 };
+        DrawTextW(hdc, L"พัก HP<=", -1, &rh, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        RECT rs = { 118, ty + 225, 172, ty + 245 };
+        DrawTextW(hdc, L"%  SP<=", -1, &rs, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        RECT rr = { 216, ty + 225, 296, ty + 245 };
+        DrawTextW(hdc, L"%  ลุยต่อ>=", -1, &rr, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        RECT rp = { 342, ty + 225, 370, ty + 245 };
+        DrawTextW(hdc, L"%", -1, &rp, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
         SelectObject(hdc, fontSmall_);
-        DrawTextW(hdc, L"หมายเหตุ: วางยา HP/SP/STM ไว้ที่ช่องคีย์ลัด 1-4 ของเกม\nบอทจะดึงยาจากกระเป๋าอัตโนมัติเหมือนกดปุ่ม 1-4 เอง", -1, &s2, DT_LEFT | DT_WORDBREAK);
+        RECT note = { 20, ty + 258, 384, ty + 298 };
+        DrawTextW(hdc, L"หมายเหตุ: วางยา HP/SP/STM ไว้ที่ช่องคีย์ลัด 1-4 ของเกม\nAuto-Rest จะหยุดล่าชั่วคราวเพื่อพักฟื้นจนกว่า HP/SP จะถึงเกณฑ์ที่ตั้งไว้", -1, &note, DT_LEFT | DT_WORDBREAK);
     } else if (activeTab_ == 2) {
         for (int i = 0; i < 3; ++i) {
-            int ry = ty + 16 + i * 42;
-            RECT su = { 294, ry, 348, ry + 20 };
+            int ry = ty + 12 + i * 38;
+            RECT su = { 306, ry, 366, ry + 20 };
             DrawTextW(hdc, L"วินาที", -1, &su, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         }
+
+        HPEN sep = CreatePen(PS_SOLID, 1, COL_BORDER_DIM);
+        HPEN oldP = static_cast<HPEN>(SelectObject(hdc, sep));
+        MoveToEx(hdc, 20, ty + 174, nullptr);
+        LineTo(hdc, rc.right - 20, ty + 174);
+        SelectObject(hdc, oldP);
+        DeleteObject(sep);
+
+        RECT ps1 = { 20, ty + 222, 94, ty + 242 };
+        DrawTextW(hdc, L"สกิลช่วยตี้:", -1, &ps1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        RECT ps2 = { 218, ty + 222, 252, ty + 242 };
+        DrawTextW(hdc, L"ทุกๆ", -1, &ps2, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        RECT ps3 = { 310, ty + 222, 366, ty + 242 };
+        DrawTextW(hdc, L"วินาที", -1, &ps3, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     } else if (activeTab_ == 3) {
-        RECT s1 = { 214, ty + 64, 272, ty + 84 };
+        RECT s1 = { 230, ty + 58, 290, ty + 78 };
         DrawTextW(hdc, L"ระยะ(m):", -1, &s1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        RECT s2 = { 20, ty + 91, 340, ty + 109 };
-        DrawTextW(hdc, L"ไอเท็มที่ตกใกล้ตัวตอนนี้:", -1, &s2, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        RECT s2 = { 20, ty + 86, 384, ty + 104 };
+        DrawTextW(hdc, L"กรองไอเท็มที่ต้องการเก็บ (ใส่ชื่อคั่นด้วย ,):", -1, &s2, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    } else if (activeTab_ == 4) {
+        RECT sc = { 18, ty + 170, rc.right - 18, ty + 302 };
+        FillRect(hdc, &sc, brushEdit_);
+        DrawBorderRect(hdc, sc, COL_BORDER_DIM);
+
+        SelectObject(hdc, fontBold_);
+        SetTextColor(hdc, COL_BORDER_CYAN);
+        RECT stTitle = { 26, ty + 174, rc.right - 26, ty + 192 };
+        DrawTextW(hdc, L"สรุปสถิติการฟาร์ม (Session Farm Tracker)", -1, &stTitle, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     }
 
     // Bottom Hotkey Hint
@@ -801,22 +1030,19 @@ LRESULT CALLBACK BotUI::HudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return MA_NOACTIVATE;
 
     case WM_MOUSEMOVE: {
-        int x = LOWORD(lp);
-        int part = (x < 90) ? 1 : 2;
         if (self->hudDragging_) {
             POINT pt;
             GetCursorPos(&pt);
             int dx = pt.x - self->hudDragStartScreen_.x;
             int dy = pt.y - self->hudDragStartScreen_.y;
-            RECT cli = {};
-            GetClientRect(self->gameHwnd_, &cli);
-            int nx = std::max(4, std::min(static_cast<int>(cli.right - HUD_W - 4), self->hudDragStartOffX_ + dx));
-            int ny = std::max(4, std::min(static_cast<int>(cli.bottom - HUD_H - 4), self->hudDragStartOffY_ + dy));
-            GetBotEngine().config.hudOffsetX = nx;
-            GetBotEngine().config.hudOffsetY = ny;
+            auto& cfg = GetBotEngine().config;
+            cfg.hudOffsetX = std::max(0, self->hudDragStartOffX_ + dx);
+            cfg.hudOffsetY = std::max(0, self->hudDragStartOffY_ + dy);
             self->UpdateHudPosition();
             return 0;
         }
+        int x = LOWORD(lp);
+        int part = (x < 90) ? 1 : 2;
         if (part != self->hudHoverPart_) {
             self->hudHoverPart_ = part;
             InvalidateRect(hwnd, nullptr, FALSE);
@@ -830,12 +1056,21 @@ LRESULT CALLBACK BotUI::HudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
 
+    case WM_LBUTTONDOWN: {
+        int x = LOWORD(lp);
+        if (x < 90) {
+            GetBotEngine().Toggle();
+            self->RefreshFromEngine();
+        } else {
+            self->TogglePanel();
+        }
+        return 0;
+    }
     case WM_RBUTTONDOWN: {
-        // Right-drag anywhere on HUD pill to reposition it inside the game window
         self->hudDragging_ = true;
         SetCapture(hwnd);
         GetCursorPos(&self->hudDragStartScreen_);
-        RECT wr = {}, cli = {};
+        RECT wr = {};
         GetWindowRect(hwnd, &wr);
         POINT tl = { 0, 0 };
         ClientToScreen(self->gameHwnd_, &tl);
@@ -847,19 +1082,9 @@ LRESULT CALLBACK BotUI::HudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (self->hudDragging_) {
             self->hudDragging_ = false;
             ReleaseCapture();
+            GetBotEngine().SaveConfig();
         }
         return 0;
-
-    case WM_LBUTTONDOWN: {
-        int x = LOWORD(lp);
-        if (x < 90) {
-            GetBotEngine().Toggle();
-            self->RefreshFromEngine();
-        } else {
-            self->TogglePanel();
-        }
-        return 0;
-    }
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
@@ -890,72 +1115,83 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     case WM_CTLCOLORSTATIC:
     case WM_CTLCOLORBTN: {
         HDC hdc = reinterpret_cast<HDC>(wp);
+        HWND ctrl = reinterpret_cast<HWND>(lp);
         SetTextColor(hdc, COL_TEXT_MAIN);
+        if (ctrl == self->lblStatsCard_) {
+            SetBkColor(hdc, COL_BG_EDIT);
+            return reinterpret_cast<LRESULT>(self->brushEdit_);
+        }
         SetBkColor(hdc, COL_BG_CARD);
         return reinterpret_cast<LRESULT>(self->brushCard_);
     }
     case WM_CTLCOLOREDIT:
     case WM_CTLCOLORLISTBOX: {
         HDC hdc = reinterpret_cast<HDC>(wp);
-        SetTextColor(hdc, RGB(230, 255, 250));
+        SetTextColor(hdc, COL_TEXT_MAIN);
         SetBkColor(hdc, COL_BG_EDIT);
         return reinterpret_cast<LRESULT>(self->brushEdit_);
     }
+
     case WM_DRAWITEM: {
         auto* dis = reinterpret_cast<DRAWITEMSTRUCT*>(lp);
-        if (dis->CtlType == ODT_BUTTON) {
+        bool pressed = (dis->itemState & ODS_SELECTED) != 0;
+        if (dis->CtlID == ID_BTN_START_STOP) {
+            bool running = GetBotEngine().IsRunning();
+            self->DrawBevelButton(dis->hDC, dis->rcItem,
+                running ? L"หยุดบอท (F9)" : L"เริ่มบอท (F9)",
+                running ? COL_BTN_STOP_T : COL_BTN_START_T,
+                running ? COL_BTN_STOP_B : COL_BTN_START_B,
+                running ? RGB(255, 110, 110) : RGB(255, 198, 102),
+                RGB(255, 255, 255), pressed);
+            return TRUE;
+        }
+        if (dis->CtlID == ID_BTN_SAVE || dis->CtlID == ID_BTN_SET_ANCHOR ||
+            dis->CtlID == ID_BTN_TEST_BUFF || dis->CtlID == ID_BTN_PRESET_FULL ||
+            dis->CtlID == ID_BTN_PRESET_ASST || dis->CtlID == ID_BTN_SCAN_MONS ||
+            dis->CtlID == ID_BTN_RESET_STATS) {
             wchar_t txt[64] = {};
             GetWindowTextW(dis->hwndItem, txt, 63);
-            bool pressed = (dis->itemState & ODS_SELECTED) != 0;
-            if (dis->CtlID == ID_BTN_START_STOP) {
-                bool on = GetBotEngine().IsRunning();
-                self->DrawBevelButton(dis->hDC, dis->rcItem, txt,
-                    on ? COL_BTN_STOP_T : COL_BTN_START_T,
-                    on ? COL_BTN_STOP_B : COL_BTN_START_B,
-                    on ? RGB(255, 110, 110) : RGB(255, 204, 118),
-                    RGB(255, 255, 255), pressed);
-            } else {
-                self->DrawBevelButton(dis->hDC, dis->rcItem, txt,
-                    COL_BTN_TEAL_T, COL_BTN_TEAL_B, COL_BORDER_CYAN, COL_TEXT_MAIN, pressed);
-            }
+            COLORREF top = (dis->CtlID == ID_BTN_PRESET_FULL) ? RGB(28, 112, 92) : COL_BTN_TEAL_T;
+            COLORREF bot = (dis->CtlID == ID_BTN_PRESET_FULL) ? RGB(16, 62, 52)  : COL_BTN_TEAL_B;
+            self->DrawBevelButton(dis->hDC, dis->rcItem, txt, top, bot, COL_BORDER_CYAN, COL_TEXT_MAIN, pressed);
             return TRUE;
         }
         break;
     }
+
     case WM_LBUTTONDOWN: {
-        int x = static_cast<short>(LOWORD(lp));
-        int y = static_cast<short>(HIWORD(lp));
+        int x = LOWORD(lp);
+        int y = HIWORD(lp);
         RECT rc;
         GetClientRect(hwnd, &rc);
 
         // Close [X] button
-        if (x >= rc.right - 28 && x <= rc.right - 8 && y >= 6 && y <= 25) {
-            self->panelOpen_ = false;
-            ShowWindow(hwnd, SW_HIDE);
-            InvalidateRect(self->hudHwnd_, nullptr, FALSE);
+        if (y >= 4 && y <= 28 && x >= rc.right - 30 && x <= rc.right - 6) {
+            self->TogglePanel();
             return 0;
         }
-        // Titlebar drag
+        // Drag titlebar
         if (y >= 0 && y <= 30) {
             ReleaseCapture();
             SendMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
             return 0;
         }
-        // 4 Tabs click
-        if (y >= 126 && y <= 152 && x >= 10 && x <= rc.right - 10) {
-            int tabW = (rc.right - 20) / 4;
+        // 5-Tab Bar (y 132..158)
+        if (y >= 132 && y <= 158 && x >= 10 && x <= rc.right - 10) {
+            int tabW = (rc.right - 20) / 5;
             int idx = (x - 10) / tabW;
-            if (idx >= 0 && idx < 4 && idx != self->activeTab_) {
-                self->ApplyControlsToConfig();
+            if (idx >= 0 && idx < 5) {
                 self->SwitchTab(idx);
             }
             return 0;
         }
         return 0;
     }
+
     case WM_COMMAND: {
         int id = LOWORD(wp);
         int code = HIWORD(wp);
+
         if (id == ID_BTN_START_STOP && code == BN_CLICKED) {
             self->ApplyControlsToConfig();
             GetBotEngine().Toggle();
@@ -971,8 +1207,7 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         }
         if (id == ID_BTN_SET_ANCHOR && code == BN_CLICKED) {
             GetBotEngine().SetAnchorHere();
-            GetBotEngine().stats.statusText = L"ตั้งจุดศูนย์กลางที่ตำแหน่งปัจจุบันแล้ว";
-            self->RefreshFromEngine();
+            self->RefreshLiveReadout();
             return 0;
         }
         if (id == ID_BTN_TEST_BUFF && code == BN_CLICKED) {
@@ -981,12 +1216,57 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             self->RefreshFromEngine();
             return 0;
         }
-        if (code == BN_CLICKED || code == EN_CHANGE || code == CBN_SELCHANGE) {
-            self->ApplyControlsToConfig();
+        if (id == ID_BTN_PRESET_FULL && code == BN_CLICKED) {
+            GetBotEngine().ApplyPresetFullFarm();
+            self->SyncControlsFromConfig();
+            GetBotEngine().stats.statusText = L"ใช้พรีเซ็ต: ฟาร์มเต็มระบบ";
+            self->RefreshFromEngine();
+            return 0;
         }
-        return 0;
+        if (id == ID_BTN_PRESET_ASST && code == BN_CLICKED) {
+            GetBotEngine().ApplyPresetManualAssist();
+            self->SyncControlsFromConfig();
+            GetBotEngine().stats.statusText = L"ใช้พรีเซ็ต: ช่วยเล่นมือ (ปั๊มยา/บัพ/เก็บของ)";
+            self->RefreshFromEngine();
+            return 0;
+        }
+        if (id == ID_BTN_SCAN_MONS && code == BN_CLICKED) {
+            std::string found = GetBotEngine().CaptureNearbyMonsterNames();
+            if (!found.empty()) {
+                SetEditAnsi(self->edtMonFilterList_, found);
+                self->ApplyControlsToConfig();
+                GetBotEngine().stats.statusText = L"ดึงรายชื่อมอนรอบตัวสำเร็จ";
+            } else {
+                GetBotEngine().stats.statusText = L"ไม่พบมอนสเตอร์ในระยะใกล้";
+            }
+            self->RefreshFromEngine();
+            return 0;
+        }
+        if (id == ID_BTN_RESET_STATS && code == BN_CLICKED) {
+            GetBotEngine().ResetSessionStats();
+            self->RefreshFromEngine();
+            return 0;
+        }
+        if (code == BN_CLICKED || code == CBN_SELCHANGE || code == EN_CHANGE) {
+            self->ApplyControlsToConfig();
+            return 0;
+        }
+        break;
     }
+
+    case WM_KEYDOWN:
+        if (wp == VK_F9) {
+            GetBotEngine().Toggle();
+            self->RefreshFromEngine();
+            return 0;
+        }
+        if (wp == VK_HOME || wp == VK_ESCAPE) {
+            self->TogglePanel();
+            return 0;
+        }
+        break;
     }
+
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 

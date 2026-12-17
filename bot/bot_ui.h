@@ -12,8 +12,12 @@ public:
     void OnTimerTick();
     void OnGameWindowMoved();
     void TogglePanel();
+    void SetPanelVisible(bool show);
+    void SelectTab(int tabIndex);
     void RefreshFromEngine();
     bool IsPanelVisible() const;
+    HWND GetHudHwnd() const { return hudHwnd_; }
+    HWND GetPanelHwnd() const { return panelHwnd_; }
 
 private:
     static LRESULT CALLBACK HudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
@@ -56,23 +60,27 @@ private:
     HBRUSH brushCard_ = nullptr;
     HBRUSH brushEdit_ = nullptr;
 
-    // Control handles grouped by tab
     // Common footer buttons
     HWND btnStartStop_ = nullptr;
     HWND btnSave_ = nullptr;
 
-    // Tab 0: Hunt
+    // Tab 0: Hunt + Monster Filter + Presets
+    HWND btnPresetFull_ = nullptr;
+    HWND btnPresetAssist_ = nullptr;
     HWND chkHuntEnable_ = nullptr;
     HWND chkUseAnchor_ = nullptr;
     HWND chkReturnAnchor_ = nullptr;
     HWND edtAnchorRadius_ = nullptr;
     HWND btnSetAnchor_ = nullptr;
     HWND lblAnchorCoord_ = nullptr;
+    HWND cmbMonFilterMode_ = nullptr;
+    HWND edtMonFilterList_ = nullptr;
+    HWND btnScanMonNames_ = nullptr;
     HWND chkSkillF_[5] = {};
     HWND edtSkillInterval_ = nullptr;
     HWND lblHuntSummary_ = nullptr;
 
-    // Tab 1: Potion
+    // Tab 1: Potion + Auto-Rest
     HWND chkHpPot_ = nullptr;
     HWND edtHpPct_ = nullptr;
     HWND cmbHpSlot_ = nullptr;
@@ -85,21 +93,42 @@ private:
     HWND edtPotCooldown_ = nullptr;
     HWND chkSafeStop_ = nullptr;
     HWND edtSafeStopPct_ = nullptr;
+    HWND chkAutoRest_ = nullptr;
+    HWND edtRestHp_ = nullptr;
+    HWND edtRestSp_ = nullptr;
+    HWND edtRestResume_ = nullptr;
 
-    // Tab 2: Buff
+    // Tab 2: Buff + Party Assist
     HWND chkBuff_[3] = {};
     HWND cmbBuffSlot_[3] = {};
     HWND edtBuffSec_[3] = {};
     HWND btnTestBuff_ = nullptr;
-    HWND lblBuffNote_ = nullptr;
+    HWND chkPartyAssist_ = nullptr;
+    HWND cmbPartySlot_ = nullptr;
+    HWND edtPartySec_ = nullptr;
+    HWND lblPartyStatus_ = nullptr;
 
-    // Tab 3: Loot
+    // Tab 3: Loot + Filter + Bag-Full
     HWND chkLootEnable_ = nullptr;
     HWND chkLootMoney_ = nullptr;
     HWND chkLootItems_ = nullptr;
     HWND chkWalkToLoot_ = nullptr;
     HWND edtLootRange_ = nullptr;
+    HWND cmbLootFilterMode_ = nullptr;
+    HWND edtLootFilterList_ = nullptr;
+    HWND lblBagStatus_ = nullptr;
     HWND lstDrops_ = nullptr;
+
+    // Tab 4: Safety Guards + Farm Stats
+    HWND chkDurGuard_ = nullptr;
+    HWND edtDurMin_ = nullptr;
+    HWND lblDurDetail_ = nullptr;
+    HWND chkAntiKs_ = nullptr;
+    HWND chkPvpAlert_ = nullptr;
+    HWND chkPvpStop_ = nullptr;
+    HWND chkBlockWar_ = nullptr;
+    HWND lblStatsCard_ = nullptr;
+    HWND btnResetStats_ = nullptr;
 };
 
 BotUI& GetBotUI();

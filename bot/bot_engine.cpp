@@ -1,20 +1,133 @@
 #include "bot_engine.h"
 #include <cmath>
 #include <cstdio>
+#include <cctype>
+#include <set>
 
 namespace nage {
 
 namespace {
+constexpr int UNION_BATTLE_MAP_ID = 17; // 0-indexed Map 18 (UnionBattle1)
+
 float Dist2D(float x1, float z1, float x2, float z2) {
     float dx = x2 - x1;
     float dz = z2 - z1;
     return std::sqrt(dx * dx + dz * dz);
+}
+
+std::string ToLowerTrim(const std::string& in) {
+    size_t b = 0;
+    while (b < in.size() && std::isspace(static_cast<unsigned char>(in[b]))) ++b;
+    size_t e = in.size();
+    while (e > b && std::isspace(static_cast<unsigned char>(in[e - 1]))) --e;
+    std::string out;
+    out.reserve(e - b);
+    for (size_t i = b; i < e; ++i) {
+        unsigned char c = static_cast<unsigned char>(in[i]);
+        out.push_back(static_cast<char>(c < 128 ? std::tolower(c) : c));
+    }
+    return out;
+}
+
+bool MatchesCsvList(const std::string& candidate, const std::string& csvList) {
+    if (csvList.empty()) return false;
+    std::string needle = ToLowerTrim(candidate);
+    if (needle.empty()) return false;
+
+    size_t pos = 0;
+    while (pos <= csvList.size()) {
+        size_t comma = csvList.find(',', pos);
+        std::string token = (comma == std::string::npos)
+            ? csvList.substr(pos)
+            : csvList.substr(pos, comma - pos);
+        std::string clean = ToLowerTrim(token);
+        if (!clean.empty() && needle.find(clean) != std::string::npos) {
+            return true;
+        }
+        if (comma == std::string::npos) break;
+        pos = comma + 1;
+    }
+    return false;
 }
 } // namespace
 
 BotEngine& GetBotEngine() {
     static BotEngine instance;
     return instance;
+}
+
+void BotEngine::ResetSessionStats() {
+    PlayerState ps = ReadPlayerState();
+    stats.kills = 0;
+    stats.lootCount = 0;
+    stats.potCount = 0;
+    stats.buffCount = 0;
+    stats.partyAssistCount = 0;
+    stats.expGained = 0;
+    stats.moneyGained = 0;
+    stats.killsPerHr = 0.0;
+    stats.expPerHr = 0.0;
+    stats.moneyPerHr = 0.0;
+    stats.sessionElapsedSec = 0;
+    stats.startTick = GetTickCount();
+    if (ps.inWorld) {
+        trackerInit_ = true;
+        prevRemExp_ = ps.remExp;
+        prevLevel_ = ps.level;
+        sessionStartMoney_ = ps.money;
+        prevHp_ = ps.hp;
+    } else {
+        trackerInit_ = false;
+    }
+    BotLog("SESSION STATS RESET");
+}
+
+void BotEngine::ApplyPresetFullFarm() {
+    config.huntEnabled = true;
+    config.useAnchor = true;
+    config.returnToAnchor = true;
+    config.hpPotEnabled = true;
+    config.spPotEnabled = true;
+    config.lootEnabled = true;
+    config.lootMoney = true;
+    config.lootItems = true;
+    config.walkToLoot = true;
+    config.antiKsEnabled = true;
+    config.durabilityGuardEnabled = true;
+    config.pvpAlertEnabled = true;
+    config.blockWarMap = true;
+    BotLog("PRESET APPLIED: Full Farm");
+}
+
+void BotEngine::ApplyPresetManualAssist() {
+    config.huntEnabled = false;
+    config.hpPotEnabled = true;
+    config.spPotEnabled = true;
+    config.lootEnabled = true;
+    config.lootMoney = true;
+    config.lootItems = true;
+    config.walkToLoot = false; // Do not override player's manual movement
+    config.autoRestEnabled = false;
+    config.durabilityGuardEnabled = true;
+    config.pvpAlertEnabled = true;
+    BotLog("PRESET APPLIED: Manual Assist (Pot/Buff/Loot only)");
+}
+
+std::string BotEngine::CaptureNearbyMonsterNames() {
+    PlayerState ps = ReadPlayerState();
+    if (!ps.inWorld) return "";
+    auto mons = ScanMonsters(ps.x, ps.z, ps.x, ps.z, 95.0f);
+    std::set<std::string> uniq;
+    std::string out;
+    for (const auto& m : mons) {
+        if (m.name.empty()) continue;
+        if (uniq.insert(m.name).second) {
+            if (!out.empty()) out += ", ";
+            out += m.name;
+            if (uniq.size() >= 8) break;
+        }
+    }
+    return out;
 }
 
 void BotEngine::Start() {
@@ -35,7 +148,6 @@ void BotEngine::Start() {
         config.Load(loadedCharName_);
     }
 
-    // Set anchor automatically if uninitialized, map changed, or player started outside old anchor
     float distOldAnchor = Dist2D(ps.x, ps.z, config.anchorX, config.anchorZ);
     if (startMapId_ != ps.mapId || (config.anchorX == 0.0f && config.anchorZ == 0.0f) ||
         distOldAnchor > config.anchorRadius) {
@@ -46,31 +158,48 @@ void BotEngine::Start() {
 
     stats.running = true;
     stats.paused = false;
+    stats.resting = false;
+    stats.bagFull = false;
+    stats.pvpAlertActive = false;
     stats.startTick = GetTickCount();
     stats.statusText = L"กำลังทำงาน...";
     currentTargetId_ = 0;
     targetAcquiredTick_ = 0;
+    bagFullUntilTick_ = 0;
+    lastPartyAssistTick_ = 0;
     monsterBlacklist_.clear();
     dropBlacklist_.clear();
     dropAttempts_.clear();
     for (int i = 0; i < 3; ++i) lastBuffTick_[i] = 0;
 
-    BotLog("BOT STARTED char=%s map=%d pos=(%.1f,%.1f) anchor=(%.1f,%.1f) r=%.0f",
-        ps.name.c_str(), ps.mapId, ps.x, ps.z, config.anchorX, config.anchorZ, config.anchorRadius);
+    if (!trackerInit_) {
+        trackerInit_ = true;
+        prevRemExp_ = ps.remExp;
+        prevLevel_ = ps.level;
+        sessionStartMoney_ = ps.money;
+    }
+    prevHp_ = ps.hp;
+
+    BotLog("BOT v2 STARTED char=%s lv=%d map=%d pos=(%.1f,%.1f) anchor=(%.1f,%.1f) r=%.0f money=%u remExp=%llu",
+        ps.name.c_str(), ps.level, ps.mapId, ps.x, ps.z, config.anchorX, config.anchorZ,
+        config.anchorRadius, ps.money, static_cast<unsigned long long>(ps.remExp));
 }
 
 void BotEngine::Stop(const std::wstring& reason) {
     bool wasRunning = stats.running;
     stats.running = false;
     stats.paused = false;
+    stats.resting = false;
     stats.statusText = reason;
     stats.targetText = L"-";
     currentTargetId_ = 0;
     if (wasRunning && IsInWorld()) {
         ClearAttackLock();
         StopMoving();
-        BotLog("BOT STOPPED (kills=%d loot=%d pots=%d buffs=%d)",
-            stats.kills, stats.lootCount, stats.potCount, stats.buffCount);
+        BotLog("BOT STOPPED (kills=%d loot=%d pots=%d buffs=%d expGain=%llu moneyGain=%lld)",
+            stats.kills, stats.lootCount, stats.potCount, stats.buffCount,
+            static_cast<unsigned long long>(stats.expGained),
+            static_cast<long long>(stats.moneyGained));
     }
 }
 
@@ -106,6 +235,32 @@ void BotEngine::SaveConfig() {
     BotLog("CONFIG SAVED for '%s'", name.c_str());
 }
 
+bool BotEngine::PassesMonsterFilter(const std::string& name) const {
+    if (config.monsterFilterMode == 0 || config.monsterFilterList.empty()) return true;
+    bool matched = MatchesCsvList(name, config.monsterFilterList);
+    if (config.monsterFilterMode == 1) return matched;  // Whitelist
+    if (config.monsterFilterMode == 2) return !matched; // Blacklist
+    return true;
+}
+
+bool BotEngine::PassesLootFilter(const GroundDropInfo& drop) const {
+    if (drop.isMoney) return config.lootMoney;
+    if (!config.lootItems) return false;
+
+    switch (config.lootFilterMode) {
+    case 0: // All items
+        return true;
+    case 1: // Gear / Valuables (equippable armor/weapon or high-value shop price)
+        return (drop.itemType == 1 || drop.itemType == 2 || drop.maxDur > 0 || drop.itemPrice >= 5000);
+    case 2: // Whitelist
+        return config.lootFilterList.empty() ? true : MatchesCsvList(drop.name, config.lootFilterList);
+    case 3: // Blacklist
+        return config.lootFilterList.empty() ? true : !MatchesCsvList(drop.name, config.lootFilterList);
+    default:
+        return true;
+    }
+}
+
 bool BotEngine::IsMonsterBlacklisted(int entityId, DWORD now) const {
     auto it = monsterBlacklist_.find(entityId);
     if (it == monsterBlacklist_.end()) return false;
@@ -126,6 +281,47 @@ void BotEngine::PruneBlacklists(DWORD now) {
     for (auto it = dropBlacklist_.begin(); it != dropBlacklist_.end();) {
         if (static_cast<int>(it->second - now) <= 0) it = dropBlacklist_.erase(it);
         else ++it;
+    }
+}
+
+void BotEngine::UpdateSessionTracker(const PlayerState& ps, DWORD now) {
+    if (!trackerInit_) {
+        trackerInit_ = true;
+        prevRemExp_ = ps.remExp;
+        prevLevel_ = ps.level;
+        sessionStartMoney_ = ps.money;
+        prevHp_ = ps.hp;
+        return;
+    }
+
+    // Track EXP delta (DAT_027AA8C0 counts DOWN to 0 as player earns EXP)
+    if (ps.level == prevLevel_) {
+        if (prevRemExp_ > ps.remExp) {
+            uint64_t delta = prevRemExp_ - ps.remExp;
+            if (delta < 500000000ULL) {
+                stats.expGained += delta;
+            }
+        }
+    } else if (ps.level > prevLevel_) {
+        // Player leveled up! Remaining EXP from previous level was completed.
+        if (prevRemExp_ < 500000000ULL) {
+            stats.expGained += prevRemExp_;
+        }
+    }
+    prevRemExp_ = ps.remExp;
+    prevLevel_ = ps.level;
+
+    // Net money gained since session start
+    stats.moneyGained = static_cast<int64_t>(ps.money) - static_cast<int64_t>(sessionStartMoney_);
+
+    if (stats.running && stats.startTick != 0) {
+        stats.sessionElapsedSec = (now - stats.startTick) / 1000;
+        double hrs = static_cast<double>(stats.sessionElapsedSec) / 3600.0;
+        if (hrs >= (5.0 / 3600.0)) {
+            stats.killsPerHr = static_cast<double>(stats.kills) / hrs;
+            stats.expPerHr   = static_cast<double>(stats.expGained) / hrs;
+            stats.moneyPerHr = static_cast<double>(stats.moneyGained) / hrs;
+        }
     }
 }
 
@@ -168,7 +364,7 @@ bool BotEngine::TryAutoPotion(const PlayerState& ps, DWORD now) {
 }
 
 bool BotEngine::TryAutoBuff(const PlayerState& ps, DWORD now) {
-    if (ps.dead || ps.modalOpen) return false;
+    if (ps.dead || ps.modalOpen || ps.chatInputActive) return false;
     if (now - lastSkillTick_ < 1100) return false;
 
     for (int i = 0; i < 3; ++i) {
@@ -192,22 +388,84 @@ bool BotEngine::TryAutoBuff(const PlayerState& ps, DWORD now) {
     return false;
 }
 
+bool BotEngine::TryPartyAssist(const PlayerState& ps, DWORD now) {
+    if (!config.partyAssistEnabled || stats.partyCount <= 0) return false;
+    if (ps.dead || ps.modalOpen || ps.chatInputActive) return false;
+    if (now - lastSkillTick_ < 1100) return false;
+
+    DWORD intervalMs = static_cast<DWORD>(config.partyAssistIntervalSec) * 1000;
+    if (lastPartyAssistTick_ != 0 && (now - lastPartyAssistTick_ < intervalMs)) return false;
+
+    int skillId = GetHotbarSkillId(config.partyAssistSlot);
+    if (skillId <= 0) return false;
+
+    if (TriggerSkillSlot(config.partyAssistSlot)) {
+        lastPartyAssistTick_ = now;
+        lastSkillTick_ = now;
+        stats.partyAssistCount++;
+        stats.statusText = L"ช่วยปาร์ตี้ (ช่อง F" + std::to_wstring((config.partyAssistSlot % 5) + 1) + L")";
+        BotLog("PARTY-ASSIST slot=%d skillId=%d members=%d", config.partyAssistSlot, skillId, stats.partyCount);
+        return true;
+    }
+    return false;
+}
+
+bool BotEngine::TryAutoRest(const PlayerState& ps, DWORD now) {
+    (void)now;
+    if (!config.autoRestEnabled) {
+        stats.resting = false;
+        return false;
+    }
+
+    int hpPct = (ps.maxHp > 0) ? (ps.hp * 100 / ps.maxHp) : 100;
+    int spPct = (ps.maxSp > 0) ? (ps.sp * 100 / ps.maxSp) : 100;
+
+    if (!stats.resting) {
+        bool needRest = (hpPct <= config.restBelowHpPct) || (ps.maxSp > 0 && spPct <= config.restBelowSpPct);
+        if (needRest && currentTargetId_ == 0) {
+            stats.resting = true;
+            ClearAttackLock();
+            StopMoving();
+            BotLog("AUTO-REST ENTER hp=%d%% sp=%d%% resume=%d%%", hpPct, spPct, config.restResumePct);
+        }
+    } else {
+        bool recovered = (hpPct >= config.restResumePct) && (ps.maxSp == 0 || spPct >= config.restResumePct);
+        if (recovered) {
+            stats.resting = false;
+            BotLog("AUTO-REST RESUME hp=%d%% sp=%d%%", hpPct, spPct);
+        }
+    }
+
+    if (stats.resting) {
+        ClearAttackLock();
+        stats.targetText = L"-";
+        stats.statusText = L"พักฟื้น HP/SP (รอถึง " + std::to_wstring(config.restResumePct) + L"%)";
+        return true;
+    }
+    return false;
+}
+
 bool BotEngine::TryAutoLoot(const PlayerState& ps, DWORD now) {
     if (!config.lootEnabled) return false;
     if (now - lastLootTick_ < 420) return false;
+
+    // Update smart bag-full timer
+    if (bagFullUntilTick_ != 0 && static_cast<int>(bagFullUntilTick_ - now) <= 0) {
+        bagFullUntilTick_ = 0;
+        stats.bagFull = false;
+    }
 
     auto drops = ScanGroundDrops(ps.x, ps.z, config.lootRange);
     stats.nearbyDrops = static_cast<int>(drops.size());
     if (drops.empty()) return false;
 
     for (const auto& d : drops) {
-        if (d.isMoney && !config.lootMoney) continue;
-        if (!d.isMoney && !config.lootItems) continue;
+        if (!PassesLootFilter(d)) continue;
+        if (!d.isMoney && stats.bagFull) continue; // Smart Bag-Full: skip items, still loot Money!
         if (IsDropBlacklisted(d.serial, now)) continue;
 
-        // Pickup range in client is ~14 units (DAT_006c7550 / DAT_006c7954)
         if (d.distFromPlayer <= 13.5f) {
-            if (!CanActNow()) return true; // wait briefly for previous packet
+            if (!CanActNow()) return true;
             int& tries = dropAttempts_[d.serial];
             tries++;
             if (tries > 4) {
@@ -215,15 +473,23 @@ bool BotEngine::TryAutoLoot(const PlayerState& ps, DWORD now) {
                 dropAttempts_.erase(d.serial);
                 continue;
             }
-            if (PickupGroundDrop(d)) {
+            PickupResult res = PickupGroundDropEx(d);
+            if (res == PickupResult::Ok) {
                 lastLootTick_ = now;
                 stats.lootCount++;
-                stats.statusText = L"เก็บของ: " + AnsiToWideCP874(d.name);
+                stats.statusText = stats.bagFull
+                    ? (L"เก็บเงิน (กระเป๋าเต็ม): " + AnsiToWideCP874(d.name))
+                    : (L"เก็บของ: " + AnsiToWideCP874(d.name));
                 BotLog("AUTO-LOOT serial=%u item='%s' dist=%.1f", d.serial, d.name.c_str(), d.distFromPlayer);
                 return true;
+            } else if (res == PickupResult::InventoryFull) {
+                stats.bagFull = true;
+                bagFullUntilTick_ = now + 12000;
+                stats.statusText = L"กระเป๋าเต็ม! สลับเก็บเฉพาะเงินอัตโนมัติ";
+                BotLog("BAG FULL detected -> Money-only fallback for 12s");
+                continue;
             }
         } else if (config.walkToLoot && currentTargetId_ == 0) {
-            // Walk closer to loot when not currently fighting a monster
             if (now - lastWalkTick_ >= 700) {
                 ClearAttackLock();
                 if (WalkStepToward(ps.x, ps.z, d.x, d.z, true)) {
@@ -256,10 +522,20 @@ bool BotEngine::TryReturnToAnchor(const PlayerState& ps, DWORD now) {
     return true;
 }
 
-void BotEngine::TickAutoHunt(const PlayerState& ps, DWORD now) {
+void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlayerInfo>& players, DWORD now) {
+    if (stats.warMapLocked) {
+        ClearAttackLock();
+        currentTargetId_ = 0;
+        stats.targetText = L"-";
+        stats.statusText = L"ล็อกล่ามอน (แผนที่สงคราม Union Battle)";
+        return;
+    }
+
     if (!config.huntEnabled) {
         stats.targetText = L"-";
-        stats.statusText = L"เฝ้าระวัง (ปิดล่ามอน)";
+        stats.statusText = stats.bagFull
+            ? L"ช่วยเล่นมือ (กระเป๋าเต็ม: เก็บเฉพาะเงิน)"
+            : L"ช่วยเล่นมือ (ปิดล่ามอน)";
         return;
     }
 
@@ -268,18 +544,15 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, DWORD now) {
     bool curAlive = (currentTargetId_ != 0) && FindEntityById(currentTargetId_, curTarget);
 
     if (currentTargetId_ != 0 && !curAlive) {
-        // Previous monster died or disappeared!
         stats.kills++;
         BotLog("MONSTER KILLED/CLEARED id=%d (0x%08X) totalKills=%d",
             currentTargetId_, static_cast<uint32_t>(currentTargetId_), stats.kills);
         currentTargetId_ = 0;
         ClearAttackLock();
-        // Give loot a chance on next tick right away
         return;
     }
 
     if (curAlive) {
-        // Stuck detection: if locked on same target for > 18s and still far away (> 14m), blacklist briefly
         DWORD elapsed = now - targetAcquiredTick_;
         if (elapsed > 14000 && curTarget.distFromPlayer > 14.0f) {
             float moved = Dist2D(ps.x, ps.z, targetAcquirePlayerX_, targetAcquirePlayerZ_);
@@ -293,14 +566,27 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, DWORD now) {
         }
     }
 
-    // 2. Acquire nearest monster if no target
+    // 2. Acquire nearest matching (and non-KS) monster if no target
     float radius = config.useAnchor ? config.anchorRadius : 95.0f;
     auto monsters = ScanMonsters(ps.x, ps.z, config.anchorX, config.anchorZ, radius);
     stats.nearbyMonsters = static_cast<int>(monsters.size());
 
+    auto isContestedByOtherPlayer = [&](const MonsterInfo& m) -> bool {
+        if (!config.antiKsEnabled || players.empty()) return false;
+        for (const auto& p : players) {
+            if (Dist2D(p.x, p.z, m.x, m.z) < 5.0f) {
+                return true;
+            }
+        }
+        return false;
+    };
+
     if (!curAlive) {
         for (const auto& m : monsters) {
             if (IsMonsterBlacklisted(m.entityId, now)) continue;
+            if (!PassesMonsterFilter(m.name)) continue;
+            if (isContestedByOtherPlayer(m)) continue;
+
             currentTargetId_ = m.entityId;
             curTarget = m;
             curAlive = true;
@@ -315,9 +601,8 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, DWORD now) {
     }
 
     if (!curAlive) {
-        stats.targetText = L"ไม่พบมอนสเตอร์ในระยะ";
-        stats.statusText = L"กำลังค้นหามอนสเตอร์...";
-        // If drifted moderately far from anchor while idle, walk gently back toward center
+        stats.targetText = L"ไม่พบมอนสเตอร์ที่ตรงเงื่อนไข";
+        stats.statusText = stats.bagFull ? L"ค้นหามอน... (กระเป๋าเต็ม)" : L"กำลังค้นหามอนสเตอร์...";
         if (config.useAnchor && config.returnToAnchor) {
             float distAnchor = Dist2D(ps.x, ps.z, config.anchorX, config.anchorZ);
             if (distAnchor > 10.0f && (now - lastWalkTick_ >= 1200)) {
@@ -329,19 +614,16 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, DWORD now) {
         return;
     }
 
-    // Update target readout
     wchar_t tbuf[96];
     std::wstring mname = AnsiToWideCP874(curTarget.name);
     if (mname.empty()) mname = L"Monster #" + std::to_wstring(curTarget.entityId);
     swprintf_s(tbuf, L"%s (%.0fm)", mname.c_str(), curTarget.distFromPlayer);
     stats.targetText = tbuf;
 
-    // Keep native auto-chase lock engaged
     if (ps.autoChaseActive == 0 || ps.lockedTargetId != currentTargetId_) {
         LockAndAttackMonster(currentTargetId_);
     }
 
-    // If out of melee/cast range, actively walk toward monster (works even when cursor is off-window!)
     if (curTarget.distFromPlayer > 14.0f) {
         stats.statusText = L"กำลังวิ่งเข้าหามอนสเตอร์";
         if (now - lastWalkTick_ >= 750) {
@@ -351,9 +633,8 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, DWORD now) {
         return;
     }
 
-    // In combat range: trigger enabled attack skills (F1..F5) in rotation
-    stats.statusText = L"กำลังโจมตีมอนสเตอร์";
-    if (now - lastSkillTick_ >= static_cast<DWORD>(config.attackSkillIntervalMs)) {
+    stats.statusText = stats.bagFull ? L"โจมตีมอน (กระเป๋าเต็ม)" : L"กำลังโจมตีมอนสเตอร์";
+    if (!ps.chatInputActive && (now - lastSkillTick_ >= static_cast<DWORD>(config.attackSkillIntervalMs))) {
         int curPage = GetCurrentSkillPage();
 
         for (int tries = 0; tries < 5; ++tries) {
@@ -382,6 +663,7 @@ void BotEngine::TickOnMainThread() {
         if (stats.running) {
             Stop(L"ออกจากโลกเกมแล้ว");
         }
+        trackerInit_ = false;
         return;
     }
 
@@ -392,28 +674,81 @@ void BotEngine::TickOnMainThread() {
         config.anchorX = ps.x;
         config.anchorZ = ps.z;
         startMapId_ = ps.mapId;
-        BotLog("CHAR ENTERED WORLD name=%s lv=%d map=%d pos=(%.1f,%.1f) HP=%d/%d SP=%d/%d",
-            ps.name.c_str(), ps.level, ps.mapId, ps.x, ps.z, ps.hp, ps.maxHp, ps.sp, ps.maxSp);
+        ResetSessionStats();
+        BotLog("CHAR ENTERED WORLD name=%s lv=%d map=%d pos=(%.1f,%.1f) HP=%d/%d SP=%d/%d money=%u",
+            ps.name.c_str(), ps.level, ps.mapId, ps.x, ps.z, ps.hp, ps.maxHp, ps.sp, ps.maxSp, ps.money);
     }
 
-    // Update nearby counters even when stopped so UI shows live radar info
+    // Live telemetry always updated (even while stopped)
+    stats.durability = ReadDurabilityStatus();
+    auto party = ReadPartyMembers();
+    stats.partyCount = static_cast<int>(party.size());
+    stats.warMapLocked = (config.blockWarMap && ps.mapId == UNION_BATTLE_MAP_ID);
+    auto nearbyPlayers = ScanNearbyPlayers(ps.x, ps.z, 90.0f);
+    stats.nearbyPlayers = static_cast<int>(nearbyPlayers.size());
+
+    if (stats.pvpAlertActive && (now - lastPvpAlertTick_ > 8000)) {
+        stats.pvpAlertActive = false;
+    }
+
     if (!stats.running) {
         auto drops = ScanGroundDrops(ps.x, ps.z, config.lootRange);
         stats.nearbyDrops = static_cast<int>(drops.size());
         auto mons = ScanMonsters(ps.x, ps.z, ps.x, ps.z, config.anchorRadius);
         stats.nearbyMonsters = static_cast<int>(mons.size());
+        prevHp_ = ps.hp;
         return;
     }
 
-    // Safety stops
+    // Update Session Farm Tracker
+    UpdateSessionTracker(ps, now);
+
+    // Safety Stop 1: Death
     if (ps.dead) {
         Stop(L"หยุดอัตโนมัติ (ตัวละครตาย)");
         return;
     }
+
+    // Safety Stop 2: Map changed
     if (startMapId_ != -1 && ps.mapId != startMapId_) {
         Stop(L"หยุดอัตโนมัติ (เปลี่ยนแผนที่)");
         return;
     }
+
+    // Safety Stop 3: Durability Guard
+    if (config.durabilityGuardEnabled && stats.durability.hasEquipped &&
+        stats.durability.lowestPct <= config.durabilityMinPercent) {
+        MessageBeep(MB_ICONEXCLAMATION);
+        std::wstring msg = L"หยุดอัตโนมัติ (ของใกล้พัง " + std::to_wstring(stats.durability.lowestPct) + L"%)";
+        BotLog("DURABILITY GUARD TRIGGERED item='%s' dur=%d/%d (%d%% <= %d%%)",
+            stats.durability.itemName.c_str(), stats.durability.curDur,
+            stats.durability.maxDur, stats.durability.lowestPct, config.durabilityMinPercent);
+        Stop(msg);
+        return;
+    }
+
+    // Safety Guard 4: PvP / Sudden Heavy Damage Detection
+    if (ps.maxHp > 0 && prevHp_ > ps.hp) {
+        int dropPct = (prevHp_ - ps.hp) * 100 / ps.maxHp;
+        bool playerClose = (!nearbyPlayers.empty() && nearbyPlayers[0].distFromPlayer <= 22.0f);
+        if (dropPct >= 25 && playerClose) {
+            stats.pvpAlertActive = true;
+            lastPvpAlertTick_ = now;
+            if (config.pvpAlertEnabled) {
+                MessageBeep(MB_ICONHAND);
+                BotLog("PVP/SUDDEN-DMG ALERT drop=%d%% nearPlayer='%s' dist=%.1f",
+                    dropPct, nearbyPlayers[0].name.c_str(), nearbyPlayers[0].distFromPlayer);
+            }
+            if (config.pvpStopOnSuddenDmg) {
+                prevHp_ = ps.hp;
+                Stop(L"หยุดฉุกเฉิน (โดนโจมตีรุนแรง/PvP)");
+                return;
+            }
+        }
+    }
+    prevHp_ = ps.hp;
+
+    // Modal Dialog pause
     if (ps.modalOpen) {
         stats.paused = true;
         stats.statusText = L"พักชั่วคราว (มีหน้าต่างโต้ตอบเปิดอยู่)";
@@ -421,9 +756,11 @@ void BotEngine::TickOnMainThread() {
     }
     stats.paused = false;
 
+    // Low HP Emergency Stop
     if (config.safeStopLowHp && ps.maxHp > 0) {
         int hpPct = ps.hp * 100 / ps.maxHp;
         if (hpPct <= config.safeStopHpPercent) {
+            MessageBeep(MB_ICONEXCLAMATION);
             Stop(L"หยุดอัตโนมัติ (HP ต่ำกว่าเกณฑ์ปลอดภัย)");
             return;
         }
@@ -439,18 +776,28 @@ void BotEngine::TickOnMainThread() {
         return;
     }
 
-    // Priority 3: Auto-Loot (nearby drops immediately, or walk to drop between kills)
+    // Priority 3: Auto-Party Assist (ESP / Support)
+    if (TryPartyAssist(ps, now)) {
+        return;
+    }
+
+    // Priority 4: Auto-Rest Recovery
+    if (TryAutoRest(ps, now)) {
+        return;
+    }
+
+    // Priority 5: Auto-Loot (with Loot Filter & Smart Bag-Full fallback)
     if (TryAutoLoot(ps, now)) {
         return;
     }
 
-    // Priority 4: Return to Anchor if drifted too far
+    // Priority 6: Return to Anchor if drifted too far
     if (TryReturnToAnchor(ps, now)) {
         return;
     }
 
-    // Priority 5: Auto-Hunt & Attack Skill Rotation
-    TickAutoHunt(ps, now);
+    // Priority 7: Auto-Hunt (with Monster Filter, Anti-KS, War Map Lock, & Skill Rotation)
+    TickAutoHunt(ps, nearbyPlayers, now);
 }
 
 } // namespace nage

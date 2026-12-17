@@ -18,6 +18,10 @@ struct BotConfig {
     float anchorRadius = 45.0f;
     bool returnToAnchor = true;
 
+    // Monster Filter: 0=All, 1=Whitelist only, 2=Blacklist skip
+    int monsterFilterMode = 0;
+    std::string monsterFilterList;
+
     // Attack Skills (F1..F5 on current page)
     bool attackSkillEnabled[5] = { false, false, false, false, false };
     int attackSkillIntervalMs = 2200;
@@ -39,15 +43,36 @@ struct BotConfig {
     bool safeStopLowHp = false;
     int safeStopHpPercent = 18;
 
+    // Auto-Rest Recovery (pause hunting until HP/SP recovered)
+    bool autoRestEnabled = false;
+    int restBelowHpPct = 35;
+    int restBelowSpPct = 20;
+    int restResumePct = 85;
+
     // Auto-Buff (3 independent timers)
     BuffSlotConfig buffs[3];
 
-    // Auto-Loot
+    // Auto-Party Assist (ESP / Support periodic heal or buff when in party)
+    bool partyAssistEnabled = false;
+    int partyAssistSlot = 0; // 0..9
+    int partyAssistIntervalSec = 15;
+
+    // Auto-Loot & Filter: 0=All, 1=Gear/Valuables, 2=Whitelist, 3=Blacklist
     bool lootEnabled = true;
     bool lootMoney = true;
     bool lootItems = true;
     bool walkToLoot = true;
     float lootRange = 28.0f;
+    int lootFilterMode = 0;
+    std::string lootFilterList;
+
+    // Protection & Safety Guards
+    bool durabilityGuardEnabled = true;
+    int durabilityMinPercent = 15;
+    bool antiKsEnabled = true;
+    bool pvpAlertEnabled = true;
+    bool pvpStopOnSuddenDmg = false;
+    bool blockWarMap = true;
 
     // UI Position (relative to game client area; -1 = auto dock)
     int hudOffsetX = -1;

@@ -1,0 +1,18 @@
+{
+    "version":  "2026.12.17.1055",
+    "generatedUtc":  "2026-12-17T03:55:18.9335166Z",
+    "fileCount":  2,
+    "totalBytes":  454144,
+    "files":  [
+                  {
+                      "path":  "ijl11.dll",
+                      "size":  273920,
+                      "sha256":  "369D52584D79763692A135446878658DC2C0EE2E948B61A5F4D8B9A07A3568D9"
+                  },
+                  {
+                      "path":  "ijl11_orig.dll",
+                      "size":  180224,
+                      "sha256":  "5A0B1C4E5D91FD67A1AD23E5CE869899B79A7282CB6E5533DC5C074EB59306EC"
+                  }
+              ]
+}
