@@ -1,0 +1,8 @@
+LIBRARY ijl11
+EXPORTS
+  ijlGetLibVersion=proxy_ijlGetLibVersion @1
+  ijlInit=proxy_ijlInit @2
+  ijlFree=proxy_ijlFree @3
+  ijlRead=proxy_ijlRead @4
+  ijlWrite=proxy_ijlWrite @5
+  ijlErrorStr=proxy_ijlErrorStr @6

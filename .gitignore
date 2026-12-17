@@ -48,3 +48,7 @@ web-admin/data/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# In-Game Auto-Bot build artifacts
+bot/build/
+

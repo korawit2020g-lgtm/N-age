@@ -1,0 +1,182 @@
+#pragma once
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace nage {
+
+// Verified fixed virtual addresses for N-Age-Play.exe & N-Age-Play.normal-192.exe (ImageBase 0x00400000)
+namespace addr {
+    constexpr uintptr_t GAME_STATE        = 0x027DB860; // int: 7 = In-World
+    constexpr uintptr_t MAIN_HWND         = 0x027DB928; // HWND
+    constexpr uintptr_t MODAL_DIALOG_OPEN = 0x028DD2F0; // uint8_t
+    constexpr uintptr_t CHAT_OR_LOCK_FLAG = 0x00A77400; // uint8_t
+    constexpr uintptr_t AUTO_ATTACK_OPT   = 0x023FD13A; // uint8_t (Option -> Auto Attack)
+    constexpr uintptr_t RUN_MODE_OPT      = 0x023FD132; // uint8_t (Option -> Run)
+
+    // Local Player Stats
+    constexpr uintptr_t CUR_HP            = 0x023D1D0C; // int
+    constexpr uintptr_t MAX_HP            = 0x023B9BB0; // int
+    constexpr uintptr_t CUR_SP            = 0x023D1D10; // int
+    constexpr uintptr_t MAX_SP            = 0x023B9BB4; // int
+    constexpr uintptr_t CUR_STM           = 0x023D1D14; // int
+    constexpr uintptr_t MAX_STM           = 0x023B9BB8; // int
+
+    // Local Player Object (&DAT_027a37d0)
+    constexpr uintptr_t LOCAL_PLAYER      = 0x027A37D0;
+    constexpr uintptr_t LP_ID             = 0x027A3AA4; // +0x2D4 (int)
+    constexpr uintptr_t LP_POS_X          = 0x027A3AFC; // +0x32C (float)
+    constexpr uintptr_t LP_POS_Y          = 0x027A3B00; // +0x330 (float)
+    constexpr uintptr_t LP_POS_Z          = 0x027A3B04; // +0x334 (float)
+    constexpr uintptr_t LP_ANIM_PTR       = 0x027A3B40; // +0x370 (int*)
+    constexpr uintptr_t LP_NAME           = 0x027A5DF0; // +0x2620 (char[32])
+    constexpr uintptr_t LP_SITTING        = 0x027A6924; // +0x3154 (int)
+    constexpr uintptr_t LP_DEAD           = 0x027A6928; // +0x3158 (int)
+    constexpr uintptr_t LP_LEVEL          = 0x027AA8B4; // int
+    constexpr uintptr_t LP_MONEY          = 0x027AA8B0; // uint32_t
+    constexpr uintptr_t LP_SKILL_MELEE    = 0x027AA9DC; // +0x720C
+    constexpr uintptr_t LP_SKILL_ESP      = 0x027AA9E0; // +0x7210
+    constexpr uintptr_t LP_SKILL_GUN      = 0x027AA9E4; // +0x7214
+    constexpr uintptr_t LP_SKILL_CUR      = 0x027AA9E8; // +0x7218
+    constexpr uintptr_t LP_SKILL_SLOT     = 0x027AA9EC; // +0x721C
+    constexpr uintptr_t LP_HAS_TARGET     = 0x027AAB48; // +0x7378 (int)
+    constexpr uintptr_t LP_TARGET_ID      = 0x027AAC14; // +0x7444 (int)
+    constexpr uintptr_t LP_MOVE_ACTIVE    = 0x027AAE74; // +0x76A4 (int)
+    constexpr uintptr_t LP_RUN_ACTIVE     = 0x027AAE78; // +0x76A8 (int)
+    constexpr uintptr_t LP_SKILL_TARGET   = 0x027AAF2C; // +0x775C (int)
+    constexpr uintptr_t LP_SKILL_CAST     = 0x027AAF30; // +0x7760 (int)
+    constexpr uintptr_t LP_AUTO_CHASE     = 0x027AAF54; // +0x7784 (int)
+    constexpr uintptr_t LP_CHASE_FLAGS1   = 0x027AAF58; // +0x7788 (int)
+    constexpr uintptr_t LP_CHASE_FLAGS2   = 0x027AAF5C; // +0x778C (int)
+    constexpr uintptr_t LP_SHIFT_CAST     = 0x027AAF60; // +0x7790 (int)
+    constexpr uintptr_t LP_LOCKED_TARGET  = 0x027AAF64; // +0x7794 (int)
+
+    // Managers
+    constexpr uintptr_t MAP_MGR_PTR       = 0x030CDAF8; // *(void**) -> +0x100 MapId, +0x65E68 Indoor
+    constexpr uintptr_t PATH_MGR_PTR      = 0x030E2140; // *(void**)
+    constexpr uintptr_t ITEM_TABLE_PTR    = 0x027A376C; // *(uintptr_t*) -> stride 0x160 (+0x00 u16 id, +0x04 char* name, +0x60 int type)
+    constexpr uintptr_t INV_MGR           = 0x023D89FC; // +0x164 pendingUseIdx, +0x180 pendingPickupTblIdx
+    constexpr uintptr_t QUICKSLOT_MGR     = 0x02407060; // +0xB0 pendingSlot, +0xE00 + s*0x160 active, +0xE84 + s*0x160 tblIdx
+    constexpr uintptr_t SKILL_MGR         = 0x023DA7AC; // +0x1C classId, +0x44+i*4 hotbarSkillIdx, +0x78 page(1/2), +0x9C curIdx, +0xA0 pageIdx
+    constexpr uintptr_t CLASS_ID          = 0x023DA7C8; // 0=Fighter, 2=Martial, 6=ESP, 7=Gunner
+    constexpr uintptr_t SKILL_HOTBAR_ARR  = 0x023DA7F0; // int[10]
+    constexpr uintptr_t SKILL_CUR_HOTBAR  = 0x023DA848; // int
+    constexpr uintptr_t SKILL_CUR_PAGE    = 0x023DA84C; // int (0 or 1)
+    constexpr uintptr_t SKILL_PAGE_SEL    = 0x023DA850; // int[2]
+    constexpr uintptr_t PICKUP_ITEM_PTR   = 0x024090BC; // void* GroundItem*
+    constexpr uintptr_t WALK_DEST_X       = 0x02F56FF0; // float
+    constexpr uintptr_t WALK_DEST_Y       = 0x02F56FF4; // float
+    constexpr uintptr_t WALK_DEST_Z       = 0x02F56FF8; // float
+    constexpr uintptr_t WALK_DEST_ACTIVE  = 0x02F57028; // int
+
+    // Entity List (Players + NPCs + Monsters)
+    constexpr uintptr_t ENTITY_COUNT      = 0x023B8DA0; // int
+    constexpr uintptr_t ENTITY_BASE       = 0x00CF1BF0;
+    constexpr uintptr_t ENTITY_STRIDE     = 0xBA98;
+
+    // Ground Dropped Item List
+    constexpr uintptr_t DROP_COUNT        = 0x027A3774; // int
+    constexpr uintptr_t DROP_BASE         = 0x02467D90;
+    constexpr uintptr_t DROP_STRIDE       = 0xCC;
+
+    // Verified Client Functions
+    constexpr uintptr_t FN_CAN_ACT            = 0x00454B50; // uint8_t __cdecl ()
+    constexpr uintptr_t FN_GET_SKILL_MELEE    = 0x004987C0; // int __thiscall (void* skillMgr, int slot0to9)
+    constexpr uintptr_t FN_GET_SKILL_RANGE    = 0x00498840; // int __thiscall (void* skillMgr, int slot0to9)
+    constexpr uintptr_t FN_INV_SLOT_BYTE      = 0x004C22D0; // uint8_t __thiscall (void* invMgr, int invIdx)
+    constexpr uintptr_t FN_INV_FIND_ITEM      = 0x004C2A20; // int __thiscall (void* invMgr, int itemTblIdx)
+    constexpr uintptr_t FN_INV_FIND_FREE      = 0x004C4AC0; // int __thiscall (void* invMgr, int itemTblIdx, int count)
+    constexpr uintptr_t FN_CLASSIFY_SKILL     = 0x00522A30; // int __thiscall (void* localPlayer, int skillId)
+    constexpr uintptr_t FN_SET_MOVE_STATE     = 0x005340A0; // void __thiscall (void* player, int mode, int dirSign, uint32_t speedBits, uint32_t tLo, uint32_t tHi)
+    constexpr uintptr_t FN_PATH_NEXT          = 0x00540A50; // void* __fastcall (void* pathMgr)
+    constexpr uintptr_t FN_PATH_GET_X         = 0x00540A80; // float __fastcall (void* pathMgr)
+    constexpr uintptr_t FN_PATH_GET_Z         = 0x00540AA0; // float __fastcall (void* pathMgr)
+    constexpr uintptr_t FN_FIND_ENTITY_BY_ID  = 0x005D1150; // int __cdecl (int entityId)
+    constexpr uintptr_t FN_SEND_PICKUP_ITEM   = 0x00603510; // void __cdecl (uint16_t itemId, uint32_t extraParam, uint8_t freeInvSlot, uint32_t fieldSerial)
+    constexpr uintptr_t FN_SEND_PICKUP_MONEY  = 0x00603580; // void __cdecl (uint32_t fieldSerial, uint32_t moneyAmt)
+    constexpr uintptr_t FN_SEND_USE_QSLOT     = 0x00603810; // void __cdecl (uint8_t slot0to3)
+    constexpr uintptr_t FN_SEND_USE_INVITEM   = 0x00603850; // void __cdecl (uint8_t invSlotByte)
+    constexpr uintptr_t FN_PATHFIND           = 0x0060FFA0; // int __thiscall (void* pathMgr, float curX, float curZ, float dstX, float dstZ)
+}
+
+struct PlayerState {
+    bool inWorld = false;
+    bool modalOpen = false;
+    bool dead = false;
+    bool sitting = false;
+    bool indoor = false;
+    int playerId = 0;
+    int level = 0;
+    int classId = 0;
+    int mapId = -1;
+    int hp = 0;
+    int maxHp = 0;
+    int sp = 0;
+    int maxSp = 0;
+    int stm = 0;
+    int maxStm = 0;
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+    int lockedTargetId = 0;
+    int autoChaseActive = 0;
+    int animState = 0;
+    std::string name;
+};
+
+struct MonsterInfo {
+    int index = -1;
+    int entityId = 0;
+    int entityType = 0;
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+    float distFromPlayer = 0.0f;
+    float distFromAnchor = 0.0f;
+    std::string name;
+};
+
+struct GroundDropInfo {
+    int index = -1;
+    uintptr_t rawPtr = 0;
+    int tblIdx = -1;
+    uint16_t itemId = 0;
+    uint32_t serial = 0;
+    uint32_t moneyAmt = 0;
+    uint32_t extraParam = 0;
+    bool isMoney = false;
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+    float distFromPlayer = 0.0f;
+    std::string name;
+};
+
+bool IsClientSupported();
+bool IsInWorld();
+HWND GetGameHwnd();
+bool CanActNow();
+PlayerState ReadPlayerState();
+std::string GetQuickSlotItemName(int slot0to3);
+bool UseQuickSlot(int slot0to3);
+int GetHotbarSkillId(int slot0to9);
+int GetCurrentSkillPage();
+int ClassifySkill(int skillId);
+bool TriggerSkillSlot(int slot0to9);
+std::vector<MonsterInfo> ScanMonsters(float playerX, float playerZ, float anchorX, float anchorZ, float maxAnchorRadius);
+bool FindEntityById(int entityId, MonsterInfo& outInfo);
+void LockAndAttackMonster(int entityId);
+void ClearAttackLock();
+void StopMoving();
+bool WalkStepToward(float curX, float curZ, float destX, float destZ, bool preferRun);
+std::vector<GroundDropInfo> ScanGroundDrops(float playerX, float playerZ, float maxDist);
+bool PickupGroundDrop(const GroundDropInfo& drop);
+
+void BotLog(const char* fmt, ...);
+std::string GetGameDir();
+std::wstring AnsiToWideCP874(const std::string& s);
+
+} // namespace nage
