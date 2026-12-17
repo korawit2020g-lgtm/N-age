@@ -16,34 +16,43 @@ namespace nage {
 
 namespace {
 
-// Classic 2004 N-Age Cyber-Teal Gunmetal Palette
-constexpr COLORREF COL_BG_DEEP      = RGB(11, 23, 31);
-constexpr COLORREF COL_BG_CARD      = RGB(16, 35, 46);
-constexpr COLORREF COL_BG_EDIT      = RGB(9, 19, 26);
-constexpr COLORREF COL_HDR_TOP      = RGB(23, 66, 82);
-constexpr COLORREF COL_HDR_BOT      = RGB(12, 34, 44);
-constexpr COLORREF COL_BORDER_CYAN  = RGB(66, 204, 196);
-constexpr COLORREF COL_BORDER_DIM   = RGB(35, 92, 108);
-constexpr COLORREF COL_TEXT_MAIN    = RGB(224, 246, 246);
-constexpr COLORREF COL_TEXT_MUTED   = RGB(144, 204, 210);
-constexpr COLORREF COL_LED_ON       = RGB(54, 238, 126);
-constexpr COLORREF COL_LED_PAUSE    = RGB(255, 198, 56);
-constexpr COLORREF COL_LED_ALERT    = RGB(248, 86, 86);
-constexpr COLORREF COL_LED_OFF      = RGB(105, 122, 128);
-constexpr COLORREF COL_BTN_START_T  = RGB(236, 134, 34);
-constexpr COLORREF COL_BTN_START_B  = RGB(174, 76, 10);
-constexpr COLORREF COL_BTN_STOP_T   = RGB(204, 54, 54);
-constexpr COLORREF COL_BTN_STOP_B   = RGB(130, 22, 22);
-constexpr COLORREF COL_BTN_TEAL_T   = RGB(30, 88, 104);
-constexpr COLORREF COL_BTN_TEAL_B   = RGB(16, 48, 60);
-constexpr COLORREF COL_HP_BAR       = RGB(214, 52, 62);
-constexpr COLORREF COL_SP_BAR       = RGB(42, 144, 232);
-constexpr COLORREF COL_STM_BAR      = RGB(228, 178, 42);
+// Authentic 2004 N-Age 9.0 In-Game Window Palette (sampled directly from inven_panel.ntt & ogame.ntt)
+constexpr COLORREF COL_FRAME_OUTER  = RGB(26, 22, 14);     // Crisp dark bronze outer outline
+constexpr COLORREF COL_FRAME_HI     = RGB(212, 191, 127);  // Champagne-olive top/left bevel highlight
+constexpr COLORREF COL_FRAME_TOP    = RGB(136, 120, 76);   // Brushed khaki-olive metallic top
+constexpr COLORREF COL_FRAME_BOT    = RGB(104, 91, 56);    // Brushed khaki-olive metallic bottom
+constexpr COLORREF COL_FRAME_SHAD   = RGB(64, 54, 32);     // Inner groove / shadow bevel
+constexpr COLORREF COL_BG_DEEP      = RGB(36, 28, 18);     // Recessed dark espresso-olive cavity (ogame.ntt)
+constexpr COLORREF COL_BG_CARD      = RGB(44, 44, 34);     // Dark olive-slate interior card
+constexpr COLORREF COL_BG_EDIT      = RGB(24, 23, 18);     // Sunken dark olive-charcoal edit/stats well
+constexpr COLORREF COL_HDR_TOP      = RGB(52, 60, 46);     // Dark olive-slate title strip (ogame header)
+constexpr COLORREF COL_HDR_BOT      = RGB(34, 40, 30);     // Title strip bottom
+constexpr COLORREF COL_BORDER_GOLD  = RGB(196, 178, 114);  // Warm gold-olive active highlight rim
+constexpr COLORREF COL_BORDER_DIM   = RGB(114, 102, 66);   // Olive-bronze panel rim
+constexpr COLORREF COL_BORDER_DARK  = RGB(16, 14, 10);     // Sunken inner dark outline
+constexpr COLORREF COL_TEXT_MAIN    = RGB(246, 240, 220);  // Warm ivory primary text
+constexpr COLORREF COL_TEXT_GOLD    = RGB(242, 218, 140);  // Champagne gold accent text
+constexpr COLORREF COL_TEXT_MUTED   = RGB(204, 194, 158);  // Warm khaki-cream muted text
+constexpr COLORREF COL_LED_ON       = RGB(74, 236, 118);   // Active green LED
+constexpr COLORREF COL_LED_PAUSE    = RGB(248, 196, 62);   // Pause/Rest amber LED
+constexpr COLORREF COL_LED_ALERT    = RGB(246, 82, 76);    // PvP/Durability alert red LED
+constexpr COLORREF COL_LED_OFF      = RGB(122, 118, 98);   // Inactive muted olive LED
+constexpr COLORREF COL_BTN_START_T  = RGB(212, 152, 46);   // N-Age champagne-amber start top
+constexpr COLORREF COL_BTN_START_B  = RGB(144, 90, 18);    // N-Age bronze-amber start bottom
+constexpr COLORREF COL_BTN_STOP_T   = RGB(186, 56, 48);    // Garnet crimson stop top
+constexpr COLORREF COL_BTN_STOP_B   = RGB(116, 26, 22);    // Deep crimson stop bottom
+constexpr COLORREF COL_BTN_OLIVE_T  = RGB(126, 118, 78);   // N-Age khaki-olive button top (ogame)
+constexpr COLORREF COL_BTN_OLIVE_B  = RGB(82, 76, 48);     // N-Age khaki-olive button bottom
+constexpr COLORREF COL_BTN_GREEN_T  = RGB(94, 128, 72);    // Preset full-farm moss-olive top
+constexpr COLORREF COL_BTN_GREEN_B  = RGB(58, 82, 44);     // Preset full-farm moss-olive bottom
+constexpr COLORREF COL_HP_BAR       = RGB(208, 44, 46);    // Native N-Age HP crimson
+constexpr COLORREF COL_SP_BAR       = RGB(38, 122, 218);   // Native N-Age SP cobalt blue
+constexpr COLORREF COL_STM_BAR      = RGB(58, 178, 68);    // Native N-Age STM/EXP emerald green
 
-constexpr int HUD_W   = 148;
-constexpr int HUD_H   = 30;
-constexpr int PANEL_W = 408;
-constexpr int PANEL_H = 550;
+constexpr int HUD_W   = 152;
+constexpr int HUD_H   = 32;
+constexpr int PANEL_W = 414;
+constexpr int PANEL_H = 556;
 
 enum CtrlId {
     ID_BTN_START_STOP   = 1001,
@@ -81,6 +90,39 @@ void DrawBorderRect(HDC hdc, const RECT& rc, COLORREF col) {
     DeleteObject(br);
 }
 
+void Draw3DBevelFrame(HDC hdc, const RECT& rc, COLORREF topLeft, COLORREF botRight) {
+    HPEN pTL = CreatePen(PS_SOLID, 1, topLeft);
+    HPEN pBR = CreatePen(PS_SOLID, 1, botRight);
+    HPEN old = static_cast<HPEN>(SelectObject(hdc, pTL));
+    MoveToEx(hdc, rc.left, rc.bottom - 1, nullptr);
+    LineTo(hdc, rc.left, rc.top);
+    LineTo(hdc, rc.right, rc.top);
+    SelectObject(hdc, pBR);
+    MoveToEx(hdc, rc.right - 1, rc.top + 1, nullptr);
+    LineTo(hdc, rc.right - 1, rc.bottom - 1);
+    LineTo(hdc, rc.left, rc.bottom - 1);
+    SelectObject(hdc, old);
+    DeleteObject(pTL);
+    DeleteObject(pBR);
+}
+
+void DrawBrassRivet(HDC hdc, int cx, int cy) {
+    // 3D brass screw/rivet matching native N-Age inven_panel.ntt & ogame.ntt corners
+    HBRUSH body = CreateSolidBrush(RGB(178, 152, 86));
+    HPEN rim = CreatePen(PS_SOLID, 1, RGB(44, 36, 18));
+    HBRUSH oldB = static_cast<HBRUSH>(SelectObject(hdc, body));
+    HPEN oldP = static_cast<HPEN>(SelectObject(hdc, rim));
+    Ellipse(hdc, cx - 3, cy - 3, cx + 4, cy + 4);
+    SelectObject(hdc, oldB);
+    SelectObject(hdc, oldP);
+    DeleteObject(body);
+    DeleteObject(rim);
+    // Specular highlight dot (top-left)
+    SetPixel(hdc, cx - 1, cy - 1, RGB(248, 236, 188));
+    SetPixel(hdc, cx,     cy - 1, RGB(230, 210, 148));
+    SetPixel(hdc, cx - 1, cy,     RGB(224, 202, 138));
+}
+
 void DrawProgressBar(HDC hdc, const RECT& rc, int cur, int maxVal, COLORREF barCol, const wchar_t* label, HFONT font) {
     HBRUSH bg = CreateSolidBrush(COL_BG_EDIT);
     FillRect(hdc, &rc, bg);
@@ -94,15 +136,21 @@ void DrawProgressBar(HDC hdc, const RECT& rc, int cur, int maxVal, COLORREF barC
         fillW = static_cast<int>(calc);
     }
     if (fillW > 0) {
+        COLORREF topC = RGB(
+            std::min(255, GetRValue(barCol) + 38),
+            std::min(255, GetGValue(barCol) + 38),
+            std::min(255, GetBValue(barCol) + 38));
+        COLORREF botC = RGB(
+            std::max(0, GetRValue(barCol) - 42),
+            std::max(0, GetGValue(barCol) - 42),
+            std::max(0, GetBValue(barCol) - 42));
         RECT fill = { rc.left + 1, rc.top + 1, rc.left + 1 + fillW, rc.bottom - 1 };
-        HBRUSH fb = CreateSolidBrush(barCol);
-        FillRect(hdc, &fill, fb);
-        DeleteObject(fb);
+        FillVertGrad(hdc, fill, topC, botC);
     }
-    DrawBorderRect(hdc, rc, COL_BORDER_DIM);
+    Draw3DBevelFrame(hdc, rc, COL_BORDER_DARK, COL_BORDER_DIM);
 
     SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, RGB(255, 255, 255));
+    SetTextColor(hdc, RGB(255, 252, 240));
     HFONT oldF = static_cast<HFONT>(SelectObject(hdc, font));
     RECT trc = rc;
     DrawTextW(hdc, label, -1, &trc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -188,6 +236,9 @@ bool BotUI::Init(HWND gameHwnd) {
 
 void BotUI::Shutdown() {
     if (!initialized_) return;
+    RestoreGameCursor();
+    panelDragging_ = false;
+    hudDragging_ = false;
     initialized_ = false;
     if (panelHwnd_ && IsWindow(panelHwnd_)) {
         DestroyWindow(panelHwnd_);
@@ -257,10 +308,10 @@ void BotUI::BuildPanelControls() {
     };
 
     // Footer buttons (always visible)
-    btnStartStop_ = makeCtrl(L"BUTTON", L"เริ่มบอท (F9)", WS_VISIBLE | BS_OWNERDRAW, 14, PANEL_H - 60, 246, 34, ID_BTN_START_STOP);
-    btnSave_      = makeCtrl(L"BUTTON", L"บันทึกตั้งค่า",  WS_VISIBLE | BS_OWNERDRAW, 268, PANEL_H - 60, 126, 34, ID_BTN_SAVE);
+    btnStartStop_ = makeCtrl(L"BUTTON", L"เริ่มบอท (F9)", WS_VISIBLE | BS_OWNERDRAW, 16, PANEL_H - 68, 248, 34, ID_BTN_START_STOP);
+    btnSave_      = makeCtrl(L"BUTTON", L"บันทึกตั้งค่า",  WS_VISIBLE | BS_OWNERDRAW, 272, PANEL_H - 68, 126, 34, ID_BTN_SAVE);
 
-    int ty = 164; // Top of tab content area (body is 158..478 -> 320px tall)
+    int ty = 164; // Top of tab content area (body is 158..480 -> 322px tall)
 
     // ===== TAB 0: HUNT + MONSTER FILTER + PRESETS =====
     btnPresetFull_   = makeCtrl(L"BUTTON", L"พรีเซ็ต: ฟาร์มเต็มระบบ", BS_OWNERDRAW, 20, ty + 4, 178, 24, ID_BTN_PRESET_FULL);
@@ -575,6 +626,91 @@ void BotUI::ApplyControlsToConfig() {
     cfg.blockWarMap            = (SendMessageW(chkBlockWar_, BM_GETCHECK, 0, 0) == BST_CHECKED);
 }
 
+bool BotUI::IsWindowOwnedByBotUi(HWND h) const {
+    if (!h || !IsWindow(h)) return false;
+    if (h == hudHwnd_ || h == panelHwnd_) return true;
+    if (panelHwnd_ && IsChild(panelHwnd_, h)) return true;
+    if (panelHwnd_ && (GetWindow(h, GW_OWNER) == panelHwnd_ || GetAncestor(h, GA_ROOTOWNER) == panelHwnd_)) {
+        return true;
+    }
+    // Win32 COMBOBOX dropdown popups are top-level "ComboLBox" windows in our process
+    wchar_t cls[32] = {};
+    if (GetClassNameW(h, cls, 31) > 0 && _wcsicmp(cls, L"ComboLBox") == 0) {
+        DWORD pid = 0;
+        GetWindowThreadProcessId(h, &pid);
+        if (pid == GetCurrentProcessId()) return true;
+    }
+    return false;
+}
+
+void BotUI::EnsureBotCursorVisible(HCURSOR cur) {
+    if (cur) {
+        SetCursor(cur);
+    }
+    // Peek current thread cursor display count; boost only when game hid it (< 0)
+    int cnt = ShowCursor(TRUE);
+    if (cnt > 0) {
+        // Already visible before our probe; restore immediately
+        ShowCursor(FALSE);
+        return;
+    }
+    cursorShowBoost_++;
+    while (cnt < 0 && cursorShowBoost_ < 16) {
+        cnt = ShowCursor(TRUE);
+        cursorShowBoost_++;
+    }
+}
+
+void BotUI::RestoreGameCursor() {
+    while (cursorShowBoost_ > 0) {
+        ShowCursor(FALSE);
+        --cursorShowBoost_;
+    }
+}
+
+void BotUI::SyncCursorVisibility() {
+    if (!initialized_) return;
+    if (panelDragging_ || hudDragging_) {
+        EnsureBotCursorVisible(LoadCursorW(nullptr, IDC_SIZEALL));
+        return;
+    }
+    bool anyVisible = (hudHwnd_ && IsWindowVisible(hudHwnd_)) || (panelHwnd_ && IsWindowVisible(panelHwnd_));
+    if (!anyVisible) {
+        RestoreGameCursor();
+        return;
+    }
+    POINT pt = {};
+    if (!GetCursorPos(&pt)) return;
+    HWND hUnder = WindowFromPoint(pt);
+    if (IsWindowOwnedByBotUi(hUnder)) {
+        // Keep OS cursor visible even if the game loop decrements ShowCursor again
+        EnsureBotCursorVisible(nullptr);
+    } else {
+        RestoreGameCursor();
+    }
+}
+
+void BotUI::ClampPanelToVirtualScreen(int& x, int& y) const {
+    int vx = GetSystemMetrics(SM_XVIRTUALSCREEN);
+    int vy = GetSystemMetrics(SM_YVIRTUALSCREEN);
+    int vw = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+    int vh = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+    if (vw <= 0 || vh <= 0) {
+        vx = 0; vy = 0;
+        vw = GetSystemMetrics(SM_CXSCREEN);
+        vh = GetSystemMetrics(SM_CYSCREEN);
+    }
+    // Allow dragging freely across monitors while keeping at least 64x36px grabbable on-screen
+    int minX = vx - PANEL_W + 64;
+    int maxX = vx + vw - 64;
+    int minY = vy;
+    int maxY = vy + vh - 36;
+    if (x < minX) x = minX;
+    if (x > maxX) x = maxX;
+    if (y < minY) y = minY;
+    if (y > maxY) y = maxY;
+}
+
 void BotUI::UpdateHudPosition() {
     if (!initialized_ || !gameHwnd_ || !IsWindow(gameHwnd_)) return;
 
@@ -582,6 +718,7 @@ void BotUI::UpdateHudPosition() {
     if (!show) {
         if (IsWindowVisible(hudHwnd_)) ShowWindow(hudHwnd_, SW_HIDE);
         if (IsWindowVisible(panelHwnd_)) ShowWindow(panelHwnd_, SW_HIDE);
+        RestoreGameCursor();
         return;
     }
 
@@ -605,16 +742,26 @@ void BotUI::UpdateHudPosition() {
         SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
 
     if (panelOpen_) {
+        int px = cfg.panelPosSaved ? (tl.x + cfg.panelOffsetX) : (tl.x + cliW - PANEL_W - 12);
+        int py = cfg.panelPosSaved ? (tl.y + cfg.panelOffsetY) : (tl.y + 92);
+        ClampPanelToVirtualScreen(px, py);
+
         if (!IsWindowVisible(panelHwnd_)) {
-            int px = tl.x + cliW - PANEL_W - 10;
-            int py = tl.y + 90;
             SetWindowPos(panelHwnd_, nullptr, px, py, PANEL_W, PANEL_H,
                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
             SyncControlsFromConfig();
             RefreshQuickSlotCombos();
+        } else if (!panelDragging_) {
+            RECT wr = {};
+            GetWindowRect(panelHwnd_, &wr);
+            if (wr.left != px || wr.top != py) {
+                SetWindowPos(panelHwnd_, nullptr, px, py, PANEL_W, PANEL_H,
+                    SWP_NOZORDER | SWP_NOACTIVATE);
+            }
         }
     } else if (IsWindowVisible(panelHwnd_)) {
         ShowWindow(panelHwnd_, SW_HIDE);
+        SyncCursorVisibility();
     }
 }
 
@@ -738,23 +885,31 @@ void BotUI::OnTimerTick() {
     if (!initialized_) return;
     UpdateHudPosition();
     RefreshFromEngine();
+    SyncCursorVisibility();
 }
 
 void BotUI::DrawBevelButton(HDC hdc, const RECT& rc, const wchar_t* text,
                             COLORREF topCol, COLORREF botCol, COLORREF borderCol,
                             COLORREF textCol, bool pressed) {
-    FillVertGrad(hdc, rc, pressed ? botCol : topCol, pressed ? topCol : botCol);
-    HPEN hiPen = CreatePen(PS_SOLID, 1, RGB(
-        std::min(255, GetRValue(topCol) + 55),
-        std::min(255, GetGValue(topCol) + 55),
-        std::min(255, GetBValue(topCol) + 55)));
-    HPEN oldPen = static_cast<HPEN>(SelectObject(hdc, hiPen));
-    MoveToEx(hdc, rc.left + 1, rc.top + 1, nullptr);
-    LineTo(hdc, rc.right - 1, rc.top + 1);
-    SelectObject(hdc, oldPen);
-    DeleteObject(hiPen);
+    RECT inner = { rc.left + 1, rc.top + 1, rc.right - 1, rc.bottom - 1 };
+    FillVertGrad(hdc, inner, pressed ? botCol : topCol, pressed ? topCol : botCol);
 
-    DrawBorderRect(hdc, rc, borderCol);
+    // Classic N-Age 3D inner highlight + dark outer outline
+    COLORREF hiCol = RGB(
+        std::min(255, GetRValue(topCol) + 52),
+        std::min(255, GetGValue(topCol) + 48),
+        std::min(255, GetBValue(topCol) + 38));
+    COLORREF shCol = RGB(
+        std::max(0, GetRValue(botCol) - 36),
+        std::max(0, GetGValue(botCol) - 34),
+        std::max(0, GetBValue(botCol) - 28));
+    Draw3DBevelFrame(hdc, inner, pressed ? shCol : hiCol, pressed ? hiCol : shCol);
+    DrawBorderRect(hdc, rc, COL_BORDER_DARK);
+
+    if (borderCol != COL_BORDER_DARK) {
+        RECT accent = { rc.left + 1, rc.top + 1, rc.right - 1, rc.bottom - 1 };
+        DrawBorderRect(hdc, accent, borderCol);
+    }
 
     SetBkMode(hdc, TRANSPARENT);
     SetTextColor(hdc, textCol);
@@ -770,30 +925,31 @@ void BotUI::PaintHud(HDC hdc, const RECT& rc) {
     bool on = eng.stats.running;
     bool paused = eng.stats.paused || eng.stats.resting || eng.stats.warMapLocked;
 
-    FillVertGrad(hdc, rc, COL_HDR_TOP, COL_BG_DEEP);
-    DrawBorderRect(hdc, rc, eng.stats.pvpAlertActive ? COL_LED_ALERT : (on ? COL_LED_ON : COL_BORDER_CYAN));
+    // Outer N-Age brushed khaki-olive metallic plate with rivets
+    FillVertGrad(hdc, rc, COL_FRAME_TOP, COL_FRAME_BOT);
+    RECT bevel = { 1, 1, rc.right - 1, rc.bottom - 1 };
+    Draw3DBevelFrame(hdc, bevel, COL_FRAME_HI, COL_FRAME_SHAD);
+    DrawBorderRect(hdc, rc, eng.stats.pvpAlertActive ? COL_LED_ALERT : COL_FRAME_OUTER);
 
-    HPEN scanPen = CreatePen(PS_SOLID, 1, RGB(8, 22, 30));
-    HPEN oldPen = static_cast<HPEN>(SelectObject(hdc, scanPen));
-    for (int y = 2; y < rc.bottom - 2; y += 3) {
-        MoveToEx(hdc, 2, y, nullptr);
-        LineTo(hdc, rc.right - 2, y);
-    }
-    SelectObject(hdc, oldPen);
-    DeleteObject(scanPen);
+    DrawBrassRivet(hdc, 4, 4);
+    DrawBrassRivet(hdc, rc.right - 5, 4);
+    DrawBrassRivet(hdc, 4, rc.bottom - 5);
+    DrawBrassRivet(hdc, rc.right - 5, rc.bottom - 5);
 
-    RECT leftRc = { 2, 2, 88, rc.bottom - 2 };
-    if (hudHoverPart_ == 1) {
-        FillVertGrad(hdc, leftRc, RGB(32, 92, 108), RGB(18, 52, 64));
-    }
+    // Recessed left status area (BOT ON / BOT OFF)
+    RECT leftRc = { 8, 4, 92, rc.bottom - 4 };
+    FillVertGrad(hdc, leftRc,
+        hudHoverPart_ == 1 ? RGB(58, 58, 42) : COL_HDR_TOP,
+        hudHoverPart_ == 1 ? RGB(38, 38, 28) : COL_BG_EDIT);
+    Draw3DBevelFrame(hdc, leftRc, COL_BORDER_DARK, COL_BORDER_DIM);
 
     COLORREF ledCol = eng.stats.pvpAlertActive ? COL_LED_ALERT
                     : (on ? (paused ? COL_LED_PAUSE : COL_LED_ON) : COL_LED_OFF);
     HBRUSH ledBr = CreateSolidBrush(ledCol);
-    HPEN ledPen = CreatePen(PS_SOLID, 1, RGB(230, 255, 240));
+    HPEN ledPen = CreatePen(PS_SOLID, 1, RGB(240, 236, 200));
     HBRUSH oldBr = static_cast<HBRUSH>(SelectObject(hdc, ledBr));
-    oldPen = static_cast<HPEN>(SelectObject(hdc, ledPen));
-    Ellipse(hdc, 9, 10, 19, 20);
+    HPEN oldPen = static_cast<HPEN>(SelectObject(hdc, ledPen));
+    Ellipse(hdc, 13, 11, 23, 21);
     SelectObject(hdc, oldBr);
     SelectObject(hdc, oldPen);
     DeleteObject(ledBr);
@@ -802,64 +958,89 @@ void BotUI::PaintHud(HDC hdc, const RECT& rc) {
     SetBkMode(hdc, TRANSPARENT);
     SetTextColor(hdc, on ? COL_LED_ON : COL_TEXT_MAIN);
     HFONT oldF = static_cast<HFONT>(SelectObject(hdc, fontBold_));
-    RECT lblRc = { 23, 2, 88, rc.bottom - 2 };
+    RECT lblRc = { 26, 4, 90, rc.bottom - 4 };
     DrawTextW(hdc, on ? L"BOT ON" : L"BOT OFF", -1, &lblRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(hdc, oldF);
 
-    HPEN divPen = CreatePen(PS_SOLID, 1, COL_BORDER_DIM);
-    oldPen = static_cast<HPEN>(SelectObject(hdc, divPen));
-    MoveToEx(hdc, 90, 4, nullptr);
-    LineTo(hdc, 90, rc.bottom - 4);
-    SelectObject(hdc, oldPen);
-    DeleteObject(divPen);
-
-    RECT rightRc = { 93, 3, rc.right - 3, rc.bottom - 3 };
+    // Right classic khaki-olive button ("ตั้งค่า")
+    RECT rightRc = { 96, 4, rc.right - 8, rc.bottom - 4 };
     DrawBevelButton(hdc, rightRc, L"ตั้งค่า",
-        (hudHoverPart_ == 2 || panelOpen_) ? RGB(44, 120, 138) : COL_BTN_TEAL_T,
-        COL_BTN_TEAL_B, COL_BORDER_CYAN, COL_TEXT_MAIN, panelOpen_);
+        (hudHoverPart_ == 2 || panelOpen_) ? RGB(154, 142, 92) : COL_BTN_OLIVE_T,
+        (hudHoverPart_ == 2 || panelOpen_) ? RGB(104, 96, 60)  : COL_BTN_OLIVE_B,
+        (hudHoverPart_ == 2 || panelOpen_) ? COL_FRAME_HI      : COL_BORDER_GOLD,
+        COL_TEXT_MAIN, panelOpen_);
 }
 
 void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
     const auto& eng = GetBotEngine();
     const auto& ps = eng.stats.lastPlayer;
 
-    FillRect(hdc, &rc, brushBg_);
-    DrawBorderRect(hdc, rc, COL_BORDER_CYAN);
-    RECT innerFrame = { 1, 1, rc.right - 1, rc.bottom - 1 };
-    DrawBorderRect(hdc, innerFrame, COL_BORDER_DIM);
+    // 1. Authentic N-Age 9.0 Brushed Khaki-Olive Outer Metallic Frame (inven_panel.ntt / ogame.ntt)
+    FillVertGrad(hdc, rc, COL_FRAME_TOP, COL_FRAME_BOT);
+    RECT outerBevel = { 1, 1, rc.right - 1, rc.bottom - 1 };
+    Draw3DBevelFrame(hdc, outerBevel, COL_FRAME_HI, COL_FRAME_SHAD);
+    RECT innerBevel = { 2, 2, rc.right - 2, rc.bottom - 2 };
+    Draw3DBevelFrame(hdc, innerBevel, RGB(178, 160, 104), COL_FRAME_SHAD);
+    DrawBorderRect(hdc, rc, COL_FRAME_OUTER);
 
-    // Metallic Titlebar (0..30)
-    RECT hdr = { 2, 2, rc.right - 2, 30 };
+    // 6 Brass Corner & Mid-Side Rivets
+    DrawBrassRivet(hdc, 5, 5);
+    DrawBrassRivet(hdc, rc.right - 6, 5);
+    DrawBrassRivet(hdc, 5, rc.bottom / 2);
+    DrawBrassRivet(hdc, rc.right - 6, rc.bottom / 2);
+    DrawBrassRivet(hdc, 5, rc.bottom - 6);
+    DrawBrassRivet(hdc, rc.right - 6, rc.bottom - 6);
+
+    // 2. Dark Olive-Slate Recessed Title Strip (6..30, matching ogame.ntt section headers)
+    RECT hdr = { 12, 6, rc.right - 12, 30 };
     FillVertGrad(hdc, hdr, COL_HDR_TOP, COL_HDR_BOT);
+    DrawBorderRect(hdc, hdr, COL_BORDER_DARK);
+    RECT hdrHi = { hdr.left + 1, hdr.top + 1, hdr.right - 1, hdr.bottom - 1 };
+    Draw3DBevelFrame(hdc, hdrHi, RGB(88, 98, 76), COL_BORDER_DARK);
+
     COLORREF ledCol = eng.stats.pvpAlertActive ? COL_LED_ALERT
                     : (eng.stats.running ? (eng.stats.paused || eng.stats.resting ? COL_LED_PAUSE : COL_LED_ON) : COL_LED_OFF);
     HBRUSH ledBr = CreateSolidBrush(ledCol);
+    HPEN ledPen = CreatePen(PS_SOLID, 1, RGB(238, 228, 184));
     HBRUSH oldBr = static_cast<HBRUSH>(SelectObject(hdc, ledBr));
-    Ellipse(hdc, 11, 11, 21, 21);
+    HPEN oldPen = static_cast<HPEN>(SelectObject(hdc, ledPen));
+    Ellipse(hdc, 19, 13, 29, 23);
     SelectObject(hdc, oldBr);
+    SelectObject(hdc, oldPen);
     DeleteObject(ledBr);
+    DeleteObject(ledPen);
 
     SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, COL_TEXT_MAIN);
+    SetTextColor(hdc, COL_TEXT_GOLD);
     HFONT oldF = static_cast<HFONT>(SelectObject(hdc, fontTitle_));
-    RECT titleRc = { 28, 2, rc.right - 36, 30 };
-    DrawTextW(hdc, L"N-AGE 9.0 :: AUTO-BOT HELPER v2.0", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    RECT titleRc = { 35, 6, rc.right - 44, 30 };
+    DrawTextW(hdc, L"N-AGE 9.0  •  ระบบบอทอัตโนมัติ", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(hdc, oldF);
 
-    RECT closeRc = { rc.right - 28, 6, rc.right - 8, 25 };
-    DrawBevelButton(hdc, closeRc, L"X", RGB(165, 42, 42), RGB(105, 18, 18), COL_BORDER_DIM, RGB(255, 235, 235), false);
+    // Close [X] button inside right side of title bar
+    RECT closeRc = { rc.right - 36, 9, rc.right - 16, 27 };
+    DrawBevelButton(hdc, closeRc, L"X", COL_BTN_STOP_T, COL_BTN_STOP_B, COL_BORDER_GOLD, RGB(255, 244, 236), false);
 
-    // Telemetry Card (36..126)
-    RECT card = { 10, 36, rc.right - 10, 126 };
+    // 3. Recessed Dark Espresso-Olive Interior Cavity (8..W-8, 34..H-8)
+    RECT cavity = { 8, 34, rc.right - 8, rc.bottom - 8 };
+    FillRect(hdc, &cavity, brushBg_);
+    Draw3DBevelFrame(hdc, cavity, COL_BORDER_DARK, COL_FRAME_HI);
+    RECT cavityIn = { cavity.left + 1, cavity.top + 1, cavity.right - 1, cavity.bottom - 1 };
+    DrawBorderRect(hdc, cavityIn, COL_FRAME_SHAD);
+
+    // 4. Telemetry Card (38..126)
+    RECT card = { 14, 38, rc.right - 14, 126 };
     FillRect(hdc, &card, brushCard_);
-    DrawBorderRect(hdc, card, COL_BORDER_DIM);
+    DrawBorderRect(hdc, card, COL_BORDER_DARK);
+    RECT cardIn = { card.left + 1, card.top + 1, card.right - 1, card.bottom - 1 };
+    DrawBorderRect(hdc, cardIn, COL_BORDER_DIM);
 
     std::wstring charW = ps.name.empty() ? L"-" : AnsiToWideCP874(ps.name);
     wchar_t infoLine[128];
     _snwprintf_s(infoLine, _countof(infoLine), _TRUNCATE, L"%s  Lv.%d  |  X:%.0f  Z:%.0f", charW.c_str(), ps.level, ps.x, ps.z);
     oldF = static_cast<HFONT>(SelectObject(hdc, fontBold_));
-    SetTextColor(hdc, COL_BORDER_CYAN);
-    RECT infoRc = { 18, 41, rc.right - 110, 57 };
+    SetTextColor(hdc, COL_TEXT_GOLD);
+    RECT infoRc = { 22, 42, rc.right - 114, 58 };
     DrawTextW(hdc, infoLine, -1, &infoRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     // Durability Badge (top-right inside telemetry card)
@@ -874,17 +1055,17 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
     }
     SelectObject(hdc, fontSmall_);
     SetTextColor(hdc, durCol);
-    RECT durRc = { rc.right - 112, 41, rc.right - 18, 57 };
+    RECT durRc = { rc.right - 116, 42, rc.right - 22, 58 };
     DrawTextW(hdc, durBadge, -1, &durRc, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
 
-    // HP / SP / STM mini bars
+    // HP / SP / STM mini bars (native N-Age red/blue/green)
     wchar_t hpTxt[48], spTxt[48], stmTxt[48];
     _snwprintf_s(hpTxt, _countof(hpTxt), _TRUNCATE, L"HP %d/%d", ps.hp, ps.maxHp);
     _snwprintf_s(spTxt, _countof(spTxt), _TRUNCATE, L"SP %d/%d", ps.sp, ps.maxSp);
     _snwprintf_s(stmTxt, _countof(stmTxt), _TRUNCATE, L"STM %d/%d", ps.stm, ps.maxStm);
-    DrawProgressBar(hdc, { 18, 61, 138, 77 }, ps.hp, ps.maxHp, COL_HP_BAR, hpTxt, fontSmall_);
-    DrawProgressBar(hdc, { 144, 61, 264, 77 }, ps.sp, ps.maxSp, COL_SP_BAR, spTxt, fontSmall_);
-    DrawProgressBar(hdc, { 270, 61, rc.right - 18, 77 }, ps.stm, ps.maxStm, COL_STM_BAR, stmTxt, fontSmall_);
+    DrawProgressBar(hdc, { 22, 62, 142, 78 }, ps.hp, ps.maxHp, COL_HP_BAR, hpTxt, fontSmall_);
+    DrawProgressBar(hdc, { 148, 62, 268, 78 }, ps.sp, ps.maxSp, COL_SP_BAR, spTxt, fontSmall_);
+    DrawProgressBar(hdc, { 274, 62, rc.right - 22, 78 }, ps.stm, ps.maxStm, COL_STM_BAR, stmTxt, fontSmall_);
 
     // Live Status + Session Counters
     SelectObject(hdc, fontSmall_);
@@ -892,7 +1073,7 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
                    : (eng.stats.bagFull || eng.stats.resting || eng.stats.warMapLocked ? COL_LED_PAUSE
                    : (eng.stats.running ? COL_LED_ON : COL_TEXT_MUTED));
     SetTextColor(hdc, stCol);
-    RECT stRc = { 18, 82, rc.right - 18, 98 };
+    RECT stRc = { 22, 83, rc.right - 22, 99 };
     std::wstring stLine = L"สถานะ: " + eng.stats.statusText;
     DrawTextW(hdc, stLine.c_str(), -1, &stRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
@@ -902,29 +1083,37 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
     wchar_t cntLine[160];
     _snwprintf_s(cntLine, _countof(cntLine), _TRUNCATE, L"ฆ่า: %d  |  เก็บ: %d  |  เงิน+: %s  |  EXP+: %s",
         eng.stats.kills, eng.stats.lootCount, mShort.c_str(), eShort.c_str());
-    RECT cntRc = { 18, 102, rc.right - 18, 118 };
+    RECT cntRc = { 22, 102, rc.right - 22, 118 };
     DrawTextW(hdc, cntLine, -1, &cntRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-    // 5 Tabs (132..158)
+    // 5. 5-Tab Bar (132..158) - Classic N-Age khaki-olive tabs (proportional widths so Tab 5 has clean padding)
     const wchar_t* tabLabels[5] = { L"ล่ามอน", L"ปั๊มยา", L"บัพ/ตี้", L"เก็บของ", L"ป้องกัน/สถิติ" };
-    int totalW = rc.right - 20;
-    int tabW = totalW / 5;
+    const int tabEdges[6] = { 14, 86, 158, 230, 304, rc.right - 14 };
     for (int t = 0; t < 5; ++t) {
-        int left = 10 + t * tabW;
-        int right = (t == 4) ? (rc.right - 10) : (left + tabW - 2);
+        int left = tabEdges[t];
+        int right = (t == 4) ? tabEdges[5] : (tabEdges[t + 1] - 2);
         RECT trc = { left, 132, right, 158 };
         bool active = (t == activeTab_);
         DrawBevelButton(hdc, trc, tabLabels[t],
-            active ? RGB(38, 114, 130) : RGB(18, 44, 56),
-            active ? RGB(20, 62, 74)   : RGB(12, 28, 36),
-            active ? COL_BORDER_CYAN   : COL_BORDER_DIM,
-            active ? RGB(255, 255, 255) : COL_TEXT_MUTED, false);
+            active ? RGB(72, 70, 50)    : COL_BTN_OLIVE_T,
+            active ? COL_BG_CARD        : COL_BTN_OLIVE_B,
+            active ? COL_FRAME_HI       : COL_BORDER_DIM,
+            active ? RGB(255, 248, 224) : COL_TEXT_MUTED, false);
+        if (active) {
+            // Bright gold top accent bar on active tab
+            RECT topCap = { trc.left + 2, trc.top + 1, trc.right - 2, trc.top + 3 };
+            HBRUSH capBr = CreateSolidBrush(COL_FRAME_HI);
+            FillRect(hdc, &topCap, capBr);
+            DeleteObject(capBr);
+        }
     }
 
-    // Tab Content Frame (158..478)
-    RECT body = { 10, 158, rc.right - 10, PANEL_H - 72 };
+    // 6. Tab Content Frame (158..480)
+    RECT body = { 14, 158, rc.right - 14, PANEL_H - 76 };
     FillRect(hdc, &body, brushCard_);
-    DrawBorderRect(hdc, body, COL_BORDER_DIM);
+    DrawBorderRect(hdc, body, COL_BORDER_DARK);
+    RECT bodyIn = { body.left + 1, body.top + 1, body.right - 1, body.bottom - 1 };
+    DrawBorderRect(hdc, bodyIn, COL_BORDER_DIM);
 
     // Static section labels painted directly onto tab body
     SelectObject(hdc, fontMain_);
@@ -949,8 +1138,8 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
 
         HPEN sep = CreatePen(PS_SOLID, 1, COL_BORDER_DIM);
         HPEN oldP = static_cast<HPEN>(SelectObject(hdc, sep));
-        MoveToEx(hdc, 20, ty + 180, nullptr);
-        LineTo(hdc, rc.right - 20, ty + 180);
+        MoveToEx(hdc, 22, ty + 180, nullptr);
+        LineTo(hdc, rc.right - 22, ty + 180);
         SelectObject(hdc, oldP);
         DeleteObject(sep);
 
@@ -964,7 +1153,7 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
         DrawTextW(hdc, L"%", -1, &rp, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
         SelectObject(hdc, fontSmall_);
-        RECT note = { 20, ty + 258, 384, ty + 298 };
+        RECT note = { 20, ty + 258, 388, ty + 298 };
         DrawTextW(hdc, L"หมายเหตุ: วางยา HP/SP/STM ไว้ที่ช่องคีย์ลัด 1-4 ของเกม\nAuto-Rest จะหยุดล่าชั่วคราวเพื่อพักฟื้นจนกว่า HP/SP จะถึงเกณฑ์ที่ตั้งไว้", -1, &note, DT_LEFT | DT_WORDBREAK);
     } else if (activeTab_ == 2) {
         for (int i = 0; i < 3; ++i) {
@@ -975,8 +1164,8 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
 
         HPEN sep = CreatePen(PS_SOLID, 1, COL_BORDER_DIM);
         HPEN oldP = static_cast<HPEN>(SelectObject(hdc, sep));
-        MoveToEx(hdc, 20, ty + 174, nullptr);
-        LineTo(hdc, rc.right - 20, ty + 174);
+        MoveToEx(hdc, 22, ty + 174, nullptr);
+        LineTo(hdc, rc.right - 22, ty + 174);
         SelectObject(hdc, oldP);
         DeleteObject(sep);
 
@@ -989,24 +1178,24 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
     } else if (activeTab_ == 3) {
         RECT s1 = { 230, ty + 58, 290, ty + 78 };
         DrawTextW(hdc, L"ระยะ(m):", -1, &s1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-        RECT s2 = { 20, ty + 86, 384, ty + 104 };
+        RECT s2 = { 20, ty + 86, 388, ty + 104 };
         DrawTextW(hdc, L"กรองไอเท็มที่ต้องการเก็บ (ใส่ชื่อคั่นด้วย ,):", -1, &s2, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     } else if (activeTab_ == 4) {
-        RECT sc = { 18, ty + 170, rc.right - 18, ty + 302 };
+        RECT sc = { 20, ty + 170, rc.right - 20, ty + 302 };
         FillRect(hdc, &sc, brushEdit_);
-        DrawBorderRect(hdc, sc, COL_BORDER_DIM);
+        Draw3DBevelFrame(hdc, sc, COL_BORDER_DARK, COL_BORDER_DIM);
 
         SelectObject(hdc, fontBold_);
-        SetTextColor(hdc, COL_BORDER_CYAN);
-        RECT stTitle = { 26, ty + 174, rc.right - 26, ty + 192 };
+        SetTextColor(hdc, COL_TEXT_GOLD);
+        RECT stTitle = { 28, ty + 174, rc.right - 28, ty + 192 };
         DrawTextW(hdc, L"สรุปสถิติการฟาร์ม (Session Farm Tracker)", -1, &stTitle, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     }
 
-    // Bottom Hotkey Hint
+    // Bottom Hotkey & Drag Hint (inside recessed cavity above bottom frame)
     SelectObject(hdc, fontSmall_);
     SetTextColor(hdc, COL_TEXT_MUTED);
-    RECT hint = { 10, PANEL_H - 22, rc.right - 10, PANEL_H - 5 };
-    DrawTextW(hdc, L"F9: เปิด/ปิดบอท  |  Home: หน้าต่างบอท  |  คลิกขวาปุ่ม BOT เพื่อย้าย", -1, &hint, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    RECT hint = { 14, PANEL_H - 28, rc.right - 14, PANEL_H - 11 };
+    DrawTextW(hdc, L"F9: เปิด/ปิดบอท  |  Home: ซ่อน/แสดง  |  ลากแถบหัวเพื่อย้ายหน้าต่างอิสระ", -1, &hint, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     SelectObject(hdc, oldF);
 }
 
@@ -1033,6 +1222,14 @@ LRESULT CALLBACK BotUI::HudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_MOUSEACTIVATE:
         return MA_NOACTIVATE;
 
+    case WM_SETCURSOR: {
+        HCURSOR cur = self->hudDragging_
+            ? LoadCursorW(nullptr, IDC_SIZEALL)
+            : LoadCursorW(nullptr, IDC_HAND);
+        self->EnsureBotCursorVisible(cur);
+        return TRUE;
+    }
+
     case WM_MOUSEMOVE: {
         if (self->hudDragging_) {
             POINT pt;
@@ -1046,23 +1243,24 @@ LRESULT CALLBACK BotUI::HudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         }
         int x = LOWORD(lp);
-        int part = (x < 90) ? 1 : 2;
+        int part = (x < 94) ? 1 : 2;
         if (part != self->hudHoverPart_) {
             self->hudHoverPart_ = part;
             InvalidateRect(hwnd, nullptr, FALSE);
-            TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, hwnd, 0 };
-            TrackMouseEvent(&tme);
         }
+        TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, hwnd, 0 };
+        TrackMouseEvent(&tme);
         return 0;
     }
     case WM_MOUSELEAVE:
         self->hudHoverPart_ = 0;
         InvalidateRect(hwnd, nullptr, FALSE);
+        self->SyncCursorVisibility();
         return 0;
 
     case WM_LBUTTONDOWN: {
         int x = LOWORD(lp);
-        if (x < 90) {
+        if (x < 94) {
             GetBotEngine().Toggle();
             self->RefreshFromEngine();
         } else {
@@ -1080,13 +1278,18 @@ LRESULT CALLBACK BotUI::HudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         ClientToScreen(self->gameHwnd_, &tl);
         self->hudDragStartOffX_ = wr.left - tl.x;
         self->hudDragStartOffY_ = wr.top - tl.y;
+        self->EnsureBotCursorVisible(LoadCursorW(nullptr, IDC_SIZEALL));
         return 0;
     }
     case WM_RBUTTONUP:
+    case WM_CAPTURECHANGED:
         if (self->hudDragging_) {
             self->hudDragging_ = false;
-            ReleaseCapture();
+            if (msg == WM_RBUTTONUP && GetCapture() == hwnd) {
+                ReleaseCapture();
+            }
             GetBotEngine().SaveConfig();
+            self->SyncCursorVisibility();
         }
         return 0;
     }
@@ -1115,6 +1318,56 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     }
     case WM_ERASEBKGND:
         return 1;
+
+    case WM_SETCURSOR: {
+        HWND target = reinterpret_cast<HWND>(wp);
+        HCURSOR cur = LoadCursorW(nullptr, IDC_ARROW);
+        if (self->panelDragging_) {
+            cur = LoadCursorW(nullptr, IDC_SIZEALL);
+        } else if (target == hwnd) {
+            POINT pt = {};
+            GetCursorPos(&pt);
+            ScreenToClient(hwnd, &pt);
+            RECT rc = {};
+            GetClientRect(hwnd, &rc);
+            if ((pt.y >= 6 && pt.y <= 30 && pt.x >= rc.right - 38 && pt.x <= rc.right - 12) ||
+                (pt.y >= 132 && pt.y <= 158 && pt.x >= 14 && pt.x <= rc.right - 14)) {
+                cur = LoadCursorW(nullptr, IDC_HAND);
+            } else if (pt.y >= 0 && pt.y <= 34) {
+                cur = LoadCursorW(nullptr, IDC_SIZEALL);
+            }
+        } else if (target && IsWindow(target)) {
+            wchar_t cls[32] = {};
+            GetClassNameW(target, cls, 31);
+            if (_wcsicmp(cls, L"Edit") == 0) {
+                cur = LoadCursorW(nullptr, IDC_IBEAM);
+            } else if (_wcsicmp(cls, L"Button") == 0 || _wcsicmp(cls, L"ComboBox") == 0) {
+                cur = LoadCursorW(nullptr, IDC_HAND);
+            }
+        }
+        self->EnsureBotCursorVisible(cur);
+        return TRUE;
+    }
+
+    case WM_MOUSEMOVE: {
+        if (self->panelDragging_) {
+            POINT pt = {};
+            GetCursorPos(&pt);
+            int newX = self->panelDragStartWinX_ + (pt.x - self->panelDragStartScreen_.x);
+            int newY = self->panelDragStartWinY_ + (pt.y - self->panelDragStartScreen_.y);
+            self->ClampPanelToVirtualScreen(newX, newY);
+            SetWindowPos(hwnd, nullptr, newX, newY, 0, 0,
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            return 0;
+        }
+        TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, hwnd, 0 };
+        TrackMouseEvent(&tme);
+        return 0;
+    }
+
+    case WM_MOUSELEAVE:
+        self->SyncCursorVisibility();
+        return 0;
 
     case WM_CTLCOLORSTATIC:
     case WM_CTLCOLORBTN: {
@@ -1145,8 +1398,8 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
                 running ? L"หยุดบอท (F9)" : L"เริ่มบอท (F9)",
                 running ? COL_BTN_STOP_T : COL_BTN_START_T,
                 running ? COL_BTN_STOP_B : COL_BTN_START_B,
-                running ? RGB(255, 110, 110) : RGB(255, 198, 102),
-                RGB(255, 255, 255), pressed);
+                running ? RGB(232, 138, 122) : COL_FRAME_HI,
+                RGB(255, 252, 240), pressed);
             return TRUE;
         }
         if (dis->CtlID == ID_BTN_SAVE || dis->CtlID == ID_BTN_SET_ANCHOR ||
@@ -1155,9 +1408,9 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             dis->CtlID == ID_BTN_RESET_STATS) {
             wchar_t txt[64] = {};
             GetWindowTextW(dis->hwndItem, txt, 63);
-            COLORREF top = (dis->CtlID == ID_BTN_PRESET_FULL) ? RGB(28, 112, 92) : COL_BTN_TEAL_T;
-            COLORREF bot = (dis->CtlID == ID_BTN_PRESET_FULL) ? RGB(16, 62, 52)  : COL_BTN_TEAL_B;
-            self->DrawBevelButton(dis->hDC, dis->rcItem, txt, top, bot, COL_BORDER_CYAN, COL_TEXT_MAIN, pressed);
+            COLORREF top = (dis->CtlID == ID_BTN_PRESET_FULL) ? COL_BTN_GREEN_T : COL_BTN_OLIVE_T;
+            COLORREF bot = (dis->CtlID == ID_BTN_PRESET_FULL) ? COL_BTN_GREEN_B : COL_BTN_OLIVE_B;
+            self->DrawBevelButton(dis->hDC, dis->rcItem, txt, top, bot, COL_BORDER_GOLD, COL_TEXT_MAIN, pressed);
             return TRUE;
         }
         break;
@@ -1170,24 +1423,52 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         GetClientRect(hwnd, &rc);
 
         // Close [X] button
-        if (y >= 4 && y <= 28 && x >= rc.right - 30 && x <= rc.right - 6) {
+        if (y >= 6 && y <= 30 && x >= rc.right - 38 && x <= rc.right - 12) {
             self->TogglePanel();
             return 0;
         }
-        // Drag titlebar
-        if (y >= 0 && y <= 30) {
-            ReleaseCapture();
-            SendMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
-            return 0;
-        }
-        // 5-Tab Bar (y 132..158)
-        if (y >= 132 && y <= 158 && x >= 10 && x <= rc.right - 10) {
-            int tabW = (rc.right - 20) / 5;
-            int idx = (x - 10) / tabW;
-            if (idx >= 0 && idx < 5) {
-                self->SwitchTab(idx);
+        // 5-Tab Bar (y 132..158) - matches proportional tabEdges in PaintPanel
+        if (y >= 132 && y <= 158 && x >= 14 && x <= rc.right - 14) {
+            const int tabEdges[6] = { 14, 86, 158, 230, 304, rc.right - 14 };
+            for (int idx = 0; idx < 5; ++idx) {
+                if (x >= tabEdges[idx] && x < tabEdges[idx + 1]) {
+                    self->SwitchTab(idx);
+                    break;
+                }
             }
             return 0;
+        }
+        // Drag panel freely from titlebar OR any empty non-control area
+        self->panelDragging_ = true;
+        SetCapture(hwnd);
+        GetCursorPos(&self->panelDragStartScreen_);
+        RECT wr = {};
+        GetWindowRect(hwnd, &wr);
+        self->panelDragStartWinX_ = wr.left;
+        self->panelDragStartWinY_ = wr.top;
+        self->EnsureBotCursorVisible(LoadCursorW(nullptr, IDC_SIZEALL));
+        return 0;
+    }
+
+    case WM_LBUTTONUP:
+    case WM_CAPTURECHANGED: {
+        if (self->panelDragging_) {
+            self->panelDragging_ = false;
+            if (msg == WM_LBUTTONUP && GetCapture() == hwnd) {
+                ReleaseCapture();
+            }
+            RECT wr = {};
+            GetWindowRect(hwnd, &wr);
+            POINT tl = { 0, 0 };
+            if (self->gameHwnd_ && IsWindow(self->gameHwnd_)) {
+                ClientToScreen(self->gameHwnd_, &tl);
+            }
+            auto& cfg = GetBotEngine().config;
+            cfg.panelPosSaved = true;
+            cfg.panelOffsetX = wr.left - tl.x;
+            cfg.panelOffsetY = wr.top - tl.y;
+            GetBotEngine().SaveConfig();
+            self->SyncCursorVisibility();
         }
         return 0;
     }

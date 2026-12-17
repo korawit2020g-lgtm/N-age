@@ -168,8 +168,11 @@ void BotConfig::Load(const std::string& charName) {
     pvpStopOnSuddenDmg     = ReadIniInt(path, "Safety", "PvpStopOnDmg", 0) != 0;
     blockWarMap            = ReadIniInt(path, "Safety", "BlockWarMap", 1) != 0;
 
-    hudOffsetX  = ReadIniInt(path, "UI", "HudOffsetX", -1);
-    hudOffsetY  = ReadIniInt(path, "UI", "HudOffsetY", -1);
+    hudOffsetX    = ReadIniInt(path, "UI", "HudOffsetX", -1);
+    hudOffsetY    = ReadIniInt(path, "UI", "HudOffsetY", -1);
+    panelPosSaved = ReadIniInt(path, "UI", "PanelPosSaved", 0) != 0;
+    panelOffsetX  = ReadIniInt(path, "UI", "PanelOffsetX", 0);
+    panelOffsetY  = ReadIniInt(path, "UI", "PanelOffsetY", 0);
 
     // Clamp all numeric bounds (both lower and upper)
     if (anchorRadius < 5.0f) anchorRadius = 5.0f;
@@ -262,6 +265,9 @@ void BotConfig::Save(const std::string& charName) const {
 
     WriteIniInt(path, "UI", "HudOffsetX", hudOffsetX);
     WriteIniInt(path, "UI", "HudOffsetY", hudOffsetY);
+    WriteIniInt(path, "UI", "PanelPosSaved", panelPosSaved ? 1 : 0);
+    WriteIniInt(path, "UI", "PanelOffsetX", panelOffsetX);
+    WriteIniInt(path, "UI", "PanelOffsetY", panelOffsetY);
 }
 
 } // namespace nage

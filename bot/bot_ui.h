@@ -34,6 +34,11 @@ private:
     void RefreshLiveReadout();
     void RefreshQuickSlotCombos();
     void UpdateHudPosition();
+    bool IsWindowOwnedByBotUi(HWND h) const;
+    void EnsureBotCursorVisible(HCURSOR cur);
+    void RestoreGameCursor();
+    void SyncCursorVisibility();
+    void ClampPanelToVirtualScreen(int& x, int& y) const;
     void PaintHud(HDC hdc, const RECT& rc);
     void PaintPanel(HDC hdc, const RECT& rc);
     void DrawBevelButton(HDC hdc, const RECT& rc, const wchar_t* text, COLORREF topCol, COLORREF botCol, COLORREF borderCol, COLORREF textCol, bool pressed);
@@ -49,6 +54,11 @@ private:
     POINT hudDragStartScreen_ = {};
     int hudDragStartOffX_ = 0;
     int hudDragStartOffY_ = 0;
+    bool panelDragging_ = false;
+    POINT panelDragStartScreen_ = {};
+    int panelDragStartWinX_ = 0;
+    int panelDragStartWinY_ = 0;
+    int cursorShowBoost_ = 0;
     bool syncingControls_ = false;
 
     // Fonts & Brushes
