@@ -1,18 +1,38 @@
 {
-    "version":  "2026.12.17.1256",
-    "generatedUtc":  "2026-12-17T05:56:01.0187963Z",
-    "fileCount":  2,
-    "totalBytes":  462336,
+    "version":  "2026.12.17.1458",
+    "generatedUtc":  "2026-12-17T07:58:04.6755489Z",
+    "fileCount":  5,
+    "totalBytes":  349605404,
     "files":  [
                   {
                       "path":  "ijl11.dll",
-                      "size":  282112,
-                      "sha256":  "E97DA6C8A2C9C7F20A0521A9CE99FD1A83D0070DB75D642F83212095E82450CB"
+                      "sha256":  "315746b75ae880da105fdf1b25dfa78f5f61f54124b5d1fb91a606756a07bd3b",
+                      "size":  300032,
+                      "url":  "/patch/files/ijl11.dll"
                   },
                   {
                       "path":  "ijl11_orig.dll",
+                      "sha256":  "5a0b1c4e5d91fd67a1ad23e5ce869899b79a7282cb6e5533dc5c074eb59306ec",
                       "size":  180224,
-                      "sha256":  "5A0B1C4E5D91FD67A1AD23E5CE869899B79A7282CB6E5533DC5C074EB59306EC"
+                      "url":  "/patch/files/ijl11_orig.dll"
+                  },
+                  {
+                      "path":  "Nage9-Launcher.exe",
+                      "sha256":  "e9dcf3f73712e7f8e0126e8e0bb9381bcb69854353340f4425154b3dbe494e84",
+                      "size":  116869292,
+                      "url":  "/patch/files/Nage9-Launcher.exe"
+                  },
+                  {
+                      "path":  "Nage9-Offline-Shop.exe",
+                      "sha256":  "481994e4558fb4f82ff019a4c2dd0cee5f08cf4956a021d5be0736395ed59cc7",
+                      "size":  116156612,
+                      "url":  "/patch/files/Nage9-Offline-Shop.exe"
+                  },
+                  {
+                      "path":  "Nage9-Register.exe",
+                      "sha256":  "e732c19683e15040197cd44444b00c4eba60d15abff9f4c6f814467de58f1903",
+                      "size":  116099244,
+                      "url":  "/patch/files/Nage9-Register.exe"
                   }
               ]
 }
