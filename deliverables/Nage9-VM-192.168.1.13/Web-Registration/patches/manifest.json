@@ -1,7 +1,7 @@
 {
-    "version":  "2026.12.17.2342",
-    "generatedUtc":  "2026-12-17T16:42:46Z",
-    "notes":  "v2.4.1 fix: instant Item_to_Game SCOPE_IDENTITY, hide Inv Shop tab while Shop open, raw CP874 BossQuest",
+    "version":  "2026.12.17.2356",
+    "generatedUtc":  "2026-12-17T16:56:32Z",
+    "notes":  "v2.4.1: Open native Mileage Gift Box (0x2A3B) directly from Shop for instant 100% native item pickup into Inventory",
     "files":  [
                   {
                       "path":  "chatact.msg",
@@ -11,8 +11,8 @@
                   },
                   {
                       "path":  "ijl11.dll",
-                      "size":  497664,
-                      "sha256":  "f806621cd82b44b9be03c49832a1df755f7faa4964dca100f9c437807da02793",
+                      "size":  488448,
+                      "sha256":  "89c27d838a533cf0f363947d34883238af0d778e7d6c4ddaab7c716726ef3354",
                       "url":  "/patches/files/ijl11.dll"
                   },
                   {

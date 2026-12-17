@@ -250,8 +250,8 @@ struct MileageClaimItem {
 
 void SyncStackableItemMaxCount();
 bool ReadInventoryBoxAnchor(int& outBox0Left, int& outBox0Top, int& outBox0Height);
-void QueueMileageClaims(const std::vector<MileageClaimItem>& items);
-bool ProcessPendingMileageClaims(int& outSentDelta, int& outFullDelta, int& outRemaining);
+void QueueOpenNativeMileageBox();
+bool ProcessPendingMileageBoxOpen();
 void RequestNativeMileageList();
 
 void BotLog(const char* fmt, ...);

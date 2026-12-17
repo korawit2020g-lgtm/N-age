@@ -1259,58 +1259,8 @@ void SyncStackableItemMaxCount() {
 namespace {
 
 std::mutex g_mileageMtx;
-std::vector<MileageClaimItem> g_mileageQueue;
-DWORD g_lastMileageSendTick = 0;
-DWORD g_invSlotReservedUntil[18] = {};
-DWORD g_boxSlotReservedUntil[12] = {};
-constexpr DWORD MILEAGE_SEND_INTERVAL_MS = 260;
-constexpr DWORD MILEAGE_SLOT_RESERVE_MS  = 2200;
-
-// Exact 18-slot main inventory mapping from N-Age-Play.exe @ 0x004D0609
-static const int kMainInvSlotTable[18] = {
-    9, 10, 11, 12, 13, 14,
-    17, 18, 19, 20, 21, 22,
-    25, 26, 27, 28, 29, 30
-};
-
-int FindFreeMainInvSlot(DWORD now) {
-    uintptr_t slotArr = 0;
-    if (!SafeRead<uintptr_t>(addr::INV_MGR + 0x4A8, slotArr) || slotArr < 0x10000) return -1;
-    for (int i = 0; i < 18; ++i) {
-        if (g_invSlotReservedUntil[i] != 0 && static_cast<int>(g_invSlotReservedUntil[i] - now) > 0) continue;
-        int occupied = 1;
-        uintptr_t entry = slotArr + static_cast<uintptr_t>(kMainInvSlotTable[i]) * 0x160;
-        if (SafeRead<int>(entry + 0x84, occupied) && occupied == 0) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-int FindFreeBoxSlot(DWORD now) {
-    uintptr_t boxArr = 0;
-    if (!SafeRead<uintptr_t>(addr::INV_BOX_MGR + 0x910, boxArr) || boxArr < 0x10000) return -1;
-    for (int i = 0; i < 12; ++i) {
-        if (g_boxSlotReservedUntil[i] != 0 && static_cast<int>(g_boxSlotReservedUntil[i] - now) > 0) continue;
-        int occupied = 1;
-        uintptr_t entry = boxArr + static_cast<uintptr_t>(i) * 0x160;
-        if (SafeRead<int>(entry + 0x84, occupied) && occupied == 0) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-bool CallSendDetachMileage(uint16_t itemId, uint32_t idx, uint8_t invenType, uint8_t slotIndex) {
-    using FnDetach = void(__cdecl*)(uint16_t, uint32_t, uint8_t, uint8_t);
-    auto fn = reinterpret_cast<FnDetach>(addr::FN_SEND_DETACH_MILEAGE);
-    __try {
-        fn(itemId, idx, invenType, slotIndex);
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        return false;
-    }
-}
+bool g_openMileageBoxPending = false;
+DWORD g_lastMileageOpenTick = 0;
 
 bool CallSendMileageList() {
     using FnList = void(__cdecl*)();
@@ -1325,78 +1275,29 @@ bool CallSendMileageList() {
 
 } // namespace
 
-void QueueMileageClaims(const std::vector<MileageClaimItem>& items) {
-    if (items.empty()) return;
+void QueueOpenNativeMileageBox() {
     std::lock_guard<std::mutex> lk(g_mileageMtx);
-    for (const auto& it : items) {
-        if (it.idx == 0 || it.itemId == 0) continue;
-        bool dup = false;
-        for (const auto& ex : g_mileageQueue) {
-            if (ex.idx == it.idx) { dup = true; break; }
-        }
-        if (!dup) g_mileageQueue.push_back(it);
-    }
+    g_openMileageBoxPending = true;
 }
 
-bool ProcessPendingMileageClaims(int& outSentDelta, int& outFullDelta, int& outRemaining) {
-    outSentDelta = 0;
-    outFullDelta = 0;
-    outRemaining = 0;
-
+bool ProcessPendingMileageBoxOpen() {
     if (!IsClientSupported() || !IsInWorld()) return false;
-
-    DWORD now = GetTickCount();
-    MileageClaimItem nextItem = {};
     {
         std::lock_guard<std::mutex> lk(g_mileageMtx);
-        outRemaining = static_cast<int>(g_mileageQueue.size());
-        if (g_mileageQueue.empty()) return false;
-        if (g_lastMileageSendTick != 0 && (now - g_lastMileageSendTick) < MILEAGE_SEND_INTERVAL_MS) {
-            return false;
-        }
-        nextItem = g_mileageQueue.front();
+        if (!g_openMileageBoxPending) return false;
+        DWORD now = GetTickCount();
+        if (g_lastMileageOpenTick != 0 && (now - g_lastMileageOpenTick) < 400) return false;
+        g_openMileageBoxPending = false;
+        g_lastMileageOpenTick = now;
     }
-
-    // Do not send while client lock/busy flag is active
-    uint8_t lockFlag = 0;
-    if (SafeRead<uint8_t>(addr::CHAT_OR_LOCK_FLAG, lockFlag) && lockFlag != 0) {
-        return false;
-    }
-
-    int freeSlot = nextItem.isBox ? FindFreeBoxSlot(now) : FindFreeMainInvSlot(now);
-    if (freeSlot < 0) {
-        // Bag or Box bay is full -> drop remaining queued items from auto-retry; they remain safely in Item_to_Game
-        std::lock_guard<std::mutex> lk(g_mileageMtx);
-        outFullDelta = static_cast<int>(g_mileageQueue.size());
-        g_mileageQueue.clear();
-        outRemaining = 0;
-        BotLog("Mileage claim paused: %s full (dropped %d queued auto-claims; still safe in Item_to_Game)",
-            nextItem.isBox ? "box bay" : "inventory", outFullDelta);
-        return true;
-    }
-
-    uint8_t invenType = nextItem.isBox ? 3 : 2;
-    if (CallSendDetachMileage(nextItem.itemId, nextItem.idx, invenType, static_cast<uint8_t>(freeSlot))) {
-        if (nextItem.isBox) g_boxSlotReservedUntil[freeSlot] = now + MILEAGE_SLOT_RESERVE_MS;
-        else g_invSlotReservedUntil[freeSlot] = now + MILEAGE_SLOT_RESERVE_MS;
-        g_lastMileageSendTick = now;
-
-        std::lock_guard<std::mutex> lk(g_mileageMtx);
-        if (!g_mileageQueue.empty() && g_mileageQueue.front().idx == nextItem.idx) {
-            g_mileageQueue.erase(g_mileageQueue.begin());
-        }
-        outSentDelta = 1;
-        outRemaining = static_cast<int>(g_mileageQueue.size());
-        BotLog("Mileage instant claim sent: idx=%u itemId=%u type=%u slot=%d (rem=%d)",
-            nextItem.idx, nextItem.itemId, invenType, freeSlot, outRemaining);
-        return true;
-    }
-    return false;
+    bool ok = CallSendMileageList();
+    BotLog("Native Mileage Box open request (0x2A3B @ 0x%08X): %s",
+        addr::FN_SEND_MILEAGE_LIST, ok ? "SENT" : "FAILED");
+    return ok;
 }
 
 void RequestNativeMileageList() {
-    if (!IsClientSupported() || !IsInWorld()) return;
-    CallSendMileageList();
+    QueueOpenNativeMileageBox();
 }
 
 } // namespace nage

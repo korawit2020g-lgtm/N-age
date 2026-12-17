@@ -1165,29 +1165,10 @@ void ShopUI::OnTimerTick() {
     UpdateShopBtnPosition();
     UpdateInvTabPosition();
 
-    int sentDelta = 0, fullDelta = 0, rem = 0;
-    if (ProcessPendingMileageClaims(sentDelta, fullDelta, rem)) {
-        bool changedStatus = false;
-        if (sentDelta > 0) {
-            mileageClaimSentTotal_ += sentDelta;
-            std::lock_guard<std::mutex> lk(g_shop.mtx);
-            if (rem == 0) {
-                g_shop.statusText = L"รับไอเท็มเข้ากระเป๋าเรียบร้อยแล้ว (" + std::to_wstring(mileageClaimSentTotal_) + L" ชิ้น) เปิดช่อง I ดูได้เลย!";
-                mileageClaimSentTotal_ = 0;
-            } else {
-                g_shop.statusText = L"กำลังรับไอเท็มเข้ากระเป๋า... (" + std::to_wstring(mileageClaimSentTotal_) + L" ชิ้น, เหลือ " + std::to_wstring(rem) + L")";
-            }
-            g_shop.statusIsError = false;
-            changedStatus = true;
-        } else if (fullDelta > 0) {
-            mileageClaimSentTotal_ = 0;
-            std::lock_guard<std::mutex> lk(g_shop.mtx);
-            g_shop.statusText = L"กระเป๋า/ช่องกล่องเต็ม! เคลียร์ช่องว่างแล้วกด 'ดึงของค้างเข้าตัว' (ยังค้าง " + std::to_wstring(fullDelta) + L" ชิ้น)";
-            g_shop.statusIsError = true;
-            changedStatus = true;
-        }
-        if (changedStatus && shopHwnd_ && IsWindow(shopHwnd_)) {
-            InvalidateRect(shopHwnd_, nullptr, FALSE);
+    if (ProcessPendingMileageBoxOpen()) {
+        // Hide our overlay so the native in-game Mileage Gift Box is clearly visible and clickable
+        if (visible_) {
+            SetVisible(false);
         }
     }
 
@@ -1467,7 +1448,7 @@ void ShopUI::StartDeliver(long long inboxId, int charPropId) {
 
     std::thread([tok, body, target, activeCharName]() {
         HttpResp r = HttpRequest(L"POST", L"/api/ingame-shop/deliver", body, tok);
-        std::vector<MileageClaimItem> claimsToRun;
+        bool openNativeBox = false;
         {
             std::lock_guard<std::mutex> lk(g_shop.mtx);
             g_shop.loading = false;
@@ -1484,10 +1465,10 @@ void ShopUI::StartDeliver(long long inboxId, int charPropId) {
                 if (mode == "online_instant" && !rows.empty()) {
                     bool isSameOnlineChar = !activeCharName.empty() && _wcsicmp(activeCharName.c_str(), targetChar.c_str()) == 0;
                     if (isSameOnlineChar) {
-                        claimsToRun = std::move(rows);
-                        g_shop.statusText = L"กำลังดึงไอเท็ม " + std::to_wstring(claimsToRun.size()) + L" ชิ้นเข้ากระเป๋าทันที...";
+                        openNativeBox = true;
+                        g_shop.statusText = L"ส่งเข้ากล่องรับของเกมแล้ว (" + std::to_wstring(rows.size()) + L" ชิ้น) กำลังเปิดหน้าต่างรับของ...";
                     } else {
-                        g_shop.statusText = L"ส่งเข้ากล่องรับของ " + targetChar + L" แล้ว! สลับตัวนั้นแล้วกด 'ดึงของค้างเข้าตัว'";
+                        g_shop.statusText = L"ส่งเข้ากล่องรับของ " + targetChar + L" แล้ว! สลับตัวนั้นแล้วกด 'เปิดกล่องรับของ'";
                     }
                 } else {
                     std::wstring msg = Utf8ToWide(root.getStr("message"));
@@ -1500,81 +1481,28 @@ void ShopUI::StartDeliver(long long inboxId, int charPropId) {
                 g_shop.statusIsError = true;
             }
         }
-        if (!claimsToRun.empty()) {
-            QueueMileageClaims(claimsToRun);
+        if (openNativeBox) {
+            QueueOpenNativeMileageBox();
         }
         PostShopRefresh(target);
         GetShopUI().StartFetchMe();
     }).detach();
 }
 
-void ShopUI::StartPullPendingMileage(int charPropId) {
-    HWND target = shopHwnd_;
-    std::string tok;
+void ShopUI::StartPullPendingMileage(int /*charPropId*/) {
     if (!IsInWorld()) {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
-        g_shop.statusText = L"กรุณาเข้าตัวละครในเกมก่อนกดดึงของค้างเข้าตัว";
+        g_shop.statusText = L"กรุณาเข้าตัวละครในเกมก่อนกดเปิดกล่องรับของ";
         g_shop.statusIsError = true;
-        InvalidateRect(target, nullptr, FALSE);
+        InvalidateRect(shopHwnd_, nullptr, FALSE);
         return;
     }
-    std::wstring activeCharName = AnsiToWideCP874(ReadPlayerState().name);
-    int matchedCharId = charPropId;
     {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
-        tok = g_shop.sessionToken;
-        for (const auto& c : g_shop.characters) {
-            if (!activeCharName.empty() && _wcsicmp(c.charName.c_str(), activeCharName.c_str()) == 0) {
-                matchedCharId = c.charPropId;
-                break;
-            }
-        }
-        g_shop.loading = true;
-        g_shop.statusText = L"กำลังตรวจสอบของค้างรับในกล่องออนไลน์...";
+        g_shop.statusText = L"กำลังเปิดหน้าต่างกล่องรับของในเกม...";
         g_shop.statusIsError = false;
     }
-    if (tok.empty() || matchedCharId <= 0) {
-        std::lock_guard<std::mutex> lk(g_shop.mtx);
-        g_shop.loading = false;
-        g_shop.statusText = L"กรุณาเข้าสู่ระบบร้านค้าก่อน";
-        g_shop.statusIsError = true;
-        InvalidateRect(target, nullptr, FALSE);
-        return;
-    }
-    InvalidateRect(target, nullptr, FALSE);
-    std::wstring path = L"/api/ingame-shop/pending-mileage?charPropId=" + std::to_wstring(matchedCharId);
-
-    std::thread([tok, path, target]() {
-        HttpResp r = HttpRequest(L"GET", path, "", tok);
-        std::vector<MileageClaimItem> claimsToRun;
-        {
-            std::lock_guard<std::mutex> lk(g_shop.mtx);
-            g_shop.loading = false;
-            std::string s(r.body.begin(), r.body.end());
-            JVal root;
-            bool parsed = JsonParser(s).Parse(root);
-            if (!r.err.empty()) {
-                g_shop.statusText = r.err;
-                g_shop.statusIsError = true;
-            } else if (r.status == 200 && parsed) {
-                claimsToRun = ParseMileageRows(root.get("rows"));
-                if (claimsToRun.empty()) {
-                    g_shop.statusText = L"ไม่มีไอเท็มค้างรับในกล่องออนไลน์ของตัวละครนี้";
-                } else {
-                    g_shop.statusText = L"พบของค้าง " + std::to_wstring(claimsToRun.size()) + L" ชิ้น กำลังดึงเข้ากระเป๋าทันที...";
-                }
-                g_shop.statusIsError = false;
-            } else {
-                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : L"ตรวจสอบของค้างไม่สำเร็จ";
-                g_shop.statusText = msg.empty() ? L"ตรวจสอบของค้างไม่สำเร็จ" : msg;
-                g_shop.statusIsError = true;
-            }
-        }
-        if (!claimsToRun.empty()) {
-            QueueMileageClaims(claimsToRun);
-        }
-        PostShopRefresh(target);
-    }).detach();
+    QueueOpenNativeMileageBox();
 }
 
 int ShopUI::GetMaxScroll() const {
@@ -1731,7 +1659,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
             DrawTextW(mem, L"รับเข้าตัว:", -1, &chLbl, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             SelectObject(mem, oldF);
 
-            DrawButton(mem, GetInboxPullBtnRect(), L"ดึงของค้างเข้าตัว", fontSmall_,
+            DrawButton(mem, GetInboxPullBtnRect(), L"เปิดกล่องรับของเกม", fontBold_,
                 hoverPullBtn_ ? RGB(232, 170, 62) : COL_BTN_GOLD_T,
                 hoverPullBtn_ ? RGB(160, 102, 22) : COL_BTN_GOLD_B,
                 COL_BORDER_GOLD, RGB(255, 250, 232));
