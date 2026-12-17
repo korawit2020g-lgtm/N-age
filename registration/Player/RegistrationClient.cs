@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Net.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -109,7 +110,7 @@ internal sealed class RegistrationClient : IDisposable
             using var csrf = await ReadJson(csrfResponse, cancellationToken);
             if (!csrfResponse.IsSuccessStatusCode) throw Failure(csrfResponse.StatusCode, csrf.RootElement);
             string? token = StringValue(csrf.RootElement, "token", 8192);
-            if (string.IsNullOrWhiteSpace(token) || token.Any(char.IsControl))
+            if (string.IsNullOrWhiteSpace(token) || token.Any(c => c < 0x21 || c > 0x7E))
                 throw new RegistrationException("รับแบบฟอร์มสมัครสมาชิกไม่สำเร็จ กรุณาลองใหม่");
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(endpoint, "/api/register"));
             request.Headers.Add("Origin", endpoint.GetLeftPart(UriPartial.Authority));
@@ -118,7 +119,11 @@ internal sealed class RegistrationClient : IDisposable
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
             using var body = await ReadJson(response, cancellationToken);
             if (!response.IsSuccessStatusCode) throw Failure(response.StatusCode, body.RootElement);
-            return StringValue(body.RootElement, "message", 1200) ?? "สมัครสำเร็จ ใช้บัญชีและรหัสผ่านที่ตั้งไว้เข้าเกมได้เลย";
+            string? rawMessage = StringValue(body.RootElement, "message", 1200);
+            string cleanMessage = rawMessage is null ? "" : SanitizeDisplayMessage(rawMessage);
+            return string.IsNullOrWhiteSpace(cleanMessage)
+                ? "สมัครสำเร็จ ใช้บัญชีและรหัสผ่านที่ตั้งไว้เข้าเกมได้เลย"
+                : cleanMessage;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         { throw new RegistrationException("เซิร์ฟเวอร์ใช้เวลาตอบนานเกินไป กรุณาลองใหม่ภายหลัง"); }
@@ -152,6 +157,19 @@ internal sealed class RegistrationClient : IDisposable
         { throw Failure(response.StatusCode, default); }
     }
 
+    internal static string SanitizeDisplayMessage(string raw)
+    {
+        var sb = new StringBuilder(raw.Length);
+        foreach (char c in raw)
+        {
+            if (char.IsControl(c)) continue;
+            if (c is (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069') or '\u200E' or '\u200F')
+                continue;
+            sb.Append(c);
+        }
+        return sb.ToString().Trim();
+    }
+
     private static string? StringValue(JsonElement root, string property, int maxLength) =>
         root.ValueKind == JsonValueKind.Object && root.TryGetProperty(property, out var value) &&
         value.ValueKind == JsonValueKind.String && value.GetString() is string text && text.Length <= maxLength ? text : null;
@@ -165,8 +183,9 @@ internal sealed class RegistrationClient : IDisposable
             HttpStatusCode.Forbidden => "แบบฟอร์มสมัครสมาชิกไม่ผ่านการตรวจสอบ กรุณาปิดแล้วเปิดใหม่",
             _ => "สมัครสมาชิกไม่สำเร็จ กรุณาลองใหม่หรือติดต่อผู้ดูแล"
         };
-        string? error = StringValue(body, "error", 1200);
-        return new RegistrationException(string.IsNullOrWhiteSpace(error) ? fallback : error);
+        string? rawError = StringValue(body, "error", 1200);
+        string cleanError = rawError is null ? "" : SanitizeDisplayMessage(rawError);
+        return new RegistrationException(string.IsNullOrWhiteSpace(cleanError) ? fallback : cleanError);
     }
 
     public void Dispose() => client.Dispose();

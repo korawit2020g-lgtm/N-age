@@ -12,12 +12,15 @@ BEGIN
   MinTopupBaht int NOT NULL DEFAULT(50) CHECK(MinTopupBaht BETWEEN 1 AND 100000),
   SlipVerifyMode varchar(20) NOT NULL DEFAULT('manual') CHECK(SlipVerifyMode IN('manual','slipok','easyslip','webhook')),
   SlipVerifyEndpoint nvarchar(256) NOT NULL DEFAULT(N''),
-  SlipVerifyApiKey nvarchar(256) NOT NULL DEFAULT(N''),
+  SlipVerifyApiKey nvarchar(1024) NOT NULL DEFAULT(N''),
   PromoSeasonName nvarchar(100) NOT NULL DEFAULT(N'Season 1 — โปรโมชั่นเติมเงินสะสม'),
   UpdatedUtc datetime NOT NULL DEFAULT(GETUTCDATE())
  );
  INSERT dbo.ShopSettings(Id) VALUES(1);
 END;
+
+IF EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID('dbo.ShopSettings') AND name='SlipVerifyApiKey' AND max_length > 0 AND max_length < 2048)
+ ALTER TABLE dbo.ShopSettings ALTER COLUMN SlipVerifyApiKey nvarchar(1024) NOT NULL;
 
 IF OBJECT_ID('dbo.PlayerWallets','U') IS NULL
 BEGIN
@@ -27,7 +30,21 @@ BEGIN
   PointsBalance int NOT NULL DEFAULT(0) CHECK(PointsBalance>=0),
   TotalTopupBaht int NOT NULL DEFAULT(0) CHECK(TotalTopupBaht>=0),
   SeasonTopupBaht int NOT NULL DEFAULT(0) CHECK(SeasonTopupBaht>=0),
+  SessionStamp nvarchar(64) NOT NULL DEFAULT(N''),
   UpdatedUtc datetime NOT NULL DEFAULT(GETUTCDATE())
+ );
+END;
+
+IF COL_LENGTH('dbo.PlayerWallets','SessionStamp') IS NULL
+ ALTER TABLE dbo.PlayerWallets ADD SessionStamp nvarchar(64) NOT NULL CONSTRAINT DF_PlayerWallets_SessionStamp DEFAULT(N'');
+
+IF OBJECT_ID('dbo.PlayerAuthState','U') IS NULL
+BEGIN
+ CREATE TABLE dbo.PlayerAuthState(
+  MemberId nvarchar(32) NOT NULL PRIMARY KEY,
+  FailedAttempts int NOT NULL DEFAULT(0),
+  LockedUntilUtc datetime2 NULL,
+  SessionStamp nvarchar(64) NOT NULL DEFAULT(N'')
  );
 END;
 
@@ -53,6 +70,11 @@ BEGIN
  CREATE INDEX IX_TopupOrders_Status ON dbo.TopupOrders(Status,CreatedUtc DESC);
  CREATE INDEX IX_TopupOrders_SlipSha ON dbo.TopupOrders(SlipSha256);
 END;
+
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.TopupOrders') AND name='UX_TopupOrders_ActiveRef')
+ CREATE UNIQUE INDEX UX_TopupOrders_ActiveRef ON dbo.TopupOrders(TransferRef) WHERE TransferRef IS NOT NULL AND Status IN('pending','approved');
+IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.TopupOrders') AND name='UX_TopupOrders_ActiveSha')
+ CREATE UNIQUE INDEX UX_TopupOrders_ActiveSha ON dbo.TopupOrders(SlipSha256) WHERE SlipSha256 IS NOT NULL AND Status IN('pending','approved');
 
 IF OBJECT_ID('dbo.PointLedger','U') IS NULL
 BEGIN

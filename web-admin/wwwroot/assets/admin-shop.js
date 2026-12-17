@@ -303,10 +303,13 @@
     });
   });
 
+  const ALLOWED_TABS = ['topups', 'settings', 'wallets', 'mall', 'tiers'];
   if (location.hash) {
     const t = location.hash.replace('#', '');
-    const btn = $(`#admin-tabs button[data-tab="${t}"]`);
-    if (btn) btn.click();
+    if (ALLOWED_TABS.includes(t)) {
+      const btn = $$('#admin-tabs button').find((b) => b.dataset.tab === t);
+      if (btn) btn.click();
+    }
   }
 
   (async () => {

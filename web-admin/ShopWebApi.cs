@@ -1,4 +1,9 @@
+using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -13,6 +18,37 @@ public static class ShopWebApi
 {
     public const string PlayerScheme = "PlayerCookie";
     const long MaxSlipBytes = 3 * 1024 * 1024; // 3 MB
+
+    static readonly HttpClient SlipHttp = new(new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+        AllowAutoRedirect = false,
+        SslOptions = new SslClientAuthenticationOptions
+        {
+            EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13
+        },
+        ConnectCallback = async (ctx, ct) =>
+        {
+            var addrs = await Dns.GetHostAddressesAsync(ctx.DnsEndPoint.Host, ct);
+            if (addrs.Length == 0 || addrs.Any(Db.IsDisallowedOutboundIp))
+                throw new InvalidOperationException("Blocked non-public slip verification endpoint.");
+            var target = addrs[0];
+            var sock = new Socket(target.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            try
+            {
+                await sock.ConnectAsync(target, ctx.DnsEndPoint.Port, ct);
+                return new NetworkStream(sock, ownsSocket: true);
+            }
+            catch
+            {
+                sock.Dispose();
+                throw;
+            }
+        }
+    })
+    {
+        Timeout = TimeSpan.FromSeconds(15)
+    };
 
     static (int MemberPropId, string LoginId) CurrentPlayer(HttpContext c)
     {
@@ -32,7 +68,7 @@ public static class ShopWebApi
     static async ValueTask<object?> CsrfAnyContent(EndpointFilterInvocationContext f, EndpointFilterDelegate next)
     {
         var c = f.HttpContext;
-        if (!string.Equals(c.Request.Headers.Origin.ToString(), c.Request.Scheme + "://" + c.Request.Host.Value, StringComparison.OrdinalIgnoreCase))
+        if (!WebApi.IsAllowedOrigin(c))
             throw new ApiError(403, "Origin ไม่ตรงกับเว็บไซต์");
         await c.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(c);
         return await next(f);
@@ -42,7 +78,7 @@ public static class ShopWebApi
     {
         var c = f.HttpContext;
         if (!c.Request.HasJsonContentType()) throw new ApiError(415, "กรุณาส่งข้อมูลแบบ JSON");
-        if (!string.Equals(c.Request.Headers.Origin.ToString(), c.Request.Scheme + "://" + c.Request.Host.Value, StringComparison.OrdinalIgnoreCase))
+        if (!WebApi.IsAllowedOrigin(c))
             throw new ApiError(403, "Origin ไม่ตรงกับเว็บไซต์");
         await ResolvePlayerPrincipal(c);
         await c.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(c);
@@ -52,7 +88,7 @@ public static class ShopWebApi
     static async ValueTask<object?> PlayerCsrfAnyContent(EndpointFilterInvocationContext f, EndpointFilterDelegate next)
     {
         var c = f.HttpContext;
-        if (!string.Equals(c.Request.Headers.Origin.ToString(), c.Request.Scheme + "://" + c.Request.Host.Value, StringComparison.OrdinalIgnoreCase))
+        if (!WebApi.IsAllowedOrigin(c))
             throw new ApiError(403, "Origin ไม่ตรงกับเว็บไซต์");
         await ResolvePlayerPrincipal(c);
         await c.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(c);
@@ -68,6 +104,179 @@ public static class ShopWebApi
         return null;
     }
 
+    static string DigitsOnly(string? s)
+    {
+        if (string.IsNullOrEmpty(s)) return "";
+        var chars = new char[s.Length];
+        int n = 0;
+        foreach (char ch in s)
+            if (ch is >= '0' and <= '9') chars[n++] = ch;
+        return new string(chars, 0, n);
+    }
+
+    static string NormalizeName(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return "";
+        return Regex.Replace(s.Trim(), @"\s+", " ");
+    }
+
+    static bool ReceiverAccountMatches(string expectedDigits, string rawAccount)
+    {
+        if (expectedDigits.Length < 4 || string.IsNullOrWhiteSpace(rawAccount)) return false;
+        var recDigits = DigitsOnly(rawAccount);
+        if (recDigits.Length < 4) return false;
+        if (string.Equals(recDigits, expectedDigits, StringComparison.Ordinal)) return true;
+        if (expectedDigits.EndsWith(recDigits, StringComparison.Ordinal) || recDigits.EndsWith(expectedDigits, StringComparison.Ordinal)) return true;
+        if (string.Equals(recDigits[^4..], expectedDigits[^4..], StringComparison.Ordinal)) return true;
+
+        // Handle Thai bank masked account strings like xxx-x-x1234-x where trailing digit may also be masked
+        var compact = Regex.Replace(rawAccount.Trim(), @"[\s\-]", "");
+        if (compact.Length == expectedDigits.Length)
+        {
+            int matched = 0;
+            for (int i = 0; i < compact.Length; i++)
+            {
+                char ch = compact[i];
+                if (ch is >= '0' and <= '9')
+                {
+                    if (ch != expectedDigits[i]) return false;
+                    matched++;
+                }
+                else if (ch is not ('x' or 'X' or '*'))
+                {
+                    return false;
+                }
+            }
+            if (matched >= 4) return true;
+        }
+        return false;
+    }
+
+    static bool ReceiverNameMatches(string expectedName, string rawName)
+    {
+        var exp = NormalizeName(expectedName);
+        var rec = NormalizeName(rawName);
+        if (exp.Length < 2 || rec.Length < 2) return false;
+        if (string.Equals(exp, rec, StringComparison.OrdinalIgnoreCase)) return true;
+        var shorter = exp.Length <= rec.Length ? exp : rec;
+        var longer = exp.Length <= rec.Length ? rec : exp;
+        return shorter.Length >= 4 && longer.Contains(shorter, StringComparison.OrdinalIgnoreCase);
+    }
+
+    static void CollectString(JsonElement parent, string prop, List<string> target)
+    {
+        if (parent.ValueKind == JsonValueKind.Object && parent.TryGetProperty(prop, out var el) && el.ValueKind == JsonValueKind.String)
+        {
+            var val = el.GetString();
+            if (!string.IsNullOrWhiteSpace(val)) target.Add(val.Trim());
+        }
+    }
+
+    static (List<string> Accounts, List<string> Names) ExtractReceiverDetails(JsonElement data)
+    {
+        var accounts = new List<string>();
+        var names = new List<string>();
+        if (!data.TryGetProperty("receiver", out var rec) || rec.ValueKind != JsonValueKind.Object)
+            return (accounts, names);
+
+        CollectString(rec, "displayName", names);
+        CollectString(rec, "name", names);
+        if (rec.TryGetProperty("name", out var recNameObj) && recNameObj.ValueKind == JsonValueKind.Object)
+        {
+            CollectString(recNameObj, "th", names);
+            CollectString(recNameObj, "en", names);
+        }
+
+        if (rec.TryGetProperty("proxy", out var proxy) && proxy.ValueKind == JsonValueKind.Object)
+        {
+            CollectString(proxy, "value", accounts);
+            CollectString(proxy, "account", accounts);
+        }
+        if (rec.TryGetProperty("bank", out var bank) && bank.ValueKind == JsonValueKind.Object)
+        {
+            CollectString(bank, "account", accounts);
+            CollectString(bank, "value", accounts);
+        }
+        if (rec.TryGetProperty("account", out var acc) && acc.ValueKind == JsonValueKind.Object)
+        {
+            CollectString(acc, "value", accounts);
+            CollectString(acc, "displayName", names);
+            CollectString(acc, "name", names);
+            if (acc.TryGetProperty("name", out var accNameObj) && accNameObj.ValueKind == JsonValueKind.Object)
+            {
+                CollectString(accNameObj, "th", names);
+                CollectString(accNameObj, "en", names);
+            }
+            if (acc.TryGetProperty("proxy", out var accProxy) && accProxy.ValueKind == JsonValueKind.Object)
+            {
+                CollectString(accProxy, "value", accounts);
+                CollectString(accProxy, "account", accounts);
+            }
+            if (acc.TryGetProperty("bank", out var accBank) && accBank.ValueKind == JsonValueKind.Object)
+            {
+                CollectString(accBank, "account", accounts);
+                CollectString(accBank, "value", accounts);
+            }
+        }
+        return (accounts, names);
+    }
+
+    static bool TryParseSlipTimestampUtc(JsonElement data, out DateTimeOffset utc)
+    {
+        utc = default;
+        var thaiOffset = TimeSpan.FromHours(7);
+
+        // 1. ISO timestamp fields (transTimestamp, date)
+        foreach (var field in new[] { "transTimestamp", "date" })
+        {
+            if (data.TryGetProperty(field, out var el) && el.ValueKind == JsonValueKind.String)
+            {
+                var raw = el.GetString()?.Trim();
+                if (!string.IsNullOrEmpty(raw))
+                {
+                    if (DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsed))
+                    {
+                        // If raw had no explicit offset/Z, treat local Thai time (+07:00)
+                        if (!raw.EndsWith("Z", StringComparison.OrdinalIgnoreCase) && !Regex.IsMatch(raw, @"[+-]\d{2}:?\d{2}\z") &&
+                            DateTime.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.None, out var localDt))
+                        {
+                            utc = new DateTimeOffset(localDt, thaiOffset).ToUniversalTime();
+                            return true;
+                        }
+                        utc = parsed.ToUniversalTime();
+                        return true;
+                    }
+                }
+            }
+        }
+
+        // 2. SlipOK transDate (yyyyMMdd or ISO) + optional transTime (HH:mm:ss)
+        if (data.TryGetProperty("transDate", out var tdEl) && tdEl.ValueKind == JsonValueKind.String)
+        {
+            var td = tdEl.GetString()?.Trim();
+            if (!string.IsNullOrEmpty(td))
+            {
+                string? tt = data.TryGetProperty("transTime", out var ttEl) && ttEl.ValueKind == JsonValueKind.String ? ttEl.GetString()?.Trim() : null;
+                if (DateTime.TryParseExact(td, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dOnly))
+                {
+                    if (!string.IsNullOrEmpty(tt) && TimeSpan.TryParse(tt, CultureInfo.InvariantCulture, out var ts))
+                        dOnly = dOnly.Add(ts);
+                    else
+                        dOnly = dOnly.AddHours(12); // date-only precision fallback
+                    utc = new DateTimeOffset(dOnly, thaiOffset).ToUniversalTime();
+                    return true;
+                }
+                if (DateTimeOffset.TryParse(td, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var parsedTd))
+                {
+                    utc = parsedTd.ToUniversalTime();
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     static async Task<(bool AutoApproved, string? ExtractedRef, string? Note)> TryExternalSlipVerifyAsync(
         Dictionary<string, object?> settings, byte[] slipBytes, string ext, int expectedBaht)
     {
@@ -79,41 +288,67 @@ public static class ShopWebApi
 
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+            await Db.ValidateSlipVerifyEndpointAsync(endpoint, requireDnsResolution: true);
+
             using var form = new MultipartFormDataContent();
             var fileContent = new ByteArrayContent(slipBytes);
             fileContent.Headers.ContentType = new MediaTypeHeaderValue(ext == ".png" ? "image/png" : ext == ".webp" ? "image/webp" : "image/jpeg");
 
+            using var req = new HttpRequestMessage(HttpMethod.Post, endpoint.Trim()) { Content = form };
             if (mode == "slipok")
             {
-                http.DefaultRequestHeaders.Add("x-authorization", apiKey);
+                req.Headers.Add("x-authorization", apiKey);
                 form.Add(fileContent, "files", "slip" + ext);
                 form.Add(new StringContent("true"), "log");
-                form.Add(new StringContent(expectedBaht.ToString()), "amount");
+                form.Add(new StringContent(expectedBaht.ToString(CultureInfo.InvariantCulture)), "amount");
             }
             else if (mode == "easyslip")
             {
-                http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
                 form.Add(fileContent, "file", "slip" + ext);
             }
             else
             {
-                http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
                 form.Add(fileContent, "file", "slip" + ext);
-                form.Add(new StringContent(expectedBaht.ToString()), "expectedAmount");
+                form.Add(new StringContent(expectedBaht.ToString(CultureInfo.InvariantCulture)), "expectedAmount");
             }
 
-            using var resp = await http.PostAsync(endpoint, form);
+            using var resp = await SlipHttp.SendAsync(req);
             if (!resp.IsSuccessStatusCode) return (false, null, $"API ตรวจสลิป ({mode}) ตอบสถานะ {(int)resp.StatusCode} — ส่งให้แอดมินตรวจแทน");
             var body = await resp.Content.ReadAsStringAsync();
             using var doc = JsonDocument.Parse(body);
             var root = doc.RootElement;
 
-            // Parse SlipOK { success: true, data: { amount: 100, transRef: "..." } }
-            // or EasySlip { status: 200, data: { amount: { amount: 100 }, transRef: "..." } }
+            // Parse SlipOK { success: true, data: { amount: 100, transRef: "...", transDate: "...", receiver: {...} } }
+            // or EasySlip { status: 200, data: { amount: { amount: 100 }, transRef: "...", date: "...", receiver: {...} } }
             bool ok = (root.TryGetProperty("success", out var suc) && suc.ValueKind == JsonValueKind.True)
                    || (root.TryGetProperty("status", out var st) && st.ValueKind == JsonValueKind.Number && st.GetInt32() == 200);
-            if (!ok || !root.TryGetProperty("data", out var data)) return (false, null, "ตรวจสลิปอัตโนมัติไม่ผ่าน — ส่งให้แอดมินตรวจ");
+            if (!ok || !root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Object)
+                return (false, null, "ตรวจสลิปอัตโนมัติไม่ผ่าน — ส่งให้แอดมินตรวจ");
+
+            string? transRef = data.TryGetProperty("transRef", out var tr) && tr.ValueKind == JsonValueKind.String ? tr.GetString()?.Trim() : null;
+            if (string.IsNullOrWhiteSpace(transRef))
+                return (false, null, "ไม่พบเลขอ้างอิงสลิป (transRef) จาก API — ส่งให้แอดมินตรวจ");
+
+            if (!TryParseSlipTimestampUtc(data, out var slipUtc))
+                return (false, transRef, "ไม่พบวันที่/เวลาสลิปจาก API — ส่งให้แอดมินตรวจ");
+
+            var nowUtc = DateTimeOffset.UtcNow;
+            if (slipUtc < nowUtc.AddHours(-72) || slipUtc > nowUtc.AddHours(24))
+                return (false, transRef, "วันที่สลิปเกิน 72 ชั่วโมงหรือไม่ถูกต้อง — ส่งให้แอดมินตรวจ");
+
+            var expectedDigits = DigitsOnly(settings.TryGetValue("PromptPayNumber", out var ppn) ? ppn?.ToString() : null);
+            var expectedName = NormalizeName(settings.TryGetValue("PromptPayName", out var ppName) ? ppName?.ToString() : null);
+            bool hasExpectedReceiver = expectedDigits.Length >= 4 || expectedName.Length >= 2;
+            if (hasExpectedReceiver)
+            {
+                var (recAccounts, recNames) = ExtractReceiverDetails(data);
+                bool accountOk = expectedDigits.Length >= 4 && recAccounts.Any(a => ReceiverAccountMatches(expectedDigits, a));
+                bool nameOk = expectedName.Length >= 2 && recNames.Any(n => ReceiverNameMatches(expectedName, n));
+                if (!accountOk && !nameOk)
+                    return (false, transRef, "บัญชีหรือชื่อผู้รับในสลิปไม่ตรงกับบัญชีรับโอนของร้าน — ส่งให้แอดมินตรวจ");
+            }
 
             decimal actualAmount = 0;
             if (data.TryGetProperty("amount", out var amt))
@@ -122,7 +357,6 @@ public static class ShopWebApi
                 else if (amt.ValueKind == JsonValueKind.Object && amt.TryGetProperty("amount", out var innerAmt) && innerAmt.ValueKind == JsonValueKind.Number)
                     actualAmount = innerAmt.GetDecimal();
             }
-            string? transRef = data.TryGetProperty("transRef", out var tr) && tr.ValueKind == JsonValueKind.String ? tr.GetString() : null;
             if (Math.Abs(actualAmount - expectedBaht) < 0.01m)
                 return (true, transRef, $"ยืนยันสลิปอัตโนมัติผ่าน ({mode})");
             return (false, transRef, $"ยอดในสลิป ({actualAmount:N2}) ไม่ตรงกับที่แจ้ง ({expectedBaht:N0}) — ส่งให้แอดมินตรวจ");
@@ -146,7 +380,7 @@ public static class ShopWebApi
             if (png == null) return Results.NotFound();
             c.Response.Headers.CacheControl = "public, max-age=86400";
             return Results.File(png, "image/png");
-        });
+        }).RequireRateLimiting("read");
 
         // Player Member Portal HTML page
         app.MapGet("/member", async c =>
@@ -170,12 +404,14 @@ public static class ShopWebApi
 
         app.MapPost("/api/member/login", async (MemberLoginRequest r, HttpContext c) =>
         {
-            var (propId, loginId) = await db.VerifyPlayerLogin(r.Login, r.Password);
+            var (propId, loginId, sessionStamp) = await db.VerifyPlayerLogin(r.Login, r.Password);
             var identity = new ClaimsIdentity(new[]
             {
                 new Claim(ClaimTypes.NameIdentifier, propId.ToString()),
                 new Claim(ClaimTypes.Name, loginId),
-                new Claim(ClaimTypes.Role, "player")
+                new Claim(ClaimTypes.Role, "player"),
+                new Claim("stamp", sessionStamp),
+                new Claim("issued", DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString())
             }, PlayerScheme);
             await c.SignInAsync(PlayerScheme, new ClaimsPrincipal(identity), new AuthenticationProperties { IsPersistent = false });
             return Results.Ok(new { message = "เข้าสู่ระบบสมาชิกแล้ว", loginId, propId });
@@ -183,6 +419,8 @@ public static class ShopWebApi
 
         app.MapPost("/api/member/logout", async (HttpContext c) =>
         {
+            var (memId, login) = CurrentPlayer(c);
+            await db.RotatePlayerSessionStamp(memId, login);
             await c.SignOutAsync(PlayerScheme);
             return Results.Ok(new { message = "ออกจากระบบสมาชิกแล้ว" });
         }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser()).AddEndpointFilter(PlayerCsrf);
@@ -225,6 +463,12 @@ public static class ShopWebApi
             }
             var ext = DetectImageExtension(bytes) ?? throw new ApiError(400, "รองรับเฉพาะไฟล์ภาพ PNG, JPG หรือ WEBP เท่านั้น");
             var sha = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+
+            // Pre-validate amount bounds, pending-order cap, and duplicate slip/ref BEFORE saving to disk or calling external API
+            var settings = await db.GetShopSettings(includeSecret: true);
+            int minBaht = Convert.ToInt32(settings["MinTopupBaht"]);
+            await db.PrecheckTopupOrder(memId, amountBaht, minBaht, transferRef, sha);
+
             var uniq = Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant();
             var stamp = DateTime.UtcNow.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture);
             var safeFileName = $"slip_{stamp}_{memId}_{sha[..10]}_{uniq}{ext}";
@@ -235,7 +479,6 @@ public static class ShopWebApi
 
             try
             {
-                var settings = await db.GetShopSettings(includeSecret: true);
                 var verify = await TryExternalSlipVerifyAsync(settings, bytes, ext, amountBaht);
                 var finalRef = !string.IsNullOrWhiteSpace(verify.ExtractedRef) ? verify.ExtractedRef : transferRef;
                 var finalNote = string.IsNullOrWhiteSpace(verify.Note) ? note : (string.IsNullOrWhiteSpace(note) ? verify.Note : $"{note} | {verify.Note}");
@@ -252,7 +495,7 @@ public static class ShopWebApi
             }
         }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
           .AddEndpointFilter(PlayerCsrfAnyContent)
-          .RequireRateLimiting("write");
+          .RequireRateLimiting("topup");
 
         app.MapPost("/api/member/tiers/{tierId:int}/claim", async (int tierId, HttpContext c) =>
         {
@@ -274,11 +517,14 @@ public static class ShopWebApi
             var ip = c.Connection.RemoteIpAddress?.ToString() ?? "unknown";
             return Results.Ok(await db.DeliverInboxToWarehouse(memId, login, inboxId, r.CharPropId, ip));
         }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
-          .AddEndpointFilter(PlayerCsrf).RequireRateLimiting("write");
+          .AddEndpointFilter(PlayerCsrf).RequireRateLimiting("deliver");
 
         // Admin Shop / Topup / Promotion Management
-        app.MapGet("/api/admin/shop/overview", async () => Results.Ok(await db.GetAdminShopOverview()))
-          .RequireAuthorization(p => p.RequireRole("owner", "editor"));
+        app.MapGet("/api/admin/shop/overview", async (HttpContext c) =>
+        {
+            bool isOwner = string.Equals(c.User.FindFirstValue(ClaimTypes.Role), "owner", StringComparison.Ordinal);
+            return Results.Ok(await db.GetAdminShopOverview(isOwner));
+        }).RequireAuthorization(p => p.RequireRole("owner", "editor"));
 
         app.MapPut("/api/admin/shop/settings", async (ShopSettingsUpdate r, HttpContext c) =>
         {
@@ -287,8 +533,12 @@ public static class ShopWebApi
         }).RequireAuthorization(p => p.RequireRole("owner")).AddEndpointFilter(WebApi.Csrf).RequireRateLimiting("write");
 
         app.MapPost("/api/admin/shop/topups/{orderId}/review", async (string orderId, TopupReviewRequest r, HttpContext c) =>
-            Results.Ok(await db.ReviewTopupOrder(orderId, r, WebApi.Current(c))))
-          .RequireAuthorization(p => p.RequireRole("owner", "editor")).AddEndpointFilter(WebApi.Csrf).RequireRateLimiting("write");
+        {
+            var actor = WebApi.Current(c);
+            if (r.Approve && !string.Equals(actor.Role, "owner", StringComparison.Ordinal))
+                throw new ApiError(403, "เฉพาะ owner เท่านั้นที่สามารถอนุมัติรายการเติมเงินได้");
+            return Results.Ok(await db.ReviewTopupOrder(orderId, r, actor));
+        }).RequireAuthorization(p => p.RequireRole("owner", "editor")).AddEndpointFilter(WebApi.Csrf).RequireRateLimiting("write");
 
         app.MapGet("/api/admin/shop/slips/{fileName}", (string fileName) =>
         {

@@ -202,6 +202,36 @@ try
             Check(Interlocked.Read(ref fxState.AfterDetach) == 0, "held game bytes are discarded when the game is gone");
         }
     }
+    // Loopback bridge PID enforcement rejects non-matching processes while keeping listener open,
+    // and accepts the exact expected process ID.
+    await using (var bridge = new BridgeTransport(config, origin, expectedPid: Environment.ProcessId + 99999, enforceProcessId: true))
+    {
+        await bridge.StartAsync(ct);
+        using (var impostor = new TcpClient())
+        {
+            await impostor.ConnectAsync(IPAddress.Loopback, 17001, ct);
+            bool rejectedByPid = false;
+            try
+            {
+                await impostor.GetStream().WriteAsync(opaque, ct);
+                using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                rejectedByPid = await impostor.GetStream().ReadAsync(new byte[1], stop.Token) == 0;
+            }
+            catch (Exception e) when (e is IOException or SocketException) { rejectedByPid = true; }
+            Check(rejectedByPid, "impostor loopback client with wrong PID is rejected immediately");
+        }
+        await Task.Delay(150, ct);
+        Check(bridge.State.Stage == "waiting" && !listener.Pending(), "PID rejection keeps bridge listener open and opens no upstream tunnel");
+    }
+    await using (var bridge = new BridgeTransport(config, origin, expectedPid: Environment.ProcessId, enforceProcessId: true))
+    {
+        await bridge.StartAsync(ct);
+        var accepted = listener.AcceptTcpClientAsync(ct).AsTask();
+        using var game = new TcpClient(); await game.ConnectAsync(IPAddress.Loopback, 17001, ct);
+        using var native = await accepted;
+        await Wait(() => bridge.SessionToken is not null && bridge.State.Stage == "attached");
+        Check(bridge.State.Stage == "attached", "loopback client matching expected PID is accepted into the tunnel");
+    }
     await app.StopAsync();
     var report = new { status = "PASS", checks = checks.Count, passed = checks, actualGatewayAndCompanionSockets = true,
         nativeGameExecuted = false, actualTradingVerified = false, productionTlsVerified = false, sqlModified = false };

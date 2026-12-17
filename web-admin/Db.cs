@@ -1,14 +1,18 @@
 using System.Data;
 using System.Data.SqlClient;
 using System.Globalization;
+using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace NageWeb;
 public sealed partial class Db(IDbSettings s)
 {
+    IDataProtector? _slipKeyProtector;
+    public void SetDataProtector(IDataProtector protector) => _slipKeyProtector = protector;
     public string G => "[" + s.GameDatabase + "].dbo.";
     public string M => "[" + s.MemberDatabase + "].dbo.";
     public string W => "[" + s.AdminDatabase + "].dbo.";
@@ -20,7 +24,13 @@ public sealed partial class Db(IDbSettings s)
         try
         {
             await c.OpenAsync();
-            if (s.Testing && s.TestSqlLogin != "") { using var impersonate = new SqlCommand("EXECUTE AS LOGIN='" + s.TestSqlLogin + "'", c); await impersonate.ExecuteNonQueryAsync(); }
+            if (s.Testing && !string.IsNullOrEmpty(s.TestSqlLogin))
+            {
+                if (!Regex.IsMatch(s.TestSqlLogin, @"\ACodexWebTest_[A-Za-z0-9_]{1,64}\z"))
+                    throw new InvalidOperationException("Invalid isolated test SQL login.");
+                using var impersonate = new SqlCommand("EXECUTE AS LOGIN='" + s.TestSqlLogin + "'", c);
+                await impersonate.ExecuteNonQueryAsync();
+            }
             return c;
         }
         catch { c.Dispose(); throw; }
@@ -55,7 +65,7 @@ public sealed partial class Db(IDbSettings s)
         using var q = Cmd(c, "SELECT CONVERT(varchar(40),SERVERPROPERTY('ProductVersion'))");
         var v = Version.Parse((string)(await q.ExecuteScalarAsync())!);
         if (!s.Testing && (v.Major != 12 || v < new Version(12, 0, 6024, 0))) throw new Exception("SQL Server 2014 SP3 instance NAGE is required.");
-        foreach (var sql in new[] { $"SELECT TOP 0 {CharacterFields} FROM {G}CharInfo", $"SELECT TOP 0 {PackedColumns} FROM {G}CharInfo", $"SELECT TOP 0 BackupId FROM {W}PackedBackups", $"SELECT TOP 0 mindex,mpropid,mlogin_id FROM {G}manage", $"SELECT TOP 0 propid,id_loginid,id_passwd FROM {M}chr_log_info", $"SELECT TOP 0 propid FROM {M}LoginTable", $"SELECT TOP 0 Id FROM {W}AdminUsers", $"SELECT TOP 0 Id FROM {W}AdminAuditLog", $"SELECT TOP 0 Id FROM {W}ShopSettings", $"SELECT TOP 0 OrderId FROM {W}TopupOrders", $"SELECT TOP 0 MallId FROM {W}MallItems" })
+        foreach (var sql in new[] { $"SELECT TOP 0 {CharacterFields} FROM {G}CharInfo", $"SELECT TOP 0 {PackedColumns} FROM {G}CharInfo", $"SELECT TOP 0 BackupId FROM {W}PackedBackups", $"SELECT TOP 0 mindex,mpropid,mlogin_id FROM {G}manage", $"SELECT TOP 0 propid,id_loginid,id_passwd FROM {M}chr_log_info", $"SELECT TOP 0 propid FROM {M}LoginTable", $"SELECT TOP 0 Id FROM {W}AdminUsers", $"SELECT TOP 0 Id FROM {W}AdminAuditLog", $"SELECT TOP 0 Id FROM {W}ShopSettings", $"SELECT TOP 0 MemberPropId,SessionStamp FROM {W}PlayerWallets", $"SELECT TOP 0 MemberId FROM {W}PlayerAuthState", $"SELECT TOP 0 OrderId FROM {W}TopupOrders", $"SELECT TOP 0 MallId FROM {W}MallItems" })
         { using var check = Cmd(c, sql); using var reader = await check.ExecuteReaderAsync(); }
     }
     public static void GameLogin(string name)
@@ -64,11 +74,24 @@ public sealed partial class Db(IDbSettings s)
     { if (password == null || !Regex.IsMatch(password, @"\A[A-Za-z0-9!@#$%^&*()_+\-=.?]{6,15}\z")) throw new ApiError(400, "รหัสเกมใช้ 6–15 ตัว: อังกฤษ ตัวเลข หรือ !@#$%^&*()_+-=.? เพื่อให้เข้ากับเกมเดิม"); }
     public static void Reason(string r)
     { if (string.IsNullOrWhiteSpace(r) || r.Trim().Length < 5 || r.Length > 250) throw new ApiError(400, "กรุณาระบุเหตุผล 5–250 ตัวอักษร"); }
-    public async Task Register(RegisterRequest r)
+    static string NormalizeIp15(string? ip)
+    {
+        if (string.IsNullOrWhiteSpace(ip)) return "127.0.0.1";
+        var s = ip.Trim();
+        if (IPAddress.TryParse(s, out var addr))
+        {
+            if (addr.IsIPv4MappedToIPv6) addr = addr.MapToIPv4();
+            if (addr.Equals(IPAddress.IPv6Loopback)) return "127.0.0.1";
+            s = addr.ToString();
+        }
+        return s.Length <= 15 ? s : s[..15];
+    }
+    public async Task Register(RegisterRequest r, string? remoteIp = null)
     {
         GameLogin(r.Login); GamePassword(r.Password);
         if (r.Password != r.ConfirmPassword) throw new ApiError(400, "รหัสผ่านยืนยันไม่ตรงกัน");
         if (!string.IsNullOrEmpty(r.Website)) throw new ApiError(400, "ไม่สามารถสมัครได้");
+        string userIp = NormalizeIp15(remoteIp);
         using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
         string registerStage = "allocate";
         try
@@ -87,11 +110,18 @@ public sealed partial class Db(IDbSettings s)
                 P("@login_id", r.Login, SqlDbType.VarChar, 15), P("@name", r.Login[..Math.Min(10, r.Login.Length)], SqlDbType.VarChar, 10),
                 P("@jumin", "", SqlDbType.VarChar, 16), P("@tel", "", SqlDbType.VarChar, 14), P("@zip", "", SqlDbType.Char, 7),
                 P("@address", "", SqlDbType.VarChar, 50), P("@email", "", SqlDbType.VarChar, 50), P("@mail_check", "0", SqlDbType.Char, 2),
-                P("@Userip", "127.0.0.1", SqlDbType.VarChar, 15), P("@Userlang", "CHN", SqlDbType.VarChar, 5));
+                P("@Userip", userIp, SqlDbType.VarChar, 15), P("@Userlang", "CHN", SqlDbType.VarChar, 5));
             await two.ExecuteNonQueryAsync();
             registerStage = "commit"; tx.Commit();
         }
         catch (Exception e) { try { tx.Rollback(); } catch { } if (s.Testing && e is not ApiError) throw new ApiError(503, registerStage + ": " + e.Message); throw; }
+    }
+    public async Task RotateAdminSecurityStamp(int adminId)
+    {
+        using var c = await Open();
+        using var q = Cmd(c, $"UPDATE {W}AdminUsers SET SecurityStamp=@stamp WHERE Id=@id", null,
+            P("@stamp", Guid.NewGuid().ToString("N"), SqlDbType.VarChar, 64), P("@id", adminId, SqlDbType.Int));
+        await q.ExecuteNonQueryAsync();
     }
     public async Task<AdminUser?> FindAdmin(string? name = null, int? id = null, SqlConnection? c = null, SqlTransaction? tx = null)
     {
@@ -104,7 +134,7 @@ public sealed partial class Db(IDbSettings s)
         }
         finally { if (own) c.Dispose(); }
     }
-    public async Task Audit(SqlConnection c, SqlTransaction tx, Actor a, string action, string target, string reason, object? before, object? after)
+    public async Task Audit(SqlConnection c, SqlTransaction? tx, Actor a, string action, string target, string reason, object? before, object? after)
     {
         using var q = Cmd(c, $"INSERT {W}AdminAuditLog(ActorId,Actor,Action,Target,Reason,BeforeJson,AfterJson,Ip,CreatedUtc) VALUES(@id,@actor,@action,@target,@reason,@before,@after,@ip,GETUTCDATE())", tx,
             P("@id", a.Id, SqlDbType.Int), P("@actor", a.Name, SqlDbType.VarChar, 32), P("@action", action, SqlDbType.VarChar, 64), P("@target", target, SqlDbType.NVarChar, 100),
@@ -113,6 +143,8 @@ public sealed partial class Db(IDbSettings s)
         await q.ExecuteNonQueryAsync();
     }
     public static string Token(Dictionary<string, object?> row) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(row))));
+    public static bool TokensEqual(string expected, string? actual) =>
+        actual != null && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(actual));
     public static string Like(string q) => "%" + q.Replace("~", "~~").Replace("%", "~%").Replace("_", "~_").Replace("[", "~[") + "%";
     public const string CharacterFields = "charPropID,charName,used,Lv,Exp,ecLv,ecExp,HP,SP,STM,Str,Dex,Esp,Spt,Int,money,bankmoney,lvpoint,skpoint,ccity,cmap,x,z,struct,layer,glogin,glogout";
     public async Task<Dictionary<string, object?>> Character(int id, SqlConnection? c = null, SqlTransaction? tx = null)
@@ -165,7 +197,7 @@ public sealed partial class Db(IDbSettings s)
             using var sessions = Cmd(c, $"SELECT propid FROM {M}LoginTable WITH(TABLOCKX,HOLDLOCK)", tx);
             var online = await Rows(sessions);
             var before = await Character(id, c, tx);
-            if (!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(Token(before)), Encoding.ASCII.GetBytes(r.EditToken ?? ""))) throw new ApiError(409, "ข้อมูลเปลี่ยนแล้ว กรุณาโหลดตัวละครใหม่");
+            if (!TokensEqual(Token(before), r.EditToken)) throw new ApiError(409, "ข้อมูลเปลี่ยนแล้ว กรุณาโหลดตัวละครใหม่");
             if (Convert.ToByte(before["used"]) != 1) throw new ApiError(409, "ตัวละครนี้ไม่ได้อยู่ในสถานะใช้งาน");
             if (s.GameRunning())
             {
@@ -214,7 +246,7 @@ public sealed partial class Db(IDbSettings s)
             {
                 var matches = rows.Where(x => Convert.ToInt32(x["mpropid"]) == id).ToList();
                 if (matches.Count != 1) throw new ApiError(409, "รหัส GM ไม่เป็นเอกลักษณ์หรือไม่พบ"); before = matches[0];
-                if (Token(before) != r.EditToken) throw new ApiError(409, "ข้อมูล GM เปลี่ยนแล้ว กรุณาโหลดใหม่");
+                if (!TokensEqual(Token(before), r.EditToken)) throw new ApiError(409, "ข้อมูล GM เปลี่ยนแล้ว กรุณาโหลดใหม่");
                 if (delete && rows.Count <= 1) throw new ApiError(409, "ไม่อนุญาตให้ลบ GM คนสุดท้าย");
             }
             if (delete)

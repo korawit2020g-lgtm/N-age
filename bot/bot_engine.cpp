@@ -121,9 +121,16 @@ std::string BotEngine::CaptureNearbyMonsterNames() {
     std::string out;
     for (const auto& m : mons) {
         if (m.name.empty()) continue;
-        if (uniq.insert(m.name).second) {
+        std::string clean;
+        clean.reserve(m.name.size());
+        for (unsigned char c : m.name) {
+            if (c < 0x20) continue; // Strip \r, \n, and ASCII control chars
+            clean.push_back(static_cast<char>(c));
+        }
+        if (clean.empty()) continue;
+        if (uniq.insert(clean).second) {
             if (!out.empty()) out += ", ";
-            out += m.name;
+            out += clean;
             if (uniq.size() >= 8) break;
         }
     }
@@ -329,9 +336,9 @@ bool BotEngine::TryAutoPotion(const PlayerState& ps, DWORD now) {
     if (now - lastPotTick_ < static_cast<DWORD>(config.potCooldownMs)) return false;
     if (!CanActNow()) return false;
 
-    int hpPct = (ps.maxHp > 0) ? (ps.hp * 100 / ps.maxHp) : 100;
-    int spPct = (ps.maxSp > 0) ? (ps.sp * 100 / ps.maxSp) : 100;
-    int stmPct = (ps.maxStm > 0) ? (ps.stm * 100 / ps.maxStm) : 100;
+    int hpPct = (ps.maxHp > 0) ? static_cast<int>(static_cast<int64_t>(ps.hp) * 100 / ps.maxHp) : 100;
+    int spPct = (ps.maxSp > 0) ? static_cast<int>(static_cast<int64_t>(ps.sp) * 100 / ps.maxSp) : 100;
+    int stmPct = (ps.maxStm > 0) ? static_cast<int>(static_cast<int64_t>(ps.stm) * 100 / ps.maxStm) : 100;
 
     if (config.hpPotEnabled && hpPct <= config.hpPotPercent) {
         if (UseQuickSlot(config.hpPotSlot)) {
@@ -370,8 +377,8 @@ bool BotEngine::TryAutoBuff(const PlayerState& ps, DWORD now) {
     for (int i = 0; i < 3; ++i) {
         const auto& b = config.buffs[i];
         if (!b.enabled) continue;
-        DWORD intervalMs = static_cast<DWORD>(b.intervalSec) * 1000;
-        if (lastBuffTick_[i] != 0 && (now - lastBuffTick_[i] < intervalMs)) continue;
+        uint64_t intervalMs = static_cast<uint64_t>(b.intervalSec > 0 ? b.intervalSec : 1) * 1000ULL;
+        if (lastBuffTick_[i] != 0 && static_cast<uint64_t>(now - lastBuffTick_[i]) < intervalMs) continue;
 
         int skillId = GetHotbarSkillId(b.slot);
         if (skillId <= 0) continue;
@@ -393,8 +400,8 @@ bool BotEngine::TryPartyAssist(const PlayerState& ps, DWORD now) {
     if (ps.dead || ps.modalOpen || ps.chatInputActive) return false;
     if (now - lastSkillTick_ < 1100) return false;
 
-    DWORD intervalMs = static_cast<DWORD>(config.partyAssistIntervalSec) * 1000;
-    if (lastPartyAssistTick_ != 0 && (now - lastPartyAssistTick_ < intervalMs)) return false;
+    uint64_t intervalMs = static_cast<uint64_t>(config.partyAssistIntervalSec > 0 ? config.partyAssistIntervalSec : 1) * 1000ULL;
+    if (lastPartyAssistTick_ != 0 && static_cast<uint64_t>(now - lastPartyAssistTick_) < intervalMs) return false;
 
     int skillId = GetHotbarSkillId(config.partyAssistSlot);
     if (skillId <= 0) return false;
@@ -417,8 +424,8 @@ bool BotEngine::TryAutoRest(const PlayerState& ps, DWORD now) {
         return false;
     }
 
-    int hpPct = (ps.maxHp > 0) ? (ps.hp * 100 / ps.maxHp) : 100;
-    int spPct = (ps.maxSp > 0) ? (ps.sp * 100 / ps.maxSp) : 100;
+    int hpPct = (ps.maxHp > 0) ? static_cast<int>(static_cast<int64_t>(ps.hp) * 100 / ps.maxHp) : 100;
+    int spPct = (ps.maxSp > 0) ? static_cast<int>(static_cast<int64_t>(ps.sp) * 100 / ps.maxSp) : 100;
 
     if (!stats.resting) {
         bool needRest = (hpPct <= config.restBelowHpPct) || (ps.maxSp > 0 && spPct <= config.restBelowSpPct);
@@ -627,7 +634,7 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
     wchar_t tbuf[96];
     std::wstring mname = AnsiToWideCP874(curTarget.name);
     if (mname.empty()) mname = L"Monster #" + std::to_wstring(curTarget.entityId);
-    swprintf_s(tbuf, L"%s (%.0fm)", mname.c_str(), curTarget.distFromPlayer);
+    _snwprintf_s(tbuf, _countof(tbuf), _TRUNCATE, L"%s (%.0fm)", mname.c_str(), curTarget.distFromPlayer);
     stats.targetText = tbuf;
 
     if (ps.autoChaseActive == 0 || ps.lockedTargetId != currentTargetId_) {
@@ -752,7 +759,7 @@ void BotEngine::TickOnMainThread() {
 
     // Safety Guard 4: PvP / Sudden Heavy Damage Detection
     if (ps.maxHp > 0 && prevHp_ > ps.hp) {
-        int dropPct = (prevHp_ - ps.hp) * 100 / ps.maxHp;
+        int dropPct = static_cast<int>((static_cast<int64_t>(prevHp_) - static_cast<int64_t>(ps.hp)) * 100 / ps.maxHp);
         bool playerClose = (!nearbyPlayers.empty() && nearbyPlayers[0].distFromPlayer <= 22.0f);
         if (dropPct >= 25 && playerClose) {
             stats.pvpAlertActive = true;
@@ -781,7 +788,7 @@ void BotEngine::TickOnMainThread() {
 
     // Low HP Emergency Stop
     if (config.safeStopLowHp && ps.maxHp > 0) {
-        int hpPct = ps.hp * 100 / ps.maxHp;
+        int hpPct = static_cast<int>(static_cast<int64_t>(ps.hp) * 100 / ps.maxHp);
         if (hpPct <= config.safeStopHpPercent) {
             MessageBeep(MB_ICONEXCLAMATION);
             Stop(L"หยุดอัตโนมัติ (HP ต่ำกว่าเกณฑ์ปลอดภัย)");

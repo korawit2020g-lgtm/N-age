@@ -6,6 +6,9 @@ namespace Nage9Launcher;
 internal sealed class LauncherConfig
 {
     private static readonly Regex Hex64 = new("^[0-9a-fA-F]{64}$", RegexOptions.Compiled);
+    private static readonly Regex NormalGameArgsPattern = new("^[0-9 ]{0,32}$", RegexOptions.Compiled);
+    private static readonly string[] ExeExtensions = [".exe"];
+    private static readonly string[] GuideExtensions = [".txt", ".md"];
 
     public string ServerName { get; set; } = "N-Station • N-age 9.0";
     public string ServerSubtitle { get; set; } = "เซิร์ฟเวอร์ภาษาไทย 16:9 (1280x720)";
@@ -94,8 +97,8 @@ internal sealed class LauncherConfig
         ValidateHttpsUrl(WebUrl, nameof(WebUrl), allowEmpty: true);
         ValidateHttpsUrl(GatewayUrl, nameof(GatewayUrl), allowEmpty: true);
         ValidateHttpsUrl(PatchManifestUrl, nameof(PatchManifestUrl), allowEmpty: true);
-        ValidateHttpOrHttpsUrl(WebsiteUrl, nameof(WebsiteUrl), allowEmpty: true);
-        ValidateHttpOrHttpsUrl(DiscordUrl, nameof(DiscordUrl), allowEmpty: true);
+        ValidateHttpsOrLoopbackHttpUrl(WebsiteUrl, nameof(WebsiteUrl), allowEmpty: true);
+        ValidateHttpsOrLoopbackHttpUrl(DiscordUrl, nameof(DiscordUrl), allowEmpty: true);
 
         CertificateSha256 = NormalizeHex(CertificateSha256);
         if (!string.IsNullOrEmpty(CertificateSha256) && !Hex64.IsMatch(CertificateSha256))
@@ -103,11 +106,20 @@ internal sealed class LauncherConfig
             throw new InvalidOperationException("CertificateSha256 ต้องเป็นเลขฐานสิบหก 64 ตัวอักษร");
         }
 
-        ValidateLocalFileName(NormalGameExe, nameof(NormalGameExe));
-        ValidateLocalFileName(OfflineShopExe, nameof(OfflineShopExe));
-        ValidateLocalFileName(OfflineGameExe, nameof(OfflineGameExe));
-        ValidateLocalFileName(RegisterExe, nameof(RegisterExe));
-        if (!string.IsNullOrWhiteSpace(GuideFile)) ValidateLocalFileName(GuideFile, nameof(GuideFile));
+        ValidateLocalFileName(NormalGameExe, nameof(NormalGameExe), ExeExtensions);
+        ValidateLocalFileName(OfflineShopExe, nameof(OfflineShopExe), ExeExtensions);
+        ValidateLocalFileName(OfflineGameExe, nameof(OfflineGameExe), ExeExtensions);
+        ValidateLocalFileName(RegisterExe, nameof(RegisterExe), ExeExtensions);
+        if (!string.IsNullOrWhiteSpace(GuideFile))
+        {
+            ValidateLocalFileName(GuideFile, nameof(GuideFile), GuideExtensions);
+        }
+
+        NormalGameArgs = NormalGameArgs ?? "";
+        if (!NormalGameArgsPattern.IsMatch(NormalGameArgs))
+        {
+            throw new InvalidOperationException("NormalGameArgs ต้องประกอบด้วยตัวเลขและช่องว่างไม่เกิน 32 ตัวอักษรเท่านั้น");
+        }
     }
 
     public static string NormalizeHex(string? value)
@@ -116,16 +128,34 @@ internal sealed class LauncherConfig
         return value.Trim().Replace(":", "").Replace(" ", "").ToLowerInvariant();
     }
 
-    public static void ValidateLocalFileName(string? name, string fieldName)
+    public static void ValidateLocalFileName(string? name, string fieldName, IReadOnlyList<string>? allowedExtensions = null)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
             throw new InvalidOperationException($"{fieldName} ห้ามว่าง");
         }
         var trimmed = name.Trim();
-        if (Path.IsPathRooted(trimmed) || trimmed.Contains("..") || trimmed.Contains('/') || trimmed.Contains('\\'))
+        if (Path.IsPathRooted(trimmed) ||
+            trimmed.Contains("..") ||
+            trimmed.Contains('/') ||
+            trimmed.Contains('\\') ||
+            trimmed.Contains(':') ||
+            trimmed.Any(char.IsControl) ||
+            trimmed.EndsWith('.') ||
+            trimmed.EndsWith(' ') ||
+            ClientIntegrity.IsReservedWindowsDeviceName(trimmed))
         {
             throw new InvalidOperationException($"{fieldName} ต้องเป็นชื่อไฟล์ภายในโฟลเดอร์เกมเท่านั้น ({trimmed})");
+        }
+
+        if (allowedExtensions is not null && allowedExtensions.Count > 0)
+        {
+            var ext = Path.GetExtension(trimmed);
+            if (!allowedExtensions.Any(a => string.Equals(a, ext, StringComparison.OrdinalIgnoreCase)))
+            {
+                var expectedList = string.Join(", ", allowedExtensions);
+                throw new InvalidOperationException($"{fieldName} ต้องมีนามสกุล {expectedList} เท่านั้น ({trimmed})");
+            }
         }
     }
 
@@ -143,18 +173,28 @@ internal sealed class LauncherConfig
         }
     }
 
-    private static void ValidateHttpOrHttpsUrl(string? raw, string fieldName, bool allowEmpty)
+    internal static Uri? ParseSafeBrowserUri(string? raw, string fieldName, bool allowEmpty)
     {
         if (string.IsNullOrWhiteSpace(raw))
         {
-            if (allowEmpty) return;
+            if (allowEmpty) return null;
             throw new InvalidOperationException($"{fieldName} ห้ามว่าง");
         }
-        if (!Uri.TryCreate(raw.Trim(), UriKind.Absolute, out var uri) ||
-            (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) &&
-             !string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)))
+        if (!Uri.TryCreate(raw.Trim(), UriKind.Absolute, out var uri))
         {
-            throw new InvalidOperationException($"{fieldName} ต้องเป็นลิงก์ http:// หรือ https:// เท่านั้น");
+            throw new InvalidOperationException($"{fieldName} ต้องเป็นลิงก์ https:// ที่ถูกต้อง");
         }
+        var isHttps = string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+        var isLoopbackHttp = string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) && uri.IsLoopback;
+        if (!isHttps && !isLoopbackHttp)
+        {
+            throw new InvalidOperationException($"{fieldName} ต้องขึ้นต้นด้วย https:// เท่านั้น (ยกเว้น localhost)");
+        }
+        return uri;
+    }
+
+    private static void ValidateHttpsOrLoopbackHttpUrl(string? raw, string fieldName, bool allowEmpty)
+    {
+        _ = ParseSafeBrowserUri(raw, fieldName, allowEmpty);
     }
 }

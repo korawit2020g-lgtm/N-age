@@ -53,24 +53,46 @@ public static class Bootstrap
         bld.Services.AddSingleton(new PatchStorage(patches));
         bld.Services.AddSingleton(new ItemIconService(Path.Combine(root,"wwwroot","assets","item-sheets")));
         bld.Services.AddDataProtection().SetApplicationName("Nage9WebAdmin").PersistKeysToFileSystem(new DirectoryInfo(keys)).ProtectKeysWithDpapi(true);
-        bld.Services.AddAntiforgery(o=>{o.HeaderName="X-CSRF-TOKEN";o.Cookie.Name="NageWeb.Csrf";o.Cookie.SameSite=SameSiteMode.Strict;o.Cookie.SecurePolicy=CookieSecurePolicy.SameAsRequest;});
+        bool useSecureCookies=s.ListenUrl.StartsWith("https://",StringComparison.OrdinalIgnoreCase)||s.PublicOrigin.StartsWith("https://",StringComparison.OrdinalIgnoreCase);
+        var cookieSecure=useSecureCookies?CookieSecurePolicy.Always:CookieSecurePolicy.SameAsRequest;
+        bld.Services.AddAntiforgery(o=>{o.HeaderName="X-CSRF-TOKEN";o.Cookie.Name="NageWeb.Csrf";o.Cookie.SameSite=SameSiteMode.Strict;o.Cookie.SecurePolicy=cookieSecure;});
         bld.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o=>
         {
-            o.Cookie.Name="NageWeb.Admin";o.Cookie.HttpOnly=true;o.Cookie.SameSite=SameSiteMode.Strict;o.Cookie.SecurePolicy=CookieSecurePolicy.SameAsRequest;o.LoginPath="/admin/login";o.ExpireTimeSpan=TimeSpan.FromMinutes(30);o.SlidingExpiration=true;
+            o.Cookie.Name="NageWeb.Admin";o.Cookie.HttpOnly=true;o.Cookie.SameSite=SameSiteMode.Strict;o.Cookie.SecurePolicy=cookieSecure;o.LoginPath="/admin/login";o.ExpireTimeSpan=TimeSpan.FromMinutes(30);o.SlidingExpiration=true;
             o.Events.OnRedirectToLogin=c=>{if(c.Request.Path.StartsWithSegments("/api"))c.Response.StatusCode=401;else c.Response.Redirect(c.RedirectUri);return Task.CompletedTask;};
             o.Events.OnRedirectToAccessDenied=c=>{c.Response.StatusCode=403;return Task.CompletedTask;};
             o.Events.OnValidatePrincipal=async c=>{if(!int.TryParse(c.Principal?.FindFirstValue(ClaimTypes.NameIdentifier),out int id)){c.RejectPrincipal();return;}var u=await db.FindAdmin(id:id);if(u==null||!u.Enabled||u.Stamp!=c.Principal!.FindFirstValue("stamp")||u.Role!=c.Principal.FindFirstValue(ClaimTypes.Role)||!long.TryParse(c.Principal.FindFirstValue("issued"),out var sec)||DateTimeOffset.UtcNow.ToUnixTimeSeconds()-sec>8*3600){c.RejectPrincipal();await c.HttpContext.SignOutAsync();}};
         }).AddCookie(ShopWebApi.PlayerScheme,o=>
         {
-            o.Cookie.Name="NageWeb.Player";o.Cookie.HttpOnly=true;o.Cookie.SameSite=SameSiteMode.Strict;o.Cookie.SecurePolicy=CookieSecurePolicy.SameAsRequest;o.ExpireTimeSpan=TimeSpan.FromHours(6);o.SlidingExpiration=true;
+            o.Cookie.Name="NageWeb.Player";o.Cookie.HttpOnly=true;o.Cookie.SameSite=SameSiteMode.Strict;o.Cookie.SecurePolicy=cookieSecure;o.ExpireTimeSpan=TimeSpan.FromHours(6);o.SlidingExpiration=true;
             o.Events.OnRedirectToLogin=c=>{c.Response.StatusCode=401;return Task.CompletedTask;};
             o.Events.OnRedirectToAccessDenied=c=>{c.Response.StatusCode=403;return Task.CompletedTask;};
+            o.Events.OnValidatePrincipal=async c=>
+            {
+                if(!int.TryParse(c.Principal?.FindFirstValue(ClaimTypes.NameIdentifier),out int id)||
+                   !long.TryParse(c.Principal?.FindFirstValue("issued"),out var sec)||
+                   DateTimeOffset.UtcNow.ToUnixTimeSeconds()-sec>24*3600)
+                {
+                    c.RejectPrincipal();await c.HttpContext.SignOutAsync(ShopWebApi.PlayerScheme);return;
+                }
+                var claimStamp=c.Principal?.FindFirstValue("stamp");
+                var dbStamp=await db.GetPlayerSessionStamp(id);
+                if(string.IsNullOrEmpty(claimStamp)||string.IsNullOrEmpty(dbStamp)||
+                   !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(dbStamp),Encoding.UTF8.GetBytes(claimStamp)))
+                {
+                    c.RejectPrincipal();await c.HttpContext.SignOutAsync(ShopWebApi.PlayerScheme);
+                }
+            };
         });
         bld.Services.AddAuthorization();bld.Services.AddRateLimiter(o=>{o.RejectionStatusCode=429;
             o.AddPolicy("register",c=>RateLimitPartition.GetFixedWindowLimiter(c.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new FixedWindowRateLimiterOptions{PermitLimit=5,Window=TimeSpan.FromMinutes(15),QueueLimit=0}));
             o.AddPolicy("login",c=>RateLimitPartition.GetFixedWindowLimiter(c.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new FixedWindowRateLimiterOptions{PermitLimit=10,Window=TimeSpan.FromMinutes(15),QueueLimit=0}));
+            o.AddPolicy("topup",c=>RateLimitPartition.GetFixedWindowLimiter(c.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new FixedWindowRateLimiterOptions{PermitLimit=5,Window=TimeSpan.FromMinutes(10),QueueLimit=0}));
+            o.AddPolicy("deliver",c=>RateLimitPartition.GetFixedWindowLimiter(c.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new FixedWindowRateLimiterOptions{PermitLimit=10,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));
+            o.AddPolicy("read",c=>RateLimitPartition.GetFixedWindowLimiter(c.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new FixedWindowRateLimiterOptions{PermitLimit=120,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));
             o.AddPolicy("write",c=>RateLimitPartition.GetFixedWindowLimiter(c.User.FindFirstValue(ClaimTypes.NameIdentifier)??c.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new FixedWindowRateLimiterOptions{PermitLimit=60,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));});
         var app=bld.Build();
+        db.SetDataProtector(app.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("Nage9WebAdmin.ShopSettings.SlipVerifyApiKey.v1"));
         app.Use(async(c,next)=>{c.Response.Headers["X-Content-Type-Options"]="nosniff";c.Response.Headers["Referrer-Policy"]="same-origin";c.Response.Headers["Content-Security-Policy"]="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'";c.Response.Headers["X-Frame-Options"]="DENY";if(c.Request.IsHttps)c.Response.Headers["Strict-Transport-Security"]="max-age=86400";if(c.Request.Path.StartsWithSegments("/api")||c.Request.Path.StartsWithSegments("/admin"))c.Response.Headers.CacheControl="no-store";
             try{await next();}catch(ApiError e){c.Response.StatusCode=e.Status;await c.Response.WriteAsJsonAsync(new{error=e.Message,requestId=c.TraceIdentifier});}catch(AntiforgeryValidationException){c.Response.StatusCode=400;await c.Response.WriteAsJsonAsync(new{error="แบบฟอร์มหมดอายุ กรุณาโหลดหน้าใหม่",code="csrf",requestId=c.TraceIdentifier});}catch(BadHttpRequestException e){c.Response.StatusCode=e.StatusCode;await c.Response.WriteAsJsonAsync(new{error="รูปแบบข้อมูลไม่ถูกต้อง",requestId=c.TraceIdentifier});}catch(Exception e){app.Logger.LogError("Request {Id} failed: {Type}",c.TraceIdentifier,e.GetType().Name);c.Response.StatusCode=503;await c.Response.WriteAsJsonAsync(new{error=s.Testing?e.Message:"เชื่อมข้อมูลไม่สำเร็จ กรุณาติดต่อผู้ดูแลพร้อมหมายเลขรายการ",requestId=c.TraceIdentifier});}});
         app.UseStaticFiles();app.UseAuthentication();app.UseAuthorization();app.UseRateLimiter();return app;

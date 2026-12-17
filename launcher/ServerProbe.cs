@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
@@ -19,13 +20,19 @@ internal sealed record ServerStatusSnapshot(
 
 internal static class ServerProbe
 {
-    public static HttpClient CreatePinnedHttpClient(string certificateSha256, TimeSpan timeout)
+    public static HttpClient CreatePinnedHttpClient(
+        string certificateSha256,
+        TimeSpan timeout,
+        bool checkRevocation = true)
     {
         var normalizedPin = LauncherConfig.NormalizeHex(certificateSha256);
         var handler = new HttpClientHandler
         {
-            ServerCertificateCustomValidationCallback = (_, cert, _, sslErrors) =>
-                ValidateServerCertificate(cert, sslErrors, normalizedPin)
+            SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+            AllowAutoRedirect = false,
+            CheckCertificateRevocationList = checkRevocation,
+            ServerCertificateCustomValidationCallback = (_, cert, chain, sslErrors) =>
+                ValidateServerCertificate(cert, chain, sslErrors, normalizedPin, DateTimeOffset.UtcNow)
         };
         return new HttpClient(handler, disposeHandler: true)
         {
@@ -33,23 +40,66 @@ internal static class ServerProbe
         };
     }
 
-    internal static bool ValidateServerCertificate(X509Certificate2? cert, SslPolicyErrors sslErrors, string normalizedPin)
+    internal static bool ValidateServerCertificate(X509Certificate2? cert, SslPolicyErrors sslErrors, string normalizedPin) =>
+        ValidateServerCertificate(cert, chain: null, sslErrors, normalizedPin, DateTimeOffset.UtcNow);
+
+    internal static bool ValidateServerCertificate(
+        X509Certificate2? cert,
+        X509Chain? chain,
+        SslPolicyErrors sslErrors,
+        string normalizedPin,
+        DateTimeOffset now)
     {
         if (cert is null) return false;
+        if ((sslErrors & (SslPolicyErrors.RemoteCertificateNotAvailable | SslPolicyErrors.RemoteCertificateNameMismatch)) != 0)
+        {
+            return false;
+        }
+        if (now.UtcDateTime < cert.NotBefore.ToUniversalTime() ||
+            now.UtcDateTime > cert.NotAfter.ToUniversalTime())
+        {
+            return false;
+        }
+        if (chain?.ChainStatus.Any(s => (s.Status & X509ChainStatusFlags.Revoked) != 0) == true)
+        {
+            return false;
+        }
+
         if (!string.IsNullOrEmpty(normalizedPin))
         {
-            var actual = Convert.ToHexString(cert.GetCertHash(HashAlgorithmName.SHA256)).ToLowerInvariant();
-            return CryptographicOperations.FixedTimeEquals(
-                System.Text.Encoding.ASCII.GetBytes(actual),
-                System.Text.Encoding.ASCII.GetBytes(normalizedPin));
+            if (normalizedPin.Length != 64) return false;
+            byte[] expected;
+            try
+            {
+                expected = Convert.FromHexString(normalizedPin);
+            }
+            catch (FormatException)
+            {
+                return false;
+            }
+            var actual = cert.GetCertHash(HashAlgorithmName.SHA256);
+            if (!CryptographicOperations.FixedTimeEquals(actual, expected))
+            {
+                return false;
+            }
+            // Pin allows untrusted/self-signed chain errors, never name mismatch, expiration, or revocation.
+            return sslErrors == SslPolicyErrors.None || sslErrors == SslPolicyErrors.RemoteCertificateChainErrors;
         }
+
         return sslErrors == SslPolicyErrors.None;
     }
+
+    private static bool IsLoopbackUrl(string? raw) =>
+        !string.IsNullOrWhiteSpace(raw) &&
+        Uri.TryCreate(raw.Trim(), UriKind.Absolute, out var uri) &&
+        uri.IsLoopback;
 
     public static async Task<ServerStatusSnapshot> CheckAsync(LauncherConfig config, CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
-        using var http = CreatePinnedHttpClient(config.CertificateSha256, TimeSpan.FromSeconds(3));
+        bool anyRemote = (!string.IsNullOrWhiteSpace(config.WebUrl) && !IsLoopbackUrl(config.WebUrl)) ||
+                         (!string.IsNullOrWhiteSpace(config.GatewayUrl) && !IsLoopbackUrl(config.GatewayUrl));
+        using var http = CreatePinnedHttpClient(config.CertificateSha256, TimeSpan.FromSeconds(3), checkRevocation: anyRemote);
 
         var loginTask = ProbeTcpAsync(config.ServerHost, config.GameLoginPort, TimeSpan.FromMilliseconds(2500), ct);
         var agentTask = ProbeTcpAsync(config.ServerHost, config.GameAgentPort, TimeSpan.FromMilliseconds(2500), ct);

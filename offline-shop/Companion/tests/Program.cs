@@ -1,4 +1,8 @@
+using System.Diagnostics;
 using System.Drawing.Imaging;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using NageOfflineCompanion;
@@ -65,6 +69,22 @@ internal static class Program
             Check(!System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(path)).Contains(token, StringComparison.Ordinal), "No plaintext token on disk");
             try { _ = vault.Load(config with { GatewayUrl = "https://other.example.test" }); Check(false, "Cross-endpoint token accepted"); }
             catch (CompanionException) { Check(true, "Token bound to endpoint"); }
+            // Certificate pin binding: saving with a pin rejects changed or cleared pin, accepts same pin case-insensitively.
+            string pinA = new('a', 64), pinB = new('b', 64);
+            var pinnedConfig = config with { CertificateSha256 = pinA };
+            vault.Save(pinnedConfig, token);
+            Check(vault.Load(pinnedConfig with { CertificateSha256 = pinA.ToUpperInvariant() })?.Token == token, "Token loads when certificate pin matches (case-insensitive)");
+            try { _ = vault.Load(config with { CertificateSha256 = pinB }); Check(false, "Token accepted with changed pin"); }
+            catch (CompanionException) { Check(true, "Token refused when certificate pin changes"); }
+            try { _ = vault.Load(config); Check(false, "Pinned token accepted by unpinned config"); }
+            catch (CompanionException) { Check(true, "Pinned token refused when config pin is cleared"); }
+            // Legacy file without CertificateSha256 property loads only when config pin is empty.
+            byte[] legacyPlain = JsonSerializer.SerializeToUtf8Bytes(new { Endpoint = config.GatewayUri().GetLeftPart(UriPartial.Authority), Token = token, SavedUtc = DateTimeOffset.UtcNow });
+            byte[] legacyCipher = ProtectedData.Protect(legacyPlain, System.Text.Encoding.UTF8.GetBytes("Nage9.OfflineShop.TokenVault.v1"), DataProtectionScope.CurrentUser);
+            File.WriteAllBytes(path, legacyCipher);
+            Check(vault.Load(config)?.Token == token, "Legacy vault without pin loads when config is unpinned");
+            try { _ = vault.Load(pinnedConfig); Check(false, "Legacy unpinned vault accepted by pinned config"); }
+            catch (CompanionException) { Check(true, "Legacy unpinned vault refused when config requires a pin"); }
             try { vault.Save(config, "bad"); Check(false, "Invalid token accepted"); }
             catch (CompanionException) { Check(true, "Invalid token rejected"); }
             vault.Clear(); Check(!File.Exists(path), "Token cleared");
@@ -72,14 +92,55 @@ internal static class Program
             try { _ = vault.Load(config); Check(false, "Corrupted protected token accepted"); }
             catch (CompanionException) { Check(true, "Corrupted token fail-closed"); }
             vault.Clear();
+            // ReparsePoint (directory junction) rejection on vault directory and game directory.
+            string junctionPath = Path.Combine(output, "junc-" + Guid.NewGuid().ToString("N"));
+            var mklink = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junctionPath}\" \"{directory}\"")
+            { CreateNoWindow = true, UseShellExecute = false });
+            mklink!.WaitForExit();
+            Check(mklink.ExitCode == 0 && (File.GetAttributes(junctionPath) & FileAttributes.ReparsePoint) != 0, "Test directory junction created");
+            try
+            {
+                var junctionVault = new DpapiTokenVault(Path.Combine(junctionPath, "session.dpapi"));
+                try { _ = junctionVault.Load(config); Check(false, "Junction vault Load accepted"); }
+                catch (CompanionException) { Check(true, "Junction vault Load rejected"); }
+                try { junctionVault.Save(config, token); Check(false, "Junction vault Save accepted"); }
+                catch (CompanionException) { Check(true, "Junction vault Save rejected"); }
+                try { junctionVault.Clear(); Check(false, "Junction vault Clear accepted"); }
+                catch (CompanionException) { Check(true, "Junction vault Clear rejected"); }
+                try { NativeGameHost.VerifyGame(junctionPath); Check(false, "Junction game directory accepted"); }
+                catch (CompanionException) { Check(true, "Junction game directory rejected"); }
+            }
+            finally { Directory.Delete(junctionPath); }
             try { NativeGameHost.VerifyGame(directory); Check(false, "Missing game accepted"); }
             catch (CompanionException) { Check(true, "Missing game blocked before Process.Start"); }
             File.WriteAllBytes(Path.Combine(directory, "N-Age-Play.exe"), [0x4D, 0x5A]);
             try { NativeGameHost.VerifyGame(directory); Check(false, "Wrong game accepted"); }
             catch (CompanionException) { Check(true, "Wrong game SHA blocked"); }
-            string mzSha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(new byte[] { 0x4D, 0x5A }));
+            string mzSha = Convert.ToHexString(SHA256.HashData(new byte[] { 0x4D, 0x5A }));
             NativeGameHost.VerifyGame(directory, mzSha);
             Check(true, "Matching custom GameSha256 accepted");
+            // OpenVerifiedGame holds a FileShare.Read lock preventing concurrent overwrite/swap (TOCTOU).
+            using (var verifiedStream = NativeGameHost.OpenVerifiedGame(directory, mzSha))
+            {
+                bool writeBlocked = false;
+                try { using var writer = new FileStream(Path.Combine(directory, "N-Age-Play.exe"), FileMode.Open, FileAccess.Write, FileShare.ReadWrite); }
+                catch (IOException) { writeBlocked = true; }
+                Check(writeBlocked, "OpenVerifiedGame blocks concurrent executable write while handle is held");
+            }
+            // Loopback TCP owning PID resolution (GetExtendedTcpTable) resolves current process PID accurately.
+            var pidListener = new TcpListener(IPAddress.Loopback, 0);
+            pidListener.Start();
+            try
+            {
+                int listenPort = ((IPEndPoint)pidListener.LocalEndpoint).Port;
+                using var client = new TcpClient();
+                var acceptTask = pidListener.AcceptTcpClientAsync();
+                client.Connect(IPAddress.Loopback, listenPort);
+                using var serverSide = acceptTask.GetAwaiter().GetResult();
+                int? detectedPid = BridgeTransport.TryGetLoopbackClientProcessId(serverSide.Client);
+                Check(detectedPid == Environment.ProcessId, "GetExtendedTcpTable resolves exact owning PID for loopback client");
+            }
+            finally { pidListener.Stop(); }
         }
         finally
         {
@@ -212,8 +273,29 @@ internal static class Program
             await form.LaunchAsync(); Check(bridge.Disposes == 1 && !game.IsRunning, "Failed native hash/start cleans listener");
             form.Close(); Application.DoEvents();
         }
+        // Raw IOException and TimeoutException messages must never leak into the UI.
+        bridge = new FakeBridge(); vault = new FakeVault(); game = new FakeGame(); api = new FakeRetained();
+        using (var form = Form(bridge, vault, game, api))
+        {
+            await form.LaunchAsync(); bridge.Emit(new("attached", true, false, "ร้านเปิดอยู่"));
+            bridge.OnDetach = () => throw new IOException("C:\\secret\\internal\\socket-path-123");
+            await form.DetachAsync();
+            string ioText = Control<Label>(form, "OfflineMessage").Text;
+            Check(!ioText.Contains("secret", StringComparison.Ordinal) && !ioText.Contains("C:\\", StringComparison.Ordinal), "Raw IOException message is never displayed in UI");
+            game.ManualExit(); form.Close(); Application.DoEvents();
+        }
+        bridge = new FakeBridge(); vault = new FakeVault(); game = new FakeGame(); api = new FakeRetained();
+        using (var form = Form(bridge, vault, game, api))
+        {
+            await form.LaunchAsync(); bridge.Emit(new("attached", true, false, "ร้านเปิดอยู่"));
+            bridge.OnDetach = () => throw new TimeoutException("InternalTimerStackDetail999");
+            await form.DetachAsync();
+            string timeoutText = Control<Label>(form, "OfflineMessage").Text;
+            Check(!timeoutText.Contains("InternalTimerStackDetail999", StringComparison.Ordinal), "Raw TimeoutException message is never displayed in UI");
+            game.ManualExit(); form.Close(); Application.DoEvents();
+        }
         foreach (string reason in new[] { "upstream-eof", "socket-exception", "native-frame-invalid",
-                     "shop-close-ack", "unexpected-client-disconnect", "explicit-owner-close", "gateway-stopping", "client-protocol-error", "client-idle-timeout" })
+                     "shop-close-ack", "unexpected-client-disconnect", "explicit-owner-close", "gateway-stopping", "client-protocol-error", "client-idle-timeout", "retained-duration-expired" })
         {
             bridge = new FakeBridge(); game = new FakeGame();
             vault = new FakeVault { Saved = new(config.GatewayUri().GetLeftPart(UriPartial.Authority), token, DateTimeOffset.UtcNow) };

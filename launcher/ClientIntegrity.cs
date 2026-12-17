@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -27,12 +28,80 @@ internal sealed record PatchRunResult(bool Succeeded, int UpdatedFiles, string S
 
 internal static class ClientIntegrity
 {
+    internal const long MaxManifestBytes = 2 * 1024 * 1024;          // 2 MB
+    internal const long MaxPatchFileBytes = 256L * 1024 * 1024;      // 256 MB
+
     private static readonly Regex Hex64 = new("^[0-9a-fA-F]{64}$", RegexOptions.Compiled);
+
+    private static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    };
 
     public static string ComputeFileSha256(string filePath)
     {
         using var stream = File.OpenRead(filePath);
         return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+    }
+
+    internal static bool IsReservedWindowsDeviceName(string segment)
+    {
+        var dotIdx = segment.IndexOf('.');
+        var stem = dotIdx >= 0 ? segment[..dotIdx] : segment;
+        return ReservedDeviceNames.Contains(stem);
+    }
+
+    internal static bool IsSameOrigin(Uri a, Uri b) =>
+        string.Equals(a.Scheme, b.Scheme, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(a.IdnHost, b.IdnHost, StringComparison.OrdinalIgnoreCase) &&
+        a.Port == b.Port;
+
+    internal static Uri ResolveAndValidatePatchFileUri(Uri manifestUri, string rawEntryUrl, string entryPath)
+    {
+        if (string.IsNullOrWhiteSpace(rawEntryUrl))
+        {
+            throw new InvalidOperationException($"ลิงก์ไฟล์แพตช์ว่างเปล่า ({entryPath})");
+        }
+
+        Uri fileUri;
+        if (Uri.TryCreate(rawEntryUrl, UriKind.Absolute, out var absUri))
+        {
+            fileUri = absUri;
+        }
+        else if (Uri.TryCreate(manifestUri, rawEntryUrl, out var relUri))
+        {
+            fileUri = relUri;
+        }
+        else
+        {
+            throw new InvalidOperationException($"ลิงก์ไฟล์แพตช์ไม่ถูกต้อง ({entryPath})");
+        }
+
+        if (!string.Equals(fileUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"ลิงก์ดาวน์โหลดไม่ปลอดภัย ({entryPath})");
+        }
+
+        if (!IsSameOrigin(manifestUri, fileUri))
+        {
+            throw new InvalidOperationException($"ไม่อนุญาตให้ดาวน์โหลดแพตช์จากโดเมนอื่น ({entryPath})");
+        }
+
+        return fileUri;
+    }
+
+    private static void EnsureNotReparsePoint(string path, string originalLabel)
+    {
+        if (File.Exists(path) || Directory.Exists(path))
+        {
+            var attrs = File.GetAttributes(path);
+            if ((attrs & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new InvalidOperationException($"ไม่อนุญาตให้เขียนทับ symlink หรือ junction: {originalLabel}");
+            }
+        }
     }
 
     public static string SafeResolveRelativePath(string baseDir, string relativePath)
@@ -41,17 +110,60 @@ internal static class ClientIntegrity
         {
             throw new InvalidOperationException("เส้นทางไฟล์แพตช์ห้ามว่าง");
         }
-        var cleaned = relativePath.Trim().Replace('/', Path.DirectorySeparatorChar);
-        if (Path.IsPathRooted(cleaned) || cleaned.StartsWith(Path.DirectorySeparatorChar))
+
+        if (relativePath.Contains(':') || relativePath.Any(c => char.IsControl(c)))
         {
-            throw new InvalidOperationException($"ไม่อนุญาตให้ใช้เส้นทางแบบ absolute: {relativePath}");
+            throw new InvalidOperationException($"พบอักขระต้องห้ามในเส้นทางไฟล์: {relativePath}");
         }
-        var fullBase = Path.GetFullPath(baseDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+        var cleaned = relativePath.Trim().Replace('/', Path.DirectorySeparatorChar);
+        if (Path.IsPathRooted(cleaned) ||
+            cleaned.StartsWith(Path.DirectorySeparatorChar) ||
+            cleaned.EndsWith(Path.DirectorySeparatorChar))
+        {
+            throw new InvalidOperationException($"ไม่อนุญาตให้ใช้เส้นทางแบบ absolute หรือปลายทางว่าง: {relativePath}");
+        }
+
+        var segments = cleaned.Split(Path.DirectorySeparatorChar);
+        if (segments.Length == 0)
+        {
+            throw new InvalidOperationException($"เส้นทางไฟล์ไม่ถูกต้อง: {relativePath}");
+        }
+
+        foreach (var seg in segments)
+        {
+            if (string.IsNullOrEmpty(seg) || seg == "." || seg == "..")
+            {
+                throw new InvalidOperationException($"ตรวจพบ path traversal ที่ไม่อนุญาต: {relativePath}");
+            }
+            if (seg.EndsWith('.') || seg.EndsWith(' '))
+            {
+                throw new InvalidOperationException($"ชื่อไฟล์ลงท้ายด้วยจุดหรือช่องว่างไม่ได้: {relativePath}");
+            }
+            if (IsReservedWindowsDeviceName(seg))
+            {
+                throw new InvalidOperationException($"ชื่อไฟล์ตรงกับอุปกรณ์สงวนของ Windows: {relativePath}");
+            }
+        }
+
+        var fullBaseNoSep = Path.GetFullPath(baseDir).TrimEnd(Path.DirectorySeparatorChar);
+        var fullBase = fullBaseNoSep + Path.DirectorySeparatorChar;
         var fullTarget = Path.GetFullPath(Path.Combine(fullBase, cleaned));
-        if (!fullTarget.StartsWith(fullBase, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(fullTarget.TrimEnd(Path.DirectorySeparatorChar), fullBaseNoSep, StringComparison.OrdinalIgnoreCase) ||
+            !fullTarget.StartsWith(fullBase, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException($"ตรวจพบ path traversal ที่ไม่อนุญาต: {relativePath}");
         }
+
+        // Reject symlink / junction on baseDir, any existing intermediate directory, or the target itself
+        EnsureNotReparsePoint(fullBaseNoSep, relativePath);
+        var walk = fullBaseNoSep;
+        foreach (var seg in segments)
+        {
+            walk = Path.Combine(walk, seg);
+            EnsureNotReparsePoint(walk, relativePath);
+        }
+
         return fullTarget;
     }
 
@@ -138,6 +250,32 @@ internal static class ClientIntegrity
         return ApplyPatchWithProgressAsync(baseDir, config, adapter, ct);
     }
 
+    internal static async Task<string> ReadManifestBoundedAsync(HttpClient http, Uri manifestUri, CancellationToken ct)
+    {
+        using var resp = await http.GetAsync(manifestUri, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        resp.EnsureSuccessStatusCode();
+
+        if (resp.Content.Headers.ContentLength is long contentLen && contentLen > MaxManifestBytes)
+        {
+            throw new InvalidOperationException("ขนาดไฟล์รายการแพตช์เกินขีดจำกัดที่กำหนด (2 MB)");
+        }
+
+        await using var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        using var ms = new MemoryStream();
+        var buffer = new byte[8192];
+        int read;
+        while ((read = await src.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+        {
+            if (ms.Length + read > MaxManifestBytes)
+            {
+                throw new InvalidOperationException("ขนาดไฟล์รายการแพตช์เกินขีดจำกัดที่กำหนด (2 MB)");
+            }
+            ms.Write(buffer, 0, read);
+        }
+
+        return Encoding.UTF8.GetString(ms.ToArray());
+    }
+
     public static async Task<PatchRunResult> ApplyPatchWithProgressAsync(
         string baseDir,
         LauncherConfig config,
@@ -149,13 +287,18 @@ internal static class ClientIntegrity
             return new PatchRunResult(true, 0, "ตัวเกมเป็นเวอร์ชันล่าสุดแล้ว พร้อมเข้าเล่น");
         }
 
-        using var http = ServerProbe.CreatePinnedHttpClient(config.CertificateSha256, TimeSpan.FromMinutes(5));
-        progress?.Report(new PatchProgress("กำลังตรวจสอบอัปเดตแพตช์...", 15));
         var manifestUri = new Uri(config.PatchManifestUrl);
-        var manifestJson = await http.GetStringAsync(manifestUri, ct).ConfigureAwait(false);
+        using var http = ServerProbe.CreatePinnedHttpClient(
+            config.CertificateSha256,
+            TimeSpan.FromMinutes(5),
+            checkRevocation: !manifestUri.IsLoopback);
+
+        progress?.Report(new PatchProgress("กำลังตรวจสอบอัปเดตแพตช์...", 15));
+        var manifestJson = await ReadManifestBoundedAsync(http, manifestUri, ct).ConfigureAwait(false);
         var manifest = JsonSerializer.Deserialize<PatchManifest>(manifestJson, new JsonSerializerOptions
         {
-            PropertyNameCaseInsensitive = true
+            PropertyNameCaseInsensitive = true,
+            MaxDepth = 16
         }) ?? throw new InvalidOperationException("ไม่สามารถอ่านรายการแพตช์จากเซิร์ฟเวอร์ได้");
 
         var files = manifest.Files ?? new List<PatchFileEntry>();
@@ -180,25 +323,7 @@ internal static class ClientIntegrity
                 throw new InvalidOperationException($"ข้อมูลตรวจสอบไฟล์ไม่ถูกต้อง ({entry.Path})");
             }
 
-            Uri fileUri;
-            if (Uri.TryCreate(entry.Url, UriKind.Absolute, out var absUri))
-            {
-                fileUri = absUri;
-            }
-            else if (Uri.TryCreate(manifestUri, entry.Url, out var relUri))
-            {
-                fileUri = relUri;
-            }
-            else
-            {
-                throw new InvalidOperationException($"ลิงก์ไฟล์แพตช์ไม่ถูกต้อง ({entry.Path})");
-            }
-
-            if (!string.Equals(fileUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException($"ลิงก์ดาวน์โหลดไม่ปลอดภัย ({entry.Path})");
-            }
-
+            var fileUri = ResolveAndValidatePatchFileUri(manifestUri, entry.Url, entry.Path);
             var targetPath = SafeResolveRelativePath(baseDir, entry.Path);
             var basePct = 20 + (int)((idx / (double)files.Count) * 75.0);
             if (File.Exists(targetPath) && string.Equals(ComputeFileSha256(targetPath), expectedSha, StringComparison.OrdinalIgnoreCase))
@@ -207,46 +332,91 @@ internal static class ClientIntegrity
                 continue;
             }
 
+            var expectedSize = entry.Size > 0 ? entry.Size : (entry.Bytes > 0 ? entry.Bytes : 0);
+            if (expectedSize > MaxPatchFileBytes)
+            {
+                throw new InvalidOperationException($"ขนาดไฟล์แพตช์เกินขีดจำกัด 256 MB ({entry.Path})");
+            }
+            var maxAllowedBytes = expectedSize > 0 ? Math.Min(expectedSize, MaxPatchFileBytes) : MaxPatchFileBytes;
+
             var fileNameOnly = Path.GetFileName(entry.Path);
             progress?.Report(new PatchProgress($"กำลังอัปเดตไฟล์ ({idx + 1}/{files.Count}): {fileNameOnly}...", basePct));
             var parent = Path.GetDirectoryName(targetPath);
-            if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+            if (!string.IsNullOrEmpty(parent))
+            {
+                Directory.CreateDirectory(parent);
+                EnsureNotReparsePoint(parent, entry.Path);
+            }
 
             var tempPath = targetPath + ".patch.tmp";
+            EnsureNotReparsePoint(tempPath, entry.Path);
             try
             {
+                string actualSha;
+                long copied = 0;
+
                 using (var resp = await http.GetAsync(fileUri, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false))
                 {
                     resp.EnsureSuccessStatusCode();
-                    var totalLen = resp.Content.Headers.ContentLength ?? (entry.Size > 0 ? entry.Size : entry.Bytes);
-                    await using var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-                    await using var dst = File.Create(tempPath);
-                    var buffer = new byte[65536];
-                    long copied = 0;
-                    int read;
-                    while ((read = await src.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                    if (resp.Content.Headers.ContentLength is long contentLen && contentLen > maxAllowedBytes)
                     {
-                        await dst.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
-                        copied += read;
-                        if (totalLen > 0)
-                        {
-                            var fileFrac = Math.Min(1.0, copied / (double)totalLen);
-                            var curPct = 20 + (int)(((idx + fileFrac) / files.Count) * 75.0);
-                            progress?.Report(new PatchProgress($"กำลังอัปเดต {fileNameOnly} ({(int)(fileFrac * 100)}%)...", curPct));
-                        }
+                        throw new InvalidOperationException($"ขนาดไฟล์ดาวน์โหลดเกินกำหนด ({fileNameOnly})");
                     }
+
+                    var totalLen = resp.Content.Headers.ContentLength ?? expectedSize;
+                    await using var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                    using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+
+                    await using (var dst = new FileStream(
+                        tempPath,
+                        FileMode.Create,
+                        FileAccess.Write,
+                        FileShare.None,
+                        bufferSize: 65536,
+                        useAsync: true))
+                    {
+                        var buffer = new byte[65536];
+                        int read;
+                        while ((read = await src.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
+                        {
+                            copied += read;
+                            if (copied > maxAllowedBytes)
+                            {
+                                throw new InvalidOperationException($"ขนาดไฟล์ที่ดาวน์โหลดเกินกำหนด ({fileNameOnly})");
+                            }
+                            hasher.AppendData(buffer, 0, read);
+                            await dst.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                            if (totalLen > 0)
+                            {
+                                var fileFrac = Math.Min(1.0, copied / (double)totalLen);
+                                var curPct = 20 + (int)(((idx + fileFrac) / files.Count) * 75.0);
+                                progress?.Report(new PatchProgress($"กำลังอัปเดต {fileNameOnly} ({(int)(fileFrac * 100)}%)...", curPct));
+                            }
+                        }
+                        await dst.FlushAsync(ct).ConfigureAwait(false);
+                    }
+
+                    actualSha = Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
                 }
 
-                var actualSha = ComputeFileSha256(tempPath);
+                if (expectedSize > 0 && copied != expectedSize)
+                {
+                    throw new InvalidOperationException($"ขนาดไฟล์ที่ดาวน์โหลดไม่ตรงตามรายการ ({fileNameOnly})");
+                }
+
                 if (!string.Equals(actualSha, expectedSha, StringComparison.OrdinalIgnoreCase))
                 {
                     throw new InvalidOperationException($"ไฟล์ที่ดาวน์โหลดไม่สมบูรณ์ ({fileNameOnly}) ยกเลิกการอัปเดต");
                 }
 
+                EnsureNotReparsePoint(targetPath, entry.Path);
+                EnsureNotReparsePoint(tempPath, entry.Path);
+
                 if (!string.IsNullOrEmpty(currentExeFull) &&
                     string.Equals(Path.GetFullPath(targetPath), currentExeFull, StringComparison.OrdinalIgnoreCase))
                 {
                     var oldPath = targetPath + ".old";
+                    EnsureNotReparsePoint(oldPath, entry.Path);
                     if (File.Exists(oldPath)) File.Delete(oldPath);
                     File.Move(targetPath, oldPath, overwrite: true);
                     File.Move(tempPath, targetPath, overwrite: true);

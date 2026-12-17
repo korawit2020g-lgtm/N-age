@@ -14,6 +14,7 @@ public sealed class SessionHub(GatewaySettings settings)
     readonly SemaphoreSlim slots=new(settings.MaxSessions,settings.MaxSessions);
     readonly ClosedSessionHistory history=new(TimeProvider.System);
     readonly Dictionary<string,int> perAddress=new(StringComparer.Ordinal);
+    readonly Dictionary<string,int> retainedPerAddress=new(StringComparer.Ordinal);
     int stopping;
     public int Count=>sessions.Count;
     static string Hash(string token)=>Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(token)));
@@ -35,6 +36,7 @@ public sealed class SessionHub(GatewaySettings settings)
         return new IPAddress(bytes)+"/64";
     }
     public int AddressCount(string addressKey){lock(perAddress)return perAddress.GetValueOrDefault(addressKey);}
+    public int RetainedAddressCount(string addressKey){lock(perAddress)return retainedPerAddress.GetValueOrDefault(addressKey);}
     bool ReserveAddress(string key)
     {
         lock(perAddress)
@@ -50,6 +52,23 @@ public sealed class SessionHub(GatewaySettings settings)
         {
             if(!perAddress.TryGetValue(key,out int current))return;
             if(current<=1)perAddress.Remove(key);else perAddress[key]=current-1;
+        }
+    }
+    bool TryReserveRetainedAddress(string key)
+    {
+        lock(perAddress)
+        {
+            int current=retainedPerAddress.GetValueOrDefault(key);
+            if(current>=settings.MaxRetainedSessionsPerAddress)return false;
+            retainedPerAddress[key]=current+1;return true;
+        }
+    }
+    void ReleaseRetainedAddress(string key)
+    {
+        lock(perAddress)
+        {
+            if(!retainedPerAddress.TryGetValue(key,out int current))return;
+            if(current<=1)retainedPerAddress.Remove(key);else retainedPerAddress[key]=current-1;
         }
     }
     public GatewaySession? Find(string? authorization)=>AuthorizedHash(authorization) is{} hash?sessions.GetValueOrDefault(hash):null;
@@ -85,7 +104,7 @@ public sealed class SessionHub(GatewaySettings settings)
             {
                 history.Remember(hash,status,address);
                 if(sessions.TryRemove(hash,out _))slots.Release();
-            },()=>ReleaseAddress(address));
+            },()=>ReleaseAddress(address),()=>TryReserveRetainedAddress(address),()=>ReleaseRetainedAddress(address));
             if(!sessions.TryAdd(hash,session))throw new InvalidOperationException("Session allocation failed.");
             published=true;
             if(Volatile.Read(ref stopping)!=0){session.Close("gateway-stopping");throw new OperationCanceledException("Gateway is stopping.");}
@@ -102,6 +121,8 @@ public sealed class GatewaySession
     readonly TcpClient upstream;
     readonly Action<GatewaySessionStatus> removed;
     readonly Action releaseAddress;
+    readonly Func<bool> tryReserveRetained;
+    readonly Action releaseRetainedAddress;
     readonly object gate=new();
     readonly SemaphoreSlim sends=new(1,1);
     readonly CancellationTokenSource lifetime=new();
@@ -110,17 +131,22 @@ public sealed class GatewaySession
     readonly CancellationToken stop;
     readonly NativeFrames frames;
     volatile WebSocket? socket;
+    Timer? retentionTimer;
     string state="attached";
-    bool shopActive;
+    bool shopActive,retainedReserved;
     int closed,addressReleased;
     readonly DateTimeOffset createdUtc=DateTimeOffset.UtcNow;
     DateTimeOffset? detachedUtc,closedUtc;
     string? closeReason,lastServerOpcode;
     long bytesClientToServer,bytesServerToClient,serverFrames;
     internal const int MaxEmptyFragments=16;
-    public GatewaySession(GatewaySettings settings,TcpClient upstream,Action<GatewaySessionStatus> removed,Action? releaseAddress=null)
+    internal const int MaxRejectedDetaches=5;
+    public GatewaySession(GatewaySettings settings,TcpClient upstream,Action<GatewaySessionStatus> removed,Action? releaseAddress=null,Func<bool>? tryReserveRetained=null,Action? releaseRetainedAddress=null)
     {
-        this.settings=settings;this.upstream=upstream;this.removed=removed;this.releaseAddress=releaseAddress??(()=>{});
+        this.settings=settings;this.upstream=upstream;this.removed=removed;
+        this.releaseAddress=releaseAddress??(()=>{});
+        this.tryReserveRetained=tryReserveRetained??(()=>true);
+        this.releaseRetainedAddress=releaseRetainedAddress??(()=>{});
         stop=lifetime.Token;frames=new NativeFrames(settings.MaxServerPayloadBytes);
     }
     public string Id {get;}=Guid.NewGuid().ToString("N");
@@ -136,15 +162,27 @@ public sealed class GatewaySession
     {
         if(Interlocked.Exchange(ref closed,1)!=0)return;
         GatewaySessionStatus final;
-        lock(gate){state="closed";shopActive=false;closedUtc=DateTimeOffset.UtcNow;closeReason=reason;final=Status();}
+        bool hadRetained;
+        Timer? timer;
+        lock(gate)
+        {
+            hadRetained=retainedReserved;
+            timer=retentionTimer;retentionTimer=null;
+            state="closed";shopActive=false;closedUtc=DateTimeOffset.UtcNow;closeReason=reason;final=Status();
+        }
+        timer?.Dispose();
         lifetime.Cancel();upstream.Dispose();
         var current=socket;socket=null;
         try{current?.Abort();}catch(ObjectDisposedException){}
         ReleaseAddressOnce();
+        if(hadRetained)releaseRetainedAddress();
         // The active entry already returns the final state. Publish its immutable
         // history before removal, without a temporary missing-token gap.
         removed(final);
-        lifetime.Dispose();sends.Dispose();
+        lifetime.Dispose();
+        // sends is intentionally not disposed synchronously: concurrent Send/Attach
+        // tasks may still exit its WaitAsync/Release, and SemaphoreSlim without
+        // AvailableWaitHandle owns no unmanaged resources.
     }
     async Task Send(ReadOnlyMemory<byte> data,WebSocketMessageType type,bool attachedOnly=false)
     {
@@ -157,36 +195,36 @@ public sealed class GatewaySession
                 await current.SendAsync(data,type,true,stop);
             }
         }
-        finally{try{sends.Release();}catch(ObjectDisposedException){}}
+        finally{sends.Release();}
     }
     Task Text(object value)=>Send(JsonSerializer.SerializeToUtf8Bytes(value),WebSocketMessageType.Text);
     public async Task Attach(WebSocket webSocket,string token,CancellationToken requestAborted)
     {
         socket=webSocket;
         string reason="unexpected-client-disconnect";
-        bool idleExpired=false;
-        // Closes tunnels that never forward any client message (unauthenticated
-        // or idle sockets) so they cannot pin upstream/game connections.
+        int idleExpired=0;
+        // Closes tunnels that never forward non-empty binary client data
+        // (unauthenticated or idle sockets) so they cannot pin upstream slots.
         var firstMessage=new CancellationTokenSource();
+        bool firstMessageDisarmed=false;
         try
         {
             if(Volatile.Read(ref closed)!=0)return;
             firstMessage.CancelAfter(TimeSpan.FromSeconds(settings.FirstMessageTimeoutSeconds));
-            using var idle=firstMessage.Token.Register(()=>{idleExpired=true;Close("client-idle-timeout");});
+            using var idle=firstMessage.Token.Register(()=>{Interlocked.Exchange(ref idleExpired,1);Close("client-idle-timeout");});
             await Text(new{type="ready",token,sessionId=Id,prototype=true});
             token="";
             _=ReadUpstream();
             using var attached=CancellationTokenSource.CreateLinkedTokenSource(requestAborted,stop);
-            var buffer=new byte[8192];using var control=new MemoryStream();long messageBytes=0;int emptyFragments=0;
+            var buffer=new byte[8192];using var control=new MemoryStream();long messageBytes=0;int emptyFragments=0;int rejectedDetaches=0;
             while(!attached.IsCancellationRequested)
             {
                 var r=await webSocket.ReceiveAsync(buffer,attached.Token);
                 if(r.MessageType==WebSocketMessageType.Close)break;
-                // Any complete or partial client message disarms the first-message timer.
-                firstMessage.Dispose();
                 messageBytes+=r.Count;
                 if(messageBytes>settings.MaxClientMessageBytes)throw new InvalidDataException("Client message bound exceeded.");
-                if(r.Count==0&&!r.EndOfMessage&&++emptyFragments>MaxEmptyFragments)throw new InvalidDataException("Too many empty client fragments.");
+                if(r.Count==0&&(r.MessageType==WebSocketMessageType.Binary||!r.EndOfMessage)&&++emptyFragments>MaxEmptyFragments)
+                    throw new InvalidDataException("Too many empty client fragments.");
                 if(r.MessageType==WebSocketMessageType.Binary)
                 {
                     // A single receiver owns all client writes. Once detach is
@@ -195,6 +233,9 @@ public sealed class GatewaySession
                     {
                         await upstream.GetStream().WriteAsync(buffer.AsMemory(0,r.Count),attached.Token);
                         Interlocked.Add(ref bytesClientToServer,r.Count);
+                        // Disarm the first-message idle timer ONLY after real
+                        // non-zero binary bytes have been written to upstream.
+                        if(!firstMessageDisarmed){firstMessageDisarmed=true;idle.Dispose();firstMessage.Dispose();}
                     }
                 }
                 else if(r.MessageType==WebSocketMessageType.Text)
@@ -206,23 +247,43 @@ public sealed class GatewaySession
                         using var doc=JsonDocument.Parse(control.ToArray());
                         if(doc.RootElement.ValueKind!=JsonValueKind.Object||!doc.RootElement.TryGetProperty("type",out var type)||type.ValueKind!=JsonValueKind.String||type.GetString()!="detach")
                             throw new InvalidDataException("Unsupported control message.");
-                        bool accepted;
-                        lock(gate){accepted=state=="attached"&&shopActive;if(accepted){state="detached";detachedUtc=DateTimeOffset.UtcNow;}}
-                        if(!accepted)await Text(new{type="detach-rejected",reason="shop-not-active"});
+                        bool accepted=false;
+                        string rejectReason="shop-not-active";
+                        lock(gate)
+                        {
+                            if(state=="attached"&&shopActive)
+                            {
+                                if(tryReserveRetained())
+                                {
+                                    retainedReserved=true;
+                                    state="detached";
+                                    detachedUtc=DateTimeOffset.UtcNow;
+                                    retentionTimer=new Timer(_=>Close("retained-duration-expired"),null,settings.EffectiveRetainedDuration,Timeout.InfiniteTimeSpan);
+                                    accepted=true;
+                                }
+                                else rejectReason="retained-limit-reached";
+                            }
+                        }
+                        if(!accepted)
+                        {
+                            if(++rejectedDetaches>MaxRejectedDetaches)throw new InvalidDataException("Too many rejected detach attempts.");
+                            await Text(new{type="detach-rejected",reason=rejectReason});
+                        }
                         else
                         {
-                            // Retained shops do not count against the per-address
-                            // attached-tunnel budget.
+                            if(!firstMessageDisarmed){firstMessageDisarmed=true;idle.Dispose();firstMessage.Dispose();}
+                            // Retained shops switch from the attached-tunnel budget
+                            // to the per-address retained-session budget.
                             ReleaseAddressOnce();
                             await Text(new{type="detached"});
                             await sends.WaitAsync(stop);
                             try{await webSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"detached",stop);socket=null;}
-                            finally{try{sends.Release();}catch(ObjectDisposedException){}}
+                            finally{sends.Release();}
                             return;
                         }
                     }
                 }
-                if(r.EndOfMessage){messageBytes=0;emptyFragments=0;control.SetLength(0);}
+                if(r.EndOfMessage){messageBytes=0;control.SetLength(0);}
             }
         }
         catch(Exception e)when(e is InvalidDataException or JsonException){reason="client-protocol-error";}
@@ -231,7 +292,7 @@ public sealed class GatewaySession
         finally
         {
             firstMessage.Dispose();
-            if(idleExpired)reason="client-idle-timeout";
+            if(Volatile.Read(ref idleExpired)!=0)reason="client-idle-timeout";
             if(!Detached)Close(reason);
         }
     }

@@ -1,4 +1,6 @@
+using System.Net.Security;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using Nage9Launcher;
 
@@ -102,6 +104,69 @@ try
     // 7. ApplyPatchFromManifestAsync returns clean local no-op when PatchManifestUrl empty
     var noOp = await ClientIntegrity.ApplyPatchFromManifestAsync(tempDir, new LauncherConfig { PatchManifestUrl = "" });
     Check("Empty PatchManifestUrl returns succeeded no-op", noOp.Succeeded && noOp.UpdatedFiles == 0);
+
+    // 8. Hardened LauncherConfig validation (extensions, args, HTTPS WebsiteUrl)
+    CheckThrows<InvalidOperationException>("Reject non-.exe NormalGameExe", () =>
+        new LauncherConfig { NormalGameExe = "evil.bat" }.Validate());
+    CheckThrows<InvalidOperationException>("Reject non-.exe RegisterExe", () =>
+        new LauncherConfig { RegisterExe = "evil.cmd" }.Validate());
+    CheckThrows<InvalidOperationException>("Reject non-.txt/.md GuideFile", () =>
+        new LauncherConfig { GuideFile = "guide.bat" }.Validate());
+    new LauncherConfig { GuideFile = "README.md" }.Validate();
+    Check("Accept .md GuideFile", true);
+    CheckThrows<InvalidOperationException>("Reject shell chars in NormalGameArgs", () =>
+        new LauncherConfig { NormalGameArgs = "1 0 & calc.exe" }.Validate());
+    CheckThrows<InvalidOperationException>("Reject remote HTTP WebsiteUrl", () =>
+        new LauncherConfig { WebsiteUrl = "http://example.com/member" }.Validate());
+    new LauncherConfig { WebsiteUrl = "http://127.0.0.1:8080/member" }.Validate();
+    Check("Accept loopback HTTP WebsiteUrl", true);
+
+    // 9. Hardened SafeResolveRelativePath checks (ADS, device names, trailing dot/space, root, control chars)
+    CheckThrows<InvalidOperationException>("SafeResolveRelativePath blocks NTFS ADS colon", () =>
+        ClientIntegrity.SafeResolveRelativePath(tempDir, "file.txt:evil"));
+    CheckThrows<InvalidOperationException>("SafeResolveRelativePath blocks Windows reserved device CON", () =>
+        ClientIntegrity.SafeResolveRelativePath(tempDir, "sub/CON.txt"));
+    CheckThrows<InvalidOperationException>("SafeResolveRelativePath blocks Windows reserved device NUL", () =>
+        ClientIntegrity.SafeResolveRelativePath(tempDir, "NUL"));
+    CheckThrows<InvalidOperationException>("SafeResolveRelativePath blocks trailing dot", () =>
+        ClientIntegrity.SafeResolveRelativePath(tempDir, "evil.exe."));
+    CheckThrows<InvalidOperationException>("SafeResolveRelativePath blocks trailing space", () =>
+        ClientIntegrity.SafeResolveRelativePath(tempDir, "sub /file.txt"));
+    CheckThrows<InvalidOperationException>("SafeResolveRelativePath blocks root match '.'", () =>
+        ClientIntegrity.SafeResolveRelativePath(tempDir, "."));
+    CheckThrows<InvalidOperationException>("SafeResolveRelativePath blocks control char", () =>
+        ClientIntegrity.SafeResolveRelativePath(tempDir, "bad\nname.txt"));
+
+    // 10. Same-origin patch file URI enforcement
+    var manifestUri = new Uri("https://192.168.1.13:8443/patch/manifest.json");
+    var sameRel = ClientIntegrity.ResolveAndValidatePatchFileUri(manifestUri, "/patch/file.bin", "file.bin");
+    Check("ResolveAndValidatePatchFileUri accepts same-origin relative URL",
+        sameRel.AbsoluteUri == "https://192.168.1.13:8443/patch/file.bin");
+    CheckThrows<InvalidOperationException>("ResolveAndValidatePatchFileUri blocks cross-origin HTTPS host", () =>
+        ClientIntegrity.ResolveAndValidatePatchFileUri(manifestUri, "https://evil.example/file.bin", "file.bin"));
+    CheckThrows<InvalidOperationException>("ResolveAndValidatePatchFileUri blocks different port", () =>
+        ClientIntegrity.ResolveAndValidatePatchFileUri(manifestUri, "https://192.168.1.13:9443/file.bin", "file.bin"));
+
+    // 11. Hardened TLS certificate pinning checks
+    using (var rsa = RSA.Create(2048))
+    {
+        var req = new CertificateRequest("CN=localhost", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        var now = DateTimeOffset.UtcNow;
+        using var cert = req.CreateSelfSigned(now.AddHours(-1), now.AddHours(2));
+        var pin = Convert.ToHexString(cert.GetCertHash(HashAlgorithmName.SHA256)).ToLowerInvariant();
+        Check("TLS pin accepts valid cert with chain-only error",
+            ServerProbe.ValidateServerCertificate(cert, null, SslPolicyErrors.RemoteCertificateChainErrors, pin, now));
+        Check("TLS pin rejects RemoteCertificateNameMismatch",
+            !ServerProbe.ValidateServerCertificate(cert, null, SslPolicyErrors.RemoteCertificateNameMismatch, pin, now));
+        Check("TLS pin rejects RemoteCertificateNotAvailable",
+            !ServerProbe.ValidateServerCertificate(cert, null, SslPolicyErrors.RemoteCertificateNotAvailable, pin, now));
+        Check("TLS pin rejects expired certificate",
+            !ServerProbe.ValidateServerCertificate(cert, null, SslPolicyErrors.None, pin, now.AddDays(1)));
+        Check("TLS pin rejects not-yet-valid certificate",
+            !ServerProbe.ValidateServerCertificate(cert, null, SslPolicyErrors.None, pin, now.AddDays(-1)));
+        Check("TLS rejects untrusted chain when unpinned",
+            !ServerProbe.ValidateServerCertificate(cert, null, SslPolicyErrors.RemoteCertificateChainErrors, "", now));
+    }
 }
 finally
 {

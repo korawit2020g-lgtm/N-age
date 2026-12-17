@@ -34,6 +34,8 @@ internal sealed record CompanionConfig(
         string path = Path.Combine(directory ?? AppContext.BaseDirectory, "Nage9-Offline-Shop.json");
         try
         {
+            if (File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                throw new CompanionException("ไฟล์ตั้งค่าต้องไม่ใช่ symlink หรือ reparse point");
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
             if (stream.Length > 16 * 1024) throw new CompanionException("ไฟล์ตั้งค่ามีขนาดไม่ถูกต้อง");
             var config = JsonSerializer.Deserialize<CompanionConfig>(stream,

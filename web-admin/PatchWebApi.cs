@@ -19,6 +19,8 @@ public static class PatchWebApi
         app.MapGet("/patch/manifest.json", async (HttpContext c) =>
         {
             c.Response.Headers.CacheControl = "no-store, no-cache";
+            if (IsReparsePoint(storage.PatchesDirectory) || IsReparsePoint(storage.ManifestPath))
+                return Results.BadRequest(new { error = "เส้นทางไฟล์แพตช์ไม่ถูกต้อง" });
             if (!File.Exists(storage.ManifestPath))
             {
                 return Results.Ok(new { version = "0", files = Array.Empty<object>() });
@@ -38,6 +40,19 @@ public static class PatchWebApi
         });
     }
 
+    static bool IsReparsePoint(string path)
+    {
+        try
+        {
+            if (!File.Exists(path) && !Directory.Exists(path)) return false;
+            return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
     public static string? TryResolveSafeFile(string filesRoot, string? relPath)
     {
         if (string.IsNullOrWhiteSpace(relPath)) return null;
@@ -53,10 +68,19 @@ public static class PatchWebApi
                 return null;
         }
 
-        var rootFull = Path.GetFullPath(filesRoot);
-        if (!rootFull.EndsWith(Path.DirectorySeparatorChar)) rootFull += Path.DirectorySeparatorChar;
-        var combined = Path.GetFullPath(Path.Combine(filesRoot, Path.Combine(parts)));
+        var rootDir = Path.GetFullPath(filesRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (IsReparsePoint(rootDir)) return null;
+
+        var rootFull = rootDir + Path.DirectorySeparatorChar;
+        var combined = Path.GetFullPath(Path.Combine(rootDir, Path.Combine(parts)));
         if (!combined.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase)) return null;
+
+        var cur = rootDir;
+        foreach (var seg in parts)
+        {
+            cur = Path.Combine(cur, seg);
+            if (IsReparsePoint(cur)) return null;
+        }
         return combined;
     }
 }

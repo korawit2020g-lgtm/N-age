@@ -87,9 +87,11 @@ void DrawProgressBar(HDC hdc, const RECT& rc, int cur, int maxVal, COLORREF barC
     DeleteObject(bg);
 
     int fillW = 0;
-    if (maxVal > 0 && cur > 0) {
-        fillW = (rc.right - rc.left - 2) * cur / maxVal;
-        if (fillW > rc.right - rc.left - 2) fillW = rc.right - rc.left - 2;
+    int64_t maxBarW = static_cast<int64_t>(rc.right - rc.left - 2);
+    if (maxBarW > 0 && maxVal > 0 && cur > 0) {
+        int64_t calc = maxBarW * static_cast<int64_t>(cur) / static_cast<int64_t>(maxVal);
+        if (calc > maxBarW) calc = maxBarW;
+        fillW = static_cast<int>(calc);
     }
     if (fillW > 0) {
         RECT fill = { rc.left + 1, rc.top + 1, rc.left + 1 + fillW, rc.bottom - 1 };
@@ -116,7 +118,7 @@ int GetEditInt(HWND hwnd, int fallback) {
 
 void SetEditInt(HWND hwnd, int val) {
     wchar_t buf[32];
-    swprintf_s(buf, L"%d", val);
+    _snwprintf_s(buf, _countof(buf), _TRUNCATE, L"%d", val);
     SetWindowTextW(hwnd, buf);
 }
 
@@ -133,7 +135,9 @@ void SetEditAnsi(HWND hwnd, const std::string& s) {
 
 std::wstring FormatNumber(int64_t val) {
     bool neg = val < 0;
-    uint64_t absVal = neg ? static_cast<uint64_t>(-val) : static_cast<uint64_t>(val);
+    uint64_t absVal = neg
+        ? (0ULL - static_cast<uint64_t>(val))
+        : static_cast<uint64_t>(val);
     std::wstring digits = std::to_wstring(absVal);
     std::wstring out;
     int len = static_cast<int>(digits.size());
@@ -313,7 +317,7 @@ void BotUI::BuildPanelControls() {
     for (int i = 0; i < 3; ++i) {
         int ry = ty + 12 + i * 38;
         wchar_t lbl[32];
-        swprintf_s(lbl, L"บัพช่องที่ %d", i + 1);
+        _snwprintf_s(lbl, _countof(lbl), _TRUNCATE, L"บัพช่องที่ %d", i + 1);
         chkBuff_[i]     = makeCtrl(L"BUTTON", lbl, BS_AUTOCHECKBOX, 20, ry, 98, 22, ID_CHK_BASE + 30 + i);
         cmbBuffSlot_[i] = makeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 122, ry - 2, 114, 160, ID_CMB_BASE + 10 + i);
         for (int s = 0; s < 10; ++s) {
@@ -507,13 +511,13 @@ void BotUI::ApplyControlsToConfig() {
     cfg.useAnchor      = (SendMessageW(chkUseAnchor_, BM_GETCHECK, 0, 0) == BST_CHECKED);
     cfg.returnToAnchor = (SendMessageW(chkReturnAnchor_, BM_GETCHECK, 0, 0) == BST_CHECKED);
     int r = GetEditInt(edtAnchorRadius_, 45);
-    cfg.anchorRadius = static_cast<float>(std::max(15, std::min(150, r)));
+    cfg.anchorRadius = static_cast<float>(std::max(5, std::min(120, r)));
 
     int mf = static_cast<int>(SendMessageW(cmbMonFilterMode_, CB_GETCURSEL, 0, 0));
     if (mf >= 0 && mf <= 2) cfg.monsterFilterMode = mf;
     cfg.monsterFilterList = GetEditAnsi(edtMonFilterList_);
 
-    cfg.attackSkillIntervalMs = std::max(500, std::min(30000, GetEditInt(edtSkillInterval_, 2200)));
+    cfg.attackSkillIntervalMs = std::max(400, std::min(15000, GetEditInt(edtSkillInterval_, 2200)));
     for (int i = 0; i < 5; ++i) {
         cfg.attackSkillEnabled[i] = (SendMessageW(chkSkillF_[i], BM_GETCHECK, 0, 0) == BST_CHECKED);
     }
@@ -535,12 +539,12 @@ void BotUI::ApplyControlsToConfig() {
 
     cfg.potCooldownMs     = std::max(400, std::min(10000, GetEditInt(edtPotCooldown_, 950)));
     cfg.safeStopLowHp     = (SendMessageW(chkSafeStop_, BM_GETCHECK, 0, 0) == BST_CHECKED);
-    cfg.safeStopHpPercent = std::max(5, std::min(60, GetEditInt(edtSafeStopPct_, 18)));
+    cfg.safeStopHpPercent = std::max(5, std::min(99, GetEditInt(edtSafeStopPct_, 18)));
 
     cfg.autoRestEnabled = (SendMessageW(chkAutoRest_, BM_GETCHECK, 0, 0) == BST_CHECKED);
-    cfg.restBelowHpPct  = std::max(10, std::min(80, GetEditInt(edtRestHp_, 35)));
-    cfg.restBelowSpPct  = std::max(5,  std::min(80, GetEditInt(edtRestSp_, 20)));
-    cfg.restResumePct   = std::max(50, std::min(99, GetEditInt(edtRestResume_, 85)));
+    cfg.restBelowHpPct  = std::max(5, std::min(99, GetEditInt(edtRestHp_, 35)));
+    cfg.restBelowSpPct  = std::max(5, std::min(99, GetEditInt(edtRestSp_, 20)));
+    cfg.restResumePct   = std::max(5, std::min(99, GetEditInt(edtRestResume_, 85)));
 
     for (int i = 0; i < 3; ++i) {
         cfg.buffs[i].enabled = (SendMessageW(chkBuff_[i], BM_GETCHECK, 0, 0) == BST_CHECKED);
@@ -558,13 +562,13 @@ void BotUI::ApplyControlsToConfig() {
     cfg.lootMoney   = (SendMessageW(chkLootMoney_, BM_GETCHECK, 0, 0) == BST_CHECKED);
     cfg.lootItems   = (SendMessageW(chkLootItems_, BM_GETCHECK, 0, 0) == BST_CHECKED);
     cfg.walkToLoot  = (SendMessageW(chkWalkToLoot_, BM_GETCHECK, 0, 0) == BST_CHECKED);
-    cfg.lootRange   = static_cast<float>(std::max(8, std::min(60, GetEditInt(edtLootRange_, 28))));
+    cfg.lootRange   = static_cast<float>(std::max(5, std::min(60, GetEditInt(edtLootRange_, 28))));
     int lf = static_cast<int>(SendMessageW(cmbLootFilterMode_, CB_GETCURSEL, 0, 0));
     if (lf >= 0 && lf <= 3) cfg.lootFilterMode = lf;
     cfg.lootFilterList = GetEditAnsi(edtLootFilterList_);
 
     cfg.durabilityGuardEnabled = (SendMessageW(chkDurGuard_, BM_GETCHECK, 0, 0) == BST_CHECKED);
-    cfg.durabilityMinPercent   = std::max(1, std::min(50, GetEditInt(edtDurMin_, 15)));
+    cfg.durabilityMinPercent   = std::max(5, std::min(99, GetEditInt(edtDurMin_, 15)));
     cfg.antiKsEnabled          = (SendMessageW(chkAntiKs_, BM_GETCHECK, 0, 0) == BST_CHECKED);
     cfg.pvpAlertEnabled        = (SendMessageW(chkPvpAlert_, BM_GETCHECK, 0, 0) == BST_CHECKED);
     cfg.pvpStopOnSuddenDmg     = (SendMessageW(chkPvpStop_, BM_GETCHECK, 0, 0) == BST_CHECKED);
@@ -646,17 +650,17 @@ void BotUI::RefreshLiveReadout() {
 
     // Tab 0
     wchar_t abuf[96];
-    swprintf_s(abuf, L"จุดเฝ้า: (%.0f, %.0f) | รัศมี:", eng.config.anchorX, eng.config.anchorZ);
+    _snwprintf_s(abuf, _countof(abuf), _TRUNCATE, L"จุดเฝ้า: (%.0f, %.0f) | รัศมี:", eng.config.anchorX, eng.config.anchorZ);
     SetWindowTextW(lblAnchorCoord_, abuf);
 
     wchar_t sbuf[192];
-    swprintf_s(sbuf, L"เป้าหมาย: %s\nมอนใกล้ตัว: %d  |  ผู้เล่นใกล้ตัว: %d  |  ของตก: %d",
+    _snwprintf_s(sbuf, _countof(sbuf), _TRUNCATE, L"เป้าหมาย: %s\nมอนใกล้ตัว: %d  |  ผู้เล่นใกล้ตัว: %d  |  ของตก: %d",
         eng.stats.targetText.c_str(), eng.stats.nearbyMonsters, eng.stats.nearbyPlayers, eng.stats.nearbyDrops);
     SetWindowTextW(lblHuntSummary_, sbuf);
 
     // Tab 2: Party Assist
     wchar_t pbuf[160];
-    swprintf_s(pbuf, L"สมาชิกปาร์ตี้ตอนนี้: %d คน  |  ช่วยปาร์ตี้แล้ว: %d ครั้ง\n(วางสกิลฮีล/บัพตี้ไว้ที่ F1-F5 แล้วเปิดใช้งานเมื่อเข้าปาร์ตี้)",
+    _snwprintf_s(pbuf, _countof(pbuf), _TRUNCATE, L"สมาชิกปาร์ตี้ตอนนี้: %d คน  |  ช่วยปาร์ตี้แล้ว: %d ครั้ง\n(วางสกิลฮีล/บัพตี้ไว้ที่ F1-F5 แล้วเปิดใช้งานเมื่อเข้าปาร์ตี้)",
         eng.stats.partyCount, eng.stats.partyAssistCount);
     SetWindowTextW(lblPartyStatus_, pbuf);
 
@@ -676,7 +680,7 @@ void BotUI::RefreshLiveReadout() {
             for (size_t i = 0; i < drops.size() && i < 20; ++i) {
                 wchar_t line[128];
                 std::wstring nm = AnsiToWideCP874(drops[i].name);
-                swprintf_s(line, L"%s  (%.1fm)", nm.c_str(), drops[i].distFromPlayer);
+                _snwprintf_s(line, _countof(line), _TRUNCATE, L"%s  (%.1fm)", nm.c_str(), drops[i].distFromPlayer);
                 SendMessageW(lstDrops_, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(line));
             }
         }
@@ -687,7 +691,7 @@ void BotUI::RefreshLiveReadout() {
         std::wstring dName = AnsiToWideCP874(eng.stats.durability.itemName);
         if (dName.empty()) dName = L"อุปกรณ์ช่อง #" + std::to_wstring(eng.stats.durability.slotIndex + 1);
         wchar_t dbuf[160];
-        swprintf_s(dbuf, L"ความทนทานต่ำสุด: %d%% (%s %d/%d)",
+        _snwprintf_s(dbuf, _countof(dbuf), _TRUNCATE, L"ความทนทานต่ำสุด: %d%% (%s %d/%d)",
             eng.stats.durability.lowestPct, dName.c_str(),
             eng.stats.durability.curDur, eng.stats.durability.maxDur);
         SetWindowTextW(lblDurDetail_, dbuf);
@@ -705,7 +709,7 @@ void BotUI::RefreshLiveReadout() {
     std::wstring eHrStr   = FormatNumber(static_cast<int64_t>(eng.stats.expPerHr));
 
     wchar_t stCard[320];
-    swprintf_s(stCard,
+    _snwprintf_s(stCard, _countof(stCard), _TRUNCATE,
         L"เวลาทำงานรอบนี้: %02u:%02u:%02u\n"
         L"ฆ่ามอนสเตอร์: %d ตัว  (%.0f ตัว/ชม.)\n"
         L"เงินที่ได้สุทธิ: %s  (%s/ชม.)\n"
@@ -852,7 +856,7 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
 
     std::wstring charW = ps.name.empty() ? L"-" : AnsiToWideCP874(ps.name);
     wchar_t infoLine[128];
-    swprintf_s(infoLine, L"%s  Lv.%d  |  X:%.0f  Z:%.0f", charW.c_str(), ps.level, ps.x, ps.z);
+    _snwprintf_s(infoLine, _countof(infoLine), _TRUNCATE, L"%s  Lv.%d  |  X:%.0f  Z:%.0f", charW.c_str(), ps.level, ps.x, ps.z);
     oldF = static_cast<HFONT>(SelectObject(hdc, fontBold_));
     SetTextColor(hdc, COL_BORDER_CYAN);
     RECT infoRc = { 18, 41, rc.right - 110, 57 };
@@ -862,11 +866,11 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
     wchar_t durBadge[48];
     COLORREF durCol = COL_TEXT_MUTED;
     if (eng.stats.durability.hasEquipped) {
-        swprintf_s(durBadge, L"ทนทาน: %d%%", eng.stats.durability.lowestPct);
+        _snwprintf_s(durBadge, _countof(durBadge), _TRUNCATE, L"ทนทาน: %d%%", eng.stats.durability.lowestPct);
         durCol = (eng.stats.durability.lowestPct <= eng.config.durabilityMinPercent) ? COL_LED_ALERT
                : (eng.stats.durability.lowestPct <= 35 ? COL_LED_PAUSE : COL_LED_ON);
     } else {
-        swprintf_s(durBadge, L"ทนทาน: -");
+        _snwprintf_s(durBadge, _countof(durBadge), _TRUNCATE, L"ทนทาน: -");
     }
     SelectObject(hdc, fontSmall_);
     SetTextColor(hdc, durCol);
@@ -875,9 +879,9 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
 
     // HP / SP / STM mini bars
     wchar_t hpTxt[48], spTxt[48], stmTxt[48];
-    swprintf_s(hpTxt, L"HP %d/%d", ps.hp, ps.maxHp);
-    swprintf_s(spTxt, L"SP %d/%d", ps.sp, ps.maxSp);
-    swprintf_s(stmTxt, L"STM %d/%d", ps.stm, ps.maxStm);
+    _snwprintf_s(hpTxt, _countof(hpTxt), _TRUNCATE, L"HP %d/%d", ps.hp, ps.maxHp);
+    _snwprintf_s(spTxt, _countof(spTxt), _TRUNCATE, L"SP %d/%d", ps.sp, ps.maxSp);
+    _snwprintf_s(stmTxt, _countof(stmTxt), _TRUNCATE, L"STM %d/%d", ps.stm, ps.maxStm);
     DrawProgressBar(hdc, { 18, 61, 138, 77 }, ps.hp, ps.maxHp, COL_HP_BAR, hpTxt, fontSmall_);
     DrawProgressBar(hdc, { 144, 61, 264, 77 }, ps.sp, ps.maxSp, COL_SP_BAR, spTxt, fontSmall_);
     DrawProgressBar(hdc, { 270, 61, rc.right - 18, 77 }, ps.stm, ps.maxStm, COL_STM_BAR, stmTxt, fontSmall_);
@@ -896,7 +900,7 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
     std::wstring mShort = FormatNumber(eng.stats.moneyGained);
     std::wstring eShort = FormatNumber(static_cast<int64_t>(eng.stats.expGained));
     wchar_t cntLine[160];
-    swprintf_s(cntLine, L"ฆ่า: %d  |  เก็บ: %d  |  เงิน+: %s  |  EXP+: %s",
+    _snwprintf_s(cntLine, _countof(cntLine), _TRUNCATE, L"ฆ่า: %d  |  เก็บ: %d  |  เงิน+: %s  |  EXP+: %s",
         eng.stats.kills, eng.stats.lootCount, mShort.c_str(), eShort.c_str());
     RECT cntRc = { 18, 102, rc.right - 18, 118 };
     DrawTextW(hdc, cntLine, -1, &cntRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);

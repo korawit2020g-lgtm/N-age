@@ -113,6 +113,8 @@ internal static class Program
         { await Reject(() => api.RegisterAsync("xx", "Synthetic!1", "Synthetic!1", default), "invalid local fields block HTTP"); Check(handler.Calls == 0, "local validation sends no password"); }
         foreach (var (status, body, name) in new[] {
             (HttpStatusCode.OK,"{}","missing CSRF token"), (HttpStatusCode.OK,"{\"token\":\"bad\\r\\nheader\"}","header injection token"),
+            (HttpStatusCode.OK,"{\"token\":\"bad\\u0E01nonascii\"}","non-ASCII CSRF token rejected"),
+            (HttpStatusCode.OK,"{\"token\":\"bad space\"}","space in CSRF token rejected"),
             (HttpStatusCode.Forbidden,"{\"error\":\"แบบฟอร์มหมดอายุ\"}","CSRF HTTP refusal"),
             (HttpStatusCode.OK,"not JSON","malformed CSRF response"),
             (HttpStatusCode.Found,"{\"message\":\"redirect\"}","redirect not accepted as success") })
@@ -121,6 +123,14 @@ internal static class Program
             using var api = new RegistrationClient(Config, handler);
             await Reject(() => api.RegisterAsync("qa_user", "Synthetic!1", "Synthetic!1", default), name);
             Check(handler.Calls == 1, name + " stops before password POST");
+        }
+        using (var handler = new Handler((r, _) => Task.FromResult(r.Method == HttpMethod.Get
+            ? Json(HttpStatusCode.OK, "{\"token\":\"ok-ascii-token\"}")
+            : Json(HttpStatusCode.OK, "{\"message\":\"\\u202Eสมัคร\\u200F\\tสำเร็จ\\u2066\\u0007\"}"))))
+        using (var api = new RegistrationClient(Config, handler))
+        {
+            Check(await api.RegisterAsync("qa_user", "Synthetic!1", "Synthetic!1", default) == "สมัครสำเร็จ",
+                "bidi and control chars stripped from server message");
         }
         foreach (var status in new[] { HttpStatusCode.Conflict, HttpStatusCode.TooManyRequests, HttpStatusCode.ServiceUnavailable, HttpStatusCode.Forbidden })
         {

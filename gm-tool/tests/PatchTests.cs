@@ -53,6 +53,19 @@ internal static partial class Program
             foreach (var name in new[] { "../escape", "bad/name", "bad:name", "x.", "", "name with space", new string('x', 81), "CON", "con", "PRN", "AUX", "NUL", "nul.txt", "COM1", "com9.zip", "LPT1", "Lpt9.patch" })
                 Reject(() => PatchPack.Build(scan, [changed.Path], output, name), "Unsafe package name rejected: " + (name.Length > 30 ? "overlong" : name));
             Assert(!PatchPack.IsReservedDeviceName("CONSOLE") && !PatchPack.IsReservedDeviceName("COM10") && !PatchPack.IsReservedDeviceName("Client-1.0") && PatchPack.IsReservedDeviceName("aux.tar.gz"), "Only exact Windows device names are reserved");
+            foreach (var reservedRel in new[] { "CON", "NUL.txt", "ui/PRN.ntt", "COM1/file.bin", "LPT9/sub/x.msg" })
+                Reject(() => PatchPack.Relative(next, Path.Combine(next, reservedRel.Replace('/', Path.DirectorySeparatorChar))), "Reserved device path segment rejected in Relative(): " + reservedRel);
+            // Security regression checks: GMToolConfig.example.json ProfileId, remote SQL TLS policy, and cert-pin validation.
+            var exampleCfg = JsonSerializer.Deserialize<ConnectionProfile>(File.ReadAllText(Path.Combine(root, "gm-tool", "GMToolConfig.example.json")))!;
+            exampleCfg.SqlUser = "gm_example"; exampleCfg.Validate();
+            Assert(Guid.TryParseExact(exampleCfg.ProfileId, "N", out _), "GMToolConfig.example.json has valid 32-char hex ProfileId");
+            Assert(ConnectionProfile.IsPrivateOrLoopbackHost("192.168.1.13") && ConnectionProfile.IsPrivateOrLoopbackHost("10.0.0.5") && ConnectionProfile.IsPrivateOrLoopbackHost("172.16.0.1") && !ConnectionProfile.IsPrivateOrLoopbackHost("140.99.98.145"), "RFC1918 private vs public host classification accurate");
+            (new ConnectionProfile { Host = "192.168.1.13", SqlUser = "gm", Encrypt = true, TrustServerCertificate = true }).Validate();
+            Reject(() => (new ConnectionProfile { Host = "140.99.98.145", SqlUser = "gm", Encrypt = true, TrustServerCertificate = true }).Validate(), "TrustServerCertificate=true rejected on public internet host by default");
+            (new ConnectionProfile { Host = "140.99.98.145", SqlUser = "gm", Encrypt = true, TrustServerCertificate = true, AllowPublicTrustServerCertificate = true }).Validate();
+            Reject(() => new ApiClient("https://140.99.98.145:8443", new byte[16]), "ApiClient rejects invalid-length raw SHA-256 pin");
+            Reject(() => new ApiClient("https://140.99.98.145:8443", null, "not-a-valid-sha256"), "ApiClient rejects malformed expectedSha256");
+            using (var pinnedByHex = new ApiClient("https://140.99.98.145:8443", null, new string('A', 64))) { Assert(pinnedByHex.Server.Host == "140.99.98.145", "ApiClient accepts valid 64-hex SHA-256 pin"); }
             // Skills grid: numeric (not string) change detection; unchanged legacy values never validated.
             Assert(SkillEdits.Same("0100", "100") && SkillEdits.Same(" 7 ", "7") && !SkillEdits.Same("101", "100") && !SkillEdits.Same("", "0"), "Skill values compare numerically");
             Assert(!SkillEdits.Changed("0100", "100", 0, 50, "x", out _), "Leading zeros on an over-cap legacy value are not a change");

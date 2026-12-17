@@ -9,18 +9,50 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+$icaclsExe = Join-Path $env:SystemRoot 'System32\icacls.exe'
+
+if ($SqlInstance -notmatch '^(\.|[A-Za-z0-9_.-]+)(\\[A-Za-z][A-Za-z0-9_]{0,30})?$') {
+    throw "Invalid SqlInstance: $SqlInstance"
+}
+if ([string]::IsNullOrWhiteSpace($BackupRoot) -or $BackupRoot -match '["\*\?\r\n\x00-\x1F]') {
+    throw "Invalid BackupRoot: $BackupRoot"
+}
+$BackupRoot = $BackupRoot.TrimEnd('\')
+if (-not [IO.Path]::IsPathRooted($BackupRoot)) {
+    throw "BackupRoot must be an absolute path: $BackupRoot"
+}
+
+$sqlServiceAccount = if ($SqlInstance -match '\\([A-Za-z][A-Za-z0-9_]{0,30})$') {
+    "NT SERVICE\MSSQL`$$($Matches[1].ToUpperInvariant())"
+} else {
+    'NT SERVICE\MSSQLSERVER'
+}
+
+function Set-BackupDirectoryAcl([string]$Path, [string]$ServiceAccount) {
+    # Disable inheritance; grant Full Control ONLY to SYSTEM (*S-1-5-18) and Administrators (*S-1-5-32-544),
+    # and Modify strictly to the SQL Server virtual service account (never NETWORK SERVICE *S-1-5-20).
+    $aclOut = & $icaclsExe $Path /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "${ServiceAccount}:(OI)(CI)M" 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw ("Failed to harden backup directory ACL on '$Path' for '$ServiceAccount' (icacls exit code $LASTEXITCODE): " + ($aclOut -join ' '))
+    }
+}
 
 New-Item -ItemType Directory -Path $BackupRoot -Force | Out-Null
+Set-BackupDirectoryAcl -Path $BackupRoot -ServiceAccount $sqlServiceAccount
+
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $batchDir = Join-Path $BackupRoot ("backup-$timestamp")
 New-Item -ItemType Directory -Path $batchDir -Force | Out-Null
+Set-BackupDirectoryAcl -Path $batchDir -ServiceAccount $sqlServiceAccount
 
-# Ensure SQL Server service account can write to batch directory
-$null = & icacls.exe $batchDir /grant "*S-1-5-18:(OI)(CI)F" "*S-1-5-20:(OI)(CI)F" 2>&1
+$csb = New-Object System.Data.SqlClient.SqlConnectionStringBuilder
+$csb['Data Source'] = $SqlInstance
+$csb['Initial Catalog'] = 'master'
+$csb['Integrated Security'] = $true
+$csb['Connect Timeout'] = 15
+$csb['Application Name'] = 'Nage9.AutoBackup'
 
-if ($SqlInstance -match '[;\r\n''"]') { throw "Invalid SqlInstance: $SqlInstance" }
-$connStr = "Server=$SqlInstance;Database=master;Integrated Security=True;Connect Timeout=15;Application Name=Nage9.AutoBackup"
-$conn = New-Object System.Data.SqlClient.SqlConnection($connStr)
+$conn = New-Object System.Data.SqlClient.SqlConnection($csb.ConnectionString)
 $conn.Open()
 $results = @()
 $serverName = ''

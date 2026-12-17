@@ -7,9 +7,13 @@ namespace NageWeb;
 
 public sealed class ItemIconService
 {
+    const int MaxCacheEntries = 1024;
+    const int MaxSheetEntries = 64;
     private readonly string _sheetsDir;
     private readonly ConcurrentDictionary<int, byte[]?> _cache = new();
     private readonly ConcurrentDictionary<string, byte[]?> _sheetBytes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<int, Lazy<Task<byte[]?>>> _inFlight = new();
+    private readonly SemaphoreSlim _workGate = new(4, 4);
 
     // Verified real icons for <extra> vehicles & lucky bag from item04/item05/item07
     private static readonly Dictionary<int, (string Sheet, int Row, int Col)> ExtraOverrides = new()
@@ -40,39 +44,72 @@ public sealed class ItemIconService
         _sheetsDir = sheetsDir;
     }
 
-    public async Task<byte[]?> GetIconPngAsync(int itemId, Db db)
+    public Task<byte[]?> GetIconPngAsync(int itemId, Db db)
     {
-        if (itemId is < 1 or > 65535) return null;
+        if (itemId is < 1 or > 65535) return Task.FromResult<byte[]?>(null);
+        if (_cache.TryGetValue(itemId, out var cached)) return Task.FromResult(cached);
+
+        var lazy = _inFlight.GetOrAdd(itemId, id => new Lazy<Task<byte[]?>>(() => LoadIconPngInternalAsync(id, db), LazyThreadSafetyMode.ExecutionAndPublication));
+        return AwaitAndCleanupAsync(itemId, lazy);
+    }
+
+    private async Task<byte[]?> AwaitAndCleanupAsync(int itemId, Lazy<Task<byte[]?>> lazy)
+    {
+        try
+        {
+            return await lazy.Value;
+        }
+        finally
+        {
+            _inFlight.TryRemove(new KeyValuePair<int, Lazy<Task<byte[]?>>>(itemId, lazy));
+        }
+    }
+
+    private async Task<byte[]?> LoadIconPngInternalAsync(int itemId, Db db)
+    {
         if (_cache.TryGetValue(itemId, out var cached)) return cached;
 
-        string? sheet = null;
-        int row = 0, col = 0;
+        await _workGate.WaitAsync();
+        try
+        {
+            if (_cache.TryGetValue(itemId, out cached)) return cached;
 
-        if (ExtraOverrides.TryGetValue(itemId, out var ov))
-        {
-            sheet = ov.Sheet;
-            row = ov.Row;
-            col = ov.Col;
-        }
-        else
-        {
-            var info = await db.GetItemIconCoords(itemId);
-            if (info != null)
+            string? sheet = null;
+            int row = 0, col = 0;
+
+            if (ExtraOverrides.TryGetValue(itemId, out var ov))
             {
-                sheet = info.Value.Sheet;
-                row = info.Value.Row;
-                col = info.Value.Col;
+                sheet = ov.Sheet;
+                row = ov.Row;
+                col = ov.Col;
             }
-        }
+            else
+            {
+                var info = await db.GetItemIconCoords(itemId);
+                if (info != null)
+                {
+                    sheet = info.Value.Sheet;
+                    row = info.Value.Row;
+                    col = info.Value.Col;
+                }
+            }
 
-        byte[]? png = null;
-        if (!string.IsNullOrWhiteSpace(sheet) && row is >= 1 and <= 8 && col is >= 1 and <= 8)
+            byte[]? png = null;
+            if (!string.IsNullOrWhiteSpace(sheet) && row is >= 1 and <= 8 && col is >= 1 and <= 8)
+            {
+                png = CropTileToPng(sheet.Trim().ToLowerInvariant(), row, col);
+            }
+
+            if (_cache.Count < MaxCacheEntries)
+            {
+                _cache.TryAdd(itemId, png);
+            }
+            return png;
+        }
+        finally
         {
-            png = CropTileToPng(sheet.Trim().ToLowerInvariant(), row, col);
+            _workGate.Release();
         }
-
-        _cache.TryAdd(itemId, png);
-        return png;
     }
 
     private byte[]? CropTileToPng(string sheetName, int row1Based, int col1Based)
@@ -81,11 +118,13 @@ public sealed class ItemIconService
         foreach (char ch in sheetName)
             if (!char.IsLetterOrDigit(ch)) return null;
 
-        var sheetRaw = _sheetBytes.GetOrAdd(sheetName, name =>
+        byte[]? sheetRaw;
+        if (!_sheetBytes.TryGetValue(sheetName, out sheetRaw))
         {
-            var path = Path.Combine(_sheetsDir, name + ".png");
-            return File.Exists(path) ? File.ReadAllBytes(path) : null;
-        });
+            var path = Path.Combine(_sheetsDir, sheetName + ".png");
+            sheetRaw = File.Exists(path) ? File.ReadAllBytes(path) : null;
+            if (_sheetBytes.Count < MaxSheetEntries) _sheetBytes.TryAdd(sheetName, sheetRaw);
+        }
         if (sheetRaw == null) return null;
 
         using var srcStream = new MemoryStream(sheetRaw, writable: false);

@@ -1,10 +1,13 @@
 using System.Data;
 using System.Data.SqlClient;
 using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.DataProtection;
 
 namespace NageWeb;
 
@@ -85,22 +88,240 @@ public sealed partial class Db
         return (sheet, row, col);
     }
 
-    public async Task<(int PropId, string LoginId)> VerifyPlayerLogin(string? login, string? password)
+    const string ProtectedKeyPrefix = "dp:";
+    const int MaxPendingTopupsPerPlayer = 3;
+
+    public static bool IsDisallowedOutboundIp(IPAddress ip)
     {
-        if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password) || login.Length > 15 || password.Length > 15)
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        if (IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any) ||
+            ip.Equals(IPAddress.Broadcast) || ip.Equals(IPAddress.None))
+            return true;
+
+        if (ip.AddressFamily == AddressFamily.InterNetwork)
+        {
+            var b = ip.GetAddressBytes();
+            if (b[0] == 0 || b[0] == 10 || b[0] == 127) return true;
+            if (b[0] == 100 && b[1] >= 64 && b[1] <= 127) return true; // CGNAT 100.64.0.0/10
+            if (b[0] == 169 && b[1] == 254) return true; // link-local / metadata
+            if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return true; // private 172.16.0.0/12
+            if (b[0] == 192 && b[1] == 168) return true; // private 192.168.0.0/16
+            if (b[0] == 192 && b[1] == 0 && (b[2] == 0 || b[2] == 2)) return true;
+            if (b[0] == 198 && (b[1] == 18 || b[1] == 19)) return true;
+            if (b[0] >= 224) return true; // multicast & reserved
+            return false;
+        }
+
+        if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6Multicast || ip.IsIPv6Teredo)
+                return true;
+            var b = ip.GetAddressBytes();
+            if ((b[0] & 0xFE) == 0xFC) return true; // fc00::/7 ULA
+            if (b.All(x => x == 0)) return true; // ::
+            if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0D && b[3] == 0xB8) return true; // 2001:db8::/32
+            return false;
+        }
+
+        return true;
+    }
+
+    public static async Task ValidateSlipVerifyEndpointAsync(string endpoint, bool requireDnsResolution = false)
+    {
+        var trimmed = endpoint.Trim();
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(u.UserInfo))
+            throw new ApiError(400, "SlipVerifyEndpoint ต้องขึ้นต้นด้วย https:// เท่านั้น และห้ามมีข้อมูลผู้ใช้ใน URL");
+
+        var host = u.DnsSafeHost.Trim().TrimEnd('.').ToLowerInvariant();
+        if (string.IsNullOrEmpty(host) || host == "localhost" || host == "ip6-localhost" ||
+            host.EndsWith(".localhost", StringComparison.Ordinal) ||
+            host.EndsWith(".local", StringComparison.Ordinal) ||
+            host.EndsWith(".internal", StringComparison.Ordinal) ||
+            host.EndsWith(".lan", StringComparison.Ordinal) ||
+            host.EndsWith(".home", StringComparison.Ordinal))
+            throw new ApiError(400, "SlipVerifyEndpoint ไม่อนุญาตให้ชี้ไปยัง localhost หรือโฮสต์ภายใน");
+
+        if (IPAddress.TryParse(host, out var literalIp))
+        {
+            if (IsDisallowedOutboundIp(literalIp))
+                throw new ApiError(400, "SlipVerifyEndpoint ไม่อนุญาตให้ชี้ไปยัง IP ภายในหรือ loopback/link-local");
+            return;
+        }
+
+        try
+        {
+            var resolved = await Dns.GetHostAddressesAsync(host);
+            if (resolved.Length == 0 && requireDnsResolution)
+                throw new ApiError(400, "ไม่สามารถแปลงชื่อโดเมนของ SlipVerifyEndpoint ได้");
+            if (resolved.Any(IsDisallowedOutboundIp))
+                throw new ApiError(400, "SlipVerifyEndpoint แปลงชื่อโดเมนไปยัง IP ภายในที่ไม่อนุญาต");
+        }
+        catch (ApiError) { throw; }
+        catch
+        {
+            if (requireDnsResolution)
+                throw new ApiError(400, "ไม่สามารถตรวจสอบปลายทางของ SlipVerifyEndpoint ได้");
+        }
+    }
+
+    string ProtectSlipKey(string plaintext)
+    {
+        if (string.IsNullOrEmpty(plaintext)) return "";
+        if (_slipKeyProtector == null) return plaintext;
+        var protectedText = ProtectedKeyPrefix + _slipKeyProtector.Protect(plaintext);
+        if (protectedText.Length > 1024)
+            throw new ApiError(400, "Slip API Key ยาวเกินขีดจำกัดหลังเข้ารหัส");
+        return protectedText;
+    }
+
+    string UnprotectSlipKey(string stored)
+    {
+        if (string.IsNullOrEmpty(stored)) return "";
+        if (!stored.StartsWith(ProtectedKeyPrefix, StringComparison.Ordinal))
+            return stored; // legacy plaintext row
+        if (_slipKeyProtector == null) return "";
+        try { return _slipKeyProtector.Unprotect(stored[ProtectedKeyPrefix.Length..]); }
+        catch { return ""; }
+    }
+
+    public async Task<(int PropId, string LoginId, string SessionStamp)> VerifyPlayerLogin(string? login, string? password)
+    {
+        if (string.IsNullOrWhiteSpace(login) || string.IsNullOrWhiteSpace(password))
             throw new ApiError(401, "ชื่อบัญชีหรือรหัสผ่านไม่ถูกต้อง");
+        string loginTrim = login.Trim();
+        if (loginTrim.Length > 15 || password.Length > 15)
+            throw new ApiError(401, "ชื่อบัญชีหรือรหัสผ่านไม่ถูกต้อง");
+        string authKey = loginTrim.ToLowerInvariant();
+
         using var c = await Open();
-        using var q = Cmd(c, $"SELECT TOP 2 propid,id_loginid,id_passwd,sta_num FROM {M}chr_log_info WHERE id_loginid=@login", null, P("@login", login.Trim(), SqlDbType.VarChar, 16));
+
+        // Check per-account lockout state in NageWebAdmin
+        bool locked = false;
+        using (var lq = Cmd(c, $"SELECT CASE WHEN LockedUntilUtc IS NOT NULL AND LockedUntilUtc > SYSUTCDATETIME() THEN 1 ELSE 0 END FROM {W}PlayerAuthState WHERE MemberId=@key", null, P("@key", authKey, SqlDbType.NVarChar, 32)))
+        {
+            var lockObj = await lq.ExecuteScalarAsync();
+            locked = lockObj != null && lockObj != DBNull.Value && Convert.ToInt32(lockObj) == 1;
+        }
+
+        using var q = Cmd(c, $"SELECT TOP 2 propid,id_loginid,id_passwd,sta_num FROM {M}chr_log_info WHERE id_loginid=@login", null, P("@login", loginTrim, SqlDbType.VarChar, 16));
         var rows = await Rows(q);
-        if (rows.Count != 1) throw new ApiError(401, "ชื่อบัญชีหรือรหัสผ่านไม่ถูกต้อง");
-        var actualPw = (rows[0]["id_passwd"]?.ToString() ?? "").TrimEnd();
-        var aBytes = Encoding.UTF8.GetBytes(actualPw);
-        var bBytes = Encoding.UTF8.GetBytes(password);
-        bool match = aBytes.Length == bBytes.Length && CryptographicOperations.FixedTimeEquals(aBytes, bBytes);
-        if (!match) throw new ApiError(401, "ชื่อบัญชีหรือรหัสผ่านไม่ถูกต้อง");
+
+        bool match = false;
+        if (!locked && rows.Count == 1)
+        {
+            var actualPw = (rows[0]["id_passwd"]?.ToString() ?? "").TrimEnd();
+            var aBytes = Encoding.UTF8.GetBytes(actualPw);
+            var bBytes = Encoding.UTF8.GetBytes(password);
+            match = aBytes.Length == bBytes.Length && CryptographicOperations.FixedTimeEquals(aBytes, bBytes);
+        }
+        else
+        {
+            var dummy = Encoding.UTF8.GetBytes("dummy-compare-pw");
+            var bBytes = Encoding.UTF8.GetBytes(password);
+            _ = dummy.Length == bBytes.Length && CryptographicOperations.FixedTimeEquals(dummy, bBytes);
+        }
+
+        if (!match)
+        {
+            if (!locked)
+            {
+                await RecordPlayerLoginFailure(c, authKey);
+            }
+            throw new ApiError(401, "ชื่อบัญชีหรือรหัสผ่านไม่ถูกต้อง หรือบัญชีถูกพักการเข้าสู่ระบบชั่วคราว");
+        }
+
         int propId = Convert.ToInt32(rows[0]["propid"]);
-        string loginId = (rows[0]["id_loginid"]?.ToString() ?? login.Trim()).TrimEnd();
-        return (propId, loginId);
+        string loginId = (rows[0]["id_loginid"]?.ToString() ?? loginTrim).TrimEnd();
+
+        await EnsureWallet(c, null, propId, loginId);
+        string stamp = await EnsurePlayerSessionStamp(c, propId, loginId.ToLowerInvariant());
+        return (propId, loginId, stamp);
+    }
+
+    async Task RecordPlayerLoginFailure(SqlConnection c, string authKey)
+    {
+        using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            using var upd = Cmd(c,
+                $"UPDATE {W}PlayerAuthState SET " +
+                "FailedAttempts=CASE WHEN LockedUntilUtc IS NOT NULL AND LockedUntilUtc<=SYSUTCDATETIME() THEN 1 ELSE FailedAttempts+1 END," +
+                "LockedUntilUtc=CASE WHEN (CASE WHEN LockedUntilUtc IS NOT NULL AND LockedUntilUtc<=SYSUTCDATETIME() THEN 1 ELSE FailedAttempts+1 END)>=5 THEN DATEADD(minute,15,SYSUTCDATETIME()) ELSE NULL END " +
+                "WHERE MemberId=@key AND (LockedUntilUtc IS NULL OR LockedUntilUtc<=SYSUTCDATETIME())",
+                tx, P("@key", authKey, SqlDbType.NVarChar, 32));
+            if (await upd.ExecuteNonQueryAsync() == 0)
+            {
+                using var chk = Cmd(c, $"SELECT COUNT(*) FROM {W}PlayerAuthState WITH(UPDLOCK,HOLDLOCK) WHERE MemberId=@key", tx, P("@key", authKey, SqlDbType.NVarChar, 32));
+                if (Convert.ToInt32(await chk.ExecuteScalarAsync()) == 0)
+                {
+                    using var ins = Cmd(c, $"INSERT {W}PlayerAuthState(MemberId,FailedAttempts,LockedUntilUtc,SessionStamp) VALUES(@key,1,NULL,N'')", tx, P("@key", authKey, SqlDbType.NVarChar, 32));
+                    await ins.ExecuteNonQueryAsync();
+                }
+            }
+            tx.Commit();
+        }
+        catch { try { tx.Rollback(); } catch { } }
+    }
+
+    async Task<string> EnsurePlayerSessionStamp(SqlConnection c, int memberPropId, string authKey)
+    {
+        using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            using var q = Cmd(c, $"SELECT SessionStamp FROM {W}PlayerWallets WITH(UPDLOCK,HOLDLOCK) WHERE MemberPropId=@id", tx, P("@id", memberPropId, SqlDbType.Int));
+            var existing = (await q.ExecuteScalarAsync())?.ToString() ?? "";
+            string stamp = string.IsNullOrWhiteSpace(existing) ? Guid.NewGuid().ToString("N") : existing;
+            if (string.IsNullOrWhiteSpace(existing))
+            {
+                using var uw = Cmd(c, $"UPDATE {W}PlayerWallets SET SessionStamp=@stamp,UpdatedUtc=GETUTCDATE() WHERE MemberPropId=@id", tx,
+                    P("@stamp", stamp, SqlDbType.NVarChar, 64), P("@id", memberPropId, SqlDbType.Int));
+                await uw.ExecuteNonQueryAsync();
+            }
+
+            using var ua = Cmd(c, $"UPDATE {W}PlayerAuthState SET FailedAttempts=0,LockedUntilUtc=NULL,SessionStamp=@stamp WHERE MemberId=@key", tx,
+                P("@stamp", stamp, SqlDbType.NVarChar, 64), P("@key", authKey, SqlDbType.NVarChar, 32));
+            if (await ua.ExecuteNonQueryAsync() == 0)
+            {
+                using var ia = Cmd(c, $"INSERT {W}PlayerAuthState(MemberId,FailedAttempts,LockedUntilUtc,SessionStamp) VALUES(@key,0,NULL,@stamp)", tx,
+                    P("@key", authKey, SqlDbType.NVarChar, 32), P("@stamp", stamp, SqlDbType.NVarChar, 64));
+                await ia.ExecuteNonQueryAsync();
+            }
+            tx.Commit();
+            return stamp;
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task<string?> GetPlayerSessionStamp(int memberPropId)
+    {
+        using var c = await Open();
+        using var q = Cmd(c, $"SELECT SessionStamp FROM {W}PlayerWallets WHERE MemberPropId=@id", null, P("@id", memberPropId, SqlDbType.Int));
+        var val = await q.ExecuteScalarAsync();
+        return val == null || val == DBNull.Value ? null : val.ToString();
+    }
+
+    public async Task RotatePlayerSessionStamp(int memberPropId, string loginId)
+    {
+        string newStamp = Guid.NewGuid().ToString("N");
+        string authKey = (loginId ?? "").Trim().ToLowerInvariant();
+        using var c = await Open();
+        using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            using (var uw = Cmd(c, $"UPDATE {W}PlayerWallets SET SessionStamp=@stamp,UpdatedUtc=GETUTCDATE() WHERE MemberPropId=@id", tx,
+                P("@stamp", newStamp, SqlDbType.NVarChar, 64), P("@id", memberPropId, SqlDbType.Int)))
+            {
+                await uw.ExecuteNonQueryAsync();
+            }
+            if (!string.IsNullOrEmpty(authKey))
+            {
+                using var ua = Cmd(c, $"UPDATE {W}PlayerAuthState SET SessionStamp=@stamp WHERE MemberId=@key", tx,
+                    P("@stamp", newStamp, SqlDbType.NVarChar, 64), P("@key", authKey, SqlDbType.NVarChar, 32));
+                await ua.ExecuteNonQueryAsync();
+            }
+            tx.Commit();
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
     }
 
     async Task EnsureWallet(SqlConnection c, SqlTransaction? tx, int memberPropId, string loginId)
@@ -115,9 +336,12 @@ public sealed partial class Db
         var rows = await Query($"SELECT TOP 1 PromptPayNumber,PromptPayName,BankName,PointsPerBaht,MinTopupBaht,SlipVerifyMode,SlipVerifyEndpoint,SlipVerifyApiKey,PromoSeasonName,UpdatedUtc FROM {W}ShopSettings WHERE Id=1");
         if (rows.Count == 0) throw new ApiError(500, "ไม่พบตาราง ShopSettings กรุณารันติดตั้งฐานข้อมูลเว็บใหม่");
         var row = rows[0];
-        var key = row["SlipVerifyApiKey"]?.ToString() ?? "";
-        row["HasSlipApiKey"] = !string.IsNullOrWhiteSpace(key);
-        if (!includeSecret) row.Remove("SlipVerifyApiKey");
+        var storedKey = row["SlipVerifyApiKey"]?.ToString() ?? "";
+        row["HasSlipApiKey"] = !string.IsNullOrWhiteSpace(storedKey);
+        if (includeSecret)
+            row["SlipVerifyApiKey"] = UnprotectSlipKey(storedKey);
+        else
+            row.Remove("SlipVerifyApiKey");
         return row;
     }
 
@@ -127,9 +351,16 @@ public sealed partial class Db
         if (r.PointsPerBaht is < 1 or > 100000) throw new ApiError(400, "อัตราพอยต์ต่อบาทต้องอยู่ระหว่าง 1–100000");
         if (r.MinTopupBaht is < 1 or > 100000) throw new ApiError(400, "ยอดเติมขั้นต่ำต้องอยู่ระหว่าง 1–100000");
         if (r.SlipVerifyMode is not ("manual" or "slipok" or "easyslip" or "webhook")) throw new ApiError(400, "โหมดตรวจสลิปไม่ถูกต้อง");
-        if (!string.IsNullOrWhiteSpace(r.SlipVerifyEndpoint) &&
-            (!Uri.TryCreate(r.SlipVerifyEndpoint.Trim(), UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps))
-            throw new ApiError(400, "SlipVerifyEndpoint ต้องขึ้นต้นด้วย https:// เท่านั้น");
+        if (!string.IsNullOrWhiteSpace(r.SlipVerifyEndpoint))
+            await ValidateSlipVerifyEndpointAsync(r.SlipVerifyEndpoint, requireDnsResolution: false);
+
+        string? storedApiKey = null;
+        if (r.SlipVerifyApiKey != null)
+        {
+            var rawKey = r.SlipVerifyApiKey.Trim();
+            if (rawKey.Length > 256) throw new ApiError(400, "Slip API Key ต้องยาวไม่เกิน 256 ตัวอักษร");
+            storedApiKey = ProtectSlipKey(rawKey);
+        }
 
         using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
         try
@@ -138,7 +369,7 @@ public sealed partial class Db
             var before = (await Rows(bq)).FirstOrDefault();
 
             var sql = $"UPDATE {W}ShopSettings SET PromptPayNumber=@pp,PromptPayName=@ppn,BankName=@bank,PointsPerBaht=@rate,MinTopupBaht=@min,SlipVerifyMode=@mode,SlipVerifyEndpoint=@ep,PromoSeasonName=@season,UpdatedUtc=GETUTCDATE()" +
-                      (r.SlipVerifyApiKey != null ? ",SlipVerifyApiKey=@key" : "") + " WHERE Id=1";
+                      (storedApiKey != null ? ",SlipVerifyApiKey=@key" : "") + " WHERE Id=1";
             var ps = new List<SqlParameter>
             {
                 P("@pp", (r.PromptPayNumber ?? "").Trim()[..Math.Min(32, (r.PromptPayNumber ?? "").Trim().Length)], SqlDbType.NVarChar, 32),
@@ -150,7 +381,7 @@ public sealed partial class Db
                 P("@ep", (r.SlipVerifyEndpoint ?? "").Trim()[..Math.Min(256, (r.SlipVerifyEndpoint ?? "").Trim().Length)], SqlDbType.NVarChar, 256),
                 P("@season", (r.PromoSeasonName ?? "").Trim()[..Math.Min(100, (r.PromoSeasonName ?? "").Trim().Length)], SqlDbType.NVarChar, 100)
             };
-            if (r.SlipVerifyApiKey != null) ps.Add(P("@key", r.SlipVerifyApiKey.Trim()[..Math.Min(256, r.SlipVerifyApiKey.Trim().Length)], SqlDbType.NVarChar, 256));
+            if (storedApiKey != null) ps.Add(P("@key", storedApiKey, SqlDbType.NVarChar, 1024));
             using (var uq = Cmd(c, sql, tx, ps.ToArray())) await uq.ExecuteNonQueryAsync();
 
             if (r.ResetSeasonTopup)
@@ -159,7 +390,7 @@ public sealed partial class Db
                 await rq.ExecuteNonQueryAsync();
             }
 
-            await Audit(c, tx, actor, "shop.settings.update", "ShopSettings", r.Reason.Trim(), before, new { r.PromptPayNumber, r.PromptPayName, r.BankName, r.PointsPerBaht, r.MinTopupBaht, r.SlipVerifyMode, r.PromoSeasonName, r.ResetSeasonTopup, apiKeyUpdated = r.SlipVerifyApiKey != null });
+            await Audit(c, tx, actor, "shop.settings.update", "ShopSettings", r.Reason.Trim(), before, new { r.PromptPayNumber, r.PromptPayName, r.BankName, r.PointsPerBaht, r.MinTopupBaht, r.SlipVerifyMode, r.PromoSeasonName, r.ResetSeasonTopup, apiKeyUpdated = storedApiKey != null });
             tx.Commit();
         }
         catch { try { tx.Rollback(); } catch { } throw; }
@@ -225,6 +456,33 @@ public sealed partial class Db
         return new { wallet, settings, accountOnline, gameRunning = s.GameRunning(), characters, tiers, mall, inbox, topups, ledger };
     }
 
+    public async Task PrecheckTopupOrder(int memberPropId, int amountBaht, int minBaht, string? transferRef, string? slipSha256)
+    {
+        if (amountBaht < minBaht || amountBaht > 200000)
+            throw new ApiError(400, $"ยอดเติมเงินต้องอยู่ระหว่าง {minBaht:N0} – 200,000 บาท");
+
+        using var c = await Open();
+        using (var pend = Cmd(c, $"SELECT COUNT(*) FROM {W}TopupOrders WHERE MemberPropId=@mid AND Status='pending'", null, P("@mid", memberPropId, SqlDbType.Int)))
+        {
+            if (Convert.ToInt32(await pend.ExecuteScalarAsync()) >= MaxPendingTopupsPerPlayer)
+                throw new ApiError(409, $"คุณมีรายการเติมเงินรอตรวจสอบครบ {MaxPendingTopupsPerPlayer} รายการแล้ว กรุณารอแอดมินตรวจสอบก่อนส่งรายการใหม่");
+        }
+
+        var cleanRef = string.IsNullOrWhiteSpace(transferRef) ? null : transferRef.Trim()[..Math.Min(64, transferRef.Trim().Length)];
+        if (cleanRef != null)
+        {
+            using var dupRef = Cmd(c, $"SELECT COUNT(*) FROM {W}TopupOrders WHERE TransferRef=@ref AND Status IN('pending','approved')", null, P("@ref", cleanRef, SqlDbType.NVarChar, 64));
+            if (Convert.ToInt32(await dupRef.ExecuteScalarAsync()) > 0)
+                throw new ApiError(409, "เลขอ้างอิงสลิปนี้ถูกใช้แจ้งโอนไปแล้ว");
+        }
+        if (!string.IsNullOrEmpty(slipSha256))
+        {
+            using var dupSha = Cmd(c, $"SELECT COUNT(*) FROM {W}TopupOrders WHERE SlipSha256=@sha AND Status IN('pending','approved')", null, P("@sha", slipSha256, SqlDbType.VarChar, 64));
+            if (Convert.ToInt32(await dupSha.ExecuteScalarAsync()) > 0)
+                throw new ApiError(409, "รูปสลิปนี้ถูกส่งเข้าระบบไปแล้ว ไม่สามารถส่งซ้ำได้");
+        }
+    }
+
     public async Task<Dictionary<string, object?>> CreateTopupOrder(
         int memberPropId, string loginId, int amountBaht, string? transferRef,
         string? slipFileName, string? slipSha256, string? note, bool autoApproved, string? autoReviewer)
@@ -239,6 +497,13 @@ public sealed partial class Db
             int minBaht = Convert.ToInt32(sr["MinTopupBaht"]);
             if (amountBaht < minBaht || amountBaht > 200000)
                 throw new ApiError(400, $"ยอดเติมเงินต้องอยู่ระหว่าง {minBaht:N0} – 200,000 บาท");
+
+            if (!autoApproved)
+            {
+                using var pend = Cmd(c, $"SELECT COUNT(*) FROM {W}TopupOrders WITH(HOLDLOCK) WHERE MemberPropId=@mid AND Status='pending'", tx, P("@mid", memberPropId, SqlDbType.Int));
+                if (Convert.ToInt32(await pend.ExecuteScalarAsync()) >= MaxPendingTopupsPerPlayer)
+                    throw new ApiError(409, $"คุณมีรายการเติมเงินรอตรวจสอบครบ {MaxPendingTopupsPerPlayer} รายการแล้ว กรุณารอแอดมินตรวจสอบก่อนส่งรายการใหม่");
+            }
 
             var cleanRef = string.IsNullOrWhiteSpace(transferRef) ? null : transferRef.Trim()[..Math.Min(64, transferRef.Trim().Length)];
             if (cleanRef != null)
@@ -284,6 +549,11 @@ public sealed partial class Db
             tx.Commit();
             return new Dictionary<string, object?> { ["orderId"] = orderId, ["status"] = status, ["amountBaht"] = amountBaht, ["pointsAwarded"] = points, ["balanceAfter"] = balanceAfter };
         }
+        catch (SqlException ex) when (ex.Number is 2601 or 2627)
+        {
+            try { tx.Rollback(); } catch { }
+            throw new ApiError(409, "เลขอ้างอิงหรือรูปสลิปนี้ถูกใช้แจ้งโอนไปแล้ว");
+        }
         catch { try { tx.Rollback(); } catch { } throw; }
     }
 
@@ -313,6 +583,8 @@ public sealed partial class Db
 
     public async Task<object> ReviewTopupOrder(string orderId, TopupReviewRequest r, Actor actor)
     {
+        if (r.Approve && !string.Equals(actor.Role, "owner", StringComparison.Ordinal))
+            throw new ApiError(403, "เฉพาะ owner เท่านั้นที่สามารถอนุมัติรายการเติมเงินได้");
         Reason(r.Reason);
         if (string.IsNullOrEmpty(orderId) || !Regex.IsMatch(orderId, @"\A[A-Za-z0-9_-]{6,32}\z")) throw new ApiError(400, "รหัสรายการเติมเงินไม่ถูกต้อง");
         using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
@@ -464,7 +736,24 @@ public sealed partial class Db
 
     public async Task<object> DeliverInboxToWarehouse(int memberPropId, string loginId, long inboxId, int charPropId, string clientIp)
     {
-        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        using var c = await Open();
+
+        // Pre-validate inbox ownership/status and character ownership BEFORE acquiring any exclusive lock
+        using (var preIq = Cmd(c, $"SELECT MemberPropId,Status FROM {W}PlayerInbox WHERE InboxId=@id", null, P("@id", inboxId, SqlDbType.BigInt)))
+        {
+            var preRows = await Rows(preIq);
+            if (preRows.Count != 1 || Convert.ToInt32(preRows[0]["MemberPropId"]) != memberPropId)
+                throw new ApiError(404, "ไม่พบรายการของขวัญนี้");
+            if ((string)preRows[0]["Status"]! != "pending")
+                throw new ApiError(409, "รายการนี้ถูกส่งเข้าคลังไปแล้ว");
+        }
+        using (var preOwn = Cmd(c, $"SELECT COUNT(*) FROM {M}charname_1 WHERE propid=@mid AND charpropid=@cid", null, P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int)))
+        {
+            if (Convert.ToInt32(await preOwn.ExecuteScalarAsync()) != 1)
+                throw new ApiError(403, "ตัวละครนี้ไม่ได้อยู่ในบัญชีของคุณ");
+        }
+
+        using var tx = c.BeginTransaction(IsolationLevel.Serializable);
         try
         {
             using (var lk = Cmd(c, "DECLARE @r int;EXEC @r=sys.sp_getapplock @Resource=N'NageWeb.Packed',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=5000;SELECT @r", tx))
@@ -472,25 +761,25 @@ public sealed partial class Db
                 if (Convert.ToInt32(await lk.ExecuteScalarAsync()) < 0) throw new ApiError(409, "ระบบกำลังส่งของให้ผู้เล่นอื่นอยู่ กรุณาลองใหม่อีกครั้ง");
             }
 
-            // Serialize against native game login and check offline status
-            using var sess = Cmd(c, $"SELECT propid FROM {M}LoginTable WITH(TABLOCKX,HOLDLOCK)", tx);
-            var online = await Rows(sess);
-
+            // Re-validate inbox and character ownership inside the serialized transaction
             using var iq = Cmd(c, $"SELECT InboxId,MemberPropId,Title,ItemsJson,Status FROM {W}PlayerInbox WITH(UPDLOCK,HOLDLOCK) WHERE InboxId=@id", tx, P("@id", inboxId, SqlDbType.BigInt));
             var irows = await Rows(iq);
             if (irows.Count != 1 || Convert.ToInt32(irows[0]["MemberPropId"]) != memberPropId) throw new ApiError(404, "ไม่พบรายการของขวัญนี้");
             if ((string)irows[0]["Status"]! != "pending") throw new ApiError(409, "รายการนี้ถูกส่งเข้าคลังไปแล้ว");
 
-            // Confirm character ownership
             using var own = Cmd(c, $"SELECT COUNT(*) FROM {M}charname_1 WHERE propid=@mid AND charpropid=@cid", tx, P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int));
             if (Convert.ToInt32(await own.ExecuteScalarAsync()) != 1) throw new ApiError(403, "ตัวละครนี้ไม่ได้อยู่ในบัญชีของคุณ");
+
+            // Row/key-scoped offline check so legitimate game logins for other accounts are not globally blocked
+            using var sess = Cmd(c, $"SELECT propid FROM {M}LoginTable WITH(UPDLOCK,HOLDLOCK) WHERE propid=@mid", tx, P("@mid", memberPropId, SqlDbType.Int));
+            var online = await Rows(sess);
 
             var row = await ReadPacked(charPropId, c, tx);
             if (row.Used != 1) throw new ApiError(409, "ตัวละครนี้ไม่ได้อยู่ในสถานะใช้งาน");
 
             if (s.GameRunning())
             {
-                if (online.Any(x => Convert.ToInt32(x["propid"]) == memberPropId))
+                if (online.Count > 0)
                     throw new ApiError(409, "บัญชีของคุณยังออนไลน์ในเกมอยู่ กรุณาออกจากเกมก่อนแล้วรอ 30 วินาทีจึงกดรับของเข้าคลัง");
                 using var settled = Cmd(c, $"SELECT CASE WHEN glogout IS NOT NULL AND (glogin IS NULL OR glogin<=glogout) AND glogout<=DATEADD(second,-30,GETDATE()) THEN 1 ELSE 0 END FROM {G}CharInfo WHERE charPropID=@cid", tx, P("@cid", charPropId, SqlDbType.Int));
                 if (Convert.ToInt32(await settled.ExecuteScalarAsync()) != 1)
@@ -518,6 +807,34 @@ public sealed partial class Db
             if (freeSlots.Count < totalStacks)
                 throw new ApiError(409, $"ช่องว่างในคลังส่วนตัว (Warehouse) ไม่พอ ต้องการ {totalStacks} ช่อง แต่เหลือ {freeSlots.Count} ช่อง");
 
+            // Scan CharInfo used serials ONCE per delivery request (not once per item)
+            var neededItemIds = planned.Select(p => p.Item.ItemId).Distinct().ToHashSet();
+            var maxUsedByItem = new Dictionary<int, int>();
+            if (neededItemIds.Count > 0)
+            {
+                using var all = Cmd(c, $"SELECT hitem_,eitem_,iitem_,titem_ FROM {G}CharInfo WITH(HOLDLOCK)", tx);
+                using var reader = await all.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    for (int n = 0; n < 4; n++)
+                    {
+                        if (reader[n] is byte[] b)
+                        {
+                            foreach (uint v in PackedCodec.Serials([b]))
+                            {
+                                int itemKey = (int)(v / 30000);
+                                if (neededItemIds.Contains(itemKey) && v > itemKey * 30000L && v < itemKey * 30000L + 30000)
+                                {
+                                    int iv = (int)v;
+                                    if (!maxUsedByItem.TryGetValue(itemKey, out int cur) || iv > cur)
+                                        maxUsedByItem[itemKey] = iv;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Allocate unique serials per item using the exact same proditem table as native AddProdItemID
             int slotCursor = 0;
             var deliveredParts = new List<string>();
@@ -526,16 +843,8 @@ public sealed partial class Db
                 using var lockq = Cmd(c, $"SELECT ISNULL(MAX(prodid),@min) FROM {G}proditem WITH(TABLOCKX,HOLDLOCK) WHERE prodid>@min AND prodid<@max", tx,
                     P("@min", p.Item.ItemId * 30000, SqlDbType.Int), P("@max", p.Item.ItemId * 30000 + 30000, SqlDbType.Int));
                 int serial = Convert.ToInt32(await lockq.ExecuteScalarAsync());
-                using (var all = Cmd(c, $"SELECT hitem_,eitem_,iitem_,titem_ FROM {G}CharInfo WITH(HOLDLOCK)", tx))
-                using (var reader = await all.ExecuteReaderAsync())
-                {
-                    while (await reader.ReadAsync())
-                        for (int n = 0; n < 4; n++)
-                            if (reader[n] is byte[] b)
-                                foreach (uint v in PackedCodec.Serials([b]))
-                                    if (v > p.Item.ItemId * 30000L && v < p.Item.ItemId * 30000L + 30000)
-                                        serial = Math.Max(serial, (int)v);
-                }
+                if (maxUsedByItem.TryGetValue(p.Item.ItemId, out int charMax))
+                    serial = Math.Max(serial, charMax);
                 using (var map = Cmd(c, $"SELECT prodID FROM {G}mapitem WHERE prodID>@min AND prodID<@max", tx,
                     P("@min", p.Item.ItemId * 30000, SqlDbType.Int), P("@max", p.Item.ItemId * 30000 + 30000, SqlDbType.Int)))
                 {
@@ -594,9 +903,10 @@ public sealed partial class Db
         catch { try { tx.Rollback(); } catch { } throw; }
     }
 
-    public async Task<object> GetAdminShopOverview()
+    public async Task<object> GetAdminShopOverview(bool isOwner = true)
     {
         var settings = await GetShopSettings(includeSecret: false);
+        if (!isOwner) settings.Remove("SlipVerifyEndpoint");
         var topups = await Query($"SELECT TOP 100 OrderId,MemberPropId,LoginId,AmountBaht,PointsAwarded,Channel,TransferRef,SlipFileName,Status,Note,ReviewedBy,ReviewedUtc,CreatedUtc FROM {W}TopupOrders ORDER BY CASE WHEN Status='pending' THEN 0 ELSE 1 END, CreatedUtc DESC");
         var mall = await Query($"SELECT MallId,Category,Title,Description,Badge,PricePoints,ItemsJson,StockLimit,SoldCount,Enabled,SortOrder FROM {W}MallItems ORDER BY SortOrder,MallId");
         foreach (var m in mall) { m["items"] = ParseAndValidateBundle(m["ItemsJson"]?.ToString() ?? "[]"); m.Remove("ItemsJson"); }

@@ -203,6 +203,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .m-preset-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .m-preset-row button { background: var(--surface-2); color: #dce8fa; border: 1px solid var(--border); padding: 7px 12px; font-size: 13px; }
 .m-preset-row button:hover { border-color: var(--orange); color: #fff; }
+.m-quick-row { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 10px; }
 .m-slip-preview { max-width: 100%; max-height: 240px; border-radius: 10px; border: 1px solid var(--border); margin-bottom: 12px; object-fit: contain; background: #080e1a; }
 
 /* Inbox */

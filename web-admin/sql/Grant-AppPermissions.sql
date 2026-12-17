@@ -10,6 +10,7 @@ GRANT SELECT,INSERT ON dbo.ContentBackups TO [NageWebApp];
 GRANT VIEW DEFINITION ON dbo.ContentBackups TO [NageWebApp];
 GRANT SELECT,INSERT,UPDATE ON dbo.ShopSettings TO [NageWebApp];
 GRANT SELECT,INSERT,UPDATE ON dbo.PlayerWallets TO [NageWebApp];
+GRANT SELECT,INSERT,UPDATE ON dbo.PlayerAuthState TO [NageWebApp];
 GRANT SELECT,INSERT,UPDATE ON dbo.TopupOrders TO [NageWebApp];
 GRANT SELECT,INSERT ON dbo.PointLedger TO [NageWebApp];
 GRANT SELECT,INSERT,UPDATE,DELETE ON dbo.TopupTiers TO [NageWebApp];

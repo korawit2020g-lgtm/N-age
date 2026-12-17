@@ -17,6 +17,7 @@ $parsedIp=$null
 if(-not [Net.IPAddress]::TryParse($PublicIP,[ref]$parsedIp)){throw ('Invalid -PublicIP address: '+$PublicIP)}
 $publicIP=$parsedIp.ToString();$port=$Port
 if($ServerRoot -match '["\r\n]'){throw 'Unsupported -ServerRoot path.'}
+$ServerRoot=$ServerRoot.TrimEnd('\')
 if(-not(Test-Path -LiteralPath $exe)){throw 'Extract the whole ZIP first. app\Nage9WebAdmin.exe is missing.'}
 if($root -match '["\r\n]'){throw 'Unsupported package path.'}
 $binary='"'+$exe+'" --config "'+$configPath+'"'
@@ -39,12 +40,12 @@ function ServiceOwned {
  if($svc -and -not ([string]$svc.PathName).Equals($binary,[StringComparison]::OrdinalIgnoreCase)){throw 'A service with this name uses a different folder. Stop and review the old installation before replacing it.'}
  return $svc
 }
-function Protect-Secret([string]$path,[bool]$directory){
+function Protect-Secret([string]$path,[bool]$directory,[bool]$readOnlyService=$false){
  $acl=if($directory){New-Object Security.AccessControl.DirectorySecurity}else{New-Object Security.AccessControl.FileSecurity}
  $acl.SetAccessRuleProtection($true,$false)
  $inherit=if($directory){[Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit'}else{[Security.AccessControl.InheritanceFlags]::None}
  foreach($sid in @('S-1-5-18','S-1-5-32-544')){$rule=New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier($sid)),[Security.AccessControl.FileSystemRights]::FullControl,$inherit,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow);$acl.AddAccessRule($rule)}
- $rights=if($directory){[Security.AccessControl.FileSystemRights]::Modify}else{[Security.AccessControl.FileSystemRights]::ReadAndExecute}
+ $rights=if($directory -and -not $readOnlyService){[Security.AccessControl.FileSystemRights]::Modify}else{[Security.AccessControl.FileSystemRights]::ReadAndExecute}
  $rule=New-Object Security.AccessControl.FileSystemAccessRule($serviceAccount,$rights,$inherit,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow);$acl.AddAccessRule($rule)
  Set-Acl -LiteralPath $path -AclObject $acl
 }
@@ -115,6 +116,7 @@ switch($Mode){
    if([int]$role.Rows[0].IsAdmin -eq 1){throw 'Dedicated web service account unexpectedly has SQL sysadmin. Setup refused to use it.'}
    Execute $c (Get-Content (Join-Path $root 'sql\Grant-AppPermissions.sql') -Raw)
    $data=Join-Path $root 'data';[void](New-Item -ItemType Directory -Path $data -Force)
+   $patchesDir=Join-Path $root 'patches';$patchFilesDir=Join-Path $patchesDir 'files';[void](New-Item -ItemType Directory -Path $patchFilesDir -Force)
    $pfx=Join-Path $data 'server.pfx'
    # Merge into an existing settings.json instead of overwriting custom values (PublicOrigin, CA certificate, ...).
    $config=$null
@@ -138,6 +140,7 @@ switch($Mode){
    }
    $config|ConvertTo-Json|Set-Content -LiteralPath $configPath -Encoding UTF8
    Protect-Secret $data $true;Protect-Secret $configPath $false;if(Test-Path -LiteralPath $pfx){Protect-Secret $pfx $false}
+   Protect-Secret $patchesDir $true $true;Protect-Secret $patchFilesDir $true $true
    $savedConfig=Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json
    if([string]$savedConfig.CertificateThumbprint -notmatch '\A[A-Fa-f0-9]{40}\z'){throw 'HTTPS certificate thumbprint is missing. Review settings/certificate before reinstalling.'}
    $tlsCert=Get-Item -LiteralPath ('Cert:\LocalMachine\My\'+$savedConfig.CertificateThumbprint)

@@ -1,8 +1,12 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Net.WebSockets;
+using System.Runtime.InteropServices;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -19,6 +23,7 @@ internal interface IBridgeTransport : IAsyncDisposable
     event Action<BridgeView>? Changed;
     Task StartAsync(CancellationToken cancellationToken);
     Task DetachAsync(CancellationToken cancellationToken);
+    void SetExpectedProcessId(int? processId) { }
 }
 
 // Bridge guard failures with fixed, user-facing Thai text.
@@ -47,7 +52,13 @@ internal static class RetainedSessionClient
 {
     internal static HttpClient CreateClient(CompanionConfig config, Uri? isolatedTestOrigin, TimeSpan timeout, int maximumResponseBytes)
     {
-        var handler = new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, CheckCertificateRevocationList = true };
+        var handler = new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            CheckCertificateRevocationList = true,
+            SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13
+        };
         handler.ServerCertificateCustomValidationCallback = (_, cert, chain, errors) =>
             RegistrationCertificate.Accept(cert, chain, errors, config.CertificateSha256, DateTimeOffset.UtcNow);
         try
@@ -64,7 +75,7 @@ internal static class RetainedSessionClient
         response.EnsureSuccessStatusCode();
         var value = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken), documentOptions: new JsonDocumentOptions { MaxDepth = 8 });
         if (GatewayJson.Text(value, "status") != "prototype" || GatewayJson.Flag(value, "enginePlaytested") != false)
-            throw new IOException("ที่อยู่นี้ไม่ใช่ Gateway ชุดทดลอง กรุณาตรวจพอร์ต8444และไฟล์ตั้งค่าจาก Server");
+            throw new GatewayProtocolException("ที่อยู่นี้ไม่ใช่ Gateway ชุดทดลอง กรุณาตรวจพอร์ต8444และไฟล์ตั้งค่าจาก Server");
     }
     internal static Uri Origin(CompanionConfig config, Uri? isolatedTestOrigin = null)
     {
@@ -106,12 +117,16 @@ internal sealed class GatewayProtocolException(string message) : IOException(mes
 
 // Opaque game bytes are tunneled without decrypting, replaying, synthesizing or
 // filtering native packets. Only our separate WebSocket text controls are new.
-internal sealed class BridgeTransport(CompanionConfig config, Uri? isolatedTestOrigin = null) : IBridgeTransport
+internal sealed class BridgeTransport : IBridgeTransport
 {
     internal static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(15);
     internal static readonly TimeSpan ProbeWindow = TimeSpan.FromMilliseconds(300);
     internal static readonly TimeSpan InputLossGrace = TimeSpan.FromSeconds(3);
-    readonly Uri origin = RetainedSessionClient.Origin(config, isolatedTestOrigin);
+    readonly CompanionConfig config;
+    readonly Uri? isolatedTestOrigin;
+    readonly Uri origin;
+    readonly bool enforceExpectedPid;
+    readonly TaskCompletionSource<int> expectedPidReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
     readonly CancellationTokenSource lifetime = new();
     readonly SemaphoreSlim sendLock = new(1, 1);
     readonly object updateGate = new();
@@ -129,9 +144,24 @@ internal sealed class BridgeTransport(CompanionConfig config, Uri? isolatedTestO
     volatile bool detached, started, disposed;
     volatile string? sessionToken;
     volatile BridgeView state = new("waiting", false, false, "ยังไม่ได้เริ่มตัวเชื่อมต่อ");
+
+    internal BridgeTransport(CompanionConfig config, Uri? isolatedTestOrigin = null, int? expectedPid = null, bool? enforceProcessId = null)
+    {
+        this.config = config;
+        this.isolatedTestOrigin = isolatedTestOrigin;
+        origin = RetainedSessionClient.Origin(config, isolatedTestOrigin);
+        enforceExpectedPid = enforceProcessId ?? (expectedPid is > 0 || isolatedTestOrigin is null);
+        if (expectedPid is > 0) expectedPidReady.TrySetResult(expectedPid.Value);
+    }
+
     public string? SessionToken => sessionToken;
     public BridgeView State => state;
     public event Action<BridgeView>? Changed;
+
+    public void SetExpectedProcessId(int? processId)
+    {
+        if (processId is > 0) expectedPidReady.TrySetResult(processId.Value);
+    }
 
     void Update(string stage, bool shopActive, string message, string? onlyFromStage = null)
     {
@@ -158,14 +188,26 @@ internal sealed class BridgeTransport(CompanionConfig config, Uri? isolatedTestO
         run = RunAsync(lifetime.Token);
     }
     // A local probe (port scanner, stray connect) that closes without sending
-    // anything must not consume the single game slot. A connection that sends
-    // data, or simply stays open past a short window, is taken as the game:
-    // the native client may legitimately wait for the server to speak first.
+    // anything must not consume the single game slot. When an expected game PID
+    // is enforced, any connection not owned by that exact process is rejected
+    // immediately while keeping the listener open for the real N-Age-Play.exe.
     async Task<TcpClient> AcceptGameAsync(CancellationToken cancellationToken)
     {
+        int? requiredPid = enforceExpectedPid
+            ? await expectedPidReady.Task.WaitAsync(cancellationToken)
+            : null;
         while (true)
         {
             var candidate = await listener!.AcceptTcpClientAsync(cancellationToken);
+            if (requiredPid is > 0)
+            {
+                int? ownerPid = TryGetLoopbackClientProcessId(candidate.Client);
+                if (ownerPid != requiredPid.Value)
+                {
+                    candidate.Dispose();
+                    continue;
+                }
+            }
             bool closedEmpty;
             try { closedEmpty = await ClosedWithoutDataAsync(candidate.Client, ProbeWindow, cancellationToken); }
             catch { candidate.Dispose(); throw; }
@@ -173,6 +215,86 @@ internal sealed class BridgeTransport(CompanionConfig config, Uri? isolatedTestO
             candidate.Dispose();
         }
     }
+
+    private const int AfInet = 2;
+    private const int TcpTableOwnerPidConnections = 4;
+    private const uint NoError = 0;
+    private const uint ErrorInsufficientBuffer = 122;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MibTcpRowOwnerPid
+    {
+        public uint State;
+        public uint LocalAddr;
+        public uint LocalPort;
+        public uint RemoteAddr;
+        public uint RemotePort;
+        public uint OwningPid;
+    }
+
+    [DllImport("iphlpapi.dll", SetLastError = true)]
+    private static extern uint GetExtendedTcpTable(
+        IntPtr pTcpTable,
+        ref int dwOutBufLen,
+        bool sort,
+        int ipVersion,
+        int tblClass,
+        uint reserved);
+
+    internal static int? TryGetLoopbackClientProcessId(Socket acceptedSocket)
+    {
+        if (acceptedSocket.LocalEndPoint is not IPEndPoint localEndPoint ||
+            acceptedSocket.RemoteEndPoint is not IPEndPoint remoteEndPoint)
+            return null;
+
+        IPAddress serverIp = localEndPoint.Address.IsIPv4MappedToIPv6 ? localEndPoint.Address.MapToIPv4() : localEndPoint.Address;
+        IPAddress clientIp = remoteEndPoint.Address.IsIPv4MappedToIPv6 ? remoteEndPoint.Address.MapToIPv4() : remoteEndPoint.Address;
+        if (serverIp.AddressFamily != AddressFamily.InterNetwork || clientIp.AddressFamily != AddressFamily.InterNetwork)
+            return null;
+
+        uint expectedClientAddr = BitConverter.ToUInt32(clientIp.GetAddressBytes(), 0);
+        uint expectedServerAddr = BitConverter.ToUInt32(serverIp.GetAddressBytes(), 0);
+        int expectedClientPort = remoteEndPoint.Port;
+        int expectedServerPort = localEndPoint.Port;
+
+        int bufferLength = 0;
+        uint result = GetExtendedTcpTable(IntPtr.Zero, ref bufferLength, false, AfInet, TcpTableOwnerPidConnections, 0);
+        if (result != ErrorInsufficientBuffer && result != NoError) return null;
+
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            if (bufferLength < sizeof(int)) return null;
+            IntPtr buffer = Marshal.AllocHGlobal(bufferLength);
+            try
+            {
+                result = GetExtendedTcpTable(buffer, ref bufferLength, false, AfInet, TcpTableOwnerPidConnections, 0);
+                if (result == ErrorInsufficientBuffer) continue;
+                if (result != NoError) return null;
+
+                int rowCount = Marshal.ReadInt32(buffer);
+                int rowSize = Marshal.SizeOf<MibTcpRowOwnerPid>();
+                IntPtr rowPtr = IntPtr.Add(buffer, sizeof(int));
+                for (int i = 0; i < rowCount; i++)
+                {
+                    var row = Marshal.PtrToStructure<MibTcpRowOwnerPid>(rowPtr);
+                    int rowLocalPort = ((int)(row.LocalPort & 0xFF) << 8) | (int)((row.LocalPort >> 8) & 0xFF);
+                    int rowRemotePort = ((int)(row.RemotePort & 0xFF) << 8) | (int)((row.RemotePort >> 8) & 0xFF);
+                    if (row.LocalAddr == expectedClientAddr &&
+                        rowLocalPort == expectedClientPort &&
+                        row.RemoteAddr == expectedServerAddr &&
+                        rowRemotePort == expectedServerPort)
+                    {
+                        return unchecked((int)row.OwningPid);
+                    }
+                    rowPtr = IntPtr.Add(rowPtr, rowSize);
+                }
+                return null;
+            }
+            finally { Marshal.FreeHGlobal(buffer); }
+        }
+        return null;
+    }
+
     static async Task<bool> ClosedWithoutDataAsync(Socket candidate, TimeSpan window, CancellationToken cancellationToken)
     {
         var clock = Stopwatch.StartNew();
@@ -191,6 +313,7 @@ internal sealed class BridgeTransport(CompanionConfig config, Uri? isolatedTestO
     async Task RunAsync(CancellationToken cancellationToken)
     {
         Task? input = null, output = null, poll = null;
+        HttpMessageInvoker? wsInvoker = null;
         try
         {
             var game = await AcceptGameAsync(cancellationToken); local = game;
@@ -198,17 +321,30 @@ internal sealed class BridgeTransport(CompanionConfig config, Uri? isolatedTestO
             var ws = new ClientWebSocket(); socket = ws;
             ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
             ws.Options.KeepAliveTimeout = TimeSpan.FromSeconds(60);
-            ws.Options.RemoteCertificateValidationCallback = (_, certificate, chain, errors) =>
+            var wsHandler = new SocketsHttpHandler
             {
-                using var copy = certificate is null ? null : new System.Security.Cryptography.X509Certificates.X509Certificate2(certificate);
-                return RegistrationCertificate.Accept(copy, chain, errors, config.CertificateSha256, DateTimeOffset.UtcNow);
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                SslOptions = new SslClientAuthenticationOptions
+                {
+                    EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                    CertificateRevocationCheckMode = isolatedTestOrigin is null && !origin.IsLoopback
+                        ? X509RevocationMode.Online
+                        : X509RevocationMode.NoCheck,
+                    RemoteCertificateValidationCallback = (_, certificate, chain, errors) =>
+                    {
+                        using var copy = certificate is null ? null : new X509Certificate2(certificate);
+                        return RegistrationCertificate.Accept(copy, chain, errors, config.CertificateSha256, DateTimeOffset.UtcNow);
+                    }
+                }
             };
+            wsInvoker = new HttpMessageInvoker(wsHandler, disposeHandler: true);
             var wsUri = new UriBuilder(origin) { Scheme = origin.Scheme == "https" ? "wss" : "ws", Path = "/tunnel" }.Uri;
             Update("connecting", false, "กำลังเชื่อม Gateway สำหรับชุดทดลอง");
             using (var connect = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
             {
                 connect.CancelAfter(ConnectTimeout);
-                try { await ws.ConnectAsync(wsUri, connect.Token); }
+                try { await ws.ConnectAsync(wsUri, wsInvoker, connect.Token); }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
                 { throw new TimeoutException("เชื่อม Gateway ไม่ทันเวลา"); }
             }
@@ -244,7 +380,7 @@ internal sealed class BridgeTransport(CompanionConfig config, Uri? isolatedTestO
         }
         finally
         {
-            lifetime.Cancel(); local?.Dispose(); listener?.Stop(); socket?.Abort(); socket?.Dispose();
+            lifetime.Cancel(); local?.Dispose(); listener?.Stop(); socket?.Abort(); socket?.Dispose(); wsInvoker?.Dispose();
             foreach (var task in new[] { input, output, poll, sendLoop })
                 if (task is not null) try { await task; } catch { }
             detachReply?.TrySetException(new IOException("การเชื่อมต่อปิดก่อนยืนยันฝากร้าน"));

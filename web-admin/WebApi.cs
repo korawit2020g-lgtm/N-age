@@ -11,11 +11,28 @@ namespace NageWeb;
 public static class WebApi
 {
     public static Actor Current(HttpContext c)=>new(int.Parse(c.User.FindFirstValue(ClaimTypes.NameIdentifier)!),c.User.Identity!.Name!,c.User.FindFirstValue(ClaimTypes.Role)!,c.Connection.RemoteIpAddress?.ToString()??"unknown");
+    public static bool IsAllowedOrigin(HttpContext c)
+    {
+        var origin = c.Request.Headers.Origin.ToString().TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(origin)) return false;
+        var s = c.RequestServices.GetRequiredService<WebSettings>();
+        var pub = (s.PublicOrigin ?? "").TrimEnd('/');
+        var reqOrigin = (c.Request.Scheme + "://" + c.Request.Host.Value).TrimEnd('/');
+        if (!string.IsNullOrWhiteSpace(pub))
+        {
+            if (string.Equals(origin, pub, StringComparison.OrdinalIgnoreCase)) return true;
+            if (Uri.TryCreate(origin, UriKind.Absolute, out var ou) && ou.IsLoopback &&
+                string.Equals(origin, reqOrigin, StringComparison.OrdinalIgnoreCase))
+                return true;
+            return false;
+        }
+        return string.Equals(origin, reqOrigin, StringComparison.OrdinalIgnoreCase);
+    }
     public static async ValueTask<object?> Csrf(EndpointFilterInvocationContext f,EndpointFilterDelegate next)
     {
         var c=f.HttpContext;
         if(!c.Request.HasJsonContentType())throw new ApiError(415,"กรุณาส่งข้อมูลแบบ JSON");
-        if(!string.Equals(c.Request.Headers.Origin.ToString(),c.Request.Scheme+"://"+c.Request.Host.Value,StringComparison.OrdinalIgnoreCase))throw new ApiError(403,"Origin ไม่ตรงกับเว็บไซต์");
+        if(!IsAllowedOrigin(c))throw new ApiError(403,"Origin ไม่ตรงกับเว็บไซต์");
         await c.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(c);return await next(f);
     }
     public static void Map(WebApplication app)
@@ -32,9 +49,10 @@ public static class WebApi
         app.MapGet("/admin",async c=>{c.Response.ContentType="text/html; charset=utf-8";await c.Response.SendFileAsync(Path.Combine(root,"admin.html"));}).RequireAuthorization();
         app.MapGet("/health",()=>Results.Ok(new{status="ok"}));
         app.MapGet("/api/csrf",(HttpContext c,IAntiforgery af)=>{c.Response.Headers.CacheControl="no-store";return Results.Ok(new{token=af.GetAndStoreTokens(c).RequestToken});});
-        app.MapPost("/api/register",async(RegisterRequest r)=>{await db.Register(r);return Results.Ok(new{message="สมัครสำเร็จ ใช้บัญชีเข้าเกมและหน้าสมาชิกได้เลย"});}).AddEndpointFilter(Csrf).RequireRateLimiting("register");
+        app.MapPost("/api/register",async(RegisterRequest r,HttpContext c)=>{await db.Register(r,c.Connection.RemoteIpAddress?.ToString());return Results.Ok(new{message="สมัครสำเร็จ ใช้บัญชีเข้าเกมและหน้าสมาชิกได้เลย"});}).AddEndpointFilter(Csrf).RequireRateLimiting("register");
         app.MapPost("/api/admin/login",async(LoginRequest r,HttpContext c)=>
         {
+            var ip=c.Connection.RemoteIpAddress?.ToString()??"unknown";
             if(r.UserName==null||r.UserName.Length>32||r.Password==null||r.Password.Length>128)throw new ApiError(400,"ชื่อหรือรหัสไม่ถูกต้อง");
             using var con=await db.Open();
             var u=await db.FindAdmin(r.UserName,c:con);bool locked=false;
@@ -42,23 +60,43 @@ public static class WebApi
             bool valid=false;
             if(u!=null&&u.Enabled&&!locked)valid=hasher.VerifyHashedPassword(u,u.PasswordHash,r.Password)!=PasswordVerificationResult.Failed;
             else hasher.VerifyHashedPassword(null!,dummyHash,r.Password);
+            bool newlyLocked=false;
             if(valid)
             {
                 // Atomic success gate: only clears counters if the account is still enabled, unchanged and not locked by a concurrent attempt.
                 using var ok=Db.Cmd(con,$"UPDATE {db.W}AdminUsers SET FailedLogins=0,LockedUntil=NULL WHERE Id=@id AND Enabled=1 AND SecurityStamp=@stamp AND (LockedUntil IS NULL OR LockedUntil<=GETUTCDATE())",null,Db.P("@id",u!.Id,SqlDbType.Int),Db.P("@stamp",u.Stamp,SqlDbType.VarChar,64));
                 valid=await ok.ExecuteNonQueryAsync()==1;
             }
-            else if(u!=null)
+            else if(u!=null&&!locked)
             {
                 // Single atomic UPDATE: never extends/increments while still locked; an expired lock restarts the count at 1.
                 using var fail=Db.Cmd(con,$"UPDATE {db.W}AdminUsers SET FailedLogins=CASE WHEN LockedUntil IS NOT NULL THEN 1 ELSE FailedLogins+1 END,LockedUntil=CASE WHEN (CASE WHEN LockedUntil IS NOT NULL THEN 1 ELSE FailedLogins+1 END)>=5 THEN DATEADD(minute,15,GETUTCDATE()) ELSE NULL END WHERE Id=@id AND (LockedUntil IS NULL OR LockedUntil<=GETUTCDATE())",null,Db.P("@id",u.Id,SqlDbType.Int));
                 await fail.ExecuteNonQueryAsync();
+                using var chk=Db.Cmd(con,$"SELECT CASE WHEN LockedUntil>GETUTCDATE() THEN 1 ELSE 0 END FROM {db.W}AdminUsers WHERE Id=@id",null,Db.P("@id",u.Id,SqlDbType.Int));
+                newlyLocked=Convert.ToInt32(await chk.ExecuteScalarAsync())==1;
             }
-            if(!valid||u==null)throw new ApiError(401,"ชื่อหรือรหัสไม่ถูกต้อง หรือบัญชีถูกพักการเข้าสู่ระบบชั่วคราว");
+            if(!valid||u==null)
+            {
+                bool isLocked=locked||newlyLocked;
+                string action=isLocked?"admin.login.lockout":"admin.login.failure";
+                string reason=locked?"Admin login blocked (account locked)":newlyLocked?"Admin account locked after 5 failed attempts":(u==null?"Admin login failed (unknown user)":(!u.Enabled?"Admin login failed (account disabled)":"Admin login failed (invalid password)"));
+                var actor=u!=null?new Actor(u.Id,u.UserName,u.Role,ip):new Actor(0,"anonymous","none",ip);
+                var target=(r.UserName??"").Trim();if(target.Length>100)target=target[..100];
+                try{await db.Audit(con,null,actor,action,target,reason,null,new{locked=isLocked,userFound=u!=null});}catch{}
+                throw new ApiError(401,"ชื่อหรือรหัสไม่ถูกต้อง หรือบัญชีถูกพักการเข้าสู่ระบบชั่วคราว");
+            }
+            try{await db.Audit(con,null,new Actor(u.Id,u.UserName,u.Role,ip),"admin.login.success",u.UserName,"Admin login succeeded",null,new{userId=u.Id,role=u.Role});}catch{}
             var identity=new ClaimsIdentity(new[]{new Claim(ClaimTypes.NameIdentifier,u.Id.ToString()),new Claim(ClaimTypes.Name,u.UserName),new Claim(ClaimTypes.Role,u.Role),new Claim("stamp",u.Stamp),new Claim("issued",DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString())},CookieAuthenticationDefaults.AuthenticationScheme);
             await c.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,new ClaimsPrincipal(identity),new AuthenticationProperties{IsPersistent=false});return Results.Ok(new{message="เข้าสู่ระบบแล้ว"});
         }).AddEndpointFilter(Csrf).RequireRateLimiting("login");
-        app.MapPost("/api/admin/logout",async(HttpContext c)=>{await c.SignOutAsync();return Results.Ok(new{message="ออกจากระบบแล้ว"});}).RequireAuthorization().AddEndpointFilter(Csrf);
+        app.MapPost("/api/admin/logout",async(HttpContext c)=>
+        {
+            var actor=Current(c);
+            await db.RotateAdminSecurityStamp(actor.Id);
+            try{using var con=await db.Open();await db.Audit(con,null,actor,"admin.logout",actor.Name,"Admin logout and session revoked",null,null);}catch{}
+            await c.SignOutAsync();
+            return Results.Ok(new{message="ออกจากระบบแล้ว"});
+        }).RequireAuthorization().AddEndpointFilter(Csrf);
         app.MapGet("/api/public/info",()=>Results.Ok(new{testing=s.Testing}));
         app.MapGet("/api/admin/me",(HttpContext c)=>Results.Ok(new{name=c.User.Identity!.Name,role=c.User.FindFirstValue(ClaimTypes.Role),testing=s.Testing})).RequireAuthorization();
         app.MapGet("/api/admin/capabilities",()=>Results.Ok(new{version=3,inventory=true,itemGrant=true,skills=true,packedRestore=true,contentEditor=true,worldEditor=true,memberPortal=true,topup=true,webMall=true})).RequireAuthorization();

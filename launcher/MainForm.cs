@@ -502,6 +502,7 @@ internal sealed class MainForm : Form
         _ledWeb.SetState(LedChecking, "กำลังตรวจสถานะเว็บสมาชิก...");
         _ledShop.SetState(LedChecking, "กำลังตรวจสถานะร้านค้าออฟไลน์...");
         _progressBar.Value = 35;
+        _lblFooterStatus.ForeColor = TextCyan;
         _lblFooterStatus.Text = "กำลังเชื่อมต่อเซิร์ฟเวอร์...";
 
         var webOnline = false;
@@ -584,7 +585,9 @@ internal sealed class MainForm : Form
         }
         try
         {
-            Process.Start(new ProcessStartInfo { FileName = target, UseShellExecute = true });
+            var uri = LauncherConfig.ParseSafeBrowserUri(target, nameof(_config.WebsiteUrl), allowEmpty: false)!;
+            Process.Start(new ProcessStartInfo { FileName = uri.AbsoluteUri, UseShellExecute = true });
+            _lblFooterStatus.ForeColor = TextCyan;
             _lblFooterStatus.Text = "เปิดหน้าเติมเงิน / โปรโมชั่นสะสม & เว็บมอลล์ในเบราว์เซอร์แล้ว";
         }
         catch (Exception ex)
@@ -596,20 +599,23 @@ internal sealed class MainForm : Form
     private void OpenGuideFile()
     {
         if (string.IsNullOrWhiteSpace(_config.GuideFile)) return;
-        var guidePath = Path.Combine(_baseDir, _config.GuideFile);
-        if (!File.Exists(guidePath))
-        {
-            ShowError($"ไม่พบไฟล์คู่มือ: {_config.GuideFile}");
-            return;
-        }
         try
         {
-            Process.Start(new ProcessStartInfo
+            LauncherConfig.ValidateLocalFileName(_config.GuideFile, nameof(_config.GuideFile), [".txt", ".md"]);
+            var guidePath = ClientIntegrity.SafeResolveRelativePath(_baseDir, _config.GuideFile);
+            if (!File.Exists(guidePath))
             {
-                FileName = guidePath,
+                ShowError($"ไม่พบไฟล์คู่มือ: {_config.GuideFile}");
+                return;
+            }
+            var psi = new ProcessStartInfo
+            {
+                FileName = "notepad.exe",
                 WorkingDirectory = _baseDir,
-                UseShellExecute = true
-            });
+                UseShellExecute = false
+            };
+            psi.ArgumentList.Add(guidePath);
+            Process.Start(psi);
         }
         catch (Exception ex)
         {
@@ -657,12 +663,14 @@ internal sealed class MainForm : Form
         _btnPlayNormal.Enabled = false;
         _btnRefresh.Enabled = false;
         _progressBar.Value = 15;
+        _lblFooterStatus.ForeColor = TextCyan;
         try
         {
             var progress = new Progress<PatchProgress>(p =>
             {
                 if (!IsDisposed)
                 {
+                    _lblFooterStatus.ForeColor = TextCyan;
                     _lblFooterStatus.Text = p.Message;
                     _progressBar.Value = p.Percent;
                 }
@@ -671,6 +679,7 @@ internal sealed class MainForm : Form
             if (IsDisposed) return;
 
             _progressBar.Value = 100;
+            _lblFooterStatus.ForeColor = TextCyan;
             _lblFooterStatus.Text = res.Summary;
 
             if (res.LauncherRestartRequired)
@@ -693,9 +702,10 @@ internal sealed class MainForm : Form
         {
             if (!IsDisposed)
             {
-                _progressBar.Value = 100;
+                _progressBar.Value = 25;
+                _lblFooterStatus.ForeColor = LedChecking;
                 _lblFooterStatus.Text = silentIfUpToDate
-                    ? "ข้ามการตรวจแพตช์ชั่วคราว • พร้อมเข้าเล่น"
+                    ? "คำเตือน: ตรวจแพตช์อัตโนมัติไม่สำเร็จ (ใบรับรองหรือไฟล์ไม่ผ่านการตรวจ) กรุณากดอัปเดตแพตช์"
                     : "อัปเดตแพตช์ไม่สำเร็จ";
                 if (!silentIfUpToDate)
                 {

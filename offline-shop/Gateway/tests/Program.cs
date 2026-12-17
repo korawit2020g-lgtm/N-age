@@ -59,8 +59,14 @@ Check(flood.Find("VICTIM-ORDINARY")!=null&&flood.Find("VICTIM-RETAINED")!=null,"
 Check(flood.Find("FLOOD0")==null&&flood.Find("FLOOD"+(ClosedSessionHistory.Capacity*3-1))!=null,"per-address cap evicts that address's own oldest tombstones");
 for(int n=0;n<ClosedSessionHistory.Capacity*2;n++)flood.Remember("SPREAD"+n,ClosedStatus(),"spread-"+n);
 Check(flood.Count==ClosedSessionHistory.Capacity&&flood.Find("VICTIM-RETAINED")!=null,"many-address flood evicts ordinary tombstones before retained-shop diagnostics");
+var retainedFlood=new ClosedSessionHistory(clock);
+retainedFlood.Remember("VICTIM-RET-1",RetainedStatus(),"203.0.113.1");
+for(int n=0;n<ClosedSessionHistory.PerOwnerRetainedCapacity*3;n++)retainedFlood.Remember("FLOOD-RET-"+n,RetainedStatus(),"198.51.100.9");
+Check(retainedFlood.Count==ClosedSessionHistory.PerOwnerRetainedCapacity+1,"one address cannot hold more than its per-address retained tombstone budget");
+Check(retainedFlood.Find("VICTIM-RET-1")!=null,"single-address retained tombstone flood cannot evict another owner's retained diagnostics");
+Check(retainedFlood.Find("FLOOD-RET-0")==null&&retainedFlood.Find("FLOOD-RET-"+(ClosedSessionHistory.PerOwnerRetainedCapacity*3-1))!=null,"per-address retained cap evicts that address's own oldest retained tombstones");
 clock.Advance(ClosedSessionHistory.Retention);
-Check(flood.Count==0,"retained and ordinary diagnostics both expire at the retention boundary");
+Check(flood.Count==0&&retainedFlood.Count==0,"retained and ordinary diagnostics both expire at the retention boundary");
 
 var listener=new TcpListener(IPAddress.Loopback,0);listener.Start();
 int port=((IPEndPoint)listener.LocalEndpoint).Port;
@@ -250,7 +256,100 @@ try
         third.ws.Abort();await Eof(third.peer,"aborted limited tunnel closes upstream");await Until(()=>hub2.AddressCount("127.0.0.1")==1);
         Check(hub2.Count==2,"closing a tunnel releases its global and per-address reservations");
         await app2.StopAsync(ct);
-        Check(hub2.Count==0&&hub2.AddressCount("127.0.0.1")==0,"service stop releases every per-address reservation");
+        Check(hub2.Count==0&&hub2.AddressCount("127.0.0.1")==0&&hub2.RetainedAddressCount("127.0.0.1")==0,"service stop releases every per-address attached and retained reservation");
+    }
+
+    // Security regression checks: idle-timeout bypass prevention, empty final binary frames,
+    // rejected detach cap, per-address retained cap, max retained duration timer, and rate limiting.
+    Reject(()=>new GatewaySettings{Testing=true,ListenUrl="http://127.0.0.1:0",MaxRetainedSessionsPerAddress=0}.Validate(),"per-address retained limit must be positive");
+    Reject(()=>new GatewaySettings{Testing=true,ListenUrl="http://127.0.0.1:0",MaxRetainedDurationHours=0}.Validate(),"max retained duration must be positive");
+    Check(new GatewaySettings().MaxRetainedSessionsPerAddress==4&&new GatewaySettings().MaxRetainedDurationHours==48,"production defaults bound per-address retained sessions and retained duration");
+    var hardened=new GatewaySettings
+    {
+        Testing=true,ListenUrl="http://127.0.0.1:0",UpstreamPort=port,MaxSessions=10,
+        MaxSessionsPerAddress=4,MaxRetainedSessionsPerAddress=1,FirstMessageTimeoutSeconds=1,
+        RetainedDurationOverride=TimeSpan.FromMilliseconds(450),
+        CloseRateLimitPerMinute=3,MaxClientMessageBytes=1024,MaxServerPayloadBytes=64
+    };
+    await using(var app3=GatewayApplication.Build(hardened))
+    {
+        await app3.StartAsync(ct);
+        string url3=app3.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+        using var http3=new HttpClient{BaseAddress=new Uri(url3)};var hub3=app3.Services.GetRequiredService<SessionHub>();
+
+        // 1. 0-byte Binary frames with EndOfMessage=true do NOT disarm firstMessage timeout.
+        var zeroBypass=await Connect(url3);
+        await zeroBypass.ws.SendAsync(Array.Empty<byte>(),WebSocketMessageType.Binary,true,ct);
+        await Eof(zeroBypass.peer,"0-byte final binary frame does not disarm first-message idle timeout");
+        await Until(()=>hub3.Count==0);
+        Check((await Status(zeroBypass.token,http3))["closeReason"]!.ToString()=="client-idle-timeout","0-byte binary frame still times out as idle");
+
+        // 2. Rejected detach frame does NOT disarm firstMessage timeout.
+        var detachBypass=await Connect(url3);
+        await SendControl(detachBypass.ws);
+        Check((await Text(detachBypass.ws))["type"]!.ToString()=="detach-rejected","unarmed detach is rejected");
+        await Eof(detachBypass.peer,"rejected detach frame does not disarm first-message idle timeout");
+        await Until(()=>hub3.Count==0);
+        Check((await Status(detachBypass.token,http3))["closeReason"]!.ToString()=="client-idle-timeout","rejected detach still times out as idle");
+
+        // 3. Repeated 0-byte final Binary frames hit MaxEmptyFragments -> client-protocol-error.
+        var emptyFinalSpin=await Connect(url3);
+        for(int n=0;n<=GatewaySession.MaxEmptyFragments+1&&emptyFinalSpin.ws.State==WebSocketState.Open;n++)
+        {
+            try{await emptyFinalSpin.ws.SendAsync(Array.Empty<byte>(),WebSocketMessageType.Binary,true,ct);}
+            catch(WebSocketException){break;}
+        }
+        await Eof(emptyFinalSpin.peer,"repeated 0-byte final binary frames are bounded");
+        await Until(()=>hub3.Count==0);
+        Check((await Status(emptyFinalSpin.token,http3))["closeReason"]!.ToString()=="client-protocol-error","0-byte final binary spam closes with client-protocol-error");
+
+        // 4. Repeated rejected detach attempts hit MaxRejectedDetaches -> client-protocol-error.
+        var detachSpam=await Connect(url3);
+        await detachSpam.ws.SendAsync(new byte[]{0x11},WebSocketMessageType.Binary,true,ct);
+        await detachSpam.peer.GetStream().ReadExactlyAsync(new byte[1],ct);
+        for(int n=0;n<GatewaySession.MaxRejectedDetaches;n++)
+        {
+            await SendControl(detachSpam.ws);
+            Check((await Text(detachSpam.ws))["type"]!.ToString()=="detach-rejected","rejected detach allowed up to cap #"+n);
+        }
+        await SendControl(detachSpam.ws);
+        await Eof(detachSpam.peer,"exceeding MaxRejectedDetaches closes session");
+        await Until(()=>hub3.Count==0);
+        Check((await Status(detachSpam.token,http3))["closeReason"]!.ToString()=="client-protocol-error","detach spam closes with client-protocol-error");
+
+        // 5. MaxRetainedSessionsPerAddress enforces per-IP retained limit, and MaxRetainedDuration timer expires cleanly.
+        var ret1=await Connect(url3);
+        await ret1.ws.SendAsync(new byte[]{0x22},WebSocketMessageType.Binary,true,ct);
+        await ret1.peer.GetStream().ReadExactlyAsync(new byte[1],ct);
+        await ret1.peer.GetStream().WriteAsync(Frame(0x2a7e),ct);await Message(ret1.ws);
+        await Until(()=>hub3.Find("Bearer "+ret1.token)?.Status().ShopActive==true);
+        await SendControl(ret1.ws);Check((await Text(ret1.ws))["type"]!.ToString()=="detached","first retained session within per-IP retained cap succeeds");
+        Check(hub3.RetainedAddressCount("127.0.0.1")==1,"per-IP retained counter tracks detached session");
+
+        var ret2=await Connect(url3);
+        await ret2.ws.SendAsync(new byte[]{0x33},WebSocketMessageType.Binary,true,ct);
+        await ret2.peer.GetStream().ReadExactlyAsync(new byte[1],ct);
+        await ret2.peer.GetStream().WriteAsync(Frame(0x2a7e),ct);await Message(ret2.ws);
+        await Until(()=>hub3.Find("Bearer "+ret2.token)?.Status().ShopActive==true);
+        await SendControl(ret2.ws);
+        var rejNode=await Text(ret2.ws);
+        Check(rejNode["type"]!.ToString()=="detach-rejected"&&rejNode["reason"]!.ToString()=="retained-limit-reached","second detach from same IP is rejected when MaxRetainedSessionsPerAddress is reached");
+
+        // Wait for ret1 max retained duration timer to expire cleanly.
+        await Eof(ret1.peer,"detached session is closed automatically when max retained duration expires");
+        await Until(()=>hub3.RetainedAddressCount("127.0.0.1")==0);
+        Check((await Status(ret1.token,http3))["closeReason"]!.ToString()=="retained-duration-expired","expired retained session records retained-duration-expired");
+        ret2.ws.Abort();await Eof(ret2.peer,"attached session cleans up after abort");await Until(()=>hub3.Count==0);
+
+        // 6. Per-IP rate limiter rejects bursts on /session/close with HTTP 429.
+        bool saw429=false;
+        for(int n=0;n<6;n++)
+        {
+            using var resp=await Request("/session/close",new string('Z',43),HttpMethod.Post,http3);
+            if(resp.StatusCode==HttpStatusCode.TooManyRequests){saw429=true;break;}
+        }
+        Check(saw429,"per-IP rate limiter enforces HTTP 429 on /session/close bursts");
+        await app3.StopAsync(ct);
     }
 
     var report=new{status="PASS",checks=checks.Count,passed=checks,scope="real loopback HTTP/WebSocket and synthetic TCP backend only",nativeGameExecuted=false,sqlReadOrWritten=false,productionTlsPlaytested=false,actualEnginePlaytested=false};

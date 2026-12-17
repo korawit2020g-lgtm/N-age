@@ -30,7 +30,17 @@ function Get-RunningGameProcesses {
     }
 }
 
-$connStr = "Server=$SqlServer;Database=master;Integrated Security=True;Encrypt=False;TrustServerCertificate=True;Connection Timeout=10;"
+if ($SqlServer -notmatch '^(\.|[A-Za-z0-9_.-]+)(\\[A-Za-z][A-Za-z0-9_]{0,30})?$') {
+    throw "Invalid SqlServer format: '$SqlServer'. Expected local '.\NAGE' or valid 'host\instance'."
+}
+
+$csb = New-Object System.Data.SqlClient.SqlConnectionStringBuilder
+$csb['Data Source'] = $SqlServer
+$csb['Initial Catalog'] = 'master'
+$csb['Integrated Security'] = $true
+$csb['Connect Timeout'] = 10
+$csb['Application Name'] = 'Nage9.ApplyThaiNameSupport'
+$connStr = $csb.ConnectionString
 
 function Show-Status {
     Write-Output '--- 1. 32-bit ODBC DSN AutoTranslate ---'

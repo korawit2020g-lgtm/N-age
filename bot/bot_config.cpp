@@ -1,20 +1,63 @@
 #include "bot_config.h"
 #include "game_api.h"
 #include <windows.h>
+#include <algorithm>
+#include <cstdint>
 #include <cstdio>
 #include <cctype>
 
 namespace nage {
 
 namespace {
-std::string SanitizeFilePart(const std::string& name) {
+
+std::string StripControlChars(const std::string& in) {
     std::string out;
-    for (unsigned char c : name) {
-        if (std::isalnum(c) || c == '_' || c == '-') {
-            out.push_back(static_cast<char>(c));
-        }
+    out.reserve(in.size());
+    for (unsigned char c : in) {
+        if (c < 0x20) continue;
+        out.push_back(static_cast<char>(c));
     }
     return out;
+}
+
+uint64_t Fnv1a64(const std::string& s) {
+    uint64_t h = 14695981039346656037ULL;
+    for (unsigned char c : s) {
+        h ^= static_cast<uint64_t>(c);
+        h *= 1099511628211ULL;
+    }
+    return h;
+}
+
+std::string SanitizeFilePart(const std::string& name) {
+    if (name.empty()) return "";
+    std::string ascii;
+    bool hasOther = false;
+    for (unsigned char c : name) {
+        if ((c < 0x80) && (std::isalnum(c) || c == '_' || c == '-')) {
+            if (ascii.size() < 24) {
+                ascii.push_back(static_cast<char>(c));
+            } else {
+                hasOther = true;
+            }
+        } else {
+            hasOther = true;
+        }
+    }
+    if (!hasOther) {
+        return ascii;
+    }
+    char hashHex[20] = {};
+    _snprintf_s(hashHex, sizeof(hashHex), _TRUNCATE, "%016llx",
+        static_cast<unsigned long long>(Fnv1a64(name)));
+    if (ascii.empty()) {
+        return std::string("u_") + hashHex;
+    }
+    return ascii + "_" + hashHex;
+}
+
+int ClampInt(int v, int lo, int hi) {
+    return std::max(lo, std::min(hi, v));
 }
 
 int ReadIniInt(const std::string& path, const char* sec, const char* key, int defVal) {
@@ -23,33 +66,41 @@ int ReadIniInt(const std::string& path, const char* sec, const char* key, int de
 
 void WriteIniInt(const std::string& path, const char* sec, const char* key, int val) {
     char buf[32];
-    sprintf_s(buf, "%d", val);
+    _snprintf_s(buf, sizeof(buf), _TRUNCATE, "%d", val);
     WritePrivateProfileStringA(sec, key, buf, path.c_str());
 }
 
 std::string ReadIniStr(const std::string& path, const char* sec, const char* key, const char* defVal) {
     char buf[512] = {};
     GetPrivateProfileStringA(sec, key, defVal, buf, sizeof(buf) - 1, path.c_str());
-    return std::string(buf);
+    return StripControlChars(std::string(buf));
 }
 
 void WriteIniStr(const std::string& path, const char* sec, const char* key, const std::string& val) {
-    WritePrivateProfileStringA(sec, key, val.c_str(), path.c_str());
+    std::string clean = StripControlChars(val);
+    WritePrivateProfileStringA(sec, key, clean.c_str(), path.c_str());
 }
+
 } // namespace
 
 std::string BotConfig::GetIniPath(const std::string& charName) const {
+    std::string dir = GetGameDir();
+    if (dir.empty()) return "";
     std::string clean = SanitizeFilePart(charName);
     if (clean.empty()) {
-        return GetGameDir() + "NageBot.ini";
+        return dir + "NageBot.ini";
     }
-    return GetGameDir() + "NageBot_" + clean + ".ini";
+    return dir + "NageBot_" + clean + ".ini";
 }
 
 void BotConfig::Load(const std::string& charName) {
+    std::string dir = GetGameDir();
+    if (dir.empty()) return;
+
     std::string path = GetIniPath(charName);
+    if (path.empty()) return;
     if (GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        std::string fallback = GetGameDir() + "NageBot.ini";
+        std::string fallback = dir + "NageBot.ini";
         if (GetFileAttributesA(fallback.c_str()) != INVALID_FILE_ATTRIBUTES) {
             path = fallback;
         } else {
@@ -66,7 +117,7 @@ void BotConfig::Load(const std::string& charName) {
     attackSkillIntervalMs = ReadIniInt(path, "Hunt", "SkillIntervalMs", 2200);
     for (int i = 0; i < 5; ++i) {
         char key[32];
-        sprintf_s(key, "AttackSkillF%d", i + 1);
+        _snprintf_s(key, sizeof(key), _TRUNCATE, "AttackSkillF%d", i + 1);
         attackSkillEnabled[i] = ReadIniInt(path, "Hunt", key, 0) != 0;
     }
 
@@ -90,12 +141,12 @@ void BotConfig::Load(const std::string& charName) {
 
     for (int i = 0; i < 3; ++i) {
         char sec[16];
-        sprintf_s(sec, "Buff%d", i + 1);
+        _snprintf_s(sec, sizeof(sec), _TRUNCATE, "Buff%d", i + 1);
         buffs[i].enabled     = ReadIniInt(path, sec, "Enabled", 0) != 0;
         buffs[i].slot        = ReadIniInt(path, sec, "Slot", i);
         buffs[i].intervalSec = ReadIniInt(path, sec, "IntervalSec", 120);
         if (buffs[i].slot < 0 || buffs[i].slot > 9) buffs[i].slot = 0;
-        if (buffs[i].intervalSec < 5) buffs[i].intervalSec = 5;
+        buffs[i].intervalSec = ClampInt(buffs[i].intervalSec, 5, 3600);
     }
 
     partyAssistEnabled     = ReadIniInt(path, "Party", "AssistEnabled", 0) != 0;
@@ -120,32 +171,36 @@ void BotConfig::Load(const std::string& charName) {
     hudOffsetX  = ReadIniInt(path, "UI", "HudOffsetX", -1);
     hudOffsetY  = ReadIniInt(path, "UI", "HudOffsetY", -1);
 
-    // Clamp sensible bounds
-    if (anchorRadius < 15.0f) anchorRadius = 15.0f;
-    if (anchorRadius > 150.0f) anchorRadius = 150.0f;
+    // Clamp all numeric bounds (both lower and upper)
+    if (anchorRadius < 5.0f) anchorRadius = 5.0f;
+    if (anchorRadius > 120.0f) anchorRadius = 120.0f;
     if (monsterFilterMode < 0 || monsterFilterMode > 2) monsterFilterMode = 0;
     if (lootFilterMode < 0 || lootFilterMode > 3) lootFilterMode = 0;
     if (hpPotSlot < 0 || hpPotSlot > 3) hpPotSlot = 0;
     if (spPotSlot < 0 || spPotSlot > 3) spPotSlot = 1;
     if (stmPotSlot < 0 || stmPotSlot > 3) stmPotSlot = 2;
-    if (potCooldownMs < 400) potCooldownMs = 400;
-    if (attackSkillIntervalMs < 500) attackSkillIntervalMs = 500;
-    if (restBelowHpPct < 10) restBelowHpPct = 10;
-    if (restBelowHpPct > 80) restBelowHpPct = 80;
-    if (restBelowSpPct < 5) restBelowSpPct = 5;
-    if (restBelowSpPct > 80) restBelowSpPct = 80;
-    if (restResumePct < 50) restResumePct = 50;
-    if (restResumePct > 99) restResumePct = 99;
+
+    hpPotPercent          = ClampInt(hpPotPercent, 5, 99);
+    spPotPercent          = ClampInt(spPotPercent, 5, 99);
+    stmPotPercent         = ClampInt(stmPotPercent, 5, 99);
+    safeStopHpPercent     = ClampInt(safeStopHpPercent, 5, 99);
+    restBelowHpPct        = ClampInt(restBelowHpPct, 5, 99);
+    restBelowSpPct        = ClampInt(restBelowSpPct, 5, 99);
+    restResumePct         = ClampInt(restResumePct, 5, 99);
+    durabilityMinPercent  = ClampInt(durabilityMinPercent, 5, 99);
+
+    potCooldownMs          = ClampInt(potCooldownMs, 400, 10000);
+    attackSkillIntervalMs  = ClampInt(attackSkillIntervalMs, 400, 15000);
     if (partyAssistSlot < 0 || partyAssistSlot > 9) partyAssistSlot = 0;
-    if (partyAssistIntervalSec < 3) partyAssistIntervalSec = 3;
-    if (lootRange < 8.0f) lootRange = 8.0f;
+    partyAssistIntervalSec = ClampInt(partyAssistIntervalSec, 3, 600);
+
+    if (lootRange < 5.0f) lootRange = 5.0f;
     if (lootRange > 60.0f) lootRange = 60.0f;
-    if (durabilityMinPercent < 1) durabilityMinPercent = 1;
-    if (durabilityMinPercent > 50) durabilityMinPercent = 50;
 }
 
 void BotConfig::Save(const std::string& charName) const {
     std::string path = GetIniPath(charName);
+    if (path.empty()) return;
 
     WriteIniInt(path, "Hunt", "Enabled", huntEnabled ? 1 : 0);
     WriteIniInt(path, "Hunt", "UseAnchor", useAnchor ? 1 : 0);
@@ -156,7 +211,7 @@ void BotConfig::Save(const std::string& charName) const {
     WriteIniInt(path, "Hunt", "SkillIntervalMs", attackSkillIntervalMs);
     for (int i = 0; i < 5; ++i) {
         char key[32];
-        sprintf_s(key, "AttackSkillF%d", i + 1);
+        _snprintf_s(key, sizeof(key), _TRUNCATE, "AttackSkillF%d", i + 1);
         WriteIniInt(path, "Hunt", key, attackSkillEnabled[i] ? 1 : 0);
     }
 
@@ -180,7 +235,7 @@ void BotConfig::Save(const std::string& charName) const {
 
     for (int i = 0; i < 3; ++i) {
         char sec[16];
-        sprintf_s(sec, "Buff%d", i + 1);
+        _snprintf_s(sec, sizeof(sec), _TRUNCATE, "Buff%d", i + 1);
         WriteIniInt(path, sec, "Enabled", buffs[i].enabled ? 1 : 0);
         WriteIniInt(path, sec, "Slot", buffs[i].slot);
         WriteIniInt(path, sec, "IntervalSec", buffs[i].intervalSec);

@@ -171,9 +171,14 @@ internal sealed class MainForm : Form
     private void ShowFailure(Exception error)
     {
         // Only our own fixed Thai messages reach the UI. Raw .NET exception
-        // text (including JSON shape InvalidOperationException) never does.
-        string text = error is CompanionException or IOException or BridgeStateException or TimeoutException ?
-            error.Message : "ทำรายการชุดทดลองไม่สำเร็จ กรุณาตรวจการเชื่อมต่อและลองใหม่";
+        // text (including IOException, TimeoutException and JSON shape errors) never does.
+        string text = error switch
+        {
+            CompanionException or BridgeStateException or SessionUnavailableException or GatewayProtocolException => error.Message,
+            TimeoutException => "Server ใช้เวลาตอบกลับนานเกินกำหนด กรุณาตรวจการเชื่อมต่อและลองใหม่",
+            IOException => "การสื่อสารกับ Gateway ขัดข้อง กรุณาตรวจการเชื่อมต่อและลองใหม่",
+            _ => "ทำรายการชุดทดลองไม่สำเร็จ กรุณาตรวจการเชื่อมต่อและลองใหม่"
+        };
         ShowError(text);
     }
     private void ShowError(string text)
@@ -202,7 +207,12 @@ internal sealed class MainForm : Form
         if (bridge is not null) { bridge.Changed -= BridgeChanged; await bridge.DisposeAsync(); }
         bridge = bridgeFactory(); bridge.Changed += BridgeChanged;
         detachRequested = false; detachedByStatus = false; view = bridge.State;
-        try { await bridge.StartAsync(lifetime.Token); game.Start(); }
+        try
+        {
+            await bridge.StartAsync(lifetime.Token);
+            game.Start();
+            bridge.SetExpectedProcessId(game.ProcessId);
+        }
         catch
         {
             bridge.Changed -= BridgeChanged; await bridge.DisposeAsync(); bridge = null;
@@ -218,7 +228,7 @@ internal sealed class MainForm : Form
         // Save BEFORE the request: an accepted request with a lost ACK must
         // remain recoverable. Stored token alone does not claim shop-active.
         vault.Save(config, token);
-        retained = new RetainedSession(config.GatewayUri().GetLeftPart(UriPartial.Authority), token, DateTimeOffset.UtcNow);
+        retained = new RetainedSession(config.GatewayUri().GetLeftPart(UriPartial.Authority), token, DateTimeOffset.UtcNow, config.CertificateSha256);
         detachRequested = true;
         message.Text = "กำลังรอ Server ยืนยันฝากร้าน ยังไม่ปิดเกมจนกว่าจะยืนยันสำเร็จ";
         try { await bridge.DetachAsync(lifetime.Token); }
@@ -287,6 +297,7 @@ internal sealed class MainForm : Form
             "gateway-stopping" => "Gateway หยุดทำงาน จึงปิดการเชื่อมต่อร้าน",
             "client-protocol-error" => "ข้อมูลจากตัวช่วยไม่ตรงรูปแบบ Gateway จึงปิดเซสชันร้าน",
             "client-idle-timeout" => "ตัวช่วยไม่ส่งข้อมูลภายในเวลาที่กำหนด Gateway จึงปิดเซสชัน",
+            "retained-duration-expired" => "ร้านออฟไลน์ครบระยะเวลาสูงสุดที่กำหนด Gateway จึงปิดเซสชันร้าน",
             _ => null
         };
         string message = description is null ? "ปิดเซสชันร้านแล้ว" : $"{description} [{reason}]";

@@ -20,6 +20,7 @@ internal sealed class ClosedSessionHistory(TimeProvider clock)
 {
     internal const int Capacity=1000;
     internal const int PerOwnerCapacity=32;
+    internal const int PerOwnerRetainedCapacity=16;
     internal static readonly TimeSpan Retention=TimeSpan.FromMinutes(15);
     sealed class Entry(GatewaySessionStatus status,DateTimeOffset expires,string owner,bool retained)
     {
@@ -33,6 +34,7 @@ internal sealed class ClosedSessionHistory(TimeProvider clock)
     readonly Dictionary<string,Entry> entries=new(StringComparer.Ordinal);
     readonly LinkedList<string> ordinary=new(),retained=new();
     readonly Dictionary<string,LinkedList<string>> owners=new(StringComparer.Ordinal);
+    readonly Dictionary<string,LinkedList<string>> retainedOwners=new(StringComparer.Ordinal);
     internal int Count {get{lock(gate){Trim();return entries.Count;}}}
     internal void Remember(string tokenHash,GatewaySessionStatus status,string owner="")
     {
@@ -42,37 +44,42 @@ internal sealed class ClosedSessionHistory(TimeProvider clock)
             bool important=status.DetachedUtc!=null;
             var entry=new Entry(status,clock.GetUtcNow()+Retention,owner,important);
             entry.Global=(important?retained:ordinary).AddLast(tokenHash);
-            if(!important)
-            {
-                if(!owners.TryGetValue(owner,out var own))owners[owner]=own=new LinkedList<string>();
-                while(own.Count>=PerOwnerCapacity)Remove(own.First!.Value);
-                // Remove may drop an empty owner list; re-resolve before adding.
-                if(!owners.TryGetValue(owner,out own))owners[owner]=own=new LinkedList<string>();
-                entry.ByOwner=own.AddLast(tokenHash);
-            }
+            var ownerMap=important?retainedOwners:owners;
+            int ownerCap=important?PerOwnerRetainedCapacity:PerOwnerCapacity;
+            if(!ownerMap.TryGetValue(owner,out var own))ownerMap[owner]=own=new LinkedList<string>();
+            while(own.Count>=ownerCap)Remove(own.First!.Value);
+            // Remove may drop an empty owner list; re-resolve before adding.
+            if(!ownerMap.TryGetValue(owner,out own))ownerMap[owner]=own=new LinkedList<string>();
+            entry.ByOwner=own.AddLast(tokenHash);
             entries.Add(tokenHash,entry);
             Trim();
         }
     }
     internal GatewaySessionStatus? Find(string tokenHash)
     {
-        lock(gate){Trim();return entries.TryGetValue(tokenHash,out var entry)?entry.Status:null;}
+        lock(gate)
+        {
+            if(!entries.TryGetValue(tokenHash,out var entry))return null;
+            if(entry.Expires<=clock.GetUtcNow()){Remove(tokenHash);return null;}
+            return entry.Status;
+        }
     }
     void Remove(string hash)
     {
         if(!entries.Remove(hash,out var entry))return;
         if(entry.Global!=null)(entry.Retained?retained:ordinary).Remove(entry.Global);
-        if(entry.ByOwner!=null&&owners.TryGetValue(entry.Owner,out var own))
+        var ownerMap=entry.Retained?retainedOwners:owners;
+        if(entry.ByOwner!=null&&ownerMap.TryGetValue(entry.Owner,out var own))
         {
             own.Remove(entry.ByOwner);
-            if(own.Count==0)owners.Remove(entry.Owner);
+            if(own.Count==0)ownerMap.Remove(entry.Owner);
         }
     }
     void Trim()
     {
         var now=clock.GetUtcNow();
-        foreach(var list in new[]{ordinary,retained})
-            while(list.First is{} first&&entries[first.Value].Expires<=now)Remove(first.Value);
+        while(ordinary.First is{} first&&entries[first.Value].Expires<=now)Remove(first.Value);
+        while(retained.First is{} first&&entries[first.Value].Expires<=now)Remove(first.Value);
         while(entries.Count>Capacity)Remove((ordinary.First??retained.First)!.Value);
     }
 }

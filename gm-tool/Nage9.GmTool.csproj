@@ -18,7 +18,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="System.Data.SqlClient" Version="4.9.0" />
-    <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="10.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection.Abstractions" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="11.0.1" />
     <PackageReference Include="System.Management" Version="10.0.0" />
     <Compile Include="../web-admin/Db.cs" Link="SqlCore/Db.cs" />
     <Compile Include="../web-admin/PackedDb.cs" Link="SqlCore/PackedDb.cs" />

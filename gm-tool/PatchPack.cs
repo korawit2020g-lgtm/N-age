@@ -45,10 +45,10 @@ internal static class PatchPack
     }
     static readonly System.Text.RegularExpressions.Regex ReservedName = new(@"^(CON|PRN|AUX|NUL|COM[0-9¹²³]|LPT[0-9¹²³])(\..*)?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     internal static bool IsReservedDeviceName(string name) => ReservedName.IsMatch(name.TrimEnd(' ', '.'));
-    static string Relative(string root, string path)
+    internal static string Relative(string root, string path)
     {
         var rel = Path.GetRelativePath(root, path).Replace('\\', '/');
-        if (Path.IsPathRooted(rel) || rel.Split('/').Any(p => p is "" or "." or ".." || p.Contains(':')))
+        if (Path.IsPathRooted(rel) || rel.Split('/').Any(p => p is "" or "." or ".." || p.Contains(':') || IsReservedDeviceName(p)))
             throw new IOException("ตำแหน่งไฟล์ไม่อยู่ในโฟลเดอร์ที่เลือก");
         return rel;
     }

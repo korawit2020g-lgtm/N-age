@@ -41,19 +41,56 @@ public sealed class ApiClient : IDisposable
             nowUtc < certificate.NotBefore.ToUniversalTime() || nowUtc > certificate.NotAfter.ToUniversalTime()) return false;
         return CryptographicOperations.FixedTimeEquals(SHA256.HashData(certificate.RawData), pin);
     }
-    public ApiClient(string address, string? certificateFile = null)
+    public ApiClient(string address, string? certificateFile = null, string? expectedSha256 = null)
     {
         Server = ValidateServer(address);
         ConnectionLabel = Server.ToString();
         var handler = new HttpClientHandler { CookieContainer = new CookieContainer(), AllowAutoRedirect = false };
+        byte[]? pin = null;
         if (!string.IsNullOrWhiteSpace(certificateFile))
         {
             using var cert = X509CertificateLoader.LoadCertificateFromFile(certificateFile);
-            var pin = SHA256.HashData(cert.RawData);
-            handler.ServerCertificateCustomValidationCallback = (_, presented, _, errors) => AcceptCertificate(presented, errors, pin, DateTime.UtcNow);
+            pin = SHA256.HashData(cert.RawData);
+            if (expectedSha256 != null)
+            {
+                var expectedPin = ParseSha256Pin(expectedSha256);
+                if (expectedPin == null || !CryptographicOperations.FixedTimeEquals(pin, expectedPin))
+                    throw new ArgumentException("ไฟล์ใบรับรองเปลี่ยนไป กรุณาเลือกและตรวจลายนิ้วมือใหม่ใน GMToolConfig");
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(expectedSha256))
+        {
+            pin = ParseSha256Pin(expectedSha256) ?? throw new ArgumentException("ลายนิ้วมือ SHA-256 ของใบรับรองไม่ถูกต้อง");
+        }
+        if (pin != null)
+        {
+            var pinnedHash = pin;
+            handler.ServerCertificateCustomValidationCallback = (_, presented, _, errors) => AcceptCertificate(presented, errors, pinnedHash, DateTime.UtcNow);
         }
         http = new HttpClient(handler) { BaseAddress = Server, Timeout = TimeSpan.FromSeconds(25), MaxResponseContentBufferSize = 2 * 1024 * 1024 };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Nage9-GMTool/3.3");
+    }
+    public ApiClient(string address, byte[] certificatePin)
+    {
+        ArgumentNullException.ThrowIfNull(certificatePin);
+        if (certificatePin.Length != 32) throw new ArgumentException("ลายนิ้วมือ SHA-256 ต้องยาว 32 ไบต์", nameof(certificatePin));
+        Server = ValidateServer(address);
+        ConnectionLabel = Server.ToString();
+        var pinnedHash = (byte[])certificatePin.Clone();
+        var handler = new HttpClientHandler
+        {
+            CookieContainer = new CookieContainer(),
+            AllowAutoRedirect = false,
+            ServerCertificateCustomValidationCallback = (_, presented, _, errors) => AcceptCertificate(presented, errors, pinnedHash, DateTime.UtcNow)
+        };
+        http = new HttpClient(handler) { BaseAddress = Server, Timeout = TimeSpan.FromSeconds(25), MaxResponseContentBufferSize = 2 * 1024 * 1024 };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("Nage9-GMTool/3.3");
+    }
+    static byte[]? ParseSha256Pin(string hex)
+    {
+        var trimmed = hex.Trim();
+        if (trimmed.Length != 64) return null;
+        try { return Convert.FromHexString(trimmed); } catch (FormatException) { return null; }
     }
     public ApiClient(ConnectionProfile profile, string sqlPassword, string windowsPassword = "")
     {

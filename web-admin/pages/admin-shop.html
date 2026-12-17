@@ -94,7 +94,7 @@
           <form id="wallet-adjust-form">
             <label class="m-field"><span>ชื่อบัญชีผู้เล่น (Login ID)</span><input name="loginId" required maxlength="15" placeholder="เช่น nage111 หรือคลิกจากตารางด้านขวา"></label>
             <label class="m-field"><span>ปรับพอยต์ (+/-)</span><input name="deltaPoints" type="number" required value="10000"></label>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 10px">
+            <div class="m-quick-row">
               <button type="button" class="m-btn-secondary" data-pt="1000">+1,000</button>
               <button type="button" class="m-btn-secondary" data-pt="5000">+5,000</button>
               <button type="button" class="m-btn-secondary" data-pt="10000">+10,000</button>
@@ -102,7 +102,7 @@
               <button type="button" class="m-btn-secondary" data-pt="100000">+100,000</button>
             </div>
             <label class="m-field"><span>บวกยอดเติมสะสม (บาท, 0 ถ้าไม่เพิ่ม · ใช้ทดสอบโปรสะสม)</span><input name="addTopupBaht" type="number" min="0" required value="0"></label>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 10px">
+            <div class="m-quick-row">
               <button type="button" class="m-btn-secondary" data-baht="0">0 บาท</button>
               <button type="button" class="m-btn-secondary" data-baht="500">+500 บาท</button>
               <button type="button" class="m-btn-secondary" data-baht="1000">+1,000 บาท</button>

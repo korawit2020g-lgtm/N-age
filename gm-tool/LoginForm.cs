@@ -1,6 +1,3 @@
-using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
-
 namespace NageGmTool;
 
 sealed class LoginForm : Form
@@ -60,12 +57,8 @@ sealed class LoginForm : Form
             if (profile.Mode == "DirectSql") api = new ApiClient(profile, sqlPassword.Text, windowsPassword.Text);
             else
             {
-                if (profile.CertificateFile != "")
-                {
-                    using var cert = X509CertificateLoader.LoadCertificateFromFile(profile.CertificateFile);
-                    if (Convert.ToHexString(SHA256.HashData(cert.RawData)) != profile.CertificateSha256) throw new ArgumentException("ไฟล์ใบรับรองเปลี่ยนไป กรุณาเลือกและตรวจลายนิ้วมือใหม่ใน GMToolConfig");
-                }
-                api = new ApiClient(profile.WebServer, profile.CertificateFile);
+                string? expectedSha256 = profile.CertificateFile != "" ? profile.CertificateSha256 : (string.IsNullOrWhiteSpace(profile.CertificateSha256) ? null : profile.CertificateSha256);
+                api = new ApiClient(profile.WebServer, profile.CertificateFile, expectedSha256);
             }
             await api.Login(user.Text.Trim(), password.Text);
             password.Clear(); sqlPassword.Clear(); windowsPassword.Clear(); profile.AdminName = api.UserName;

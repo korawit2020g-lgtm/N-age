@@ -22,6 +22,7 @@ public sealed record ConnectionProfile
     public string AdminDatabase { get; set; } = "NageWebAdmin";
     public bool Encrypt { get; set; } = true;
     public bool TrustServerCertificate { get; set; }
+    public bool AllowPublicTrustServerCertificate { get; set; }
     public string GameHost { get; set; } = "";
     public string WindowsUser { get; set; } = "";
     public bool RememberSqlPassword { get; set; }
@@ -41,6 +42,24 @@ public sealed record ConnectionProfile
         host.Equals("localhost", StringComparison.OrdinalIgnoreCase) ||
         host.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase) ||
         IPAddress.TryParse(host, out var ip) && IPAddress.IsLoopback(ip);
+    public static bool IsPrivateOrLoopbackHost(string host)
+    {
+        if (LocalName(host)) return true;
+        if (!IPAddress.TryParse(host, out var ip)) return false;
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        if (IPAddress.IsLoopback(ip)) return true;
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+        {
+            byte[] b = ip.GetAddressBytes();
+            return b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254);
+        }
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            byte[] b = ip.GetAddressBytes();
+            return ip.IsIPv6LinkLocal || (b[0] & 0xFE) == 0xFC;
+        }
+        return false;
+    }
     // Broader check for the process guard: also any address bound to a local NIC and the
     // machine FQDN, so GMTool running on the server itself (Host = public IP) inspects
     // local processes instead of attempting remote WMI against itself.
@@ -94,6 +113,8 @@ public sealed record ConnectionProfile
         if (Authentication is not ("SqlPassword" or "Windows")) throw new ArgumentException("เลือก SQL Login หรือ Windows Authentication");
         if (Authentication == "SqlPassword" && (string.IsNullOrWhiteSpace(SqlUser) || SqlUser.Length > 128)) throw new ArgumentException("กรอกชื่อ SQL Login");
         if (!Encrypt && !LocalName(Host)) throw new ArgumentException("การต่อ SQL ข้ามเครื่องต้องเปิด Encrypt SQL");
+        if (TrustServerCertificate && !IsPrivateOrLoopbackHost(Host) && !AllowPublicTrustServerCertificate)
+            throw new ArgumentException("ไม่อนุญาต TrustServerCertificate=true กับโฮสต์สาธารณะผ่านอินเทอร์เน็ต กรุณาใช้ใบรับรองที่เชื่อถือได้หรือเชื่อมต่อผ่าน LAN/localhost");
         if (WindowsUser.Length > 256 || WindowsUser.IndexOfAny(['\r', '\n', '\0']) >= 0) throw new ArgumentException("ชื่อบัญชี Windows ไม่ถูกต้อง");
     }
     [JsonIgnore] public string SqlScope => $"{Host.ToLowerInvariant()}:{Port}|{Authentication}|{SqlUser}|{GameDatabase}|{MemberDatabase}|{AdminDatabase}";
@@ -105,7 +126,9 @@ public sealed record ConnectionProfile
         {
             DataSource = "tcp:" + (Host is "." or "(local)" ? "localhost" : Host) + "," + Port,
             InitialCatalog = database, IntegratedSecurity = Authentication == "Windows",
-            Encrypt = Encrypt, TrustServerCertificate = TrustServerCertificate, ConnectTimeout = 7,
+            Encrypt = Encrypt || !LocalName(Host),
+            TrustServerCertificate = TrustServerCertificate && (IsPrivateOrLoopbackHost(Host) || AllowPublicTrustServerCertificate),
+            ConnectTimeout = 7,
             ApplicationName = "Nage9 GMTool SQL Direct", PersistSecurityInfo = false,
             // Pooling avoids a new TCP+TLS handshake per request; the session clears its
             // pools on logout/dispose so credentials do not outlive the session.

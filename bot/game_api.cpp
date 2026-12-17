@@ -5,6 +5,7 @@
 #include <cstdarg>
 #include <cstring>
 #include <algorithm>
+#include <mutex>
 
 #pragma comment(lib, "winmm.lib")
 
@@ -50,6 +51,19 @@ bool SafeCopyCString(uintptr_t address, char* dst, size_t maxLen) {
     }
 }
 
+bool SafeMatchBytes(uintptr_t address, const uint8_t* expected, size_t len) {
+    if (address < 0x10000 || !expected || len == 0) return false;
+    __try {
+        const volatile uint8_t* p = reinterpret_cast<const volatile uint8_t*>(address);
+        for (size_t i = 0; i < len; ++i) {
+            if (p[i] != expected[i]) return false;
+        }
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
 std::string SafeReadCString(uintptr_t address, size_t maxLen = 64) {
     char buf[128] = {};
     if (maxLen >= sizeof(buf)) maxLen = sizeof(buf) - 1;
@@ -79,9 +93,11 @@ float DistXZ(float x1, float z1, float x2, float z2) {
 
 std::string GetGameDir() {
     char path[MAX_PATH] = {};
-    GetModuleFileNameA(nullptr, path, MAX_PATH);
+    DWORD len = GetModuleFileNameA(nullptr, path, MAX_PATH);
+    if (len == 0 || len >= MAX_PATH) return "";
     char* slash = std::strrchr(path, '\\');
-    if (slash) *(slash + 1) = '\0';
+    if (!slash) return "";
+    *(slash + 1) = '\0';
     return std::string(path);
 }
 
@@ -104,36 +120,73 @@ std::string WideToAnsiCP874(const std::wstring& s) {
 }
 
 void BotLog(const char* fmt, ...) {
-    static CRITICAL_SECTION cs;
-    static bool csInit = false;
-    if (!csInit) {
-        InitializeCriticalSection(&cs);
-        csInit = true;
+    static std::mutex s_logMutex;
+    std::lock_guard<std::mutex> lock(s_logMutex);
+
+    std::string dir = GetGameDir();
+    if (dir.empty()) return;
+
+    std::string logPath = dir + "NageBot.log";
+
+    // Rotate/truncate log if it exceeds 2 MB
+    WIN32_FILE_ATTRIBUTE_DATA fad = {};
+    const char* openMode = "a";
+    if (GetFileAttributesExA(logPath.c_str(), GetFileExInfoStandard, &fad)) {
+        ULONGLONG fileSize = (static_cast<ULONGLONG>(fad.nFileSizeHigh) << 32) | fad.nFileSizeLow;
+        if (fileSize > (2ULL * 1024ULL * 1024ULL)) {
+            std::string backupPath = logPath + ".1";
+            if (!MoveFileExA(logPath.c_str(), backupPath.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+                openMode = "w";
+            }
+        }
     }
-    EnterCriticalSection(&cs);
-    std::string logPath = GetGameDir() + "NageBot.log";
+
+    char rawBuf[1024] = {};
+    va_list ap;
+    va_start(ap, fmt);
+    _vsnprintf_s(rawBuf, sizeof(rawBuf), _TRUNCATE, fmt, ap);
+    va_end(ap);
+
+    std::string sanitized;
+    sanitized.reserve(std::strlen(rawBuf));
+    for (const char* p = rawBuf; *p != '\0'; ++p) {
+        unsigned char c = static_cast<unsigned char>(*p);
+        if (c < 0x20) continue; // Strip \r, \n, and ASCII control chars
+        sanitized.push_back(static_cast<char>(c));
+    }
+
     FILE* f = nullptr;
-    fopen_s(&f, logPath.c_str(), "a");
+    fopen_s(&f, logPath.c_str(), openMode);
     if (f) {
         SYSTEMTIME st;
         GetLocalTime(&st);
-        fprintf(f, "[%02d:%02d:%02d.%03d] ", st.wHour, st.wMinute, st.wSecond, st.wMilliseconds);
-        va_list ap;
-        va_start(ap, fmt);
-        vfprintf(f, fmt, ap);
-        va_end(ap);
-        fprintf(f, "\n");
+        fprintf(f, "[%02d:%02d:%02d.%03d] %s\n", st.wHour, st.wMinute, st.wSecond, st.wMilliseconds, sanitized.c_str());
         fclose(f);
     }
-    LeaveCriticalSection(&cs);
 }
 
 bool IsClientSupported() {
-    uint8_t b1 = 0, b2 = 0, b3 = 0;
-    if (!SafeRead<uint8_t>(addr::FN_CAN_ACT, b1)) return false;
-    if (!SafeRead<uint8_t>(addr::FN_SEND_USE_QSLOT, b2)) return false;
-    if (!SafeRead<uint8_t>(addr::FN_SEND_PICKUP_ITEM, b3)) return false;
-    return (b1 == 0x55 && b2 == 0x55 && b3 == 0x55);
+    // 1. Verify PE image header at fixed ImageBase 0x00400000 ('MZ' + 'PE\0\0')
+    constexpr uintptr_t kImageBase = 0x00400000;
+    uint16_t mzSig = 0;
+    uint32_t peOffset = 0;
+    uint32_t peSig = 0;
+    if (!SafeRead<uint16_t>(kImageBase, mzSig) || mzSig != 0x5A4D) return false;
+    if (!SafeRead<uint32_t>(kImageBase + 0x3C, peOffset) || peOffset < 0x40 || peOffset > 0x1000) return false;
+    if (!SafeRead<uint32_t>(kImageBase + peOffset, peSig) || peSig != 0x00004550) return false;
+
+    // 2. Verify multi-byte prologues across 5 key client functions (verified identical on N-Age-Play.exe & N-Age-Play.normal-192.exe)
+    static const uint8_t kSigCanAct[]      = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x44, 0x53, 0x56, 0x57 };
+    static const uint8_t kSigUseQSlot[]    = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x44, 0x53, 0x56, 0x57 };
+    static const uint8_t kSigPickupItem[]  = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x54, 0x53, 0x56, 0x57 };
+    static const uint8_t kSigPathfind[]    = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x4C, 0x53, 0x56, 0x57 };
+    static const uint8_t kSigSetMove[]     = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x54, 0x53, 0x56, 0x57 };
+
+    return SafeMatchBytes(addr::FN_CAN_ACT,          kSigCanAct,     sizeof(kSigCanAct))
+        && SafeMatchBytes(addr::FN_SEND_USE_QSLOT,   kSigUseQSlot,   sizeof(kSigUseQSlot))
+        && SafeMatchBytes(addr::FN_SEND_PICKUP_ITEM, kSigPickupItem, sizeof(kSigPickupItem))
+        && SafeMatchBytes(addr::FN_PATHFIND,         kSigPathfind,   sizeof(kSigPathfind))
+        && SafeMatchBytes(addr::FN_SET_MOVE_STATE,   kSigSetMove,    sizeof(kSigSetMove));
 }
 
 bool IsInWorld() {
@@ -251,7 +304,7 @@ DurabilityInfo ReadDurabilityStatus() {
         int curDur = 0;
         if (!SafeRead<int>(slotAddr + 0x12C, curDur)) continue;
         if (curDur < 0) curDur = 0;
-        int pct = curDur * 100 / static_cast<int>(maxDur);
+        int pct = static_cast<int>(static_cast<int64_t>(curDur) * 100 / static_cast<int64_t>(maxDur));
         if (pct > 100) pct = 100;
 
         info.equippedCount++;
@@ -300,7 +353,7 @@ std::string GetQuickSlotItemName(int slot0to3) {
     int active = 0;
     if (!SafeRead<int>(slotBase, active) || active == 0) return "";
     int tblIdx = -1;
-    if (!SafeRead<int>(slotBase + 0x84, tblIdx) || tblIdx < 0) return "";
+    if (!SafeRead<int>(slotBase + 0x84, tblIdx) || tblIdx < 0 || tblIdx > 200000) return "";
     return GetItemTableName(tblIdx);
 }
 
@@ -313,7 +366,7 @@ bool UseQuickSlot(int slot0to3) {
     if (!SafeRead<int>(slotBase, active) || active == 0) return false;
 
     int tblIdx = -1;
-    if (!SafeRead<int>(slotBase + 0x84, tblIdx) || tblIdx < 0) return false;
+    if (!SafeRead<int>(slotBase + 0x84, tblIdx) || tblIdx < 0 || tblIdx > 200000) return false;
 
     uintptr_t tablePtr = 0;
     if (!SafeRead<uintptr_t>(addr::ITEM_TABLE_PTR, tablePtr) || tablePtr < 0x10000) return false;
@@ -662,10 +715,15 @@ bool WalkStepToward(float curX, float curZ, float destX, float destZ, bool prefe
 
         uintptr_t mapMgr = 0;
         if (SafeRead<uintptr_t>(addr::MAP_MGR_PTR, mapMgr) && mapMgr >= 0x10000) {
-            int gridW = 0;
-            if (SafeRead<int>(mapMgr + 0x8F7D8, gridW) && gridW > 0) {
-                int tileIdx = static_cast<int>(wz) * gridW + static_cast<int>(wx);
-                SafeWrite<int>(addr::LOCAL_PLAYER + 0x76BC, tileIdx);
+            int gridW = 0, gridH = 0;
+            if (SafeRead<int>(mapMgr + 0x8F7D8, gridW) && SafeRead<int>(mapMgr + 0x8F7DC, gridH) &&
+                gridW > 0 && gridW <= 4096 && gridH > 0 && gridH <= 4096) {
+                int iwx = static_cast<int>(wx);
+                int iwz = static_cast<int>(wz);
+                if (iwx >= 0 && iwx < gridW && iwz >= 0 && iwz < gridH) {
+                    int tileIdx = iwz * gridW + iwx;
+                    SafeWrite<int>(addr::LOCAL_PLAYER + 0x76BC, tileIdx);
+                }
             }
         }
 
@@ -767,7 +825,7 @@ std::vector<GroundDropInfo> ScanGroundDrops(float playerX, float playerZ, float 
         if (maxDist > 0.0f && dist > maxDist) continue;
 
         int tblIdx = -1;
-        if (!SafeRead<int>(itemPtr + 0x78, tblIdx) || tblIdx < 0) continue;
+        if (!SafeRead<int>(itemPtr + 0x78, tblIdx) || tblIdx < 0 || tblIdx > 200000) continue;
 
         uintptr_t rowPtr = tablePtr + static_cast<uintptr_t>(tblIdx) * 0x160;
         uint16_t itemId = 0;

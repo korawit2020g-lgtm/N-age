@@ -14,16 +14,21 @@ foreach ($id in $LoginIds) {
 
 if ($Apply -and -not $AllowWhileGameRunning) {
     $running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
-        $_.ProcessName -match '^(system_server|map_server|agent_server|login_server|npc_server|board_server)'
+        $_.ProcessName -match '^(system_server|map_server|agent_server|agent_server_board|login_server|npc_server|board_server|\[\d+\](map|npc)_)'
     })
     if ($running.Count -gt 0) {
         throw 'BLOCKED: Stop N-age game processes (4-Stop-All.cmd) before resetting test accounts.'
     }
 }
 
-if ($SqlInstance -match '[;\r\n''"]') { throw "Invalid SqlInstance: $SqlInstance" }
-$connStr = "Server=$SqlInstance;Database=NageMember;Integrated Security=True;Connect Timeout=15;Application Name=Nage9.ResetTestData"
-$conn = New-Object System.Data.SqlClient.SqlConnection($connStr)
+if ($SqlInstance -notmatch '^(\.|[A-Za-z0-9_.-]+)(\\[A-Za-z][A-Za-z0-9_]{0,30})?$') { throw "Invalid SqlInstance: $SqlInstance" }
+$csb = New-Object System.Data.SqlClient.SqlConnectionStringBuilder
+$csb['Data Source'] = $SqlInstance
+$csb['Initial Catalog'] = 'NageMember'
+$csb['Integrated Security'] = $true
+$csb['Connect Timeout'] = 15
+$csb['Application Name'] = 'Nage9.ResetTestData'
+$conn = New-Object System.Data.SqlClient.SqlConnection($csb.ConnectionString)
 $conn.Open()
 try {
     $paramNames = @()

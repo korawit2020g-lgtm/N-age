@@ -30,6 +30,14 @@ $filesDir = Join-Path $patchesDir 'files'
 $manifestPath = Join-Path $patchesDir 'manifest.json'
 New-Item -ItemType Directory -Force -Path $filesDir | Out-Null
 
+# Reject symbolic links / junctions on patches root and files root
+foreach ($dirToCheck in @($patchesDir, $filesDir)) {
+    $attrs = [IO.File]::GetAttributes($dirToCheck)
+    if (($attrs -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Refusing to build patch manifest: symbolic link or junction detected at '$dirToCheck'."
+    }
+}
+
 if ([string]::IsNullOrWhiteSpace($PublicOrigin)) {
     $settingsPath = Join-Path $WebRoot 'settings.json'
     if (Test-Path -LiteralPath $settingsPath) {
@@ -42,17 +50,134 @@ if (-not [string]::IsNullOrWhiteSpace($PublicOrigin) -and -not $PublicOrigin.Sta
     throw "PublicOrigin must use https:// (got: $PublicOrigin)"
 }
 
+# Strict client-asset allowlist matching gm-tool\PatchPack.cs plus launcher/helper binaries & configs
+$allowedAssetExtensions = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+foreach ($ext in @(
+    '.mes', '.ntb', '.bin', '.bmp', '.eif', '.ntt', '.amb', '.wav', '.tga', '.mao', '.phy', '.sqb', '.hel',
+    '.tbl', '.seq', '.ifl', '.fif', '.map', '.bif', '.imp', '.cub', '.mp3', '.msg', '.dob', '.efb',
+    '.b', '.urs', '.dbs', '.dat', '.med', '.lst', '.ico', '.dll'
+)) { [void]$allowedAssetExtensions.Add($ext) }
+
+$allowedExactFiles = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+foreach ($name in @(
+    'N-Age-Play.exe', 'Nage.exe',
+    'Nage9-Launcher.exe', 'Nage9-Launcher.json',
+    'Nage9-Register.exe', 'Nage9-Register.json',
+    'Nage9-Offline-Shop.exe', 'Nage9-Offline-Shop.json',
+    'ijl11.dll', 'ijl11_orig.dll',
+    'Wrongword.txt'
+)) { [void]$allowedExactFiles.Add($name) }
+
+$blockedExtensions = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+foreach ($ext in @(
+    '.pfx', '.key', '.p12', '.pem', '.cer', '.crt', '.bak', '.tmp',
+    '.ps1', '.psm1', '.psd1', '.cmd', '.bat', '.vbs', '.js', '.msi', '.sql', '.dpapi'
+)) { [void]$blockedExtensions.Add($ext) }
+
+$blockedFileNames = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+foreach ($name in @(
+    'settings.json', 'GMToolConfig.json', 'nage.ini', 'NAge.opt',
+    'DeviceInfo.txt', 'verification.txt', 'update.txt'
+)) { [void]$blockedFileNames.Add($name) }
+
+$privateFolders = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+foreach ($folder in @(
+    'logs', 'log', 'config-backups', 'backups', 'secrets', 'source', 'reports', 'regdll',
+    'server-template', 'server-setup', 'system_server', 'login_server', 'agent_server',
+    'agent_server_board', 'board_server', '.git', '.vs', 'obj'
+)) { [void]$privateFolders.Add($folder) }
+
+$ignoredOsNoise = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+[void]$ignoredOsNoise.Add('Thumbs.db')
+[void]$ignoredOsNoise.Add('desktop.ini')
+
+function Test-ReservedDeviceName([string]$Segment) {
+    $trimmed = $Segment.TrimEnd(' ', '.')
+    return ($trimmed -match '^(?i)(CON|PRN|AUX|NUL|COM[0-9\u00B9\u00B2\u00B3]|LPT[0-9\u00B9\u00B2\u00B3])(\..*)?$')
+}
+
+function Assert-SafeClientPatchFile([string]$RelSlash) {
+    $segments = $RelSlash -split '/'
+    foreach ($seg in $segments) {
+        if ([string]::IsNullOrEmpty($seg) -or $seg -eq '.' -or $seg -eq '..' -or $seg.Contains(':')) {
+            throw "Blocked unsafe relative path in patches\files\: '$RelSlash'"
+        }
+        if (Test-ReservedDeviceName $seg) {
+            throw "Blocked Windows reserved device name in patches\files\: '$RelSlash'"
+        }
+    }
+    if ($segments.Count -gt 1) {
+        for ($i = 0; $i -lt $segments.Count - 1; $i++) {
+            if ($privateFolders.Contains($segments[$i])) {
+                throw "Blocked private/server folder in patches\files\: '$RelSlash'"
+            }
+        }
+    }
+
+    $fileName = $segments[$segments.Count - 1]
+    $ext = [IO.Path]::GetExtension($fileName)
+
+    if ($blockedFileNames.Contains($fileName) -or
+        $blockedExtensions.Contains($ext) -or
+        $fileName -match '(?i)(password|credential|secret)') {
+        throw "Blocked sensitive/disallowed file in patches\files\: '$RelSlash'"
+    }
+
+    if ($allowedExactFiles.Contains($fileName)) { return }
+    if ($ext -ieq '.ini') {
+        if ($RelSlash -match '(?i)^effect/[0-9]+\.ini$') { return }
+        throw "Blocked disallowed .ini file in patches\files\: '$RelSlash' (only effect/<digits>.ini is allowed)"
+    }
+    if ($ext -ieq '.txt') {
+        if ($fileName -match '(?i)^efp[0-9]+\.txt$') { return }
+        throw "Blocked disallowed .txt file in patches\files\: '$RelSlash'"
+    }
+    if ($allowedAssetExtensions.Contains($ext)) { return }
+
+    throw "Blocked file outside client asset allowlist in patches\files\: '$RelSlash'"
+}
+
+# Walk patches\files manually so reparse points (symlinks/junctions) are never traversed
 $filesRootFull = (Resolve-Path -LiteralPath $filesDir).Path.TrimEnd('\')
-$allFiles = @(Get-ChildItem -LiteralPath $filesRootFull -Recurse -File | Where-Object {
-    $_.Name -notmatch '^(Thumbs\.db|desktop\.ini)$' -and
-    $_.Name -notmatch '\.(bak|tmp)$'
-} | Sort-Object FullName)
+$collectedFiles = New-Object System.Collections.Generic.List[IO.FileInfo]
+$pendingDirs = New-Object System.Collections.Generic.Stack[string]
+$pendingDirs.Push($filesRootFull)
+
+while ($pendingDirs.Count -gt 0) {
+    $currentDir = $pendingDirs.Pop()
+    if (([IO.File]::GetAttributes($currentDir) -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Refusing to traverse symbolic link or junction: '$currentDir'"
+    }
+    foreach ($entryPath in [IO.Directory]::EnumerateFileSystemEntries($currentDir)) {
+        $attrs = [IO.File]::GetAttributes($entryPath)
+        if (($attrs -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            throw "Blocked symbolic link or junction inside patches\files\: '$entryPath'"
+        }
+        if (($attrs -band [IO.FileAttributes]::Directory) -ne 0) {
+            $dirName = [IO.Path]::GetFileName($entryPath)
+            if (Test-ReservedDeviceName $dirName) {
+                throw "Blocked Windows reserved device directory name: '$entryPath'"
+            }
+            if ($privateFolders.Contains($dirName)) {
+                throw "Blocked private/server directory inside patches\files\: '$entryPath'"
+            }
+            $pendingDirs.Push($entryPath)
+        } else {
+            $fi = New-Object IO.FileInfo($entryPath)
+            if ($ignoredOsNoise.Contains($fi.Name)) { continue }
+            $collectedFiles.Add($fi)
+        }
+    }
+}
+
+$allFiles = @($collectedFiles | Sort-Object FullName)
 
 $entries = @()
 $totalBytes = [int64]0
 foreach ($f in $allFiles) {
     $relBack = $f.FullName.Substring($filesRootFull.Length).TrimStart('\')
     $relSlash = $relBack -replace '\\', '/'
+    Assert-SafeClientPatchFile $relSlash
     $encodedPath = ($relSlash -split '/' | ForEach-Object { [Uri]::EscapeDataString($_) }) -join '/'
     $sha = (Get-FileHash -LiteralPath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     $fileUrl = if ([string]::IsNullOrWhiteSpace($PublicOrigin)) { "/patch/files/$encodedPath" } else { "$PublicOrigin/patch/files/$encodedPath" }
@@ -76,7 +201,19 @@ $manifestObj = [ordered]@{
 
 $json = $manifestObj | ConvertTo-Json -Depth 5
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-[IO.File]::WriteAllText($manifestPath, $json, $utf8NoBom)
+$tempManifest = Join-Path $patchesDir ('.manifest-' + [Guid]::NewGuid().ToString('N') + '.tmp')
+try {
+    [IO.File]::WriteAllText($tempManifest, $json, $utf8NoBom)
+    if (Test-Path -LiteralPath $manifestPath) {
+        [IO.File]::Replace($tempManifest, $manifestPath, [NullString]::Value)
+    } else {
+        [IO.File]::Move($tempManifest, $manifestPath)
+    }
+} finally {
+    if (Test-Path -LiteralPath $tempManifest) {
+        Remove-Item -LiteralPath $tempManifest -Force -ErrorAction SilentlyContinue
+    }
+}
 
 Write-Output "=== N-Age 9.0 Client Auto-Patch Manifest Built ==="
 Write-Output "Version    : $version"

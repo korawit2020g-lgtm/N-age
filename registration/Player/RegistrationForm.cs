@@ -69,7 +69,7 @@ internal sealed class RegistrationForm : Form
         cancel.DialogResult = DialogResult.None;
         submit.Click += async (_, _) => await SubmitAsync();
         cancel.Click += (_, _) => CancelOrClose();
-        FormClosing += (_, _) => pending?.Cancel();
+        FormClosing += (_, _) => { pending?.Cancel(); password.Clear(); confirm.Clear(); };
         FormClosed += (_, _) => { password.Clear(); confirm.Clear(); };
         status.Text = "ใช้บัญชีผู้เล่นใหม่ ไม่ต้องระบุรหัส SQL หรือบัญชีผู้ดูแล";
     }
@@ -105,9 +105,21 @@ internal sealed class RegistrationForm : Form
         catch (OperationCanceledException)
         { if (!IsDisposed && !Disposing) PresentMessage("ยกเลิกการส่งคำขอแล้ว", null); }
         catch (RegistrationException e)
-        { if (!IsDisposed && !Disposing) PresentMessage(e.Message, false); }
+        {
+            if (!IsDisposed && !Disposing)
+            {
+                confirm.Clear();
+                PresentMessage(e.Message, false);
+            }
+        }
         catch (Exception)
-        { if (!IsDisposed && !Disposing) PresentMessage("สมัครสมาชิกไม่สำเร็จ กรุณาปิดแล้วลองใหม่ หรือติดต่อผู้ดูแล", false); }
+        {
+            if (!IsDisposed && !Disposing)
+            {
+                confirm.Clear();
+                PresentMessage("สมัครสมาชิกไม่สำเร็จ กรุณาปิดแล้วลองใหม่ หรือติดต่อผู้ดูแล", false);
+            }
+        }
         finally
         {
             pending.Dispose(); pending = null;
