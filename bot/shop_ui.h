@@ -2,7 +2,11 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
 #include <string>
+#include <thread>
 
 namespace nage {
 
@@ -50,6 +54,7 @@ private:
     void StartDeliver(long long inboxId, int charPropId);
     void StartPullPendingMileage(int charPropId);
     void RequestIconAsync(int itemId);
+    void IconWorkerLoop();
 
     void HandleClick(int x, int y);
     void HandleMouseMove(int x, int y);
@@ -100,6 +105,12 @@ private:
     HFONT fontTitle_ = nullptr;
     HBRUSH brushEdit_ = nullptr;
     ULONG_PTR gdipToken_ = 0;
+
+    std::thread iconWorker_;
+    std::mutex iconQueueMtx_;
+    std::condition_variable iconQueueCv_;
+    std::deque<int> iconQueue_;
+    bool iconWorkerStop_ = false;
 };
 
 ShopUI& GetShopUI();

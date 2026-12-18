@@ -7,6 +7,7 @@
 #include "bot_engine.h"
 #include "bot_ui.h"
 #include "shop_ui.h"
+#include "anti_cheat.h"
 
 #pragma comment(lib, "bcrypt.lib")
 
@@ -111,6 +112,7 @@ void EnsureOriginalIjlLoaded() {
 void TeardownOnGameThread(HWND hwnd) {
     if (InterlockedExchange(&g_shuttingDown, 1) != 0) return;
     KillTimer(hwnd, BOT_TIMER_ID);
+    nage::AntiCheat::Shutdown();
     nage::GetBotEngine().Stop(L"กำลังปิดเกม");
     nage::GetShopUI().Shutdown();
     nage::GetBotUI().Shutdown();
@@ -128,10 +130,11 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         WPARAM expected = g_initNonce;
         if (expected != 0 && wp == expected && InterlockedCompareExchange(&g_botInited, 1, 0) == 0) {
             nage::InstallClientStabilityPatches();
+            nage::AntiCheat::Init();
             nage::GetBotUI().Init(hwnd);
             nage::GetShopUI().Init(hwnd);
             SetTimer(hwnd, BOT_TIMER_ID, 200, nullptr);
-            nage::BotLog("Auto-Bot v2.0 + In-Game Shop initialized on game main thread (HWND=%p).", hwnd);
+            nage::BotLog("Auto-Bot v2.5.0 + In-Game Shop + Anti-Cheat initialized on game main thread (HWND=%p).", hwnd);
         }
         return 0;
     }
@@ -178,6 +181,7 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
 
     case WM_TIMER:
         if (wp == BOT_TIMER_ID) {
+            nage::AntiCheat::Tick();
             nage::GetBotEngine().TickOnMainThread();
             nage::GetBotUI().OnTimerTick();
             nage::GetShopUI().OnTimerTick();

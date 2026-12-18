@@ -8,7 +8,7 @@ foreach($taskName in @('Manage-Gateway.ps1','Export-Test-Characters.ps1')){
  if($taskName -eq 'Manage-Gateway.ps1'){
   $taskListenerFunction=$taskAst.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-PlayerListener'},$true)
   $taskManageText=$taskAst.Extent.Text
-  foreach($taskFn in @('Get-GatewayServiceSid','Get-TlsPrivateKeyFile','Assert-GatewayAppManifest')){
+  foreach($taskFn in @('Get-GatewayServiceSid','Get-TlsPrivateKeyFile','Assert-GatewayAppManifest','New-GatewayTunnelAuthToken','Export-CompanionConfig')){
    $taskFound=$taskAst.Find({param($n)$n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $taskFn},$true)
    Test-Check ($null -ne $taskFound) ('Manage-Gateway defines '+$taskFn)
    Invoke-Expression $taskFound.Extent.Text
@@ -85,6 +85,13 @@ try{
  [IO.File]::WriteAllBytes($taskExeFile,[byte[]](9))
  $taskRejected=$false;try{Assert-GatewayAppManifest $taskAppRoot}catch{$taskRejected=$true}
  Test-Check $taskRejected 'Tampered Gateway EXE fails the app manifest hash'
+ $taskTok1=New-GatewayTunnelAuthToken;$taskTok2=New-GatewayTunnelAuthToken
+ Test-Check ($taskTok1.Length -eq 43 -and $taskTok1 -match '^[A-Za-z0-9_-]{43}$' -and $taskTok1 -ne $taskTok2) 'New-GatewayTunnelAuthToken generates unique 32-byte random base64url tokens'
+ $taskCompPath=Join-Path $taskArea 'Nage9-Offline-Shop.json'
+ @{GatewayUrl='https://old:8444';GameSha256=('a'*64);Ijl11Sha256=('b'*64)} | ConvertTo-Json | Set-Content -LiteralPath $taskCompPath -Encoding UTF8
+ Export-CompanionConfig -Path $taskCompPath -GatewayUrl 'https://192.168.1.13:8444' -CertificateSha256 ('c'*64) -TunnelAuthToken $taskTok1
+ $taskExported=Get-Content -LiteralPath $taskCompPath -Raw -Encoding UTF8 | ConvertFrom-Json
+ Test-Check ($taskExported.GatewayUrl -eq 'https://192.168.1.13:8444' -and $taskExported.CertificateSha256 -eq ('c'*64) -and $taskExported.TunnelAuthToken -eq $taskTok1 -and $taskExported.GameSha256 -eq ('a'*64) -and $taskExported.Ijl11Sha256 -eq ('b'*64)) 'Export-CompanionConfig writes TunnelAuthToken & cert pin while preserving GameSha256/Ijl11Sha256'
  [pscustomobject]@{status='PASS';checks=$taskChecks.Count;passed=$taskChecks;ServiceInstalled=$false;FirewallModified=$false;SqlOpened=$false;NativeGameExecuted=$false}|ConvertTo-Json -Depth 4
 }finally{
  $taskAbsolute=[IO.Path]::GetFullPath($taskArea);$taskTemp=[IO.Path]::GetFullPath([IO.Path]::GetTempPath())

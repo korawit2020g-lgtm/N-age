@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -5,6 +6,7 @@ namespace Nage9Launcher;
 
 internal sealed class LauncherConfig
 {
+    internal const string DefaultPatchSigningPublicKey = "";
     private static readonly Regex Hex64 = new("^[0-9a-fA-F]{64}$", RegexOptions.Compiled);
     private static readonly Regex NormalGameArgsPattern = new("^[0-9 ]{0,32}$", RegexOptions.Compiled);
     private static readonly string[] ExeExtensions = [".exe"];
@@ -25,7 +27,11 @@ internal sealed class LauncherConfig
     public string RegisterExe { get; set; } = "Nage9-Register.exe";
     public string GuideFile { get; set; } = "อ่านก่อนเข้าเกม.txt";
     public string PatchManifestUrl { get; set; } = "";
+    public string PatchSigningPublicKey { get; set; } = "";
     public string WebsiteUrl { get; set; } = "";
+
+    internal string EffectivePatchSigningPublicKey =>
+        string.IsNullOrWhiteSpace(PatchSigningPublicKey) ? DefaultPatchSigningPublicKey : PatchSigningPublicKey.Trim();
     public string DiscordUrl { get; set; } = "";
     public string Announcement { get; set; } =
         "เข้าเล่นปกติหรือเปิดหลายจอ กด \"เข้าเกม (โหมดปกติ)\" | ตั้งร้านขายของปิดจอรอขาย กด \"ร้านค้าออฟไลน์\"";
@@ -36,6 +42,7 @@ internal sealed class LauncherConfig
         LauncherConfig cfg;
         if (File.Exists(path))
         {
+            ClientIntegrity.EnsureNotReparsePoint(path, "Nage9-Launcher.json");
             var raw = File.ReadAllText(path);
             cfg = JsonSerializer.Deserialize<LauncherConfig>(raw, new JsonSerializerOptions
             {
@@ -57,6 +64,7 @@ internal sealed class LauncherConfig
             {
                 try
                 {
+                    ClientIntegrity.EnsureNotReparsePoint(regPath, "Nage9-Register.json");
                     using var doc = JsonDocument.Parse(File.ReadAllText(regPath));
                     if (doc.RootElement.TryGetProperty("CertificateSha256", out var pin) &&
                         pin.ValueKind == JsonValueKind.String &&
@@ -106,6 +114,12 @@ internal sealed class LauncherConfig
             throw new InvalidOperationException("CertificateSha256 ต้องเป็นเลขฐานสิบหก 64 ตัวอักษร");
         }
 
+        PatchSigningPublicKey = (PatchSigningPublicKey ?? "").Trim();
+        if (!string.IsNullOrWhiteSpace(EffectivePatchSigningPublicKey))
+        {
+            _ = DecodeSigningPublicKeySpki(EffectivePatchSigningPublicKey);
+        }
+
         ValidateLocalFileName(NormalGameExe, nameof(NormalGameExe), ExeExtensions);
         ValidateLocalFileName(OfflineShopExe, nameof(OfflineShopExe), ExeExtensions);
         ValidateLocalFileName(OfflineGameExe, nameof(OfflineGameExe), ExeExtensions);
@@ -126,6 +140,52 @@ internal sealed class LauncherConfig
     {
         if (string.IsNullOrWhiteSpace(value)) return "";
         return value.Trim().Replace(":", "").Replace(" ", "").ToLowerInvariant();
+    }
+
+    internal static byte[] DecodeSigningPublicKeySpki(string raw)
+    {
+        var cleaned = (raw ?? "").Trim();
+        if (cleaned.StartsWith("-----BEGIN PUBLIC KEY-----", StringComparison.Ordinal))
+        {
+            cleaned = cleaned
+                .Replace("-----BEGIN PUBLIC KEY-----", "", StringComparison.Ordinal)
+                .Replace("-----END PUBLIC KEY-----", "", StringComparison.Ordinal);
+        }
+        cleaned = string.Concat(cleaned.Where(c => !char.IsWhiteSpace(c)));
+        if (string.IsNullOrEmpty(cleaned))
+        {
+            throw new InvalidOperationException("PatchSigningPublicKey ต้องเป็นคีย์สาธารณะ ECDSA P-256 (Base64 SPKI) ที่ถูกต้อง");
+        }
+        byte[] spki;
+        try
+        {
+            spki = Convert.FromBase64String(cleaned);
+        }
+        catch (FormatException)
+        {
+            throw new InvalidOperationException("PatchSigningPublicKey ต้องเป็นคีย์สาธารณะ ECDSA P-256 (Base64 SPKI) ที่ถูกต้อง");
+        }
+
+        using var ecdsa = ECDsa.Create();
+        try
+        {
+            ecdsa.ImportSubjectPublicKeyInfo(spki, out int bytesRead);
+            if (bytesRead != spki.Length || ecdsa.KeySize != 256)
+            {
+                throw new InvalidOperationException("PatchSigningPublicKey ต้องเป็นคีย์ ECDSA P-256 เท่านั้น");
+            }
+            var parameters = ecdsa.ExportParameters(false);
+            if (!string.Equals(parameters.Curve.Oid?.Value, "1.2.840.10045.3.1.7", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException("PatchSigningPublicKey ต้องเป็นคีย์ ECDSA NIST P-256 เท่านั้น");
+            }
+        }
+        catch (CryptographicException)
+        {
+            throw new InvalidOperationException("PatchSigningPublicKey ต้องเป็นคีย์สาธารณะ ECDSA P-256 (Base64 SPKI) ที่ถูกต้อง");
+        }
+
+        return spki;
     }
 
     public static void ValidateLocalFileName(string? name, string fieldName, IReadOnlyList<string>? allowedExtensions = null)

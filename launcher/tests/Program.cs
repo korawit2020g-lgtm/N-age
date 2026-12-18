@@ -1,6 +1,9 @@
+using System.Diagnostics;
+using System.Net;
 using System.Net.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using System.Text.Json;
 using Nage9Launcher;
 
@@ -167,6 +170,237 @@ try
         Check("TLS rejects untrusted chain when unpinned",
             !ServerProbe.ValidateServerCertificate(cert, null, SslPolicyErrors.RemoteCertificateChainErrors, "", now));
     }
+
+    // 12. ECDSA P-256 PatchSigningPublicKey validation & manifest signature verification (companion .sig & inline)
+    using (var p256 = ECDsa.Create(ECCurve.NamedCurves.nistP256))
+    using (var p256Other = ECDsa.Create(ECCurve.NamedCurves.nistP256))
+    using (var p384 = ECDsa.Create(ECCurve.NamedCurves.nistP384))
+    using (var rsaKey = RSA.Create(2048))
+    {
+        var pubSpkiB64 = Convert.ToBase64String(p256.ExportSubjectPublicKeyInfo());
+        var otherPubSpkiB64 = Convert.ToBase64String(p256Other.ExportSubjectPublicKeyInfo());
+        var pubPem = "-----BEGIN PUBLIC KEY-----\n" + pubSpkiB64 + "\n-----END PUBLIC KEY-----";
+
+        new LauncherConfig { PatchSigningPublicKey = pubSpkiB64 }.Validate();
+        Check("LauncherConfig accepts valid ECDSA P-256 SPKI Base64", true);
+        new LauncherConfig { PatchSigningPublicKey = pubPem }.Validate();
+        Check("LauncherConfig accepts valid ECDSA P-256 SPKI PEM", true);
+
+        CheckThrows<InvalidOperationException>("LauncherConfig rejects invalid Base64 PatchSigningPublicKey", () =>
+            new LauncherConfig { PatchSigningPublicKey = "not-base64!!!" }.Validate());
+        CheckThrows<InvalidOperationException>("LauncherConfig rejects P-384 key as PatchSigningPublicKey", () =>
+            new LauncherConfig { PatchSigningPublicKey = Convert.ToBase64String(p384.ExportSubjectPublicKeyInfo()) }.Validate());
+        CheckThrows<InvalidOperationException>("LauncherConfig rejects RSA key as PatchSigningPublicKey", () =>
+            new LauncherConfig { PatchSigningPublicKey = Convert.ToBase64String(rsaKey.ExportSubjectPublicKeyInfo()) }.Validate());
+
+        // Companion .sig URL derivation
+        var sigUri = ClientIntegrity.GetManifestSignatureUri(new Uri("https://192.168.1.13:8443/patch/manifest.json"));
+        Check("GetManifestSignatureUri derives manifest.sig on same origin",
+            sigUri.AbsoluteUri == "https://192.168.1.13:8443/patch/manifest.sig");
+
+        // Verify DER & IEEE P1363 signatures over raw manifest bytes
+        var rawManifestBytes = Encoding.UTF8.GetBytes("{\"version\":\"2.5.0\",\"files\":[]}");
+        var derSig = p256.SignData(rawManifestBytes, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+        var p1363Sig = p256.SignData(rawManifestBytes, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+        Check("VerifyManifestSignature accepts Base64 DER signature",
+            ClientIntegrity.VerifyManifestSignatureBytesOrBase64(rawManifestBytes, Encoding.UTF8.GetBytes(Convert.ToBase64String(derSig)), pubSpkiB64));
+        Check("VerifyManifestSignature accepts Base64 IEEE P1363 signature",
+            ClientIntegrity.VerifyManifestSignatureBytesOrBase64(rawManifestBytes, Encoding.UTF8.GetBytes(Convert.ToBase64String(p1363Sig)), pubSpkiB64));
+        Check("VerifyManifestSignature accepts raw binary DER signature",
+            ClientIntegrity.VerifyManifestSignatureBytesOrBase64(rawManifestBytes, derSig, pubSpkiB64));
+
+        var tamperedManifestBytes = Encoding.UTF8.GetBytes("{\"version\":\"2.5.1\",\"files\":[]}");
+        Check("VerifyManifestSignature rejects tampered manifest bytes",
+            !ClientIntegrity.VerifyManifestSignatureBytesOrBase64(tamperedManifestBytes, Encoding.UTF8.GetBytes(Convert.ToBase64String(derSig)), pubSpkiB64));
+        Check("VerifyManifestSignature rejects signature from wrong P-256 key",
+            !ClientIntegrity.VerifyManifestSignatureBytesOrBase64(rawManifestBytes, Encoding.UTF8.GetBytes(Convert.ToBase64String(derSig)), otherPubSpkiB64));
+
+        // End-to-end ApplyPatchWithHttpClientAsync signed manifest flow
+        var patchDir = Path.Combine(tempDir, "patch-e2e");
+        Directory.CreateDirectory(patchDir);
+        var payloadBytes = "verified-normal-game-binary-v250"u8.ToArray();
+        var payloadSha = Convert.ToHexString(SHA256.HashData(payloadBytes)).ToLowerInvariant();
+        var ijlPayloadBytes = "verified-ijl11-dll-v250"u8.ToArray();
+        var ijlPayloadSha = Convert.ToHexString(SHA256.HashData(ijlPayloadBytes)).ToLowerInvariant();
+
+        var manifestObj = new PatchManifest
+        {
+            Version = "2.5.0",
+            Files =
+            [
+                new PatchFileEntry { Path = "N-Age-Play.normal-192.exe", Url = "/patch/N-Age-Play.normal-192.exe", Sha256 = payloadSha, Size = payloadBytes.Length },
+                new PatchFileEntry { Path = "ijl11.dll", Url = "/patch/ijl11.dll", Sha256 = ijlPayloadSha, Size = ijlPayloadBytes.Length }
+            ]
+        };
+        var manifestJsonBytes = JsonSerializer.SerializeToUtf8Bytes(manifestObj);
+        var validSigB64 = Encoding.UTF8.GetBytes(Convert.ToBase64String(
+            p256.SignData(manifestJsonBytes, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence)));
+
+        var e2eManifestUri = new Uri("https://192.168.1.13:8443/patch/manifest.json");
+        var signedCfg = new LauncherConfig
+        {
+            PatchManifestUrl = e2eManifestUri.AbsoluteUri,
+            PatchSigningPublicKey = pubSpkiB64
+        };
+        signedCfg.Validate();
+
+        // Fail-closed when manifest.sig is missing (404) and no inline signature exists
+        using (var httpNoSig = new HttpClient(new MockPatchHandler(new Dictionary<string, (HttpStatusCode, byte[])>
+        {
+            ["/patch/manifest.json"] = (HttpStatusCode.OK, manifestJsonBytes),
+            ["/patch/manifest.sig"] = (HttpStatusCode.NotFound, [])
+        })))
+        {
+            bool rejectedMissing = false;
+            try { await ClientIntegrity.ApplyPatchWithHttpClientAsync(patchDir, signedCfg, httpNoSig, e2eManifestUri); }
+            catch (InvalidOperationException) { rejectedMissing = true; }
+            Check("Signed manifest fails closed when manifest.sig is missing", rejectedMissing);
+        }
+
+        // Fail-closed when manifest.sig is invalid
+        using (var httpBadSig = new HttpClient(new MockPatchHandler(new Dictionary<string, (HttpStatusCode, byte[])>
+        {
+            ["/patch/manifest.json"] = (HttpStatusCode.OK, manifestJsonBytes),
+            ["/patch/manifest.sig"] = (HttpStatusCode.OK, Encoding.UTF8.GetBytes(Convert.ToBase64String(new byte[64])))
+        })))
+        {
+            bool rejectedInvalid = false;
+            try { await ClientIntegrity.ApplyPatchWithHttpClientAsync(patchDir, signedCfg, httpBadSig, e2eManifestUri); }
+            catch (InvalidOperationException) { rejectedInvalid = true; }
+            Check("Signed manifest fails closed when manifest.sig is invalid", rejectedInvalid);
+        }
+
+        // Succeeds with valid manifest.sig, downloads files, and returns VerifiedFileHashes
+        PatchRunResult signedResult;
+        using (var httpValid = new HttpClient(new MockPatchHandler(new Dictionary<string, (HttpStatusCode, byte[])>
+        {
+            ["/patch/manifest.json"] = (HttpStatusCode.OK, manifestJsonBytes),
+            ["/patch/manifest.sig"] = (HttpStatusCode.OK, validSigB64),
+            ["/patch/N-Age-Play.normal-192.exe"] = (HttpStatusCode.OK, payloadBytes),
+            ["/patch/ijl11.dll"] = (HttpStatusCode.OK, ijlPayloadBytes)
+        })))
+        {
+            signedResult = await ClientIntegrity.ApplyPatchWithHttpClientAsync(patchDir, signedCfg, httpValid, e2eManifestUri);
+        }
+        Check("Valid signed manifest applies updates and returns VerifiedFileHashes",
+            signedResult.Succeeded && signedResult.UpdatedFiles == 2 &&
+            signedResult.VerifiedFileHashes is not null &&
+            signedResult.VerifiedFileHashes["N-Age-Play.normal-192.exe"] == payloadSha &&
+            signedResult.VerifiedFileHashes["ijl11.dll"] == ijlPayloadSha);
+
+        // Inline signature succeeds when manifest.sig returns 404
+        var inlineManifest = new PatchManifest
+        {
+            Version = "2.5.0-inline",
+            Files = manifestObj.Files
+        };
+        inlineManifest.Signature = Convert.ToBase64String(
+            p256.SignData(ClientIntegrity.BuildCanonicalManifestPayload(inlineManifest), HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation));
+        var inlineBytes = JsonSerializer.SerializeToUtf8Bytes(inlineManifest);
+        using (var httpInline = new HttpClient(new MockPatchHandler(new Dictionary<string, (HttpStatusCode, byte[])>
+        {
+            ["/patch/manifest.json"] = (HttpStatusCode.OK, inlineBytes),
+            ["/patch/manifest.sig"] = (HttpStatusCode.NotFound, [])
+        })))
+        {
+            var inlineRes = await ClientIntegrity.ApplyPatchWithHttpClientAsync(patchDir, signedCfg, httpInline, e2eManifestUri);
+            Check("Valid inline signature succeeds when manifest.sig is absent", inlineRes.Succeeded && inlineRes.UpdatedFiles == 0);
+        }
+
+        // 13. Config tampering & download DoS guards (protected JSON configs, >2000 files, duplicate normalized paths)
+        foreach (var protectedFile in new[] { "Nage9-Launcher.json", "NAGE9-LAUNCHER.JSON", "Nage9-Offline-Shop.json", "Nage9-Register.json" })
+        {
+            var badCfgManifest = new PatchManifest
+            {
+                Files = [new PatchFileEntry { Path = protectedFile, Url = "/patch/x", Sha256 = payloadSha }]
+            };
+            CheckThrows<InvalidOperationException>($"Reject patch overwriting protected config {protectedFile}", () =>
+                ClientIntegrity.ValidateManifestEntries(patchDir, e2eManifestUri, badCfgManifest));
+        }
+
+        var tooManyManifest = new PatchManifest();
+        for (int i = 0; i <= ClientIntegrity.MaxManifestFiles; i++)
+        {
+            tooManyManifest.Files.Add(new PatchFileEntry { Path = $"f{i}.bin", Url = $"/patch/f{i}.bin", Sha256 = payloadSha });
+        }
+        CheckThrows<InvalidOperationException>("Reject manifest exceeding 2000 files cap", () =>
+            ClientIntegrity.ValidateManifestEntries(patchDir, e2eManifestUri, tooManyManifest));
+
+        var dupManifest = new PatchManifest
+        {
+            Files =
+            [
+                new PatchFileEntry { Path = "sub/asset.dat", Url = "/patch/a", Sha256 = payloadSha },
+                new PatchFileEntry { Path = "sub\\ASSET.DAT", Url = "/patch/b", Sha256 = payloadSha }
+            ]
+        };
+        CheckThrows<InvalidOperationException>("Reject duplicate normalized paths in manifest", () =>
+            ClientIntegrity.ValidateManifestEntries(patchDir, e2eManifestUri, dupManifest));
+
+        // 14. Pre-launch fail-closed integrity verification & FileShare.Read locks & reparse-point guards
+        using (var locks = ClientIntegrity.OpenAndVerifyNormalGameForLaunch(patchDir, signedCfg, signedResult.VerifiedFileHashes, lastPatchFailed: false))
+        {
+            Check("OpenAndVerifyNormalGameForLaunch passes and holds locks on NormalGameExe and ijl11.dll",
+                locks.Ijl11Lock is not null);
+            bool gameWriteBlocked = false;
+            try { using var w = new FileStream(Path.Combine(patchDir, "N-Age-Play.normal-192.exe"), FileMode.Open, FileAccess.Write, FileShare.ReadWrite); }
+            catch (IOException) { gameWriteBlocked = true; }
+            bool dllWriteBlocked = false;
+            try { using var w = new FileStream(Path.Combine(patchDir, "ijl11.dll"), FileMode.Open, FileAccess.Write, FileShare.ReadWrite); }
+            catch (IOException) { dllWriteBlocked = true; }
+            Check("Pre-launch FileShare.Read locks prevent TOCTOU swaps on game EXE and ijl11.dll", gameWriteBlocked && dllWriteBlocked);
+        }
+
+        // Fail closed when last patch attempt failed while PatchManifestUrl is configured
+        CheckThrows<InvalidOperationException>("Pre-launch blocks normal game when last patch failed", () =>
+        {
+            using var _ = ClientIntegrity.OpenAndVerifyNormalGameForLaunch(patchDir, signedCfg, signedResult.VerifiedFileHashes, lastPatchFailed: true);
+        });
+
+        // Tampered ijl11.dll blocks launch with Thai re-patch error
+        File.WriteAllText(Path.Combine(patchDir, "ijl11.dll"), "tampered-dll-bytes");
+        CheckThrows<InvalidOperationException>("Pre-launch blocks tampered ijl11.dll against verified manifest", () =>
+        {
+            using var _ = ClientIntegrity.OpenAndVerifyNormalGameForLaunch(patchDir, signedCfg, signedResult.VerifiedFileHashes, lastPatchFailed: false);
+        });
+        File.WriteAllBytes(Path.Combine(patchDir, "ijl11.dll"), ijlPayloadBytes);
+
+        // Tampered NormalGameExe blocks launch with Thai re-patch error
+        File.WriteAllText(Path.Combine(patchDir, "N-Age-Play.normal-192.exe"), "tampered-exe-bytes");
+        CheckThrows<InvalidOperationException>("Pre-launch blocks tampered NormalGameExe against verified manifest", () =>
+        {
+            using var _ = ClientIntegrity.OpenAndVerifyNormalGameForLaunch(patchDir, signedCfg, signedResult.VerifiedFileHashes, lastPatchFailed: false);
+        });
+        File.WriteAllBytes(Path.Combine(patchDir, "N-Age-Play.normal-192.exe"), payloadBytes);
+
+        // Missing ijl11.dll listed in verified manifest blocks launch
+        File.Delete(Path.Combine(patchDir, "ijl11.dll"));
+        CheckThrows<InvalidOperationException>("Pre-launch blocks missing ijl11.dll listed in verified manifest", () =>
+        {
+            using var _ = ClientIntegrity.OpenAndVerifyNormalGameForLaunch(patchDir, signedCfg, signedResult.VerifiedFileHashes, lastPatchFailed: false);
+        });
+        File.WriteAllBytes(Path.Combine(patchDir, "ijl11.dll"), ijlPayloadBytes);
+
+        // Reparse point (directory junction) on launch baseDir or launched EXEs is rejected
+        var junctionDir = Path.Combine(tempDir, "junc-launch");
+        var mk = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{junctionDir}\" \"{patchDir}\"")
+        { CreateNoWindow = true, UseShellExecute = false });
+        mk!.WaitForExit();
+        Check("Test launch directory junction created", mk.ExitCode == 0 && (File.GetAttributes(junctionDir) & FileAttributes.ReparsePoint) != 0);
+        try
+        {
+            CheckThrows<InvalidOperationException>("ResolveSafeLaunchExecutable rejects reparse point on NormalGameExe", () =>
+                ClientIntegrity.ResolveSafeLaunchExecutable(junctionDir, signedCfg.NormalGameExe, nameof(signedCfg.NormalGameExe)));
+            CheckThrows<InvalidOperationException>("ResolveSafeLaunchExecutable rejects reparse point on OfflineShopExe", () =>
+                ClientIntegrity.ResolveSafeLaunchExecutable(junctionDir, signedCfg.OfflineShopExe, nameof(signedCfg.OfflineShopExe)));
+            CheckThrows<InvalidOperationException>("ResolveSafeLaunchExecutable rejects reparse point on RegisterExe", () =>
+                ClientIntegrity.ResolveSafeLaunchExecutable(junctionDir, signedCfg.RegisterExe, nameof(signedCfg.RegisterExe)));
+        }
+        finally
+        {
+            if (Directory.Exists(junctionDir)) Directory.Delete(junctionDir);
+        }
+    }
 }
 finally
 {
@@ -174,3 +408,20 @@ finally
 }
 
 Console.WriteLine($"=== Launcher Unit Tests SUMMARY: {passed}/{total} PASS ===");
+
+sealed class MockPatchHandler(Dictionary<string, (HttpStatusCode Status, byte[] Body)> routes) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    {
+        var path = request.RequestUri!.AbsolutePath;
+        if (!routes.TryGetValue(path, out var entry))
+        {
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+        var resp = new HttpResponseMessage(entry.Status)
+        {
+            Content = new ByteArrayContent(entry.Body)
+        };
+        return Task.FromResult(resp);
+    }
+}

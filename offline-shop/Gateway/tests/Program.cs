@@ -352,6 +352,223 @@ try
         await app3.StopAsync(ct);
     }
 
+    // v2.5.0 Gateway hardening checks: defaults, validation, /health Connection: close,
+    // Origin rejection, X-Gateway-Token fixed-time auth, handshake ordering before hub.Open,
+    // per-IP raw TCP connection cap, combined attached+retained cap, attached idle timeout,
+    // max attached duration, client->upstream rate limiter, and per-write timeout.
+    var defaults=new GatewaySettings();
+    Check(defaults.MaxConnectionsPerIp==16&&defaults.MaxTotalSessionsPerAddress==6&&defaults.WriteTimeoutSeconds==10&&defaults.AttachedIdleTimeoutSeconds==300&&defaults.MaxAttachedHours==24&&defaults.MaxClientBytesPerSecond==65536&&defaults.MaxClientFramesPerSecond==80,"v2.5.0 production defaults match hardened bounds");
+    Reject(()=>new GatewaySettings{Testing=true,ListenUrl="http://127.0.0.1:0",MaxConnectionsPerIp=0}.Validate(),"MaxConnectionsPerIp must be positive");
+    Reject(()=>new GatewaySettings{Testing=true,ListenUrl="http://127.0.0.1:0",MaxTotalSessionsPerAddress=0}.Validate(),"MaxTotalSessionsPerAddress must be positive");
+    Reject(()=>new GatewaySettings{Testing=true,ListenUrl="http://127.0.0.1:0",WriteTimeoutSeconds=0}.Validate(),"WriteTimeoutSeconds must be positive");
+    Reject(()=>new GatewaySettings{Testing=true,ListenUrl="http://127.0.0.1:0",AttachedIdleTimeoutSeconds=0}.Validate(),"AttachedIdleTimeoutSeconds must be positive");
+    Reject(()=>new GatewaySettings{Testing=true,ListenUrl="http://127.0.0.1:0",MaxAttachedHours=0}.Validate(),"MaxAttachedHours must be positive");
+    Reject(()=>new GatewaySettings{Testing=true,ListenUrl="http://127.0.0.1:0",MaxClientBytesPerSecond=16}.Validate(),"MaxClientBytesPerSecond enforces lower bound");
+    Reject(()=>new GatewaySettings{Testing=true,ListenUrl="http://127.0.0.1:0",MaxClientFramesPerSecond=0}.Validate(),"MaxClientFramesPerSecond must be positive");
+    Reject(()=>new GatewaySettings{Testing=true,ListenUrl="http://127.0.0.1:0",TunnelAuthToken="bad token\r\n"}.Validate(),"TunnelAuthToken rejects whitespace and control chars");
+
+    const string sharedTunnelToken="v250-secret-tunnel-token-9f8e7d6c5b4a3210";
+    var v250Settings=new GatewaySettings
+    {
+        Testing=true,ListenUrl="http://127.0.0.1:0",UpstreamPort=port,
+        TunnelAuthToken=sharedTunnelToken,
+        MaxSessions=10,MaxConnectionsPerIp=16,
+        MaxSessionsPerAddress=4,MaxRetainedSessionsPerAddress=4,MaxTotalSessionsPerAddress=2,
+        FirstMessageTimeoutSeconds=5,MaxClientMessageBytes=4096,MaxServerPayloadBytes=64
+    };
+    await using(var app4=GatewayApplication.Build(v250Settings))
+    {
+        await app4.StartAsync(ct);
+        string url4=app4.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+        using var http4=new HttpClient{BaseAddress=new Uri(url4)};
+        var hub4=app4.Services.GetRequiredService<SessionHub>();
+
+        // /health returns Connection: close.
+        using(var healthResp=await http4.GetAsync("/health",ct))
+        {
+            Check(healthResp.IsSuccessStatusCode&&healthResp.Headers.ConnectionClose==true,"/health returns Connection: close header");
+        }
+
+        // Non-empty Origin header on /tunnel is rejected with 403 before WS/upstream.
+        using(var originReq=new HttpRequestMessage(HttpMethod.Get,"/tunnel"))
+        {
+            originReq.Headers.TryAddWithoutValidation("Origin","https://evil.example");
+            originReq.Headers.TryAddWithoutValidation("X-Gateway-Token",sharedTunnelToken);
+            originReq.Headers.TryAddWithoutValidation("Connection","Upgrade");
+            originReq.Headers.TryAddWithoutValidation("Upgrade","websocket");
+            originReq.Headers.TryAddWithoutValidation("Sec-WebSocket-Version","13");
+            originReq.Headers.TryAddWithoutValidation("Sec-WebSocket-Key",Convert.ToBase64String(new byte[16]));
+            using var resp=await http4.SendAsync(originReq,ct);
+            Check(resp.StatusCode==HttpStatusCode.Forbidden&&!listener.Pending(),"non-empty Origin header is rejected with 403 and opens no upstream socket");
+        }
+
+        // Missing or mismatched X-Gateway-Token is rejected with 401 before WS/upstream.
+        foreach(string? badTok in new string?[]{null,"","wrong-token",sharedTunnelToken+"x"})
+        {
+            using var authReq=new HttpRequestMessage(HttpMethod.Get,"/tunnel");
+            if(badTok!=null)authReq.Headers.TryAddWithoutValidation("X-Gateway-Token",badTok);
+            authReq.Headers.TryAddWithoutValidation("Connection","Upgrade");
+            authReq.Headers.TryAddWithoutValidation("Upgrade","websocket");
+            authReq.Headers.TryAddWithoutValidation("Sec-WebSocket-Version","13");
+            authReq.Headers.TryAddWithoutValidation("Sec-WebSocket-Key",Convert.ToBase64String(new byte[16]));
+            using var resp=await http4.SendAsync(authReq,ct);
+            Check(resp.StatusCode==HttpStatusCode.Unauthorized&&!listener.Pending(),"invalid/missing X-Gateway-Token rejected with 401 and opens no upstream socket");
+        }
+
+        // Malformed WS upgrade (invalid Sec-WebSocket-Key) fails inside AcceptWebSocketAsync BEFORE hub.Open -> no upstream socket!
+        using(var badWs=new HttpRequestMessage(HttpMethod.Get,"/tunnel"))
+        {
+            badWs.Headers.TryAddWithoutValidation("X-Gateway-Token",sharedTunnelToken);
+            badWs.Headers.TryAddWithoutValidation("Connection","Upgrade");
+            badWs.Headers.TryAddWithoutValidation("Upgrade","websocket");
+            badWs.Headers.TryAddWithoutValidation("Sec-WebSocket-Version","13");
+            badWs.Headers.TryAddWithoutValidation("Sec-WebSocket-Key","not-16-bytes");
+            using var resp=await http4.SendAsync(badWs,ct);
+            Check(!resp.IsSuccessStatusCode&&!listener.Pending(),"malformed WebSocket upgrade opens zero upstream TCP sockets");
+        }
+
+        // Authenticated WS connect with matching X-Gateway-Token succeeds, and combined attached+retained cap (2) is enforced.
+        async Task<(ClientWebSocket ws,TcpClient peer,string token)> ConnectAuth()
+        {
+            var accept=listener.AcceptTcpClientAsync(ct).AsTask();
+            var ws=new ClientWebSocket();sockets.Add(ws);
+            ws.Options.SetRequestHeader("X-Gateway-Token",sharedTunnelToken);
+            await ws.ConnectAsync(new Uri(url4.Replace("http:","ws:",StringComparison.Ordinal)+"/tunnel"),ct);
+            var peer=await accept;peer.NoDelay=true;peers.Add(peer);
+            var ready=await Text(ws);
+            return(ws,peer,ready["token"]!.ToString());
+        }
+        var t1=await ConnectAuth();
+        await t1.ws.SendAsync(new byte[]{0x01},WebSocketMessageType.Binary,true,ct);
+        await t1.peer.GetStream().ReadExactlyAsync(new byte[1],ct);
+        await t1.peer.GetStream().WriteAsync(Frame(0x2a7e),ct);await Message(t1.ws);
+        await Until(()=>hub4.Find("Bearer "+t1.token)?.Status().ShopActive==true);
+        await SendControl(t1.ws);Check((await Text(t1.ws))["type"]!.ToString()=="detached","authenticated tunnel detaches cleanly");
+        await Until(()=>hub4.AddressCount("127.0.0.1")==0&&hub4.RetainedAddressCount("127.0.0.1")==1&&hub4.TotalAddressCount("127.0.0.1")==1);
+
+        var t2=await ConnectAuth();
+        await t2.ws.SendAsync(new byte[]{0x02},WebSocketMessageType.Binary,true,ct);
+        await t2.peer.GetStream().ReadExactlyAsync(new byte[1],ct);
+        Check(hub4.AddressCount("127.0.0.1")==1&&hub4.RetainedAddressCount("127.0.0.1")==1&&hub4.TotalAddressCount("127.0.0.1")==2,"combined attached+retained count is 2");
+
+        // 3rd tunnel from same IP rejected because attached(1)+retained(1) == MaxTotalSessionsPerAddress(2), even though attached(1)<4 and retained(1)<4.
+        using(var capReq=new HttpRequestMessage(HttpMethod.Get,"/tunnel"))
+        {
+            capReq.Headers.TryAddWithoutValidation("X-Gateway-Token",sharedTunnelToken);
+            capReq.Headers.TryAddWithoutValidation("Connection","Upgrade");
+            capReq.Headers.TryAddWithoutValidation("Upgrade","websocket");
+            capReq.Headers.TryAddWithoutValidation("Sec-WebSocket-Version","13");
+            capReq.Headers.TryAddWithoutValidation("Sec-WebSocket-Key",Convert.ToBase64String(new byte[16]));
+            using var resp=await http4.SendAsync(capReq,ct);
+            Check(resp.StatusCode==HttpStatusCode.TooManyRequests&&!listener.Pending(),"MaxTotalSessionsPerAddress caps combined attached+retained sessions");
+        }
+        await app4.StopAsync(ct);
+    }
+
+    // Per-IP raw TCP connection cap at Kestrel connection middleware layer (MaxConnectionsPerIp = 2).
+    var connCapSettings=new GatewaySettings{Testing=true,ListenUrl="http://127.0.0.1:0",UpstreamPort=port,MaxConnectionsPerIp=2};
+    await using(var appConn=GatewayApplication.Build(connCapSettings))
+    {
+        await appConn.StartAsync(ct);
+        var connUri=new Uri(appConn.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single());
+        var connLimiter=appConn.Services.GetRequiredService<PerIpConnectionLimiter>();
+        using var raw1=new TcpClient();await raw1.ConnectAsync(IPAddress.Loopback,connUri.Port,ct);
+        using var raw2=new TcpClient();await raw2.ConnectAsync(IPAddress.Loopback,connUri.Port,ct);
+        await Until(()=>connLimiter.Count("127.0.0.1")==2);
+        using var raw3=new TcpClient();await raw3.ConnectAsync(IPAddress.Loopback,connUri.Port,ct);
+        bool thirdClosed=false;
+        try
+        {
+            await raw3.GetStream().WriteAsync(Encoding.ASCII.GetBytes("GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n"),ct);
+            using var readCts=new CancellationTokenSource(2000);
+            int n=await raw3.GetStream().ReadAsync(new byte[16],readCts.Token);
+            thirdClosed=(n==0);
+        }
+        catch(Exception e)when(e is IOException or SocketException){thirdClosed=true;}
+        Check(thirdClosed,"Kestrel per-IP connection middleware aborts raw TCP connections beyond MaxConnectionsPerIp");
+        await appConn.StopAsync(ct);
+    }
+
+    // Ongoing attached idle timeout, max attached duration, and client->upstream byte/frame flood rate limits.
+    var sessionLimits=new GatewaySettings
+    {
+        Testing=true,ListenUrl="http://127.0.0.1:0",UpstreamPort=port,
+        FirstMessageTimeoutSeconds=5,
+        AttachedIdleTimeoutOverride=TimeSpan.FromMilliseconds(350),
+        MaxAttachedDurationOverride=TimeSpan.FromMilliseconds(700),
+        MaxClientBytesPerSecond=256,MaxClientFramesPerSecond=4,
+        MaxClientMessageBytes=4096,MaxServerPayloadBytes=64
+    };
+    await using(var appLim=GatewayApplication.Build(sessionLimits))
+    {
+        await appLim.StartAsync(ct);
+        string urlLim=appLim.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+        using var httpLim=new HttpClient{BaseAddress=new Uri(urlLim)};
+        var hubLim=appLim.Services.GetRequiredService<SessionHub>();
+
+        // 1. Ongoing attached read-inactivity timeout after first message.
+        var idleAfterFirst=await Connect(urlLim);
+        await idleAfterFirst.ws.SendAsync(new byte[]{0x77},WebSocketMessageType.Binary,true,ct);
+        await idleAfterFirst.peer.GetStream().ReadExactlyAsync(new byte[1],ct);
+        await Eof(idleAfterFirst.peer,"attached session closes after ongoing read inactivity");
+        await Until(()=>hubLim.Count==0);
+        Check((await Status(idleAfterFirst.token,httpLim))["closeReason"]!.ToString()=="attached-idle-timeout","ongoing attached inactivity records attached-idle-timeout");
+
+        // 2. Max attached duration closes even while actively sending keepalive bytes.
+        var longAttached=await Connect(urlLim);
+        var keepalive=Task.Run(async()=>
+        {
+            for(int i=0;i<15&&longAttached.ws.State==WebSocketState.Open;i++)
+            {
+                try{await longAttached.ws.SendAsync(new byte[]{0x01},WebSocketMessageType.Binary,true,ct);await Task.Delay(260,ct);}
+                catch{break;}
+            }
+        },ct);
+        var drain=Task.Run(async()=>{var buf=new byte[64];while(await longAttached.peer.GetStream().ReadAsync(buf,ct)>0){}},ct);
+        await drain;
+        await keepalive;
+        await Until(()=>hubLim.Count==0);
+        Check((await Status(longAttached.token,httpLim))["closeReason"]!.ToString()=="attached-duration-expired","active attached session closes at max attached duration");
+
+        // 3. Per-session client->upstream byte rate limit (256 B/s).
+        var byteFlood=await Connect(urlLim);
+        await byteFlood.ws.SendAsync(new byte[200],WebSocketMessageType.Binary,true,ct);
+        await byteFlood.peer.GetStream().ReadExactlyAsync(new byte[200],ct);
+        await byteFlood.ws.SendAsync(new byte[200],WebSocketMessageType.Binary,true,ct);
+        await Eof(byteFlood.peer,"byte flood closes session before forwarding excess burst to upstream");
+        await Until(()=>hubLim.Count==0);
+        Check((await Status(byteFlood.token,httpLim))["closeReason"]!.ToString()=="client-rate-limit","byte flood records client-rate-limit");
+
+        // 4. Per-session client->upstream frame rate limit (4 frames/s).
+        var frameFlood=await Connect(urlLim);
+        for(int i=0;i<6&&frameFlood.ws.State==WebSocketState.Open;i++)
+        {
+            try{await frameFlood.ws.SendAsync(new byte[]{0xaa},WebSocketMessageType.Binary,true,ct);}
+            catch(WebSocketException){break;}
+        }
+        var frameBuf=new byte[32];int totalRead=0;
+        while(true){int r=await frameFlood.peer.GetStream().ReadAsync(frameBuf,ct);if(r==0)break;totalRead+=r;}
+        Check(totalRead<=4,"frame flood stops forwarding once per-second frame cap is exceeded");
+        await Until(()=>hubLim.Count==0);
+        Check((await Status(frameFlood.token,httpLim))["closeReason"]!.ToString()=="client-rate-limit","frame flood records client-rate-limit");
+        await appLim.StopAsync(ct);
+    }
+
+    // Per-write timeout closes stalled slow-reader WebSocket immediately with write-timeout.
+    {
+        var acceptStall=listener.AcceptTcpClientAsync(ct).AsTask();
+        using var upstreamClient=new TcpClient();
+        await upstreamClient.ConnectAsync(IPAddress.Loopback,port,ct);
+        using var upstreamPeer=await acceptStall;
+        GatewaySessionStatus? closedDiag=null;
+        var wtSettings=new GatewaySettings{Testing=true,ListenUrl="http://127.0.0.1:0",UpstreamPort=port,WriteTimeoutOverride=TimeSpan.FromMilliseconds(200)};
+        var stallSession=new GatewaySession(wtSettings,upstreamClient,s=>closedDiag=s);
+        using var stalledWs=new StalledSendWebSocket();
+        await stallSession.Attach(stalledWs,new string('T',43),ct);
+        await Eof(upstreamPeer,"stalled WebSocket write closes upstream immediately on write timeout");
+        Check(closedDiag?.CloseReason=="write-timeout","stalled WebSocket send records write-timeout");
+    }
+
     var report=new{status="PASS",checks=checks.Count,passed=checks,scope="real loopback HTTP/WebSocket and synthetic TCP backend only",nativeGameExecuted=false,sqlReadOrWritten=false,productionTlsPlaytested=false,actualEnginePlaytested=false};
     string output=args.Length>0?Path.GetFullPath(args[0]):Path.Combine(Environment.CurrentDirectory,".staging/offline-shop-gateway-qa.json");
     Directory.CreateDirectory(Path.GetDirectoryName(output)!);await File.WriteAllTextAsync(output,JsonSerializer.Serialize(report,new JsonSerializerOptions{WriteIndented=true}));
@@ -367,4 +584,18 @@ sealed class TestClock:TimeProvider
     DateTimeOffset now=new(2026,11,16,0,0,0,TimeSpan.Zero);
     public override DateTimeOffset GetUtcNow()=>now;
     public void Advance(TimeSpan elapsed)=>now+=elapsed;
+}
+sealed class StalledSendWebSocket:WebSocket
+{
+    WebSocketState state=WebSocketState.Open;
+    public override WebSocketCloseStatus? CloseStatus=>null;
+    public override string? CloseStatusDescription=>null;
+    public override WebSocketState State=>state;
+    public override string? SubProtocol=>null;
+    public override void Abort(){state=WebSocketState.Aborted;}
+    public override Task CloseAsync(WebSocketCloseStatus closeStatus,string? statusDescription,CancellationToken cancellationToken){state=WebSocketState.Closed;return Task.CompletedTask;}
+    public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus,string? statusDescription,CancellationToken cancellationToken){state=WebSocketState.CloseSent;return Task.CompletedTask;}
+    public override void Dispose(){state=WebSocketState.Closed;}
+    public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer,CancellationToken cancellationToken)=>Task.Delay(Timeout.Infinite,cancellationToken).ContinueWith<WebSocketReceiveResult>(_=>throw new OperationCanceledException(cancellationToken),TaskScheduler.Default);
+    public override async Task SendAsync(ArraySegment<byte> buffer,WebSocketMessageType messageType,bool endOfMessage,CancellationToken cancellationToken)=>await Task.Delay(Timeout.Infinite,cancellationToken);
 }

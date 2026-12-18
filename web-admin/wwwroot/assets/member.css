@@ -229,6 +229,27 @@ dialog.m-dialog {
 dialog.m-dialog::backdrop { background: rgba(4, 8, 16, 0.78); }
 .m-slip-full { max-width: 100%; max-height: 65vh; display: block; margin: 12px auto; border-radius: 8px; }
 
+/* Admin shop picker & layout helpers (CSP-safe replacement for inline styles) */
+.m-head-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.m-gap-sm { gap: 10px; }
+.m-mt-sm { margin-top: 10px; }
+.m-mb-0 { margin-bottom: 0; }
+.m-check-field { flex-direction: row; align-items: center; gap: 8px; cursor: pointer; }
+.m-check-field input[type="checkbox"] { width: auto; }
+.m-picker-box { border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 10px; padding: 12px; background: rgba(0, 0, 0, 0.18); }
+.m-picker-title { font-weight: 700; margin-bottom: 6px; }
+.m-picker-search { display: flex; gap: 6px; margin-bottom: 8px; }
+.m-picker-search input {
+  background: #0b1426; border: 1px solid var(--border); color: var(--text);
+  padding: 8px 10px; border-radius: 8px; font-size: 13.5px; font-family: inherit;
+}
+.m-flex-1 { flex: 1; min-width: 0; }
+.m-qty-input { width: 72px; }
+.m-picker-results { max-height: 175px; overflow: auto; display: grid; gap: 4px; margin-bottom: 10px; }
+.m-picker-sub { font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+.m-bundle-preview { display: grid; gap: 6px; margin-bottom: 8px; }
+.m-label-sm { font-size: 12px; opacity: 0.8; }
+
 @media (max-width: 820px) {
   .m-login-wrap, .m-two-col, .m-tier-card { grid-template-columns: 1fr; }
 }

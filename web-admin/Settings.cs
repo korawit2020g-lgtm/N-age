@@ -12,6 +12,7 @@ public interface IDbSettings
     bool Testing { get; }
     string TestSqlLogin { get; }
     bool GameRunning();
+    bool GameRunning(bool bypassCache) => GameRunning();
 }
 public sealed class WebSettings : IDbSettings
 {
@@ -27,9 +28,15 @@ public sealed class WebSettings : IDbSettings
     public string CertificateThumbprint { get; set; } = "";
     public string CertificateStoreName { get; set; } = "LocalMachine";
     public string ProtectedCertificatePassword { get; set; } = "";
+    public List<string> AdminAllowedIps { get; set; } = new() { "127.0.0.1", "::1", "192.168.0.0/16", "10.0.0.0/8", "172.16.0.0/12" };
     public bool Testing { get; set; }
     public string TestGameState { get; set; } = "stopped";
     public string TestSqlLogin { get; set; } = "";
+    private readonly object _gameRunningLock = new();
+    private bool _hasGameRunningCache;
+    private bool _gameRunningCached;
+    private long _gameRunningCachedTick;
+    private const long GameRunningCacheMs = 2500;
     public void Validate()
     {
         foreach (var id in new[] { GameDatabase, MemberDatabase, AdminDatabase })
@@ -72,9 +79,24 @@ public sealed class WebSettings : IDbSettings
             or "operate" or "operate_server" or "map_server" or "npc_server" ||
             Regex.IsMatch(name, @"\A\[\d+\](map|npc)_", RegexOptions.IgnoreCase);
     }
-    public bool GameRunning()
+    public bool GameRunning() => GameRunning(bypassCache: false);
+    public bool GameRunning(bool bypassCache)
     {
         if (Testing) return TestGameState == "running";
+        lock (_gameRunningLock)
+        {
+            long now = Environment.TickCount64;
+            if (!bypassCache && _hasGameRunningCache && (now - _gameRunningCachedTick) < GameRunningCacheMs)
+                return _gameRunningCached;
+            bool running = ProbeGameProcesses();
+            _gameRunningCached = running;
+            _gameRunningCachedTick = Environment.TickCount64;
+            _hasGameRunningCache = true;
+            return running;
+        }
+    }
+    private static bool ProbeGameProcesses()
+    {
         Process[] all;
         try { all = Process.GetProcesses(); }
         catch { return true; }

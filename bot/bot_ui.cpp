@@ -283,7 +283,7 @@ void BotUI::CreatePanelWindow() {
     panelHwnd_ = CreateWindowExW(
         WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
         wc.lpszClassName,
-        L"N-Age 9.0 Auto-Bot v2.0",
+        L"N-Age 9.0 Auto-Bot v2.5",
         WS_POPUP,
         0, 0, PANEL_W, PANEL_H,
         gameHwnd_,
@@ -410,7 +410,8 @@ void BotUI::BuildPanelControls() {
     chkAntiKs_     = makeCtrl(L"BUTTON", L"Anti-KS: ไม่แย่งมอนสเตอร์ที่มีผู้เล่นอื่นตีอยู่ใกล้ๆ", BS_AUTOCHECKBOX, 20, ty + 60, 364, 20, ID_CHK_BASE + 51);
     chkPvpAlert_   = makeCtrl(L"BUTTON", L"แจ้งเตือนเสียงเมื่อโดน PvP หรือ HP ลดฮวบกะทันหัน", BS_AUTOCHECKBOX, 20, ty + 86, 364, 20, ID_CHK_BASE + 52);
     chkPvpStop_    = makeCtrl(L"BUTTON", L"หยุดบอทฉุกเฉินทันทีเมื่อโดน PvP / ดาเมจหนัก", BS_AUTOCHECKBOX, 20, ty + 112, 364, 20, ID_CHK_BASE + 53);
-    chkBlockWar_   = makeCtrl(L"BUTTON", L"ล็อกล่ามอนอัตโนมัติในแผนที่สงคราม (Union Battle)", BS_AUTOCHECKBOX, 20, ty + 138, 364, 20, ID_CHK_BASE + 54);
+    chkBlockWar_   = makeCtrl(L"BUTTON", L"ล็อกบอทอัตโนมัติในแผนที่สงคราม (Union Battle — บังคับเปิด)", BS_AUTOCHECKBOX, 20, ty + 138, 364, 20, ID_CHK_BASE + 54);
+    EnableWindow(chkBlockWar_, FALSE);
 
     lblStatsCard_  = makeCtrl(L"STATIC", L"เวลาทำงาน: 00:00:00", SS_LEFT, 26, ty + 194, 354, 72, 0);
     btnResetStats_ = makeCtrl(L"BUTTON", L"รีเซ็ตสถิติ", BS_OWNERDRAW, 280, ty + 270, 102, 24, ID_BTN_RESET_STATS);
@@ -550,7 +551,7 @@ void BotUI::SyncControlsFromConfig() {
     SendMessageW(chkAntiKs_, BM_SETCHECK, cfg.antiKsEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(chkPvpAlert_, BM_SETCHECK, cfg.pvpAlertEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
     SendMessageW(chkPvpStop_, BM_SETCHECK, cfg.pvpStopOnSuddenDmg ? BST_CHECKED : BST_UNCHECKED, 0);
-    SendMessageW(chkBlockWar_, BM_SETCHECK, cfg.blockWarMap ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(chkBlockWar_, BM_SETCHECK, BST_CHECKED, 0);
 
     syncingControls_ = false;
 }
@@ -624,7 +625,7 @@ void BotUI::ApplyControlsToConfig() {
     cfg.antiKsEnabled          = (SendMessageW(chkAntiKs_, BM_GETCHECK, 0, 0) == BST_CHECKED);
     cfg.pvpAlertEnabled        = (SendMessageW(chkPvpAlert_, BM_GETCHECK, 0, 0) == BST_CHECKED);
     cfg.pvpStopOnSuddenDmg     = (SendMessageW(chkPvpStop_, BM_GETCHECK, 0, 0) == BST_CHECKED);
-    cfg.blockWarMap            = (SendMessageW(chkBlockWar_, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    cfg.blockWarMap            = true; // Hard-enforced policy
 }
 
 bool BotUI::IsWindowOwnedByBotUi(HWND h) const {

@@ -7,7 +7,9 @@ internal sealed record CompanionConfig(
     string GatewayUrl,
     string CertificateSha256 = "",
     int LocalPort = 17001,
-    string GameSha256 = "")
+    string GameSha256 = "",
+    string TunnelAuthToken = "",
+    string Ijl11Sha256 = "")
 {
     internal Uri GatewayUri()
     {
@@ -23,6 +25,12 @@ internal sealed record CompanionConfig(
         if (GameSha256 is null || (!string.IsNullOrEmpty(GameSha256) &&
             !Regex.IsMatch(GameSha256, "\\A[0-9A-Fa-f]{64}\\z")))
             throw new CompanionException("ค่า GameSha256 ต้องว่าง หรือเป็นเลขฐานสิบหก 64 ตัวจากผู้ดูแล");
+        if (TunnelAuthToken is null || (!string.IsNullOrEmpty(TunnelAuthToken) &&
+            (TunnelAuthToken.Length > 256 || TunnelAuthToken.Any(c => c < 0x21 || c > 0x7E))))
+            throw new CompanionException("ค่า TunnelAuthToken ไม่ถูกต้อง กรุณาใช้ไฟล์ตั้งค่าจากผู้ดูแล");
+        if (Ijl11Sha256 is null || (!string.IsNullOrEmpty(Ijl11Sha256) &&
+            !Regex.IsMatch(Ijl11Sha256, "\\A[0-9A-Fa-f]{64}\\z")))
+            throw new CompanionException("ค่า Ijl11Sha256 ต้องว่าง หรือเป็นเลขฐานสิบหก 64 ตัวจากผู้ดูแล");
         return uri;
     }
 

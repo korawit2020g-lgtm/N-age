@@ -52,11 +52,26 @@ internal static class Program
             try { _ = new CompanionConfig(bad).GatewayUri(); Check(false, "Bad origin accepted"); }
             catch (CompanionException) { Check(true, "Bad origin rejected"); }
         }
-        foreach (var bad in new[] { config with { LocalPort = 17002 }, config with { CertificateSha256 = "abc" }, config with { CertificateSha256 = new string('G', 64) }, config with { GameSha256 = "abc" }, config with { GameSha256 = new string('Z', 64) } })
+        foreach (var bad in new[] { config with { LocalPort = 17002 }, config with { CertificateSha256 = "abc" }, config with { CertificateSha256 = new string('G', 64) }, config with { GameSha256 = "abc" }, config with { GameSha256 = new string('Z', 64) }, config with { TunnelAuthToken = "bad token" }, config with { TunnelAuthToken = "bad\r\ntoken" }, config with { Ijl11Sha256 = "abc" }, config with { Ijl11Sha256 = new string('Z', 64) } })
         {
             try { _ = bad.GatewayUri(); Check(false, "Bad pin/port accepted"); }
             catch (CompanionException) { Check(true, "Bad pin/port rejected"); }
         }
+        Check(new CompanionConfig("https://example.test", new string('a', 64), 17001, new string('b', 64), "valid-token_123", new string('c', 64)).GatewayUri().Host == "example.test", "Valid TunnelAuthToken and Ijl11Sha256 accepted");
+        // Production connection guard: refuse connecting to IP-literal HTTPS gateway with empty CertificateSha256.
+        string? prevTestMode = Environment.GetEnvironmentVariable("NAGE_OFFLINE_SHOP_TEST_MODE");
+        Environment.SetEnvironmentVariable("NAGE_OFFLINE_SHOP_TEST_MODE", null);
+        try
+        {
+            foreach (string unpinnedIp in new[] { "https://140.99.98.145:8444", "https://192.168.1.13:8444", "https://[::1]:8444" })
+            {
+                try { _ = RetainedSessionClient.Origin(new CompanionConfig(unpinnedIp)); Check(false, "Unpinned IP-literal gateway accepted in production: " + unpinnedIp); }
+                catch (CompanionException) { Check(true, "Unpinned IP-literal gateway refused in production: " + unpinnedIp); }
+            }
+            Check(RetainedSessionClient.Origin(new CompanionConfig("https://140.99.98.145:8444", new string('a', 64))).Port == 8444, "Pinned IP-literal gateway accepted in production");
+            Check(RetainedSessionClient.Origin(new CompanionConfig("https://nage9.example.test:8444")).Host == "nage9.example.test", "DNS hostname gateway without pin accepted (CA-validated)");
+        }
+        finally { Environment.SetEnvironmentVariable("NAGE_OFFLINE_SHOP_TEST_MODE", prevTestMode); }
         Check(new CompanionConfig("https://example.test", new string('a', 64), 17001, new string('b', 64)).EffectiveGameSha256() == new string('b', 64), "Valid custom game SHA256");
         Check(config.EffectiveGameSha256() == NativeGameHost.RequiredGameSha256, "Default game SHA256 fallback");
         string directory = Path.Combine(output, "vault-" + Guid.NewGuid().ToString("N"));
@@ -127,6 +142,47 @@ internal static class Program
                 catch (IOException) { writeBlocked = true; }
                 Check(writeBlocked, "OpenVerifiedGame blocks concurrent executable write while handle is held");
             }
+            // OpenVerifiedGameWithDllLocks verifies optional Ijl11Sha256, locks ijl11.dll & ijl11_orig.dll, and rejects reparse points.
+            string ijlPath = Path.Combine(directory, "ijl11.dll");
+            string ijlOrigPath = Path.Combine(directory, "ijl11_orig.dll");
+            byte[] ijlBytes = [0x4D, 0x5A, 0x11, 0x22];
+            string ijlSha = Convert.ToHexString(SHA256.HashData(ijlBytes));
+            try { NativeGameHost.VerifyGame(directory, mzSha, ijlSha); Check(false, "Missing ijl11.dll accepted when Ijl11Sha256 specified"); }
+            catch (CompanionException) { Check(true, "Missing ijl11.dll rejected when Ijl11Sha256 specified"); }
+            File.WriteAllBytes(ijlPath, ijlBytes);
+            File.WriteAllBytes(ijlOrigPath, [0x4D, 0x5A, 0x33, 0x44]);
+            try { NativeGameHost.VerifyGame(directory, mzSha, new string('0', 64)); Check(false, "Mismatched Ijl11Sha256 accepted"); }
+            catch (CompanionException) { Check(true, "Mismatched Ijl11Sha256 rejected"); }
+            using (var allLocks = NativeGameHost.OpenVerifiedGameWithDllLocks(directory, mzSha, ijlSha))
+            {
+                Check(allLocks.Ijl11Dll is not null && allLocks.Ijl11OrigDll is not null, "Both ijl11.dll and ijl11_orig.dll locks acquired");
+                foreach (string lockedFile in new[] { Path.Combine(directory, "N-Age-Play.exe"), ijlPath, ijlOrigPath })
+                {
+                    bool blocked = false;
+                    try { using var w = new FileStream(lockedFile, FileMode.Open, FileAccess.Write, FileShare.ReadWrite); }
+                    catch (IOException) { blocked = true; }
+                    Check(blocked, "OpenVerifiedGameWithDllLocks blocks concurrent write on " + Path.GetFileName(lockedFile));
+                }
+            }
+            // Reparse point (junction) on ijl11.dll is rejected.
+            File.Delete(ijlPath);
+            string dummyTarget = Path.Combine(output, "junc-target-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dummyTarget);
+            try
+            {
+                var mkIjl = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{ijlPath}\" \"{dummyTarget}\"")
+                { CreateNoWindow = true, UseShellExecute = false });
+                mkIjl!.WaitForExit();
+                Check(mkIjl.ExitCode == 0 && (File.GetAttributes(ijlPath) & FileAttributes.ReparsePoint) != 0, "Test ijl11.dll junction created");
+                try { NativeGameHost.VerifyGame(directory, mzSha); Check(false, "ReparsePoint ijl11.dll accepted"); }
+                catch (CompanionException) { Check(true, "ReparsePoint ijl11.dll rejected"); }
+            }
+            finally
+            {
+                if (Directory.Exists(ijlPath)) Directory.Delete(ijlPath);
+                if (Directory.Exists(dummyTarget)) Directory.Delete(dummyTarget);
+            }
+            if (File.Exists(ijlOrigPath)) File.Delete(ijlOrigPath);
             // Loopback TCP owning PID resolution (GetExtendedTcpTable) resolves current process PID accurately.
             var pidListener = new TcpListener(IPAddress.Loopback, 0);
             pidListener.Start();
@@ -295,7 +351,8 @@ internal static class Program
             game.ManualExit(); form.Close(); Application.DoEvents();
         }
         foreach (string reason in new[] { "upstream-eof", "socket-exception", "native-frame-invalid",
-                     "shop-close-ack", "unexpected-client-disconnect", "explicit-owner-close", "gateway-stopping", "client-protocol-error", "client-idle-timeout", "retained-duration-expired" })
+                     "shop-close-ack", "unexpected-client-disconnect", "explicit-owner-close", "gateway-stopping", "client-protocol-error", "client-idle-timeout", "retained-duration-expired",
+                     "write-timeout", "attached-idle-timeout", "attached-duration-expired", "client-rate-limit" })
         {
             bridge = new FakeBridge(); game = new FakeGame();
             vault = new FakeVault { Saved = new(config.GatewayUri().GetLeftPart(UriPartial.Authority), token, DateTimeOffset.UtcNow) };

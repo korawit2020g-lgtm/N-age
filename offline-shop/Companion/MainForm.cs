@@ -47,7 +47,7 @@ internal sealed class MainForm : Form
     {
         _ = config.GatewayUri();
         this.config = config; this.bridgeFactory = bridgeFactory;
-        vault = tokenVault ?? new DpapiTokenVault(); game = gameHost ?? new NativeGameHost(expectedGameSha256: config.EffectiveGameSha256());
+        vault = tokenVault ?? new DpapiTokenVault(); game = gameHost ?? new NativeGameHost(expectedGameSha256: config.EffectiveGameSha256(), expectedIjl11Sha256: config.Ijl11Sha256);
         retainedApi = retainedService ?? new RetainedService();
         Text = "N-AGE • TEST ชุดทดลองร้านออฟไลน์";
         Name = "OfflineCompanionMain"; StartPosition = FormStartPosition.CenterScreen;
@@ -298,6 +298,10 @@ internal sealed class MainForm : Form
             "client-protocol-error" => "ข้อมูลจากตัวช่วยไม่ตรงรูปแบบ Gateway จึงปิดเซสชันร้าน",
             "client-idle-timeout" => "ตัวช่วยไม่ส่งข้อมูลภายในเวลาที่กำหนด Gateway จึงปิดเซสชัน",
             "retained-duration-expired" => "ร้านออฟไลน์ครบระยะเวลาสูงสุดที่กำหนด Gateway จึงปิดเซสชันร้าน",
+            "write-timeout" => "การส่งข้อมูลกับ Gateway หมดเวลาจึงปิดเซสชันร้าน",
+            "attached-idle-timeout" => "ไม่มีข้อมูลจากเกมเป็นเวลานาน Gateway จึงปิดเซสชัน",
+            "attached-duration-expired" => "เซสชันเกมเปิดเกินระยะเวลาสูงสุดที่กำหนด Gateway จึงปิดเซสชัน",
+            "client-rate-limit" => "ปริมาณข้อมูลจากเกมเกินขีดจำกัด Gateway จึงปิดเซสชัน",
             _ => null
         };
         string message = description is null ? "ปิดเซสชันร้านแล้ว" : $"{description} [{reason}]";

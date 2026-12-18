@@ -198,12 +198,26 @@ public sealed partial class Db(IDbSettings s)
         catch { }
         return new Dictionary<string, object?> { ["memberPropId"] = propId, ["loginId"] = rows[0]["id_loginid"]?.ToString()?.Trim(), ["pointsBalance"] = pts };
     }
+    private static bool TryGetCp874ByteLength(string s, out int byteLen)
+    {
+        byteLen = 0;
+        foreach (char ch in s)
+        {
+            if (ch <= 0x7F || (ch >= '\u0E01' && ch <= '\u0E3A') || (ch >= '\u0E3F' && ch <= '\u0E5B'))
+                byteLen++;
+            else
+                return false;
+        }
+        return true;
+    }
     public async Task RenameCharacter(int id, RenameCharacterRequest r, Actor a)
     {
         Reason(r.Reason);
         string newName = (r.NewName ?? "").Trim();
-        if (newName.Length < 2 || newName.Length > 15) throw new ApiError(400, "ชื่อตัวละครต้องยาว 2–15 ตัวอักษร");
-        if (Regex.IsMatch(newName, @"[\x00-\x1F\x7F'"";\\<>]")) throw new ApiError(400, "ชื่อตัวละครมีอักขระต้องห้าม");
+        if (!Regex.IsMatch(newName, @"\A[A-Za-z0-9\u0E01-\u0E5B_\-]{2,15}\z"))
+            throw new ApiError(400, "ชื่อตัวละครต้องยาว 2–15 ตัวอักษร และใช้ได้เฉพาะภาษาไทย อังกฤษ ตัวเลข _ หรือ - เท่านั้น");
+        if (!TryGetCp874ByteLength(newName, out int cp874Len) || cp874Len > 15)
+            throw new ApiError(400, "ชื่อตัวละครไม่รองรับในรหัสภาษา Windows-874 หรือยาวเกิน 15 ไบต์");
         using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
         try
         {
@@ -223,10 +237,13 @@ public sealed partial class Db(IDbSettings s)
             }
             using var dup = Cmd(c, $"SELECT COUNT(*) FROM {G}CharInfo WHERE charName=@n AND charPropID<>@id", tx, P("@n", newName, SqlDbType.NVarChar, 20), P("@id", id, SqlDbType.Int));
             if (Convert.ToInt32(await dup.ExecuteScalarAsync()) > 0) throw new ApiError(409, "ชื่อตัวละครนี้ถูกใช้แล้ว");
+            using var dupMap = Cmd(c, $"SELECT COUNT(*) FROM {M}charname_1 WHERE charname=@n AND charpropid<>@id", tx, P("@n", newName, SqlDbType.NVarChar, 20), P("@id", id, SqlDbType.Int));
+            if (Convert.ToInt32(await dupMap.ExecuteScalarAsync()) > 0) throw new ApiError(409, "ชื่อตัวละครนี้ถูกใช้แล้วในตารางสมาชิก");
             using var upd = Cmd(c, $"UPDATE {G}CharInfo SET charName=@n WHERE charPropID=@id", tx, P("@n", newName, SqlDbType.NVarChar, 20), P("@id", id, SqlDbType.Int));
             if (await upd.ExecuteNonQueryAsync() != 1) throw new ApiError(409, "เปลี่ยนชื่อไม่สำเร็จ");
             using var updMap = Cmd(c, $"UPDATE {M}charname_1 SET charname=@n WHERE charpropid=@id", tx, P("@n", newName, SqlDbType.NVarChar, 20), P("@id", id, SqlDbType.Int));
-            await updMap.ExecuteNonQueryAsync();
+            int mapRows = await updMap.ExecuteNonQueryAsync();
+            if (mapRows != 1) throw new ApiError(409, mapRows == 0 ? "ไม่พบข้อมูลตัวละครในตาราง charname_1 จึงยกเลิกการเปลี่ยนชื่อ" : "พบข้อมูลตัวละครซ้ำในตาราง charname_1 จึงยกเลิกการเปลี่ยนชื่อ");
             var after = await Character(id, c, tx);
             await Audit(c, tx, a, "character.rename", id.ToString(), r.Reason.Trim(), before, after);
             tx.Commit();

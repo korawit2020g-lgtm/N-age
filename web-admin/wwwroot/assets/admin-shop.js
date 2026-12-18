@@ -155,7 +155,7 @@
       (m.items || []).slice(0, 3).forEach((it) => {
         const img = document.createElement('img');
         img.className = 'm-icon-sm';
-        img.src = `/api/item-icon/${it.itemId}`;
+        img.src = `/api/item-icon/${Number(it.itemId)}`;
         img.alt = '';
         wrap.appendChild(img);
       });
@@ -280,6 +280,14 @@
   // --- Mall Item Bundle Picker with Real Item Icons ---
   let mallBundle = [{ itemId: 33006, count: 1, label: 'เสื้อทหารป่า' }];
 
+  function normalizeBundleItems(list) {
+    return list.map((it) => ({
+      itemId: Number(it.itemId),
+      count: Number(it.count),
+      label: it.label == null ? '' : String(it.label)
+    }));
+  }
+
   function syncBundleToJson() {
     const f = $('#mall-add-form');
     if (f?.elements?.itemsJson) f.elements.itemsJson.value = JSON.stringify(mallBundle);
@@ -293,13 +301,15 @@
     if (!box) return;
     box.replaceChildren();
     mallBundle.forEach((it, idx) => {
+      const itemId = Number(it.itemId);
+      const count = Number(it.count);
       const row = el('div');
       row.style.cssText = 'display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:6px;background:rgba(255,255,255,.06);font-size:13px';
       const img = document.createElement('img');
       img.className = 'm-icon-sm';
-      img.src = `/api/item-icon/${it.itemId}`;
+      img.src = `/api/item-icon/${itemId}`;
       img.alt = '';
-      const txt = el('span', '', `${it.label || ('Item #' + it.itemId)} (#${it.itemId}) x${it.count}`);
+      const txt = el('span', '', `${it.label || ('Item #' + itemId)} (#${itemId}) x${count}`);
       txt.style.flex = '1';
       const rm = el('button', 'm-btn-danger', '×');
       rm.type = 'button';
@@ -323,7 +333,7 @@
     f.elements.sortOrder.value = String(m.SortOrder ?? 10);
     f.elements.enabled.checked = !!m.Enabled;
     f.elements.reason.value = `แก้ไขสินค้า #${m.MallId} ${m.Title}`;
-    mallBundle = (m.items || []).map((x) => ({ itemId: Number(x.itemId), count: Number(x.count), label: x.label || '' }));
+    mallBundle = normalizeBundleItems(m.items || []);
     syncBundleToJson();
     $('#mall-form-heading').textContent = `แก้ไขสินค้า #${m.MallId}: ${m.Title}`;
     $('#mall-submit-btn').textContent = `บันทึกการแก้ไขสินค้า #${m.MallId}`;
@@ -372,8 +382,8 @@
         addBtn.style.padding = '2px 8px';
         addBtn.addEventListener('click', () => {
           const qty = Math.max(1, Math.min(255, Number($('#mall-item-qty')?.value || 1)));
-          const existing = mallBundle.find((x) => x.itemId === Number(r.ItemID));
-          if (existing) existing.count = Math.min(500, existing.count + qty);
+          const existing = mallBundle.find((x) => Number(x.itemId) === Number(r.ItemID));
+          if (existing) existing.count = Math.min(500, Number(existing.count) + qty);
           else mallBundle.push({ itemId: Number(r.ItemID), count: qty, label: String(r.ItemName || '').trim() });
           syncBundleToJson();
           const titleInp = $('#mall-add-form')?.elements?.title;
@@ -392,7 +402,7 @@
   $('#mall-add-form')?.elements?.itemsJson?.addEventListener('change', (e) => {
     try {
       const parsed = JSON.parse(e.target.value);
-      if (Array.isArray(parsed)) { mallBundle = parsed; renderBundlePreview(); }
+      if (Array.isArray(parsed)) { mallBundle = normalizeBundleItems(parsed); renderBundlePreview(); }
     } catch { }
   });
   renderBundlePreview();
@@ -401,7 +411,9 @@
     e.preventDefault();
     const fd = new FormData(e.target);
     try {
-      const items = JSON.parse(fd.get('itemsJson'));
+      const rawItems = JSON.parse(fd.get('itemsJson'));
+      if (!Array.isArray(rawItems)) throw new Error('รูปแบบรายการไอเท็มไม่ถูกต้อง');
+      const items = normalizeBundleItems(rawItems);
       const rawId = (fd.get('mallId') || '').toString().trim();
       const rawStock = (fd.get('stockLimit') || '').toString().trim();
       const res = await api('/api/admin/shop/mall', {

@@ -47,6 +47,8 @@ internal sealed class MainForm : Form
     private readonly NageBevelButton? _btnPatch;
     private readonly NageBevelButton _btnPlayNormal;
     private bool _isPatching;
+    private bool _lastPatchFailed;
+    private IReadOnlyDictionary<string, string>? _verifiedManifestHashes;
     private CancellationTokenSource? _probeCts;
 
     public MainForm(string baseDir, LauncherConfig config)
@@ -541,36 +543,57 @@ internal sealed class MainForm : Form
 
     private void LaunchNormalGame()
     {
-        var path = Path.Combine(_baseDir, _config.NormalGameExe);
-        if (!File.Exists(path))
+        if (_isPatching) return;
+        try
         {
-            ShowError($"ไม่พบไฟล์ตัวเกมโหมดปกติ: {_config.NormalGameExe}\nกรุณาแตกไฟล์แพ็กเกจเกมให้ครบก่อนเข้าเล่น");
-            return;
+            using var locks = ClientIntegrity.OpenAndVerifyNormalGameForLaunch(
+                _baseDir,
+                _config,
+                _verifiedManifestHashes,
+                _lastPatchFailed);
+            StartProcessSafe(locks.GameExePath, _config.NormalGameArgs, "เปิดเกมโหมดปกติแล้ว (สามารถกด GAME START เปิดจอที่ 2 เพิ่มได้)");
         }
-        StartProcessSafe(path, _config.NormalGameArgs, "เปิดเกมโหมดปกติแล้ว (สามารถกด GAME START เปิดจอที่ 2 เพิ่มได้)");
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            ShowError(ex.Message);
+        }
     }
 
     private void LaunchOfflineShop()
     {
-        var shopPath = Path.Combine(_baseDir, _config.OfflineShopExe);
-        var gamePath = Path.Combine(_baseDir, _config.OfflineGameExe);
-        if (!File.Exists(shopPath) || !File.Exists(gamePath))
+        try
         {
-            ShowError($"ไม่พบไฟล์ร้านค้าออฟไลน์ ({_config.OfflineShopExe} หรือ {_config.OfflineGameExe})");
-            return;
+            var shopPath = ClientIntegrity.ResolveSafeLaunchExecutable(_baseDir, _config.OfflineShopExe, nameof(_config.OfflineShopExe));
+            var gamePath = ClientIntegrity.ResolveSafeLaunchExecutable(_baseDir, _config.OfflineGameExe, nameof(_config.OfflineGameExe));
+            if (!File.Exists(shopPath) || !File.Exists(gamePath))
+            {
+                ShowError($"ไม่พบไฟล์ร้านค้าออฟไลน์ ({_config.OfflineShopExe} หรือ {_config.OfflineGameExe})");
+                return;
+            }
+            StartProcessSafe(shopPath, "", "เปิดตัวช่วยร้านค้าออฟไลน์แล้ว");
         }
-        StartProcessSafe(shopPath, "", "เปิดตัวช่วยร้านค้าออฟไลน์แล้ว");
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            ShowError(ex.Message);
+        }
     }
 
     private void LaunchRegister()
     {
-        var regPath = Path.Combine(_baseDir, _config.RegisterExe);
-        if (!File.Exists(regPath))
+        try
         {
-            ShowError($"ไม่พบโปรแกรมสมัครสมาชิก: {_config.RegisterExe}");
-            return;
+            var regPath = ClientIntegrity.ResolveSafeLaunchExecutable(_baseDir, _config.RegisterExe, nameof(_config.RegisterExe));
+            if (!File.Exists(regPath))
+            {
+                ShowError($"ไม่พบโปรแกรมสมัครสมาชิก: {_config.RegisterExe}");
+                return;
+            }
+            StartProcessSafe(regPath, "", "เปิดหน้าต่างสมัครสมาชิกแล้ว");
         }
-        StartProcessSafe(regPath, "", "เปิดหน้าต่างสมัครสมาชิกแล้ว");
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            ShowError(ex.Message);
+        }
     }
 
     private void OpenMemberPortal()
@@ -630,7 +653,7 @@ internal sealed class MainForm : Form
         _lblFooterStatus.Text = "กำลังตรวจสอบความสมบูรณ์ของไฟล์เกม...";
         try
         {
-            var result = await Task.Run(() => ClientIntegrity.VerifyLocalClient(_baseDir, _config));
+            var result = await Task.Run(() => ClientIntegrity.VerifyLocalClient(_baseDir, _config, _verifiedManifestHashes));
             if (IsDisposed) return;
 
             _progressBar.Value = result.Passed ? 100 : 25;
@@ -678,6 +701,11 @@ internal sealed class MainForm : Form
             var res = await ClientIntegrity.ApplyPatchWithProgressAsync(_baseDir, _config, progress);
             if (IsDisposed) return;
 
+            _lastPatchFailed = false;
+            if (res.VerifiedFileHashes is not null)
+            {
+                _verifiedManifestHashes = res.VerifiedFileHashes;
+            }
             _progressBar.Value = 100;
             _lblFooterStatus.ForeColor = TextCyan;
             _lblFooterStatus.Text = res.Summary;
@@ -687,6 +715,7 @@ internal sealed class MainForm : Form
                 MessageBox.Show(this, "อัปเดตตัวเปิดเกมเวอร์ชันใหม่เรียบร้อยแล้ว กำลังเริ่มเปิดใหม่อัตโนมัติ", _config.ServerName, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 if (!string.IsNullOrWhiteSpace(Environment.ProcessPath))
                 {
+                    ClientIntegrity.EnsureNotReparsePoint(Environment.ProcessPath, Path.GetFileName(Environment.ProcessPath));
                     Process.Start(new ProcessStartInfo { FileName = Environment.ProcessPath, WorkingDirectory = _baseDir, UseShellExecute = false });
                 }
                 Close();
@@ -700,6 +729,7 @@ internal sealed class MainForm : Form
         }
         catch (Exception ex)
         {
+            _lastPatchFailed = true;
             if (!IsDisposed)
             {
                 _progressBar.Value = 25;
@@ -729,6 +759,8 @@ internal sealed class MainForm : Form
     {
         try
         {
+            ClientIntegrity.EnsureNotReparsePoint(_baseDir, _baseDir);
+            ClientIntegrity.EnsureNotReparsePoint(exePath, Path.GetFileName(exePath));
             Process.Start(new ProcessStartInfo
             {
                 FileName = exePath,

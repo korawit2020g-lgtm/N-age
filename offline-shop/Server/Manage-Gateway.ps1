@@ -4,6 +4,7 @@ param(
  [string]$WebRoot='C:\N-age\Nage9-Player-Registration-v1\Server',
  [string]$GameRoot='C:\N-age\Nage9-WS2019-SQL2014\Nage9-WS2019-SQL2014\server-template',
  [ValidateRange(1,65535)][int]$Port=8444,
+ [string]$CompanionConfigPath='',
  [switch]$PlanOnly
 )
 $ErrorActionPreference='Stop'
@@ -16,6 +17,34 @@ if($taskRoot -match '["\r\n]'){throw 'Unsupported package path.'}
 $taskBinary='"'+$taskExe+'" --config "'+$taskSettingsPath+'"'
 $taskSvc=Get-CimInstance Win32_Service -Filter "Name='Nage9OfflineShop'" -ErrorAction Stop
 if($taskSvc -and ([string]$taskSvc.PathName -ine $taskBinary -or [string]$taskSvc.StartName -ine $taskAccount)){throw 'An existing Nage9OfflineShop service belongs to another path/account. Use that existing folder; nothing was replaced.'}
+function New-GatewayTunnelAuthToken {
+ $taskBytes=New-Object byte[] 32
+ $taskRng=[Security.Cryptography.RandomNumberGenerator]::Create()
+ try{$taskRng.GetBytes($taskBytes)}finally{$taskRng.Dispose()}
+ [Convert]::ToBase64String($taskBytes).TrimEnd('=').Replace('+','-').Replace('/','_')
+}
+function Export-CompanionConfig {
+ param(
+  [Parameter(Mandatory=$true)][string]$Path,
+  [Parameter(Mandatory=$true)][string]$GatewayUrl,
+  [Parameter(Mandatory=$true)][string]$CertificateSha256,
+  [Parameter(Mandatory=$true)][string]$TunnelAuthToken
+ )
+ $taskOut=[ordered]@{
+  GatewayUrl=$GatewayUrl
+  CertificateSha256=$CertificateSha256
+  LocalPort=17001
+  TunnelAuthToken=$TunnelAuthToken
+ }
+ if(Test-Path -LiteralPath $Path -PathType Leaf){
+  $taskExisting=Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
+  if($taskExisting.PSObject.Properties['GameSha256'] -and -not [string]::IsNullOrWhiteSpace([string]$taskExisting.GameSha256)){$taskOut['GameSha256']=[string]$taskExisting.GameSha256}
+  if($taskExisting.PSObject.Properties['Ijl11Sha256'] -and -not [string]::IsNullOrWhiteSpace([string]$taskExisting.Ijl11Sha256)){$taskOut['Ijl11Sha256']=[string]$taskExisting.Ijl11Sha256}
+ }
+ $taskDir=Split-Path -Parent $Path
+ if($taskDir -and -not (Test-Path -LiteralPath $taskDir)){[void](New-Item -ItemType Directory -Path $taskDir -Force)}
+ $taskOut | ConvertTo-Json | Set-Content -LiteralPath $Path -Encoding UTF8
+}
 function Get-GatewayServiceSid {
  # Per-service virtual account SID (same algorithm as `sc.exe showsid`). It is
  # deterministic, so ACLs can be granted BEFORE the service exists.
@@ -80,8 +109,20 @@ if($Mode -eq 'Setup'){
  $taskCert=Get-Item -LiteralPath ('Cert:\LocalMachine\My\'+$taskWeb.CertificateThumbprint)
  if(-not $taskCert.HasPrivateKey -or $taskCert.NotBefore -gt (Get-Date) -or $taskCert.NotAfter -le (Get-Date)){throw 'A currently valid server certificate/private key is required.'}
  $taskListener=Get-PlayerListener $GameRoot
- $taskConfig=[ordered]@{ListenUrl=('https://0.0.0.0:'+$Port);LocalMachineThumbprint=[string]$taskWeb.CertificateThumbprint;UpstreamHost=$taskListener.Host;UpstreamPort=$taskListener.Port;MaxSessions=200;MaxSessionsPerAddress=8;FirstMessageTimeoutSeconds=30;MaxServerPayloadBytes=65535;MaxClientMessageBytes=65536;ConnectTimeoutSeconds=5;Testing=$false}
- if($PlanOnly){[pscustomobject]@{Mode=$Mode;Service=$taskService;Binary=$taskBinary;Upstream=$taskListener;ListenUrl=$taskConfig.ListenUrl;SqlChanges=$false;GameConfigChanges=$false;EnginePlaytested=$false}|ConvertTo-Json -Depth 5;return}
+ $taskTunnelToken=''
+ if(Test-Path -LiteralPath $taskSettingsPath -PathType Leaf){
+  try{
+   $taskExistingSettings=Get-Content -LiteralPath $taskSettingsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+   if($taskExistingSettings.PSObject.Properties['TunnelAuthToken'] -and -not [string]::IsNullOrWhiteSpace([string]$taskExistingSettings.TunnelAuthToken)){
+    $taskTunnelToken=[string]$taskExistingSettings.TunnelAuthToken
+   }
+  }catch{}
+ }
+ if([string]::IsNullOrWhiteSpace($taskTunnelToken)){$taskTunnelToken=New-GatewayTunnelAuthToken}
+ $taskCertSha=[Security.Cryptography.SHA256]::Create()
+ try{$taskCertSha256=([BitConverter]::ToString($taskCertSha.ComputeHash($taskCert.RawData))).Replace('-','').ToLowerInvariant()}finally{$taskCertSha.Dispose()}
+ $taskConfig=[ordered]@{ListenUrl=('https://0.0.0.0:'+$Port);LocalMachineThumbprint=[string]$taskWeb.CertificateThumbprint;TunnelAuthToken=$taskTunnelToken;UpstreamHost=$taskListener.Host;UpstreamPort=$taskListener.Port;MaxSessions=200;MaxConnectionsPerIp=16;MaxSessionsPerAddress=8;MaxRetainedSessionsPerAddress=4;MaxTotalSessionsPerAddress=6;MaxRetainedDurationHours=48;WriteTimeoutSeconds=10;AttachedIdleTimeoutSeconds=300;MaxAttachedHours=24;MaxClientBytesPerSecond=65536;MaxClientFramesPerSecond=80;FirstMessageTimeoutSeconds=30;MaxServerPayloadBytes=65535;MaxClientMessageBytes=65536;ConnectTimeoutSeconds=5;Testing=$false}
+ if($PlanOnly){[pscustomobject]@{Mode=$Mode;Service=$taskService;Binary=$taskBinary;Upstream=$taskListener;ListenUrl=$taskConfig.ListenUrl;TunnelAuthTokenConfigured=$true;SqlChanges=$false;GameConfigChanges=$false;EnginePlaytested=$false}|ConvertTo-Json -Depth 5;return}
 }elseif($PlanOnly){[pscustomobject]@{Mode=$Mode;Service=$taskService;Binary=$taskBinary;SqlChanges=$false;GameConfigChanges=$false}|ConvertTo-Json;return}
 if($Mode -in @('Setup','Start','Stop')){
  $taskPrincipal=New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
@@ -118,10 +159,22 @@ switch($Mode){
   }
   if(Test-Path -LiteralPath $taskSettingsPath){$taskBackup=Join-Path $taskRoot ('settings.before-'+(Get-Date -Format 'yyyyMMdd-HHmmss')+'-'+[guid]::NewGuid().ToString('N').Substring(0,6)+'.json');Copy-Item -LiteralPath $taskSettingsPath -Destination $taskBackup}
   $taskConfig | ConvertTo-Json | Set-Content -LiteralPath $taskSettingsPath -Encoding UTF8
+  & icacls.exe $taskSettingsPath /inheritance:r /grant 'SYSTEM:(F)' /grant 'Administrators:(F)' /grant ($taskAccount+':(R)') | Out-Null
+  if($LASTEXITCODE){throw 'Gateway settings.json permission failed'}
+  $taskExportTarget=if(-not [string]::IsNullOrWhiteSpace($CompanionConfigPath)){$CompanionConfigPath}else{Join-Path $taskRoot 'Nage9-Offline-Shop.json'}
+  $taskPublicHost=$taskListener.Host
+  if($taskListener.Host -in @('127.0.0.1','::1')){
+   if($taskWeb.PSObject.Properties['PublicHost'] -and -not [string]::IsNullOrWhiteSpace([string]$taskWeb.PublicHost)){$taskPublicHost=[string]$taskWeb.PublicHost}
+   elseif($taskWeb.PSObject.Properties['PublicOrigin'] -and -not [string]::IsNullOrWhiteSpace([string]$taskWeb.PublicOrigin)){
+    $taskWebUri=$null
+    if([Uri]::TryCreate([string]$taskWeb.PublicOrigin,[UriKind]::Absolute,[ref]$taskWebUri) -and -not [string]::IsNullOrWhiteSpace($taskWebUri.Host)){$taskPublicHost=$taskWebUri.Host}
+   }
+  }
+  Export-CompanionConfig -Path $taskExportTarget -GatewayUrl ('https://'+$taskPublicHost+':'+$Port) -CertificateSha256 $taskCertSha256 -TunnelAuthToken $taskTunnelToken
   $taskRule='Nage9-OfflineShop-'+$Port
   # A port change must not leave the previous inbound port open.
   foreach($taskOld in @(Get-NetFirewallRule -Name 'Nage9-OfflineShop-*' -ErrorAction SilentlyContinue)){if($taskOld.Name -ne $taskRule){Remove-NetFirewallRule -Name $taskOld.Name}}
-  if(-not(Get-NetFirewallRule -Name $taskRule -ErrorAction SilentlyContinue)){New-NetFirewallRule -Name $taskRule -DisplayName ('Nage9 Offline Shop TEST HTTPS '+$Port) -Direction Inbound -Action Allow -Protocol TCP -LocalPort $Port -Profile Any | Out-Null}
+  if(-not(Get-NetFirewallRule -Name $taskRule -ErrorAction SilentlyContinue)){New-NetFirewallRule -Name $taskRule -DisplayName ('Nage9 Offline Shop TEST HTTPS '+$Port) -Direction Inbound -Action Allow -Protocol TCP -LocalPort $Port -Program $taskExe -Profile Any | Out-Null}
   if(-not[Diagnostics.EventLog]::SourceExists('NageOfflineShopGateway')){New-EventLog -LogName Application -Source 'NageOfflineShopGateway'}
   Write-Output 'Gateway configured with Manual startup. Start it explicitly for the isolated player test. No SQL/game config was changed.'
  }
@@ -130,7 +183,7 @@ switch($Mode){
  'Console'{if($taskSvc -and $taskSvc.State -eq 'Running'){throw 'The Gateway service already runs. Do not start a second instance.'};& $taskExe --config $taskSettingsPath}
  'Check'{
   if($taskSvc){$taskSvc | Select-Object Name,State,StartName,ProcessId,PathName | Format-List}else{Write-Output 'Gateway is not installed.'}
-  if(Test-Path -LiteralPath $taskSettingsPath){$taskSaved=Get-Content -LiteralPath $taskSettingsPath -Raw | ConvertFrom-Json;$taskSaved | Select-Object ListenUrl,UpstreamHost,UpstreamPort,MaxSessions,Testing | Format-List}
+  if(Test-Path -LiteralPath $taskSettingsPath){$taskSaved=Get-Content -LiteralPath $taskSettingsPath -Raw | ConvertFrom-Json;$taskSaved | Select-Object ListenUrl,UpstreamHost,UpstreamPort,MaxSessions,MaxConnectionsPerIp,MaxTotalSessionsPerAddress,Testing,@{Name='TunnelAuthTokenConfigured';Expression={-not [string]::IsNullOrWhiteSpace([string]$_.TunnelAuthToken)}} | Format-List}
   Write-Output 'A listening process is not proof of a successful offline sale. Complete the separate two-account test.'
  }
 }

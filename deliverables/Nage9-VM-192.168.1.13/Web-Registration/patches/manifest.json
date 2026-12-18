@@ -1,49 +1,50 @@
 {
-    "version":  "2026.12.17.2356",
-    "generatedUtc":  "2026-12-17T16:56:32Z",
-    "notes":  "v2.4.1: Open native Mileage Gift Box (0x2A3B) directly from Shop for instant 100% native item pickup into Inventory",
+    "version":  "2026.12.18.1101",
+    "generatedUtc":  "2026-12-18T04:01:29.4635810Z",
+    "fileCount":  7,
+    "totalBytes":  349931272,
     "files":  [
                   {
                       "path":  "chatact.msg",
-                      "size":  1734,
                       "sha256":  "38a345dd5de846d03cf8eb956ea5b7bea02e73cf50b168b1aa477cb52da904f7",
-                      "url":  "/patches/files/chatact.msg"
+                      "size":  1734,
+                      "url":  "/patch/files/chatact.msg"
                   },
                   {
                       "path":  "ijl11.dll",
-                      "size":  488448,
-                      "sha256":  "89c27d838a533cf0f363947d34883238af0d778e7d6c4ddaab7c716726ef3354",
-                      "url":  "/patches/files/ijl11.dll"
+                      "sha256":  "908cb60b9d839294dc70fca6873172acf4406e7b8b278ece28fb391b88646d45",
+                      "size":  527872,
+                      "url":  "/patch/files/ijl11.dll"
                   },
                   {
                       "path":  "ijl11_orig.dll",
-                      "size":  180224,
                       "sha256":  "5a0b1c4e5d91fd67a1ad23e5ce869899b79a7282cb6e5533dc5c074eb59306ec",
-                      "url":  "/patches/files/ijl11_orig.dll"
+                      "size":  180224,
+                      "url":  "/patch/files/ijl11_orig.dll"
                   },
                   {
                       "path":  "MSGFILE.msg",
-                      "size":  75814,
                       "sha256":  "716a5aa4b6b48664c650537a5ae3890d25ecb342c392ddc6b2531f517ad14e23",
-                      "url":  "/patches/files/MSGFILE.msg"
+                      "size":  75814,
+                      "url":  "/patch/files/MSGFILE.msg"
                   },
                   {
                       "path":  "Nage9-Launcher.exe",
-                      "size":  116869292,
-                      "sha256":  "e9dcf3f73712e7f8e0126e8e0bb9381bcb69854353340f4425154b3dbe494e84",
-                      "url":  "/patches/files/Nage9-Launcher.exe"
+                      "sha256":  "aec266cfd2cc767251711601738acc9dbfacc123ea1f69f98da2bf578beb03b4",
+                      "size":  116885676,
+                      "url":  "/patch/files/Nage9-Launcher.exe"
                   },
                   {
                       "path":  "Nage9-Offline-Shop.exe",
-                      "size":  116156612,
-                      "sha256":  "481994e4558fb4f82ff019a4c2dd0cee5f08cf4956a021d5be0736395ed59cc7",
-                      "url":  "/patches/files/Nage9-Offline-Shop.exe"
+                      "sha256":  "ca9a21535e69386928be2bd71638db35eb5b6597f219f6371d6cf9e3bf9713e5",
+                      "size":  116160708,
+                      "url":  "/patch/files/Nage9-Offline-Shop.exe"
                   },
                   {
                       "path":  "Nage9-Register.exe",
-                      "size":  116099244,
                       "sha256":  "e732c19683e15040197cd44444b00c4eba60d15abff9f4c6f814467de58f1903",
-                      "url":  "/patches/files/Nage9-Register.exe"
+                      "size":  116099244,
+                      "url":  "/patch/files/Nage9-Register.exe"
                   }
               ]
 }

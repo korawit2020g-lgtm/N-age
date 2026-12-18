@@ -168,7 +168,7 @@ async function renderCharacterSkillsTab(id,seq){
   for(const b of sk.basic){
     const card=el('div',null,'skill-card');
     const info=el('div');info.append(el('strong',b.name),el('div','Lv ปัจจุบัน: '+b.level+' · EXP: '+number(b.exp),'subtle'));
-    const sel=el('select');sel.dataset.basicName=b.name;sel.dataset.origExp=String(b.exp);sel.disabled=ro;
+    const sel=el('select');sel.dataset.basicIndex=String(b.index);sel.dataset.basicName=b.name;sel.dataset.origExp=String(b.exp);sel.disabled=ro;
     let matched=false;
     for(const lvRow of (b.levels||[])){
       const o=el('option','Lv '+lvRow.level+' (EXP '+number(lvRow.exp)+')');
@@ -205,8 +205,8 @@ async function renderCharacterSkillsTab(id,seq){
     try{
       const reason=String(new FormData(f).get('reason')||'').trim();
       const basicExp={},points={},diff=[];
-      f.querySelectorAll('select[data-basic-name]').forEach(sel=>{
-        if(sel.value!==sel.dataset.origExp){basicExp[sel.dataset.basicName]=sel.value;diff.push(['Basic: '+sel.dataset.basicName,sel.dataset.origExp,sel.value]);}
+      f.querySelectorAll('select[data-basic-index]').forEach(sel=>{
+        if(sel.value!==sel.dataset.origExp){basicExp[sel.dataset.basicIndex]=sel.value;diff.push(['Basic: '+sel.dataset.basicName,sel.dataset.origExp,sel.value]);}
       });
       f.querySelectorAll('input[data-sp-input]').forEach(inp=>{
         if(inp.value!==inp.dataset.origPt){points[inp.dataset.spId]=Number(inp.value);diff.push(['Special #'+inp.dataset.spId,inp.dataset.origPt,inp.value]);}
@@ -295,7 +295,7 @@ async function renderCharacterInventoryTab(id,seq){
       const fd=Object.fromEntries(new FormData(gf));
       const itemId=Number(fd.itemId),count=Number(fd.count),dur=fd.durability!==''?Number(fd.durability):null;
       if(!await review('เสกไอเท็มให้ '+inv.name,[['ItemID', '—', itemId],['จำนวน','—',count],['ปลายทาง','—',fd.area]],fd.reason))return;
-      const res=await api('/api/admin/characters/'+id+'/inventory','POST',{operation:'grant',area:fd.area,slot:0,itemId,count,durability:dur,destinationArea:null,destinationSlot:0,editToken:inv.editToken,reason:fd.reason});
+      const res=await api('/api/admin/characters/'+id+'/inventory','POST',{operation:'grant',area:fd.area,slot:-1,itemId,count,durability:dur,destinationArea:null,destinationSlot:0,editToken:inv.editToken,reason:fd.reason});
       await editCharacter(id,'inventory');message(res.message+' (Backup: '+res.backupId+')',true);
     }catch(err){message(err.message);}finally{formBusy(gf,false);if(ro)gsave.disabled=true;}
   });

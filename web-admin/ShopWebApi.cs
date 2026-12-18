@@ -6,6 +6,7 @@ using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Security.Claims;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Antiforgery;
@@ -19,6 +20,10 @@ public static class ShopWebApi
 {
     public const string PlayerScheme = "PlayerCookie";
     const long MaxSlipBytes = 3 * 1024 * 1024; // 3 MB
+    const long MaxSlipsDirectoryBytes = 500L * 1024 * 1024; // 500 MB
+    const int MaxSlipApiResponseBytes = 65536; // 64 KB
+    static readonly Regex SlipFileNameRx = new(@"\Aslip_[0-9A-Za-z_]+\.(png|jpg|webp)\z", RegexOptions.Compiled);
+    static readonly Regex HonorificPrefixRx = new(@"\A(?:(?:นางสาว|นาย|นาง|ด\.ช\.|ด\.ญ\.|MRS\.|MR\.|MS\.)\s*|(?:MISS|MRS|MR|MS)\s+)", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     static readonly HttpClient SlipHttp = new(new SocketsHttpHandler
     {
@@ -118,39 +123,47 @@ public static class ShopWebApi
     static string NormalizeName(string? s)
     {
         if (string.IsNullOrWhiteSpace(s)) return "";
-        return Regex.Replace(s.Trim(), @"\s+", " ");
+        var t = Regex.Replace(s.Trim(), @"\s+", " ");
+        while (true)
+        {
+            var stripped = HonorificPrefixRx.Replace(t, "").TrimStart();
+            if (stripped.Length == t.Length) break;
+            t = stripped;
+        }
+        return Regex.Replace(t.Trim(), @"\s+", " ");
     }
 
     static bool ReceiverAccountMatches(string expectedDigits, string rawAccount)
     {
-        if (expectedDigits.Length < 4 || string.IsNullOrWhiteSpace(rawAccount)) return false;
-        var recDigits = DigitsOnly(rawAccount);
-        if (recDigits.Length < 4) return false;
-        if (string.Equals(recDigits, expectedDigits, StringComparison.Ordinal)) return true;
-        if (expectedDigits.EndsWith(recDigits, StringComparison.Ordinal) || recDigits.EndsWith(expectedDigits, StringComparison.Ordinal)) return true;
-        if (string.Equals(recDigits[^4..], expectedDigits[^4..], StringComparison.Ordinal)) return true;
-
-        // Handle Thai bank masked account strings like xxx-x-x1234-x where trailing digit may also be masked
+        if (expectedDigits.Length < 9 || string.IsNullOrWhiteSpace(rawAccount)) return false;
         var compact = Regex.Replace(rawAccount.Trim(), @"[\s\-]", "");
-        if (compact.Length == expectedDigits.Length)
+        if (compact.Length == 0) return false;
+
+        bool hasMask = compact.IndexOfAny(['x', 'X', '*']) >= 0;
+        if (!hasMask)
         {
-            int matched = 0;
-            for (int i = 0; i < compact.Length; i++)
-            {
-                char ch = compact[i];
-                if (ch is >= '0' and <= '9')
-                {
-                    if (ch != expectedDigits[i]) return false;
-                    matched++;
-                }
-                else if (ch is not ('x' or 'X' or '*'))
-                {
-                    return false;
-                }
-            }
-            if (matched >= 4) return true;
+            var recDigits = DigitsOnly(compact);
+            return recDigits.Length == compact.Length &&
+                   string.Equals(recDigits, expectedDigits, StringComparison.Ordinal);
         }
-        return false;
+
+        // Positional masked match: every unmasked digit must match at the exact index with >= 4 digits visible
+        if (compact.Length != expectedDigits.Length) return false;
+        int matched = 0;
+        for (int i = 0; i < compact.Length; i++)
+        {
+            char ch = compact[i];
+            if (ch is >= '0' and <= '9')
+            {
+                if (ch != expectedDigits[i]) return false;
+                matched++;
+            }
+            else if (ch is not ('x' or 'X' or '*'))
+            {
+                return false;
+            }
+        }
+        return matched >= 4;
     }
 
     static bool ReceiverNameMatches(string expectedName, string rawName)
@@ -159,9 +172,69 @@ public static class ShopWebApi
         var rec = NormalizeName(rawName);
         if (exp.Length < 2 || rec.Length < 2) return false;
         if (string.Equals(exp, rec, StringComparison.OrdinalIgnoreCase)) return true;
-        var shorter = exp.Length <= rec.Length ? exp : rec;
-        var longer = exp.Length <= rec.Length ? rec : exp;
-        return shorter.Length >= 4 && longer.Contains(shorter, StringComparison.OrdinalIgnoreCase);
+
+        var expTokens = Regex.Split(exp, @"[\s,./()\-]+")
+            .Where(t => t.Length >= 3)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (expTokens.Count < 2) return false;
+
+        var recTokens = Regex.Split(rec, @"[\s,./()\-]+")
+            .Where(t => t.Length >= 3)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        int matchedDistinct = 0;
+        foreach (var tok in expTokens)
+        {
+            if (recTokens.Contains(tok))
+            {
+                matchedDistinct++;
+                if (matchedDistinct >= 2) return true;
+            }
+        }
+        return false;
+    }
+
+    static async Task<string?> ReadBodyCappedAsync(HttpContent content, int maxBytes)
+    {
+        if (content.Headers.ContentLength is long cl && cl > maxBytes)
+            return null;
+        using var stream = await content.ReadAsStreamAsync();
+        using var ms = new MemoryStream(Math.Min(maxBytes, 8192));
+        var buf = new byte[4096];
+        int total = 0;
+        while (true)
+        {
+            int n = await stream.ReadAsync(buf, 0, Math.Min(buf.Length, maxBytes - total + 1));
+            if (n == 0) break;
+            total += n;
+            if (total > maxBytes) return null;
+            ms.Write(buf, 0, n);
+        }
+        return Encoding.UTF8.GetString(ms.ToArray());
+    }
+
+    static long GetDirectorySizeBytes(string dir)
+    {
+        if (!Directory.Exists(dir)) return 0;
+        long total = 0;
+        foreach (var fi in new DirectoryInfo(dir).EnumerateFiles("*", SearchOption.TopDirectoryOnly))
+        {
+            try { total += fi.Length; } catch { }
+        }
+        return total;
+    }
+
+    static void TryDeleteSlipFile(string slipsDir, string? fileName)
+    {
+        if (string.IsNullOrEmpty(fileName) || !SlipFileNameRx.IsMatch(fileName)) return;
+        try
+        {
+            var root = Path.GetFullPath(slipsDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var full = Path.GetFullPath(Path.Combine(slipsDir, fileName));
+            if (full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && File.Exists(full))
+                File.Delete(full);
+        }
+        catch { }
     }
 
     static void CollectString(JsonElement parent, string prop, List<string> target)
@@ -287,6 +360,11 @@ public static class ShopWebApi
         if (mode == "manual" || string.IsNullOrWhiteSpace(endpoint) || string.IsNullOrWhiteSpace(apiKey))
             return (false, null, null);
 
+        var expectedDigits = DigitsOnly(settings.TryGetValue("PromptPayNumber", out var ppn) ? ppn?.ToString() : null);
+        var expectedName = NormalizeName(settings.TryGetValue("PromptPayName", out var ppName) ? ppName?.ToString() : null);
+        if (expectedDigits.Length < 9 || expectedName.Length < 2)
+            return (false, null, "ยังไม่ได้ตั้งค่าบัญชีรับโอนให้ครบถ้วน — ส่งให้แอดมินตรวจ");
+
         try
         {
             await Db.ValidateSlipVerifyEndpointAsync(endpoint, requireDnsResolution: true);
@@ -315,9 +393,10 @@ public static class ShopWebApi
                 form.Add(new StringContent(expectedBaht.ToString(CultureInfo.InvariantCulture)), "expectedAmount");
             }
 
-            using var resp = await SlipHttp.SendAsync(req);
+            using var resp = await SlipHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead);
             if (!resp.IsSuccessStatusCode) return (false, null, $"API ตรวจสลิป ({mode}) ตอบสถานะ {(int)resp.StatusCode} — ส่งให้แอดมินตรวจแทน");
-            var body = await resp.Content.ReadAsStringAsync();
+            var body = await ReadBodyCappedAsync(resp.Content, MaxSlipApiResponseBytes);
+            if (body == null) return (false, null, "ข้อมูลตอบกลับจาก API ตรวจสลิปมีขนาดใหญ่เกินกำหนด — ส่งให้แอดมินตรวจ");
             using var doc = JsonDocument.Parse(body);
             var root = doc.RootElement;
 
@@ -339,16 +418,27 @@ public static class ShopWebApi
             if (slipUtc < nowUtc.AddHours(-72) || slipUtc > nowUtc.AddHours(24))
                 return (false, transRef, "วันที่สลิปเกิน 72 ชั่วโมงหรือไม่ถูกต้อง — ส่งให้แอดมินตรวจ");
 
-            var expectedDigits = DigitsOnly(settings.TryGetValue("PromptPayNumber", out var ppn) ? ppn?.ToString() : null);
-            var expectedName = NormalizeName(settings.TryGetValue("PromptPayName", out var ppName) ? ppName?.ToString() : null);
-            bool hasExpectedReceiver = expectedDigits.Length >= 4 || expectedName.Length >= 2;
-            if (hasExpectedReceiver)
+            var (recAccounts, recNames) = ExtractReceiverDetails(data);
+            bool hasRecAcc = recAccounts.Count > 0;
+            bool hasRecName = recNames.Count > 0;
+            if (!hasRecAcc && !hasRecName)
+                return (false, transRef, "ไม่พบข้อมูลบัญชีหรือชื่อผู้รับในสลิปจาก API — ส่งให้แอดมินตรวจ");
+
+            bool accountOk = hasRecAcc && recAccounts.Any(a => ReceiverAccountMatches(expectedDigits, a));
+            bool nameOk = hasRecName && recNames.Any(n => ReceiverNameMatches(expectedName, n));
+            if (hasRecAcc && hasRecName)
             {
-                var (recAccounts, recNames) = ExtractReceiverDetails(data);
-                bool accountOk = expectedDigits.Length >= 4 && recAccounts.Any(a => ReceiverAccountMatches(expectedDigits, a));
-                bool nameOk = expectedName.Length >= 2 && recNames.Any(n => ReceiverNameMatches(expectedName, n));
-                if (!accountOk && !nameOk)
+                if (!accountOk || !nameOk)
                     return (false, transRef, "บัญชีหรือชื่อผู้รับในสลิปไม่ตรงกับบัญชีรับโอนของร้าน — ส่งให้แอดมินตรวจ");
+            }
+            else if (hasRecAcc)
+            {
+                if (!accountOk)
+                    return (false, transRef, "บัญชีผู้รับในสลิปไม่ตรงกับบัญชีรับโอนของร้าน — ส่งให้แอดมินตรวจ");
+            }
+            else if (!nameOk)
+            {
+                return (false, transRef, "ชื่อผู้รับในสลิปไม่ตรงกับบัญชีรับโอนของร้าน — ส่งให้แอดมินตรวจ");
             }
 
             decimal actualAmount = 0;
@@ -377,7 +467,7 @@ public static class ShopWebApi
 
         string IssueShopToken(int propId, string loginId, string stamp)
         {
-            long exp = DateTimeOffset.UtcNow.AddHours(12).ToUnixTimeSeconds();
+            long exp = DateTimeOffset.UtcNow.AddHours(4).ToUnixTimeSeconds();
             var json = JsonSerializer.Serialize(new { p = propId, l = loginId, s = stamp, e = exp });
             return tokenProtector.Protect(json);
         }
@@ -397,9 +487,10 @@ public static class ShopWebApi
                 long exp = root.GetProperty("e").GetInt64();
                 if (exp < DateTimeOffset.UtcNow.ToUnixTimeSeconds() || string.IsNullOrWhiteSpace(loginId) || string.IsNullOrWhiteSpace(stamp))
                     throw new ApiError(401, "เซสชันร้านค้าหมดอายุ กรุณาเข้าสู่ระบบใหม่");
-                var liveStamp = await db.GetPlayerSessionStamp(propId);
-                if (string.IsNullOrEmpty(liveStamp) || !string.Equals(liveStamp, stamp, StringComparison.Ordinal))
-                    throw new ApiError(401, "เซสชันร้านค้าถูกยกเลิก กรุณาเข้าสู่ระบบใหม่");
+                var liveStamp = await db.GetActivePlayerSessionStamp(propId);
+                if (string.IsNullOrEmpty(liveStamp) ||
+                    !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(liveStamp), Encoding.UTF8.GetBytes(stamp)))
+                    throw new ApiError(401, "เซสชันร้านค้าถูกยกเลิกหรือบัญชีถูกระงับ กรุณาเข้าสู่ระบบใหม่");
                 return (propId, loginId);
             }
             catch (ApiError) { throw; }
@@ -417,6 +508,13 @@ public static class ShopWebApi
             var state = await db.GetInGameShopPlayerState(propId, loginId);
             return Results.Ok(new { token, state, message = "เข้าสู่ระบบร้านค้าแล้ว" });
         }).RequireRateLimiting("login");
+
+        app.MapPost("/api/ingame-shop/logout", async (HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            await db.RotatePlayerSessionStamp(propId, loginId);
+            return Results.Ok(new { message = "ออกจากระบบร้านค้าแล้ว" });
+        }).RequireRateLimiting("read");
 
         app.MapGet("/api/ingame-shop/me", async (HttpContext c) =>
         {
@@ -470,7 +568,7 @@ public static class ShopWebApi
             await ResolvePlayerPrincipal(c);
             c.Response.Headers.CacheControl = "no-store";
             return Results.Ok(new { token = af.GetAndStoreTokens(c).RequestToken });
-        });
+        }).RequireRateLimiting("read");
 
         app.MapPost("/api/member/login", async (MemberLoginRequest r, HttpContext c) =>
         {
@@ -493,19 +591,19 @@ public static class ShopWebApi
             await db.RotatePlayerSessionStamp(memId, login);
             await c.SignOutAsync(PlayerScheme);
             return Results.Ok(new { message = "ออกจากระบบสมาชิกแล้ว" });
-        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser()).AddEndpointFilter(PlayerCsrf);
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser()).AddEndpointFilter(PlayerCsrf).RequireRateLimiting("read");
 
         app.MapGet("/api/member/me", (HttpContext c) =>
         {
             var (id, login) = CurrentPlayer(c);
             return Results.Ok(new { propId = id, loginId = login });
-        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser());
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser()).RequireRateLimiting("read");
 
         app.MapGet("/api/member/dashboard", async (HttpContext c) =>
         {
             var (id, login) = CurrentPlayer(c);
             return Results.Ok(await db.GetMemberDashboard(id, login));
-        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser());
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser()).RequireRateLimiting("dashboard");
 
         // Top-up with Slip Image Upload (multipart/form-data up to 3 MB)
         app.MapPost("/api/member/topup", async (HttpContext c) =>
@@ -544,6 +642,8 @@ public static class ShopWebApi
             var safeFileName = $"slip_{stamp}_{memId}_{sha[..10]}_{uniq}{ext}";
 
             Directory.CreateDirectory(storage.SlipsDirectory);
+            if (GetDirectorySizeBytes(storage.SlipsDirectory) + bytes.Length > MaxSlipsDirectoryBytes)
+                throw new ApiError(503, "พื้นที่จัดเก็บสลิปเต็มชั่วคราว กรุณาติดต่อผู้ดูแลระบบ");
             var fullSlipPath = Path.Combine(storage.SlipsDirectory, safeFileName);
             await File.WriteAllBytesAsync(fullSlipPath, bytes);
 
@@ -607,12 +707,15 @@ public static class ShopWebApi
             var actor = WebApi.Current(c);
             if (r.Approve && !string.Equals(actor.Role, "owner", StringComparison.Ordinal))
                 throw new ApiError(403, "เฉพาะ owner เท่านั้นที่สามารถอนุมัติรายการเติมเงินได้");
-            return Results.Ok(await db.ReviewTopupOrder(orderId, r, actor));
+            var res = await db.ReviewTopupOrder(orderId, r, actor);
+            if (!r.Approve && !string.IsNullOrEmpty(res.RejectedSlipFileName))
+                TryDeleteSlipFile(storage.SlipsDirectory, res.RejectedSlipFileName);
+            return Results.Ok(new { orderId = res.OrderId, status = res.Status, balanceAfter = res.BalanceAfter });
         }).RequireAuthorization(p => p.RequireRole("owner", "editor")).AddEndpointFilter(WebApi.Csrf).RequireRateLimiting("write");
 
         app.MapGet("/api/admin/shop/slips/{fileName}", (string fileName) =>
         {
-            if (string.IsNullOrEmpty(fileName) || !Regex.IsMatch(fileName, @"\Aslip_[0-9A-Za-z_]+\.(png|jpg|webp)\z"))
+            if (string.IsNullOrEmpty(fileName) || !SlipFileNameRx.IsMatch(fileName))
                 throw new ApiError(400, "ชื่อไฟล์สลิปไม่ถูกต้อง");
             var full = Path.Combine(storage.SlipsDirectory, fileName);
             if (!File.Exists(full)) throw new ApiError(404, "ไม่พบไฟล์สลิป");

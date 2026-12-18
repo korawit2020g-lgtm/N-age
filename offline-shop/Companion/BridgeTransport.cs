@@ -79,7 +79,16 @@ internal static class RetainedSessionClient
     }
     internal static Uri Origin(CompanionConfig config, Uri? isolatedTestOrigin = null)
     {
-        if (isolatedTestOrigin is null) return config.GatewayUri();
+        var configured = config.GatewayUri();
+        if (isolatedTestOrigin is null)
+        {
+            bool isIpLiteral = configured.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6 ||
+                               IPAddress.TryParse(configured.DnsSafeHost, out _);
+            if (isIpLiteral && string.IsNullOrEmpty(config.CertificateSha256) &&
+                Environment.GetEnvironmentVariable("NAGE_OFFLINE_SHOP_TEST_MODE") != "1")
+                throw new CompanionException("การเชื่อมต่อ Gateway ผ่าน IP โดยตรงต้องระบุ CertificateSha256 ใน Nage9-Offline-Shop.json");
+            return configured;
+        }
         if (Environment.GetEnvironmentVariable("NAGE_OFFLINE_SHOP_TEST_MODE") != "1" ||
             isolatedTestOrigin.Scheme != "http" || !isolatedTestOrigin.IsLoopback ||
             isolatedTestOrigin.AbsolutePath != "/" || isolatedTestOrigin.UserInfo != "" || isolatedTestOrigin.Query != "" || isolatedTestOrigin.Fragment != "")
@@ -321,6 +330,8 @@ internal sealed class BridgeTransport : IBridgeTransport
             var ws = new ClientWebSocket(); socket = ws;
             ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
             ws.Options.KeepAliveTimeout = TimeSpan.FromSeconds(60);
+            if (!string.IsNullOrEmpty(config.TunnelAuthToken))
+                ws.Options.SetRequestHeader("X-Gateway-Token", config.TunnelAuthToken);
             var wsHandler = new SocketsHttpHandler
             {
                 AllowAutoRedirect = false,

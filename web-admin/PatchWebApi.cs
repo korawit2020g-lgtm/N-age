@@ -5,6 +5,7 @@ namespace NageWeb;
 public sealed record PatchStorage(string PatchesDirectory)
 {
     public string ManifestPath => Path.Combine(PatchesDirectory, "manifest.json");
+    public string ManifestSigPath => Path.Combine(PatchesDirectory, "manifest.sig");
     public string FilesDirectory => Path.Combine(PatchesDirectory, "files");
 }
 
@@ -28,7 +29,19 @@ public static class PatchWebApi
             c.Response.ContentType = "application/json; charset=utf-8";
             await c.Response.SendFileAsync(storage.ManifestPath);
             return Results.Empty;
-        });
+        }).RequireRateLimiting("patch");
+
+        app.MapGet("/patch/manifest.sig", async (HttpContext c) =>
+        {
+            c.Response.Headers.CacheControl = "no-store, no-cache";
+            if (IsReparsePoint(storage.PatchesDirectory) || IsReparsePoint(storage.ManifestSigPath))
+                return Results.BadRequest(new { error = "เส้นทางไฟล์ลายเซ็นแพตช์ไม่ถูกต้อง" });
+            if (!File.Exists(storage.ManifestSigPath))
+                return Results.NotFound(new { error = "ไม่พบไฟล์ลายเซ็นแพตช์" });
+            c.Response.ContentType = "text/plain; charset=utf-8";
+            await c.Response.SendFileAsync(storage.ManifestSigPath);
+            return Results.Empty;
+        }).RequireRateLimiting("patch");
 
         app.MapGet("/patch/files/{**relPath}", (string relPath, HttpContext c) =>
         {
@@ -37,7 +50,7 @@ public static class PatchWebApi
             if (!File.Exists(fullPath)) return Results.NotFound(new { error = "ไม่พบไฟล์แพตช์" });
             c.Response.Headers.CacheControl = "no-cache";
             return Results.File(fullPath, "application/octet-stream", enableRangeProcessing: true);
-        });
+        }).RequireRateLimiting("patch_dl");
     }
 
     static bool IsReparsePoint(string path)

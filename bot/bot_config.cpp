@@ -166,7 +166,8 @@ void BotConfig::Load(const std::string& charName) {
     antiKsEnabled          = ReadIniInt(path, "Safety", "AntiKs", 1) != 0;
     pvpAlertEnabled        = ReadIniInt(path, "Safety", "PvpAlert", 1) != 0;
     pvpStopOnSuddenDmg     = ReadIniInt(path, "Safety", "PvpStopOnDmg", 0) != 0;
-    blockWarMap            = ReadIniInt(path, "Safety", "BlockWarMap", 1) != 0;
+    // Hard-enforced server policy: Union Battle war-map block cannot be disabled via .ini tampering
+    blockWarMap            = true;
 
     hudOffsetX    = ReadIniInt(path, "UI", "HudOffsetX", -1);
     hudOffsetY    = ReadIniInt(path, "UI", "HudOffsetY", -1);
@@ -261,7 +262,7 @@ void BotConfig::Save(const std::string& charName) const {
     WriteIniInt(path, "Safety", "AntiKs", antiKsEnabled ? 1 : 0);
     WriteIniInt(path, "Safety", "PvpAlert", pvpAlertEnabled ? 1 : 0);
     WriteIniInt(path, "Safety", "PvpStopOnDmg", pvpStopOnSuddenDmg ? 1 : 0);
-    WriteIniInt(path, "Safety", "BlockWarMap", blockWarMap ? 1 : 0);
+    WriteIniInt(path, "Safety", "BlockWarMap", 1);
 
     WriteIniInt(path, "UI", "HudOffsetX", hudOffsetX);
     WriteIniInt(path, "UI", "HudOffsetY", hudOffsetY);

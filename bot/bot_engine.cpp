@@ -7,7 +7,11 @@
 namespace nage {
 
 namespace {
-constexpr int UNION_BATTLE_MAP_ID = 17; // 0-indexed Map 18 (UnionBattle1)
+constexpr int UNION_BATTLE_MAP_ID = 17; // 0-indexed Map 18 (UnionBattle1.map; mapId 18 is twall4.map)
+
+bool IsWarMap(int mapId) {
+    return mapId == UNION_BATTLE_MAP_ID;
+}
 
 float Dist2D(float x1, float z1, float x2, float z2) {
     float dx = x2 - x1;
@@ -147,6 +151,14 @@ void BotEngine::Start() {
     if (ps.dead) {
         stats.running = false;
         stats.statusText = L"ตัวละครตายอยู่";
+        return;
+    }
+    if (IsWarMap(ps.mapId)) {
+        config.blockWarMap = true;
+        stats.running = false;
+        stats.warMapLocked = true;
+        stats.statusText = L"ห้ามใช้บอทในแผนที่สงคราม (Union Battle)";
+        BotLog("WAR-MAP GUARD: Blocked BotEngine::Start() on map=%d", ps.mapId);
         return;
     }
 
@@ -711,7 +723,9 @@ void BotEngine::TickOnMainThread() {
     stats.durability = ReadDurabilityStatus();
     auto party = ReadPartyMembers();
     stats.partyCount = static_cast<int>(party.size());
-    stats.warMapLocked = (config.blockWarMap && ps.mapId == UNION_BATTLE_MAP_ID);
+    // Hard-enforce War Map block regardless of .ini tampering
+    config.blockWarMap = true;
+    stats.warMapLocked = IsWarMap(ps.mapId);
     auto nearbyPlayers = ScanNearbyPlayers(ps.x, ps.z, 90.0f);
     stats.nearbyPlayers = static_cast<int>(nearbyPlayers.size());
 
@@ -725,6 +739,13 @@ void BotEngine::TickOnMainThread() {
         auto mons = ScanMonsters(ps.x, ps.z, ps.x, ps.z, config.anchorRadius);
         stats.nearbyMonsters = static_cast<int>(mons.size());
         prevHp_ = ps.hp;
+        return;
+    }
+
+    // Hard-enforce stopping all bot actions on Union Battle / War Map
+    if (stats.warMapLocked) {
+        BotLog("WAR-MAP GUARD: Stopping active bot on map=%d", ps.mapId);
+        Stop(L"หยุดอัตโนมัติ (ห้ามใช้บอทในแผนที่สงคราม Union Battle)");
         return;
     }
 

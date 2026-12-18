@@ -1,5 +1,6 @@
 {
   "GatewayUrl": "https://140.99.98.145:8444",
   "CertificateSha256": "",
+  "TunnelAuthToken": "",
   "LocalPort": 17001
 }

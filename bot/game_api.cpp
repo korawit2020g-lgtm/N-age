@@ -968,12 +968,17 @@ constexpr DWORD MIN_USE_ITEM_INTERVAL_MS = 150;
 using FnSendUseByte = void(__cdecl*)(uint8_t);
 
 uint8_t* CreateSixByteTrampoline(uintptr_t targetVa, const uint8_t orig6[6]) {
-    uint8_t* stub = static_cast<uint8_t*>(VirtualAlloc(nullptr, 16, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+    uint8_t* stub = static_cast<uint8_t*>(VirtualAlloc(nullptr, 16, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
     if (!stub) return nullptr;
     std::memcpy(stub, orig6, 6);
     stub[6] = 0xE9; // JMP back to targetVa + 6
     int32_t relBack = static_cast<int32_t>((targetVa + 6) - (reinterpret_cast<uintptr_t>(stub) + 11));
     std::memcpy(stub + 7, &relBack, sizeof(relBack));
+    DWORD oldProt = 0;
+    if (!VirtualProtect(stub, 16, PAGE_EXECUTE_READ, &oldProt)) {
+        VirtualFree(stub, 0, MEM_RELEASE);
+        return nullptr;
+    }
     FlushInstructionCache(GetCurrentProcess(), stub, 16);
     return stub;
 }

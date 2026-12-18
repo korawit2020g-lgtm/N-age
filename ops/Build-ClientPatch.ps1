@@ -12,7 +12,9 @@
 [CmdletBinding()]
 param(
     [string]$WebRoot = (Split-Path -Parent $PSScriptRoot),
-    [string]$PublicOrigin = ''
+    [string]$PublicOrigin = '',
+    [string]$SigningKeyPath = '',
+    [switch]$GenerateSigningKey
 )
 
 Set-StrictMode -Version Latest
@@ -63,10 +65,10 @@ foreach ($ext in @(
 
 $allowedExactFiles = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 foreach ($name in @(
-    'N-Age-Play.exe', 'Nage.exe',
-    'Nage9-Launcher.exe', 'Nage9-Launcher.json',
-    'Nage9-Register.exe', 'Nage9-Register.json',
-    'Nage9-Offline-Shop.exe', 'Nage9-Offline-Shop.json',
+    'N-Age-Play.exe', 'N-Age-Play.normal-192.exe', 'Nage.exe',
+    'Nage9-Launcher.exe',
+    'Nage9-Register.exe',
+    'Nage9-Offline-Shop.exe',
     'ijl11.dll', 'ijl11_orig.dll',
     'Wrongword.txt'
 )) { [void]$allowedExactFiles.Add($name) }
@@ -80,6 +82,7 @@ foreach ($ext in @(
 $blockedFileNames = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
 foreach ($name in @(
     'settings.json', 'GMToolConfig.json', 'nage.ini', 'NAge.opt',
+    'Nage9-Launcher.json', 'Nage9-Register.json', 'Nage9-Offline-Shop.json',
     'DeviceInfo.txt', 'verification.txt', 'update.txt'
 )) { [void]$blockedFileNames.Add($name) }
 
@@ -215,6 +218,44 @@ try {
 } finally {
     if (Test-Path -LiteralPath $tempManifest) {
         Remove-Item -LiteralPath $tempManifest -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# Optional ECDSA P-256 signing (writes patches\manifest.sig using private key stored outside webroot)
+$defaultKeyPath = Join-Path (Join-Path $WebRoot 'data') 'patch-signing-key.cng'
+if ([string]::IsNullOrWhiteSpace($SigningKeyPath) -and (Test-Path -LiteralPath $defaultKeyPath)) {
+    $SigningKeyPath = $defaultKeyPath
+}
+if ($GenerateSigningKey -and [string]::IsNullOrWhiteSpace($SigningKeyPath)) {
+    $SigningKeyPath = $defaultKeyPath
+}
+if (-not [string]::IsNullOrWhiteSpace($SigningKeyPath)) {
+    $keyDir = Split-Path -Parent $SigningKeyPath
+    if (-not (Test-Path -LiteralPath $keyDir)) { New-Item -ItemType Directory -Force -Path $keyDir | Out-Null }
+    $ecdsa = $null
+    try {
+        if (-not (Test-Path -LiteralPath $SigningKeyPath)) {
+            if (-not $GenerateSigningKey) { throw "Signing key not found: $SigningKeyPath (pass -GenerateSigningKey to create one)" }
+            $ecdsa = [System.Security.Cryptography.ECDsa]::Create([System.Security.Cryptography.ECCurve]::NamedCurves.nistP256)
+            $privB64 = [Convert]::ToBase64String($ecdsa.ExportECPrivateKey())
+            $pubB64  = [Convert]::ToBase64String($ecdsa.ExportSubjectPublicKeyInfo())
+            [IO.File]::WriteAllText($SigningKeyPath, $privB64, $utf8NoBom)
+            [IO.File]::WriteAllText(($SigningKeyPath + '.pub'), $pubB64, $utf8NoBom)
+            Write-Output "[CREATED] ECDSA P-256 signing key: $SigningKeyPath"
+            Write-Output "[PUBKEY]  Set PatchSigningPublicKey in Nage9-Launcher.json to: $pubB64"
+        } else {
+            $ecdsa = [System.Security.Cryptography.ECDsa]::Create()
+            $privBytes = [Convert]::FromBase64String((Get-Content -LiteralPath $SigningKeyPath -Raw).Trim())
+            $bytesRead = 0
+            $ecdsa.ImportECPrivateKey($privBytes, [ref]$bytesRead)
+        }
+        $manifestBytes = [IO.File]::ReadAllBytes($manifestPath)
+        $sigBytes = $ecdsa.SignData($manifestBytes, [System.Security.Cryptography.HashAlgorithmName]::SHA256)
+        $sigPath = Join-Path $patchesDir 'manifest.sig'
+        [IO.File]::WriteAllText($sigPath, [Convert]::ToBase64String($sigBytes), $utf8NoBom)
+        Write-Output "[SIGNED]   Manifest signature written: $sigPath"
+    } finally {
+        if ($ecdsa) { $ecdsa.Dispose() }
     }
 }
 

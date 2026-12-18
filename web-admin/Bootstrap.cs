@@ -1,4 +1,6 @@
 using System.Data;
+using System.Net;
+using System.Security.Authentication;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -43,7 +45,28 @@ public static class Bootstrap
         }
         var bld=WebApplication.CreateBuilder(new WebApplicationOptions{Args=[],ContentRootPath=root,WebRootPath=Path.Combine(root,"wwwroot")});
         bld.Host.UseWindowsService(o=>o.ServiceName="Nage9WebAdmin");bld.WebHost.UseUrls(s.ListenUrl);
-        bld.WebHost.ConfigureKestrel(k=>{k.Limits.MaxRequestBodySize=32768;k.Limits.RequestHeadersTimeout=TimeSpan.FromSeconds(15);if(s.ListenUrl.StartsWith("https:",StringComparison.OrdinalIgnoreCase)){using var store=new X509Store(StoreName.My,s.CertificateStoreName=="CurrentUser"?StoreLocation.CurrentUser:StoreLocation.LocalMachine);store.Open(OpenFlags.ReadOnly);var found=store.Certificates.Find(X509FindType.FindByThumbprint,s.CertificateThumbprint,false);if(found.Count!=1||!found[0].HasPrivateKey||found[0].NotAfter<=DateTime.Now)throw new Exception("HTTPS certificate/private key missing or expired. Run setup on the server.");var cert=found[0];k.ConfigureHttpsDefaults(h=>h.ServerCertificate=cert);}});
+        bld.WebHost.ConfigureKestrel(k =>
+        {
+            k.Limits.MaxRequestBodySize = 32768;
+            k.Limits.MaxConcurrentConnections = 256;
+            k.Limits.MaxConcurrentUpgradedConnections = 64;
+            k.Limits.KeepAliveTimeout = TimeSpan.FromSeconds(25);
+            k.Limits.RequestHeadersTimeout = TimeSpan.FromSeconds(10);
+            if (s.ListenUrl.StartsWith("https:", StringComparison.OrdinalIgnoreCase))
+            {
+                using var store = new X509Store(StoreName.My, s.CertificateStoreName == "CurrentUser" ? StoreLocation.CurrentUser : StoreLocation.LocalMachine);
+                store.Open(OpenFlags.ReadOnly);
+                var found = store.Certificates.Find(X509FindType.FindByThumbprint, s.CertificateThumbprint, false);
+                if (found.Count != 1 || !found[0].HasPrivateKey || found[0].NotAfter <= DateTime.Now)
+                    throw new Exception("HTTPS certificate/private key missing or expired. Run setup on the server.");
+                var cert = found[0];
+                k.ConfigureHttpsDefaults(h =>
+                {
+                    h.ServerCertificate = cert;
+                    h.SslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13;
+                });
+            }
+        });
         bld.Services.AddSingleton(s);bld.Services.AddSingleton(db);bld.Services.AddSingleton(hasher);
         var dataRoot=Path.Combine(Path.GetDirectoryName(path)!,"data");
         var keys=Path.Combine(dataRoot,"keys");Directory.CreateDirectory(keys);
@@ -51,7 +74,7 @@ public static class Bootstrap
         bld.Services.AddSingleton(new ShopStorage(slips));
         var patches=Path.Combine(Path.GetDirectoryName(path)!,"patches");Directory.CreateDirectory(Path.Combine(patches,"files"));
         bld.Services.AddSingleton(new PatchStorage(patches));
-        bld.Services.AddSingleton(new ItemIconService(Path.Combine(root,"wwwroot","assets","item-sheets")));
+        bld.Services.AddSingleton(_ => new ItemIconService(Path.Combine(root,"wwwroot","assets","item-sheets")));
         bld.Services.AddDataProtection().SetApplicationName("Nage9WebAdmin").PersistKeysToFileSystem(new DirectoryInfo(keys)).ProtectKeysWithDpapi(true);
         bool useSecureCookies=s.ListenUrl.StartsWith("https://",StringComparison.OrdinalIgnoreCase)||s.PublicOrigin.StartsWith("https://",StringComparison.OrdinalIgnoreCase);
         var cookieSecure=useSecureCookies?CookieSecurePolicy.Always:CookieSecurePolicy.SameAsRequest;
@@ -76,7 +99,7 @@ public static class Bootstrap
                     c.RejectPrincipal();await c.HttpContext.SignOutAsync(ShopWebApi.PlayerScheme);return;
                 }
                 var claimStamp=c.Principal?.FindFirstValue("stamp");
-                var dbStamp=await db.GetPlayerSessionStamp(id);
+                var dbStamp=await db.GetActivePlayerSessionStamp(id);
                 if(string.IsNullOrEmpty(claimStamp)||string.IsNullOrEmpty(dbStamp)||
                    !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(dbStamp),Encoding.UTF8.GetBytes(claimStamp)))
                 {
@@ -85,16 +108,103 @@ public static class Bootstrap
             };
         });
         bld.Services.AddAuthorization();bld.Services.AddRateLimiter(o=>{o.RejectionStatusCode=429;
-            o.AddPolicy("register",c=>RateLimitPartition.GetFixedWindowLimiter(c.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new FixedWindowRateLimiterOptions{PermitLimit=5,Window=TimeSpan.FromMinutes(15),QueueLimit=0}));
-            o.AddPolicy("login",c=>RateLimitPartition.GetFixedWindowLimiter(c.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new FixedWindowRateLimiterOptions{PermitLimit=10,Window=TimeSpan.FromMinutes(15),QueueLimit=0}));
-            o.AddPolicy("topup",c=>RateLimitPartition.GetFixedWindowLimiter(c.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new FixedWindowRateLimiterOptions{PermitLimit=5,Window=TimeSpan.FromMinutes(10),QueueLimit=0}));
-            o.AddPolicy("deliver",c=>RateLimitPartition.GetFixedWindowLimiter(c.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new FixedWindowRateLimiterOptions{PermitLimit=10,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));
-            o.AddPolicy("read",c=>RateLimitPartition.GetFixedWindowLimiter(c.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new FixedWindowRateLimiterOptions{PermitLimit=120,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));
-            o.AddPolicy("write",c=>RateLimitPartition.GetFixedWindowLimiter(c.User.FindFirstValue(ClaimTypes.NameIdentifier)??c.Connection.RemoteIpAddress?.ToString()??"unknown",_=>new FixedWindowRateLimiterOptions{PermitLimit=60,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));});
+            o.AddPolicy("register",c=>RateLimitPartition.GetFixedWindowLimiter(RemoteIpKey(c),_=>new FixedWindowRateLimiterOptions{PermitLimit=5,Window=TimeSpan.FromMinutes(15),QueueLimit=0}));
+            o.AddPolicy("login",c=>RateLimitPartition.GetFixedWindowLimiter(RemoteIpKey(c),_=>new FixedWindowRateLimiterOptions{PermitLimit=10,Window=TimeSpan.FromMinutes(15),QueueLimit=0}));
+            o.AddPolicy("topup",c=>RateLimitPartition.GetFixedWindowLimiter(RemoteIpKey(c),_=>new FixedWindowRateLimiterOptions{PermitLimit=5,Window=TimeSpan.FromMinutes(10),QueueLimit=0}));
+            o.AddPolicy("deliver",c=>RateLimitPartition.GetFixedWindowLimiter(RemoteIpKey(c),_=>new FixedWindowRateLimiterOptions{PermitLimit=10,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));
+            o.AddPolicy("dashboard",c=>RateLimitPartition.GetFixedWindowLimiter(RemoteIpKey(c)+":"+(c.User.FindFirstValue(ClaimTypes.NameIdentifier)??"anon"),_=>new FixedWindowRateLimiterOptions{PermitLimit=30,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));
+            o.AddPolicy("patch",c=>RateLimitPartition.GetFixedWindowLimiter(RemoteIpKey(c),_=>new FixedWindowRateLimiterOptions{PermitLimit=60,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));
+            o.AddConcurrencyLimiter("patch_dl",opt=>{opt.PermitLimit=12;opt.QueueLimit=4;opt.QueueProcessingOrder=QueueProcessingOrder.OldestFirst;});
+            o.AddPolicy("read",c=>RateLimitPartition.GetFixedWindowLimiter(RemoteIpKey(c),_=>new FixedWindowRateLimiterOptions{PermitLimit=120,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));
+            o.AddPolicy("write",c=>RateLimitPartition.GetFixedWindowLimiter(c.User.FindFirstValue(ClaimTypes.NameIdentifier)??RemoteIpKey(c),_=>new FixedWindowRateLimiterOptions{PermitLimit=60,Window=TimeSpan.FromMinutes(1),QueueLimit=0}));});
         var app=bld.Build();
         db.SetDataProtector(app.Services.GetRequiredService<IDataProtectionProvider>().CreateProtector("Nage9WebAdmin.ShopSettings.SlipVerifyApiKey.v1"));
         app.Use(async(c,next)=>{c.Response.Headers["X-Content-Type-Options"]="nosniff";c.Response.Headers["Referrer-Policy"]="same-origin";c.Response.Headers["Content-Security-Policy"]="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'";c.Response.Headers["X-Frame-Options"]="DENY";if(c.Request.IsHttps)c.Response.Headers["Strict-Transport-Security"]="max-age=86400";if(c.Request.Path.StartsWithSegments("/api")||c.Request.Path.StartsWithSegments("/admin"))c.Response.Headers.CacheControl="no-store";
             try{await next();}catch(ApiError e){c.Response.StatusCode=e.Status;await c.Response.WriteAsJsonAsync(new{error=e.Message,requestId=c.TraceIdentifier});}catch(AntiforgeryValidationException){c.Response.StatusCode=400;await c.Response.WriteAsJsonAsync(new{error="แบบฟอร์มหมดอายุ กรุณาโหลดหน้าใหม่",code="csrf",requestId=c.TraceIdentifier});}catch(BadHttpRequestException e){c.Response.StatusCode=e.StatusCode;await c.Response.WriteAsJsonAsync(new{error="รูปแบบข้อมูลไม่ถูกต้อง",requestId=c.TraceIdentifier});}catch(Exception e){app.Logger.LogError("Request {Id} failed: {Type}",c.TraceIdentifier,e.GetType().Name);c.Response.StatusCode=503;await c.Response.WriteAsJsonAsync(new{error=s.Testing?e.Message:"เชื่อมข้อมูลไม่สำเร็จ กรุณาติดต่อผู้ดูแลพร้อมหมายเลขรายการ",requestId=c.TraceIdentifier});}});
+        app.Use(async (c, next) =>
+        {
+            var p = c.Request.Path;
+            bool isAdminPath = p.StartsWithSegments("/admin", StringComparison.OrdinalIgnoreCase)
+                            || p.StartsWithSegments("/api/admin", StringComparison.OrdinalIgnoreCase)
+                            || p.StartsWithSegments("/login", StringComparison.OrdinalIgnoreCase);
+            if (isAdminPath && !IsAdminIpAllowed(c.Connection.RemoteIpAddress, s.AdminAllowedIps, s.Testing))
+            {
+                c.Response.StatusCode = 403;
+                if (p.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase))
+                {
+                    await c.Response.WriteAsJsonAsync(new { error = "หน้าผู้ดูแลระบบอนุญาตเฉพาะเครือข่ายที่กำหนดเท่านั้น", requestId = c.TraceIdentifier });
+                }
+                else
+                {
+                    c.Response.ContentType = "text/plain; charset=utf-8";
+                    await c.Response.WriteAsync("หน้าผู้ดูแลระบบอนุญาตเฉพาะเครือข่ายที่กำหนดเท่านั้น");
+                }
+                return;
+            }
+            await next();
+        });
         app.UseStaticFiles();app.UseAuthentication();app.UseAuthorization();app.UseRateLimiter();return app;
+    }
+
+    static string RemoteIpKey(HttpContext c)
+    {
+        var ip = c.Connection.RemoteIpAddress;
+        if (ip == null) return "unknown";
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        return ip.ToString();
+    }
+
+    public static bool IsAdminIpAllowed(IPAddress? remoteIp, IReadOnlyList<string>? allowedEntries, bool testing)
+    {
+        if (remoteIp == null) return false;
+        if (remoteIp.IsIPv4MappedToIPv6) remoteIp = remoteIp.MapToIPv4();
+        if (testing && (remoteIp.Equals(IPAddress.Loopback) || remoteIp.Equals(IPAddress.IPv6Loopback)))
+            return true;
+        if (allowedEntries == null || allowedEntries.Count == 0) return false;
+
+        foreach (var raw in allowedEntries)
+        {
+            var entry = (raw ?? "").Trim();
+            if (entry.Length == 0) continue;
+            if (entry == "*") return true;
+
+            int slash = entry.IndexOf('/');
+            if (slash < 0)
+            {
+                if (IPAddress.TryParse(entry, out var single))
+                {
+                    if (single.IsIPv4MappedToIPv6) single = single.MapToIPv4();
+                    if (remoteIp.Equals(single)) return true;
+                }
+                continue;
+            }
+
+            var ipPart = entry[..slash].Trim();
+            var prefixPart = entry[(slash + 1)..].Trim();
+            if (!IPAddress.TryParse(ipPart, out var netIp) || !int.TryParse(prefixPart, out int prefixLen))
+                continue;
+            if (netIp.IsIPv4MappedToIPv6) netIp = netIp.MapToIPv4();
+            if (netIp.AddressFamily != remoteIp.AddressFamily) continue;
+
+            var netBytes = netIp.GetAddressBytes();
+            var remBytes = remoteIp.GetAddressBytes();
+            int maxBits = netBytes.Length * 8;
+            if (prefixLen < 0 || prefixLen > maxBits) continue;
+
+            int fullBytes = prefixLen / 8;
+            int remBits = prefixLen % 8;
+            bool match = true;
+            for (int i = 0; i < fullBytes; i++)
+            {
+                if (netBytes[i] != remBytes[i]) { match = false; break; }
+            }
+            if (match && remBits > 0)
+            {
+                int mask = (0xFF << (8 - remBits)) & 0xFF;
+                if ((netBytes[fullBytes] & mask) != (remBytes[fullBytes] & mask)) match = false;
+            }
+            if (match) return true;
+        }
+        return false;
     }
 }

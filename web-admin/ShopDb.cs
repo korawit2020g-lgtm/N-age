@@ -15,6 +15,7 @@ public sealed record ShopStorage(string SlipsDirectory);
 public sealed record BundleItem(int ItemId, int Count, string? Label);
 public sealed record MemberLoginRequest(string Login, string Password);
 public sealed record TopupReviewRequest(bool Approve, string Reason);
+public sealed record TopupReviewResult(string OrderId, string Status, int? BalanceAfter, string? RejectedSlipFileName);
 public sealed record DeliverInboxRequest(int CharPropId);
 public sealed record BuyMallRequest(int Quantity = 1);
 public sealed record InGameShopBuyRequest(int MallId, int Quantity = 1);
@@ -194,111 +195,138 @@ public sealed partial class Db
         string loginTrim = login.Trim();
         if (loginTrim.Length > 15 || password.Length > 15)
             throw new ApiError(401, "ชื่อบัญชีหรือรหัสผ่านไม่ถูกต้อง");
-        string authKey = loginTrim.ToLowerInvariant();
 
         using var c = await Open();
-
-        // Check per-account lockout state in NageWebAdmin
-        bool locked = false;
-        using (var lq = Cmd(c, $"SELECT CASE WHEN LockedUntilUtc IS NOT NULL AND LockedUntilUtc > SYSUTCDATETIME() THEN 1 ELSE 0 END FROM {W}PlayerAuthState WHERE MemberId=@key", null, P("@key", authKey, SqlDbType.NVarChar, 32)))
-        {
-            var lockObj = await lq.ExecuteScalarAsync();
-            locked = lockObj != null && lockObj != DBNull.Value && Convert.ToInt32(lockObj) == 1;
-        }
-
-        using var q = Cmd(c, $"SELECT TOP 2 propid,id_loginid,id_passwd,sta_num FROM {M}chr_log_info WHERE id_loginid=@login", null, P("@login", loginTrim, SqlDbType.VarChar, 16));
-        var rows = await Rows(q);
-
-        bool match = false;
-        if (!locked && rows.Count == 1)
-        {
-            var actualPw = (rows[0]["id_passwd"]?.ToString() ?? "").TrimEnd();
-            var aBytes = Encoding.UTF8.GetBytes(actualPw);
-            var bBytes = Encoding.UTF8.GetBytes(password);
-            match = aBytes.Length == bBytes.Length && CryptographicOperations.FixedTimeEquals(aBytes, bBytes);
-        }
-        else
-        {
-            var dummy = Encoding.UTF8.GetBytes("dummy-compare-pw");
-            var bBytes = Encoding.UTF8.GetBytes(password);
-            _ = dummy.Length == bBytes.Length && CryptographicOperations.FixedTimeEquals(dummy, bBytes);
-        }
-
-        if (!match)
-        {
-            if (!locked)
-            {
-                await RecordPlayerLoginFailure(c, authKey);
-            }
-            throw new ApiError(401, "ชื่อบัญชีหรือรหัสผ่านไม่ถูกต้อง หรือบัญชีถูกพักการเข้าสู่ระบบชั่วคราว");
-        }
-
-        int propId = Convert.ToInt32(rows[0]["propid"]);
-        string loginId = (rows[0]["id_loginid"]?.ToString() ?? loginTrim).TrimEnd();
-
-        await EnsureWallet(c, null, propId, loginId);
-        string stamp = await EnsurePlayerSessionStamp(c, propId, loginId.ToLowerInvariant());
-        return (propId, loginId, stamp);
-    }
-
-    async Task RecordPlayerLoginFailure(SqlConnection c, string authKey)
-    {
         using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        bool committed = false;
         try
         {
-            using var upd = Cmd(c,
-                $"UPDATE {W}PlayerAuthState SET " +
-                "FailedAttempts=CASE WHEN LockedUntilUtc IS NOT NULL AND LockedUntilUtc<=SYSUTCDATETIME() THEN 1 ELSE FailedAttempts+1 END," +
-                "LockedUntilUtc=CASE WHEN (CASE WHEN LockedUntilUtc IS NOT NULL AND LockedUntilUtc<=SYSUTCDATETIME() THEN 1 ELSE FailedAttempts+1 END)>=5 THEN DATEADD(minute,15,SYSUTCDATETIME()) ELSE NULL END " +
-                "WHERE MemberId=@key AND (LockedUntilUtc IS NULL OR LockedUntilUtc<=SYSUTCDATETIME())",
-                tx, P("@key", authKey, SqlDbType.NVarChar, 32));
-            if (await upd.ExecuteNonQueryAsync() == 0)
+            using var q = Cmd(c,
+                $"SELECT TOP 2 propid,id_loginid,id_passwd,sta_num,id_eday,CASE WHEN id_eday IS NOT NULL AND id_eday < GETDATE() THEN 1 ELSE 0 END AS is_expired FROM {M}chr_log_info WHERE id_loginid=@login",
+                tx, P("@login", loginTrim, SqlDbType.VarChar, 16));
+            var rows = await Rows(q);
+            bool accountExists = rows.Count == 1;
+            string authKey = accountExists
+                ? (rows[0]["id_loginid"]?.ToString() ?? loginTrim).TrimEnd().ToLowerInvariant()
+                : loginTrim.ToLowerInvariant();
+
+            // Check per-account lockout state ONLY for existing accounts inside the Serializable tx
+            bool locked = false;
+            if (accountExists)
             {
-                using var chk = Cmd(c, $"SELECT COUNT(*) FROM {W}PlayerAuthState WITH(UPDLOCK,HOLDLOCK) WHERE MemberId=@key", tx, P("@key", authKey, SqlDbType.NVarChar, 32));
-                if (Convert.ToInt32(await chk.ExecuteScalarAsync()) == 0)
+                using var lq = Cmd(c,
+                    $"SELECT CASE WHEN LockedUntilUtc IS NOT NULL AND LockedUntilUtc > SYSUTCDATETIME() THEN 1 ELSE 0 END FROM {W}PlayerAuthState WITH(UPDLOCK,HOLDLOCK) WHERE MemberId=@key",
+                    tx, P("@key", authKey, SqlDbType.NVarChar, 32));
+                var lockObj = await lq.ExecuteScalarAsync();
+                locked = lockObj != null && lockObj != DBNull.Value && Convert.ToInt32(lockObj) == 1;
+            }
+
+            bool match = false;
+            if (accountExists && !locked)
+            {
+                var actualPw = (rows[0]["id_passwd"]?.ToString() ?? "").TrimEnd();
+                var aBytes = Encoding.UTF8.GetBytes(actualPw);
+                var bBytes = Encoding.UTF8.GetBytes(password);
+                match = aBytes.Length == bBytes.Length && CryptographicOperations.FixedTimeEquals(aBytes, bBytes);
+            }
+            else
+            {
+                var dummy = Encoding.UTF8.GetBytes("dummy-compare-pw");
+                var bBytes = Encoding.UTF8.GetBytes(password);
+                _ = dummy.Length == bBytes.Length && CryptographicOperations.FixedTimeEquals(dummy, bBytes);
+            }
+
+            if (!match)
+            {
+                if (accountExists && !locked)
                 {
-                    using var ins = Cmd(c, $"INSERT {W}PlayerAuthState(MemberId,FailedAttempts,LockedUntilUtc,SessionStamp) VALUES(@key,1,NULL,N'')", tx, P("@key", authKey, SqlDbType.NVarChar, 32));
-                    await ins.ExecuteNonQueryAsync();
+                    await RecordPlayerLoginFailureInternal(c, tx, authKey);
+                    tx.Commit();
+                    committed = true;
                 }
+                throw new ApiError(401, "ชื่อบัญชีหรือรหัสผ่านไม่ถูกต้อง หรือบัญชีถูกพักการเข้าสู่ระบบชั่วคราว");
             }
+
+            // Validate account standing (sta_num must be 0 or 1; id_eday must not be expired)
+            int staNum = rows[0]["sta_num"] == null ? -1 : Convert.ToInt32(rows[0]["sta_num"]);
+            bool isExpired = Convert.ToInt32(rows[0]["is_expired"]) == 1 ||
+                             (rows[0]["id_eday"] is DateTime eday && eday < DateTime.Now);
+            if ((staNum != 0 && staNum != 1) || isExpired)
+                throw new ApiError(403, "บัญชีหมดอายุหรือถูกระงับการใช้งาน");
+
+            int propId = Convert.ToInt32(rows[0]["propid"]);
+            string loginId = (rows[0]["id_loginid"]?.ToString() ?? loginTrim).TrimEnd();
+
+            await EnsureWallet(c, tx, propId, loginId);
+            string stamp = await EnsurePlayerSessionStampInternal(c, tx, propId, authKey);
             tx.Commit();
+            committed = true;
+            return (propId, loginId, stamp);
         }
-        catch { try { tx.Rollback(); } catch { } }
+        catch
+        {
+            if (!committed) { try { tx.Rollback(); } catch { } }
+            throw;
+        }
     }
 
-    async Task<string> EnsurePlayerSessionStamp(SqlConnection c, int memberPropId, string authKey)
+    async Task RecordPlayerLoginFailureInternal(SqlConnection c, SqlTransaction tx, string authKey)
     {
-        using var tx = c.BeginTransaction(IsolationLevel.Serializable);
-        try
+        using var upd = Cmd(c,
+            $"UPDATE {W}PlayerAuthState SET " +
+            "FailedAttempts=CASE WHEN LockedUntilUtc IS NOT NULL AND LockedUntilUtc<=SYSUTCDATETIME() THEN 1 ELSE FailedAttempts+1 END," +
+            "LockedUntilUtc=CASE WHEN (CASE WHEN LockedUntilUtc IS NOT NULL AND LockedUntilUtc<=SYSUTCDATETIME() THEN 1 ELSE FailedAttempts+1 END)>=5 THEN DATEADD(minute,15,SYSUTCDATETIME()) ELSE NULL END " +
+            "WHERE MemberId=@key AND (LockedUntilUtc IS NULL OR LockedUntilUtc<=SYSUTCDATETIME())",
+            tx, P("@key", authKey, SqlDbType.NVarChar, 32));
+        if (await upd.ExecuteNonQueryAsync() == 0)
         {
-            using var q = Cmd(c, $"SELECT SessionStamp FROM {W}PlayerWallets WITH(UPDLOCK,HOLDLOCK) WHERE MemberPropId=@id", tx, P("@id", memberPropId, SqlDbType.Int));
-            var existing = (await q.ExecuteScalarAsync())?.ToString() ?? "";
-            string stamp = string.IsNullOrWhiteSpace(existing) ? Guid.NewGuid().ToString("N") : existing;
-            if (string.IsNullOrWhiteSpace(existing))
+            using var chk = Cmd(c, $"SELECT COUNT(*) FROM {W}PlayerAuthState WITH(UPDLOCK,HOLDLOCK) WHERE MemberId=@key", tx, P("@key", authKey, SqlDbType.NVarChar, 32));
+            if (Convert.ToInt32(await chk.ExecuteScalarAsync()) == 0)
             {
-                using var uw = Cmd(c, $"UPDATE {W}PlayerWallets SET SessionStamp=@stamp,UpdatedUtc=GETUTCDATE() WHERE MemberPropId=@id", tx,
-                    P("@stamp", stamp, SqlDbType.NVarChar, 64), P("@id", memberPropId, SqlDbType.Int));
-                await uw.ExecuteNonQueryAsync();
+                using var ins = Cmd(c, $"INSERT {W}PlayerAuthState(MemberId,FailedAttempts,LockedUntilUtc,SessionStamp) VALUES(@key,1,NULL,N'')", tx, P("@key", authKey, SqlDbType.NVarChar, 32));
+                await ins.ExecuteNonQueryAsync();
             }
-
-            using var ua = Cmd(c, $"UPDATE {W}PlayerAuthState SET FailedAttempts=0,LockedUntilUtc=NULL,SessionStamp=@stamp WHERE MemberId=@key", tx,
-                P("@stamp", stamp, SqlDbType.NVarChar, 64), P("@key", authKey, SqlDbType.NVarChar, 32));
-            if (await ua.ExecuteNonQueryAsync() == 0)
-            {
-                using var ia = Cmd(c, $"INSERT {W}PlayerAuthState(MemberId,FailedAttempts,LockedUntilUtc,SessionStamp) VALUES(@key,0,NULL,@stamp)", tx,
-                    P("@key", authKey, SqlDbType.NVarChar, 32), P("@stamp", stamp, SqlDbType.NVarChar, 64));
-                await ia.ExecuteNonQueryAsync();
-            }
-            tx.Commit();
-            return stamp;
         }
-        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    async Task<string> EnsurePlayerSessionStampInternal(SqlConnection c, SqlTransaction tx, int memberPropId, string authKey)
+    {
+        using var q = Cmd(c, $"SELECT SessionStamp FROM {W}PlayerWallets WITH(UPDLOCK,HOLDLOCK) WHERE MemberPropId=@id", tx, P("@id", memberPropId, SqlDbType.Int));
+        var existing = (await q.ExecuteScalarAsync())?.ToString() ?? "";
+        string stamp = string.IsNullOrWhiteSpace(existing) ? Guid.NewGuid().ToString("N") : existing;
+        if (string.IsNullOrWhiteSpace(existing))
+        {
+            using var uw = Cmd(c, $"UPDATE {W}PlayerWallets SET SessionStamp=@stamp,UpdatedUtc=GETUTCDATE() WHERE MemberPropId=@id", tx,
+                P("@stamp", stamp, SqlDbType.NVarChar, 64), P("@id", memberPropId, SqlDbType.Int));
+            await uw.ExecuteNonQueryAsync();
+        }
+
+        using var ua = Cmd(c, $"UPDATE {W}PlayerAuthState SET FailedAttempts=0,LockedUntilUtc=NULL,SessionStamp=@stamp WHERE MemberId=@key", tx,
+            P("@stamp", stamp, SqlDbType.NVarChar, 64), P("@key", authKey, SqlDbType.NVarChar, 32));
+        if (await ua.ExecuteNonQueryAsync() == 0)
+        {
+            using var ia = Cmd(c, $"INSERT {W}PlayerAuthState(MemberId,FailedAttempts,LockedUntilUtc,SessionStamp) VALUES(@key,0,NULL,@stamp)", tx,
+                P("@key", authKey, SqlDbType.NVarChar, 32), P("@stamp", stamp, SqlDbType.NVarChar, 64));
+            await ia.ExecuteNonQueryAsync();
+        }
+        return stamp;
     }
 
     public async Task<string?> GetPlayerSessionStamp(int memberPropId)
     {
         using var c = await Open();
         using var q = Cmd(c, $"SELECT SessionStamp FROM {W}PlayerWallets WHERE MemberPropId=@id", null, P("@id", memberPropId, SqlDbType.Int));
+        var val = await q.ExecuteScalarAsync();
+        return val == null || val == DBNull.Value ? null : val.ToString();
+    }
+
+    public async Task<string?> GetActivePlayerSessionStamp(int memberPropId)
+    {
+        using var c = await Open();
+        using var q = Cmd(c,
+            $"SELECT w.SessionStamp FROM {W}PlayerWallets w JOIN {M}chr_log_info m ON m.propid=w.MemberPropId " +
+            "WHERE w.MemberPropId=@id AND m.sta_num IN (0,1) AND (m.id_eday IS NULL OR m.id_eday >= GETDATE())",
+            null, P("@id", memberPropId, SqlDbType.Int));
         var val = await q.ExecuteScalarAsync();
         return val == null || val == DBNull.Value ? null : val.ToString();
     }
@@ -584,7 +612,7 @@ public sealed partial class Db
         return balance;
     }
 
-    public async Task<object> ReviewTopupOrder(string orderId, TopupReviewRequest r, Actor actor)
+    public async Task<TopupReviewResult> ReviewTopupOrder(string orderId, TopupReviewRequest r, Actor actor)
     {
         if (r.Approve && !string.Equals(actor.Role, "owner", StringComparison.Ordinal))
             throw new ApiError(403, "เฉพาะ owner เท่านั้นที่สามารถอนุมัติรายการเติมเงินได้");
@@ -593,7 +621,7 @@ public sealed partial class Db
         using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
         try
         {
-            using var q = Cmd(c, $"SELECT OrderId,MemberPropId,LoginId,AmountBaht,PointsAwarded,Status FROM {W}TopupOrders WITH(UPDLOCK,HOLDLOCK) WHERE OrderId=@oid", tx, P("@oid", orderId, SqlDbType.VarChar, 32));
+            using var q = Cmd(c, $"SELECT OrderId,MemberPropId,LoginId,AmountBaht,PointsAwarded,SlipFileName,Status FROM {W}TopupOrders WITH(UPDLOCK,HOLDLOCK) WHERE OrderId=@oid", tx, P("@oid", orderId, SqlDbType.VarChar, 32));
             var rows = await Rows(q);
             if (rows.Count != 1) throw new ApiError(404, "ไม่พบรายการเติมเงิน");
             var row = rows[0];
@@ -603,9 +631,13 @@ public sealed partial class Db
             string loginId = row["LoginId"]!.ToString()!;
             int baht = Convert.ToInt32(row["AmountBaht"]);
             int pts = Convert.ToInt32(row["PointsAwarded"]);
+            string? slipFileName = row["SlipFileName"]?.ToString();
             string nextStatus = r.Approve ? "approved" : "rejected";
 
-            using (var uq = Cmd(c, $"UPDATE {W}TopupOrders SET Status=@st,Note=@note,ReviewedBy=@rev,ReviewedUtc=GETUTCDATE() WHERE OrderId=@oid AND Status='pending'", tx,
+            string updateSql = r.Approve
+                ? $"UPDATE {W}TopupOrders SET Status=@st,Note=@note,ReviewedBy=@rev,ReviewedUtc=GETUTCDATE() WHERE OrderId=@oid AND Status='pending'"
+                : $"UPDATE {W}TopupOrders SET Status=@st,Note=@note,SlipFileName=NULL,ReviewedBy=@rev,ReviewedUtc=GETUTCDATE() WHERE OrderId=@oid AND Status='pending'";
+            using (var uq = Cmd(c, updateSql, tx,
                 P("@st", nextStatus, SqlDbType.VarChar, 20), P("@note", r.Reason.Trim(), SqlDbType.NVarChar, 250),
                 P("@rev", actor.Name, SqlDbType.VarChar, 32), P("@oid", orderId, SqlDbType.VarChar, 32)))
             {
@@ -620,7 +652,7 @@ public sealed partial class Db
 
             await Audit(c, tx, actor, r.Approve ? "topup.approve" : "topup.reject", orderId, r.Reason.Trim(), row, new { status = nextStatus, balanceAfter });
             tx.Commit();
-            return new { orderId, status = nextStatus, balanceAfter };
+            return new TopupReviewResult(orderId, nextStatus, balanceAfter, r.Approve ? null : slipFileName);
         }
         catch { try { tx.Rollback(); } catch { } throw; }
     }
@@ -630,7 +662,7 @@ public sealed partial class Db
         Reason(r.Reason);
         GameLogin(r.LoginId);
         if (r.DeltaPoints == 0 && r.AddTopupBaht == 0) throw new ApiError(400, "ต้องระบุจำนวนพอยต์หรือยอดสะสมที่ต้องการปรับ");
-        if (r.AddTopupBaht < 0 || r.AddTopupBaht > 200000 || Math.Abs(r.DeltaPoints) > 10000000) throw new ApiError(400, "จำนวนปรับยอดอยู่นอกช่วงที่อนุญาต");
+        if (r.AddTopupBaht < 0 || r.AddTopupBaht > 200000 || r.DeltaPoints is < -10000000 or > 10000000) throw new ApiError(400, "จำนวนปรับยอดอยู่นอกช่วงที่อนุญาต");
         using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
         try
         {
@@ -717,6 +749,22 @@ public sealed partial class Db
             var bundle = ParseAndValidateBundle(item["ItemsJson"]!.ToString()!);
             var expanded = bundle.Select(b => new BundleItem(b.ItemId, checked(b.Count * quantity), b.Label)).ToList();
             ValidateBundleList(expanded);
+
+            // Validate expanded bundle won't exceed deliverable limits (max 36 slots / online rows)
+            int totalPlannedSlots = 0;
+            int totalNonStackable = 0;
+            int totalOnlineRows = 0;
+            foreach (var e in expanded)
+            {
+                var def = await ItemDefinition(e.ItemId, c, tx);
+                int max = Math.Clamp(Convert.ToInt32(def["maxcount"]), 1, 255);
+                int stacks = (e.Count + max - 1) / max;
+                totalPlannedSlots += stacks;
+                if (max == 1) totalNonStackable += e.Count;
+                totalOnlineRows += (e.Count == 1 ? 1 : (e.Count > 10 && max >= 2 ? stacks : e.Count));
+            }
+            if (totalNonStackable > 36 || totalPlannedSlots > 36 || totalOnlineRows > 36)
+                throw new ApiError(400, "จำนวนไอเทมรวมเกินขีดจำกัดที่ส่งเข้าตัวละครได้ต่อครั้ง (สูงสุด 36 ช่อง) กรุณาลดจำนวนซื้อต่อรายการ");
 
             string refId = $"MALL-{mallId}-{DateTime.UtcNow:yyyyMMddHHmmss}";
             int balanceAfter = await CreditWalletInternal(c, tx, memberPropId, loginId, -totalCost, 0, "mall_buy", refId, $"ซื้อสินค้า: {title} x{quantity}");
@@ -810,11 +858,6 @@ public sealed partial class Db
         using var tx = c.BeginTransaction(IsolationLevel.Serializable);
         try
         {
-            using (var lk = Cmd(c, "DECLARE @r int;EXEC @r=sys.sp_getapplock @Resource=N'NageWeb.Packed',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=5000;SELECT @r", tx))
-            {
-                if (Convert.ToInt32(await lk.ExecuteScalarAsync()) < 0) throw new ApiError(409, "ระบบกำลังส่งของให้ผู้เล่นอื่นอยู่ กรุณาลองใหม่อีกครั้ง");
-            }
-
             // Re-validate inbox and character ownership inside the serialized transaction
             using var iq = Cmd(c, $"SELECT InboxId,MemberPropId,Title,ItemsJson,Status FROM {W}PlayerInbox WITH(UPDLOCK,HOLDLOCK) WHERE InboxId=@id", tx, P("@id", inboxId, SqlDbType.BigInt));
             var irows = await Rows(iq);
@@ -824,35 +867,23 @@ public sealed partial class Db
             using var own = Cmd(c, $"SELECT COUNT(*) FROM {M}charname_1 WHERE propid=@mid AND charpropid=@cid", tx, P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int));
             if (Convert.ToInt32(await own.ExecuteScalarAsync()) != 1) throw new ApiError(403, "ตัวละครนี้ไม่ได้อยู่ในบัญชีของคุณ");
 
-            // Row/key-scoped online check
-            using var sess = Cmd(c, $"SELECT propid FROM {M}LoginTable WITH(UPDLOCK,HOLDLOCK) WHERE propid=@mid", tx, P("@mid", memberPropId, SqlDbType.Int));
-            var online = await Rows(sess);
-
-            var row = await ReadPacked(charPropId, c, tx);
-            if (row.Used != 1) throw new ApiError(409, "ตัวละครนี้ไม่ได้อยู่ในสถานะใช้งาน");
-
             bool gameRunning = s.GameRunning();
-            bool settledOffline = true;
-            if (gameRunning)
-            {
-                if (online.Count > 0)
-                {
-                    settledOffline = false;
-                }
-                else
-                {
-                    using var settled = Cmd(c, $"SELECT CASE WHEN glogout IS NOT NULL AND (glogin IS NULL OR glogin<=glogout) AND glogout<=DATEADD(second,-30,GETDATE()) THEN 1 ELSE 0 END FROM {G}CharInfo WHERE charPropID=@cid", tx, P("@cid", charPropId, SqlDbType.Int));
-                    settledOffline = Convert.ToInt32(await settled.ExecuteScalarAsync()) == 1;
-                }
-            }
-
             var items = ParseAndValidateBundle(irows[0]["ItemsJson"]!.ToString()!);
             string title = irows[0]["Title"]!.ToString()!;
 
-            // Instant Online Delivery via native N-Age system_server Mileage table ([NageMember].dbo.Item_to_Game)
-            // Used whenever the player is online / not yet offline-settled (or explicitly requested in-game while server is running)
-            if (gameRunning && (!settledOffline || preferOnline) && await HasItemToGameTable(c, tx))
+            // Whenever the game server is live, ALWAYS route through native Mileage table ([NageMember].dbo.Item_to_Game)
+            // and NEVER touch CharInfo.titem_ + proditem with HOLDLOCK/TABLOCKX while the game server is running.
+            if (gameRunning)
             {
+                if (!await HasItemToGameTable(c, tx))
+                    throw new ApiError(409, "เซิร์ฟเวอร์เกมกำลังทำงานและไม่พบตาราง Item_to_Game จึงไม่สามารถส่งของเข้าคลังโดยตรงได้ กรุณาหยุดเซิร์ฟเวอร์เกมก่อน");
+
+                using var cq = Cmd(c, $"SELECT TOP 2 charName, used FROM {G}CharInfo WHERE charPropID=@cid", tx, P("@cid", charPropId, SqlDbType.Int));
+                var crows = await Rows(cq);
+                if (crows.Count != 1) throw new ApiError(404, "ไม่พบตัวละคร");
+                if (Convert.ToInt32(crows[0]["used"]) != 1) throw new ApiError(409, "ตัวละครนี้ไม่ได้อยู่ในสถานะใช้งาน");
+                string charName = (crows[0]["charName"]?.ToString() ?? "").TrimEnd();
+
                 int servGroup = await ResolveMileageServGroup(c, tx);
                 bool hasGiftBox42502 = false;
                 try
@@ -884,17 +915,35 @@ public sealed partial class Db
                             int chunk = Math.Min(left, max);
                             left -= chunk;
                             toInsert.Add((42502, it.ItemId, chunk, true, $"กล่อง {lbl} x{chunk}"));
+                            if (toInsert.Count > 36)
+                                throw new ApiError(409, "สินค้านี้มีจำนวนรวมมากเกินขีดจำกัดการส่งขณะเซิร์ฟเวอร์เปิด (สูงสุด 36 รายการ)");
                         }
                     }
                     else
                     {
                         if (toInsert.Count + it.Count > 36)
-                            throw new ApiError(409, $"สินค้านี้มีจำนวนรวมมากเกินไปสำหรับรับออนไลน์ครั้งเดียว กรุณาออกจากเกม 30 วินาทีแล้วกดส่งเข้าคลังส่วนตัว (Warehouse) แทน");
+                            throw new ApiError(409, "สินค้านี้มีจำนวนรวมมากเกินขีดจำกัดการส่งขณะเซิร์ฟเวอร์เปิด (สูงสุด 36 รายการ)");
                         for (int k = 0; k < it.Count; k++)
                         {
                             toInsert.Add((it.ItemId, 0, 0, it.ItemId is >= 42501 and <= 42507, $"{lbl} x1"));
                         }
                     }
+
+                    if (toInsert.Count > 36)
+                        throw new ApiError(409, "สินค้านี้มีจำนวนรวมมากเกินขีดจำกัดการส่งขณะเซิร์ฟเวอร์เปิด (สูงสุด 36 รายการ)");
+                }
+                if (toInsert.Count == 0 || toInsert.Count > 36)
+                    throw new ApiError(409, "สินค้านี้มีจำนวนรวมมากเกินขีดจำกัดการส่งขณะเซิร์ฟเวอร์เปิด (สูงสุด 36 รายการ)");
+
+                string summaryOnline = "ออนไลน์ทันที: " + string.Join(", ", toInsert.Select(e => e.Label));
+                if (summaryOnline.Length > 390) summaryOnline = summaryOnline[..390] + "...";
+
+                // Mark inbox delivered BEFORE inserting rows into Item_to_Game (same Serializable transaction)
+                using (var mark = Cmd(c, $"UPDATE {W}PlayerInbox SET Status='delivered',TargetCharId=@cid,TargetCharName=@cname,DeliverySummary=@sum,DeliveredUtc=GETUTCDATE() WHERE InboxId=@id AND Status='pending'", tx,
+                    P("@cid", charPropId, SqlDbType.Int), P("@cname", charName, SqlDbType.NVarChar, 32),
+                    P("@sum", summaryOnline, SqlDbType.NVarChar, 400), P("@id", inboxId, SqlDbType.BigInt)))
+                {
+                    if (await mark.ExecuteNonQueryAsync() != 1) throw new ApiError(409, "รายการนี้ถูกส่งไปแล้ว");
                 }
 
                 // Check [NageMember].sys.columns (cross-DB safe; COLUMNPROPERTY returns NULL across databases).
@@ -915,10 +964,9 @@ public sealed partial class Db
                     nextManualIdx = Convert.ToInt32(await mxq.ExecuteScalarAsync());
                 }
 
-                string safeCharName = row.Name.Length <= 16 ? row.Name : row.Name[..16];
+                string safeCharName = charName.Length <= 16 ? charName : charName[..16];
                 string safeLogin = loginId.Length <= 16 ? loginId : loginId[..16];
                 var claimedRows = new List<object>();
-                var onlineDeliveredParts = new List<string>();
 
                 foreach (var entry in toInsert)
                 {
@@ -967,40 +1015,33 @@ public sealed partial class Db
                     }
 
                     claimedRows.Add(new { idx = newIdx, itemId = entry.ItemId, inItemId = entry.InItemId, inItemCnt = entry.InItemCnt, isBox = entry.IsBox });
-                    onlineDeliveredParts.Add(entry.Label);
                 }
 
-                string summaryOnline = "ออนไลน์ทันที: " + string.Join(", ", onlineDeliveredParts);
-                if (summaryOnline.Length > 390) summaryOnline = summaryOnline[..390] + "...";
-
-                using (var mark = Cmd(c, $"UPDATE {W}PlayerInbox SET Status='delivered',TargetCharId=@cid,TargetCharName=@cname,DeliverySummary=@sum,DeliveredUtc=GETUTCDATE() WHERE InboxId=@id AND Status='pending'", tx,
-                    P("@cid", charPropId, SqlDbType.Int), P("@cname", row.Name, SqlDbType.NVarChar, 32),
-                    P("@sum", summaryOnline, SqlDbType.NVarChar, 400), P("@id", inboxId, SqlDbType.BigInt)))
-                {
-                    if (await mark.ExecuteNonQueryAsync() != 1) throw new ApiError(409, "รายการนี้ถูกส่งไปแล้ว");
-                }
-
-                await Audit(c, tx, new Actor(0, ("p:" + loginId)[..Math.Min(32, ("p:" + loginId).Length)], "player", clientIp), "inbox.deliver.online", charPropId.ToString(), $"Inbox #{inboxId} (Online): {title}", null, new { inboxId, charPropId, charName = row.Name, servGroup, count = claimedRows.Count, summary = summaryOnline });
+                await Audit(c, tx, new Actor(0, ("p:" + loginId)[..Math.Min(32, ("p:" + loginId).Length)], "player", clientIp), "inbox.deliver.online", charPropId.ToString(), $"Inbox #{inboxId} (Online): {title}", null, new { inboxId, charPropId, charName, servGroup, count = claimedRows.Count, summary = summaryOnline });
                 tx.Commit();
                 return new
                 {
                     inboxId,
                     charPropId,
-                    charName = row.Name,
+                    charName,
                     deliveryMode = "online_instant",
                     servGroup,
                     claimedRows,
                     summary = summaryOnline,
-                    message = $"ส่งของให้ {row.Name} แบบออนไลน์ทันทีแล้ว! (เข้ากระเป๋าในเกมทันที ไม่ต้องออกเกม)"
+                    message = $"ส่งของให้ {charName} แบบออนไลน์ทันทีแล้ว! (เข้ากระเป๋าในเกมทันที ไม่ต้องออกเกม)"
                 };
             }
 
-            if (gameRunning && !settledOffline)
+            // Direct CharInfo.titem_ + proditem path: strictly restricted to !gameRunning
+            using (var lk = Cmd(c, "DECLARE @r int;EXEC @r=sys.sp_getapplock @Resource=N'NageWeb.Packed',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=5000;SELECT @r", tx))
             {
-                if (online.Count > 0)
-                    throw new ApiError(409, "บัญชีของคุณยังออนไลน์ในเกมอยู่ กรุณาออกจากเกมก่อนแล้วรอ 30 วินาทีจึงกดรับของเข้าคลัง");
-                throw new ApiError(409, "กรุณารออย่างน้อย 30 วินาทีหลังจากออกจากเกม เพื่อให้เซิร์ฟเวอร์บันทึกตัวละครเสร็จก่อนรับของเข้าคลัง");
+                if (Convert.ToInt32(await lk.ExecuteScalarAsync()) < 0) throw new ApiError(409, "ระบบกำลังส่งของให้ผู้เล่นอื่นอยู่ กรุณาลองใหม่อีกครั้ง");
             }
+            if (s.GameRunning(bypassCache: true))
+                throw new ApiError(409, "เซิร์ฟเวอร์เกมเริ่มทำงานระหว่างส่งของเข้าคลัง จึงยกเลิกรายการ กรุณาลองส่งใหม่");
+
+            var row = await ReadPacked(charPropId, c, tx);
+            if (row.Used != 1) throw new ApiError(409, "ตัวละครนี้ไม่ได้อยู่ในสถานะใช้งาน");
 
             var before = row.Scope("inventory").ToDictionary(x => x.Key, x => x.Value.ToArray());
             var area = PackedCodec.Areas["warehouse"];
@@ -1111,6 +1152,8 @@ public sealed partial class Db
             }
 
             await Audit(c, tx, new Actor(0, ("p:" + loginId)[..Math.Min(32, ("p:" + loginId).Length)], "player", clientIp), "inbox.deliver", charPropId.ToString(), $"Inbox #{inboxId}: {title}", null, new { inboxId, charPropId, charName = row.Name, summary, backupId });
+            if (s.GameRunning(bypassCache: true))
+                throw new ApiError(409, "เซิร์ฟเวอร์เกมเริ่มทำงานระหว่างส่งของเข้าคลัง จึงยกเลิกรายการ กรุณาลองส่งใหม่");
             tx.Commit();
             return new { inboxId, charPropId, charName = row.Name, deliveryMode = "warehouse_offline", summary, message = $"ส่งของเข้าคลังส่วนตัว (Warehouse) ของ {row.Name} เรียบร้อยแล้ว! เข้าเกมไปรับที่ NPC คลังได้เลย" };
         }

@@ -232,6 +232,34 @@ try
         await Wait(() => bridge.SessionToken is not null && bridge.State.Stage == "attached");
         Check(bridge.State.Stage == "attached", "loopback client matching expected PID is accepted into the tunnel");
     }
+    // End-to-end Companion <-> Gateway X-Gateway-Token tunnel authentication.
+    const string tunnelSecret = "transport-shared-secret-token-v250-ok";
+    await using (var authApp = GatewayApplication.Build(new GatewaySettings { ListenUrl = "http://127.0.0.1:0", UpstreamHost = "127.0.0.1", UpstreamPort = upstreamPort, TunnelAuthToken = tunnelSecret, Testing = true }))
+    {
+        await authApp.StartAsync(ct);
+        var authOrigin = new Uri(authApp.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single());
+        var wrongCfg = new CompanionConfig("https://localhost:8444", TunnelAuthToken: "wrong-secret");
+        await using (var badBridge = new BridgeTransport(wrongCfg, authOrigin))
+        {
+            await badBridge.StartAsync(ct);
+            using var game = new TcpClient(); await game.ConnectAsync(IPAddress.Loopback, 17001, ct);
+            await game.GetStream().WriteAsync(opaque, ct);
+            await Wait(() => badBridge.State.Stage == "error" || badBridge.State.Stage == "closed");
+            Check(badBridge.SessionToken is null && !listener.Pending(), "Companion with wrong TunnelAuthToken is rejected with 401 and opens no upstream");
+        }
+        var goodCfg = new CompanionConfig("https://localhost:8444", TunnelAuthToken: tunnelSecret);
+        await using (var goodBridge = new BridgeTransport(goodCfg, authOrigin))
+        {
+            await goodBridge.StartAsync(ct);
+            var accepted = listener.AcceptTcpClientAsync(ct).AsTask();
+            using var game = new TcpClient(); await game.ConnectAsync(IPAddress.Loopback, 17001, ct);
+            using var native = await accepted;
+            await Wait(() => goodBridge.SessionToken is not null && goodBridge.State.Stage == "attached");
+            await game.GetStream().WriteAsync(opaque, ct);
+            Check((await Read(native.GetStream(), opaque.Length)).SequenceEqual(opaque), "Companion with matching TunnelAuthToken authenticates and tunnels opaque bytes");
+        }
+        await authApp.StopAsync(ct);
+    }
     await app.StopAsync();
     var report = new { status = "PASS", checks = checks.Count, passed = checks, actualGatewayAndCompanionSockets = true,
         nativeGameExecuted = false, actualTradingVerified = false, productionTlsVerified = false, sqlModified = false };

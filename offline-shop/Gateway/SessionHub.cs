@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Net.WebSockets;
@@ -37,13 +38,30 @@ public sealed class SessionHub(GatewaySettings settings)
     }
     public int AddressCount(string addressKey){lock(perAddress)return perAddress.GetValueOrDefault(addressKey);}
     public int RetainedAddressCount(string addressKey){lock(perAddress)return retainedPerAddress.GetValueOrDefault(addressKey);}
+    public int TotalAddressCount(string addressKey){lock(perAddress)return perAddress.GetValueOrDefault(addressKey)+retainedPerAddress.GetValueOrDefault(addressKey);}
+    public bool HasCapacity(IPAddress? remote)
+    {
+        if(Volatile.Read(ref stopping)!=0)return false;
+        if(slots.CurrentCount<=0)return false;
+        string key=AddressKey(remote);
+        lock(perAddress)
+        {
+            int attached=perAddress.GetValueOrDefault(key);
+            int retained=retainedPerAddress.GetValueOrDefault(key);
+            if(attached>=settings.MaxSessionsPerAddress)return false;
+            if(attached+retained>=settings.MaxTotalSessionsPerAddress)return false;
+            return true;
+        }
+    }
     bool ReserveAddress(string key)
     {
         lock(perAddress)
         {
-            int current=perAddress.GetValueOrDefault(key);
-            if(current>=settings.MaxSessionsPerAddress)return false;
-            perAddress[key]=current+1;return true;
+            int attached=perAddress.GetValueOrDefault(key);
+            int retained=retainedPerAddress.GetValueOrDefault(key);
+            if(attached>=settings.MaxSessionsPerAddress)return false;
+            if(attached+retained>=settings.MaxTotalSessionsPerAddress)return false;
+            perAddress[key]=attached+1;return true;
         }
     }
     void ReleaseAddress(string key)
@@ -54,13 +72,18 @@ public sealed class SessionHub(GatewaySettings settings)
             if(current<=1)perAddress.Remove(key);else perAddress[key]=current-1;
         }
     }
-    bool TryReserveRetainedAddress(string key)
+    bool TryTransitionToRetainedAddress(string key)
     {
         lock(perAddress)
         {
-            int current=retainedPerAddress.GetValueOrDefault(key);
-            if(current>=settings.MaxRetainedSessionsPerAddress)return false;
-            retainedPerAddress[key]=current+1;return true;
+            int retained=retainedPerAddress.GetValueOrDefault(key);
+            if(retained>=settings.MaxRetainedSessionsPerAddress)return false;
+            retainedPerAddress[key]=retained+1;
+            if(perAddress.TryGetValue(key,out int attached))
+            {
+                if(attached<=1)perAddress.Remove(key);else perAddress[key]=attached-1;
+            }
+            return true;
         }
     }
     void ReleaseRetainedAddress(string key)
@@ -104,7 +127,7 @@ public sealed class SessionHub(GatewaySettings settings)
             {
                 history.Remember(hash,status,address);
                 if(sessions.TryRemove(hash,out _))slots.Release();
-            },()=>ReleaseAddress(address),()=>TryReserveRetainedAddress(address),()=>ReleaseRetainedAddress(address));
+            },()=>ReleaseAddress(address),()=>TryTransitionToRetainedAddress(address),()=>ReleaseRetainedAddress(address),transitionReleasesAttached:true);
             if(!sessions.TryAdd(hash,session))throw new InvalidOperationException("Session allocation failed.");
             published=true;
             if(Volatile.Read(ref stopping)!=0){session.Close("gateway-stopping");throw new OperationCanceledException("Gateway is stopping.");}
@@ -115,6 +138,39 @@ public sealed class SessionHub(GatewaySettings settings)
     public void CloseAll(){Interlocked.Exchange(ref stopping,1);foreach(var session in sessions.Values)session.Close("gateway-stopping");}
 }
 
+sealed class SessionRateLimiter
+{
+    readonly double maxBytesPerSec;
+    readonly double maxFramesPerSec;
+    double byteTokens;
+    double frameTokens;
+    long lastTicks=Stopwatch.GetTimestamp();
+
+    public SessionRateLimiter(double maxBytesPerSec,double maxFramesPerSec)
+    {
+        this.maxBytesPerSec=maxBytesPerSec;
+        this.maxFramesPerSec=maxFramesPerSec;
+        byteTokens=maxBytesPerSec;
+        frameTokens=maxFramesPerSec;
+    }
+
+    public bool TryConsume(int bytes)
+    {
+        long now=Stopwatch.GetTimestamp();
+        double elapsedSec=(double)(now-lastTicks)/Stopwatch.Frequency;
+        if(elapsedSec>0)
+        {
+            byteTokens=Math.Min(maxBytesPerSec,byteTokens+elapsedSec*maxBytesPerSec);
+            frameTokens=Math.Min(maxFramesPerSec,frameTokens+elapsedSec*maxFramesPerSec);
+            lastTicks=now;
+        }
+        if(frameTokens<1.0||byteTokens<bytes)return false;
+        frameTokens-=1.0;
+        byteTokens-=bytes;
+        return true;
+    }
+}
+
 public sealed class GatewaySession
 {
     readonly GatewaySettings settings;
@@ -123,6 +179,7 @@ public sealed class GatewaySession
     readonly Action releaseAddress;
     readonly Func<bool> tryReserveRetained;
     readonly Action releaseRetainedAddress;
+    readonly bool transitionReleasesAttached;
     readonly object gate=new();
     readonly SemaphoreSlim sends=new(1,1);
     readonly CancellationTokenSource lifetime=new();
@@ -141,12 +198,13 @@ public sealed class GatewaySession
     long bytesClientToServer,bytesServerToClient,serverFrames;
     internal const int MaxEmptyFragments=16;
     internal const int MaxRejectedDetaches=5;
-    public GatewaySession(GatewaySettings settings,TcpClient upstream,Action<GatewaySessionStatus> removed,Action? releaseAddress=null,Func<bool>? tryReserveRetained=null,Action? releaseRetainedAddress=null)
+    public GatewaySession(GatewaySettings settings,TcpClient upstream,Action<GatewaySessionStatus> removed,Action? releaseAddress=null,Func<bool>? tryReserveRetained=null,Action? releaseRetainedAddress=null,bool transitionReleasesAttached=false)
     {
         this.settings=settings;this.upstream=upstream;this.removed=removed;
         this.releaseAddress=releaseAddress??(()=>{});
         this.tryReserveRetained=tryReserveRetained??(()=>true);
         this.releaseRetainedAddress=releaseRetainedAddress??(()=>{});
+        this.transitionReleasesAttached=transitionReleasesAttached;
         stop=lifetime.Token;frames=new NativeFrames(settings.MaxServerPayloadBytes);
     }
     public string Id {get;}=Guid.NewGuid().ToString("N");
@@ -158,14 +216,16 @@ public sealed class GatewaySession
     bool Detached {get{lock(gate)return state=="detached";}}
     public bool Retained=>Detached;
     void ReleaseAddressOnce(){if(Interlocked.Exchange(ref addressReleased,1)==0)releaseAddress();}
-    public void Close(string reason="unexpected-client-disconnect")
+    public void Close(string reason="unexpected-client-disconnect")=>CloseCore(reason,attachedOnly:false);
+    void CloseCore(string reason,bool attachedOnly)
     {
-        if(Interlocked.Exchange(ref closed,1)!=0)return;
         GatewaySessionStatus final;
         bool hadRetained;
         Timer? timer;
         lock(gate)
         {
+            if(attachedOnly&&state!="attached")return;
+            if(Interlocked.Exchange(ref closed,1)!=0)return;
             hadRetained=retainedReserved;
             timer=retentionTimer;retentionTimer=null;
             state="closed";shopActive=false;closedUtc=DateTimeOffset.UtcNow;closeReason=reason;final=Status();
@@ -186,14 +246,26 @@ public sealed class GatewaySession
     }
     async Task Send(ReadOnlyMemory<byte> data,WebSocketMessageType type,bool attachedOnly=false)
     {
-        await sends.WaitAsync(stop);
+        using var writeCts=CancellationTokenSource.CreateLinkedTokenSource(stop);
+        writeCts.CancelAfter(settings.EffectiveWriteTimeout);
+        try{await sends.WaitAsync(writeCts.Token);}
+        catch(OperationCanceledException)when(!stop.IsCancellationRequested&&writeCts.IsCancellationRequested)
+        {
+            Close("write-timeout");
+            throw;
+        }
         try
         {
             if(!attachedOnly||!Detached)
             {
                 var current=socket??throw new ObjectDisposedException(nameof(WebSocket));
-                await current.SendAsync(data,type,true,stop);
+                await current.SendAsync(data,type,true,writeCts.Token);
             }
+        }
+        catch(OperationCanceledException)when(!stop.IsCancellationRequested&&writeCts.IsCancellationRequested)
+        {
+            Close("write-timeout");
+            throw;
         }
         finally{sends.Release();}
     }
@@ -207,11 +279,13 @@ public sealed class GatewaySession
         // (unauthenticated or idle sockets) so they cannot pin upstream slots.
         var firstMessage=new CancellationTokenSource();
         bool firstMessageDisarmed=false;
+        var rateLimiter=new SessionRateLimiter(settings.MaxClientBytesPerSecond,settings.MaxClientFramesPerSecond);
+        using var maxAttachedTimer=new Timer(_=>CloseCore("attached-duration-expired",attachedOnly:true),null,settings.EffectiveMaxAttachedDuration,Timeout.InfiniteTimeSpan);
         try
         {
             if(Volatile.Read(ref closed)!=0)return;
             firstMessage.CancelAfter(TimeSpan.FromSeconds(settings.FirstMessageTimeoutSeconds));
-            using var idle=firstMessage.Token.Register(()=>{Interlocked.Exchange(ref idleExpired,1);Close("client-idle-timeout");});
+            using var idle=firstMessage.Token.Register(()=>{Interlocked.Exchange(ref idleExpired,1);CloseCore("client-idle-timeout",attachedOnly:true);});
             await Text(new{type="ready",token,sessionId=Id,prototype=true});
             token="";
             _=ReadUpstream();
@@ -219,7 +293,23 @@ public sealed class GatewaySession
             var buffer=new byte[8192];using var control=new MemoryStream();long messageBytes=0;int emptyFragments=0;int rejectedDetaches=0;
             while(!attached.IsCancellationRequested)
             {
-                var r=await webSocket.ReceiveAsync(buffer,attached.Token);
+                WebSocketReceiveResult r;
+                if(firstMessageDisarmed)
+                {
+                    using var readIdle=CancellationTokenSource.CreateLinkedTokenSource(attached.Token);
+                    readIdle.CancelAfter(settings.EffectiveAttachedIdleTimeout);
+                    try{r=await webSocket.ReceiveAsync(buffer,readIdle.Token);}
+                    catch(OperationCanceledException)when(!attached.IsCancellationRequested&&readIdle.IsCancellationRequested)
+                    {
+                        reason="attached-idle-timeout";
+                        CloseCore(reason,attachedOnly:true);
+                        return;
+                    }
+                }
+                else
+                {
+                    r=await webSocket.ReceiveAsync(buffer,attached.Token);
+                }
                 if(r.MessageType==WebSocketMessageType.Close)break;
                 messageBytes+=r.Count;
                 if(messageBytes>settings.MaxClientMessageBytes)throw new InvalidDataException("Client message bound exceeded.");
@@ -231,7 +321,24 @@ public sealed class GatewaySession
                     // accepted, it returns without forwarding any later data.
                     if(!Detached&&r.Count>0)
                     {
-                        await upstream.GetStream().WriteAsync(buffer.AsMemory(0,r.Count),attached.Token);
+                        if(!rateLimiter.TryConsume(r.Count))
+                        {
+                            reason="client-rate-limit";
+                            Close(reason);
+                            return;
+                        }
+                        using var writeCts=CancellationTokenSource.CreateLinkedTokenSource(attached.Token);
+                        writeCts.CancelAfter(settings.EffectiveWriteTimeout);
+                        try
+                        {
+                            await upstream.GetStream().WriteAsync(buffer.AsMemory(0,r.Count),writeCts.Token);
+                        }
+                        catch(OperationCanceledException)when(!attached.IsCancellationRequested&&writeCts.IsCancellationRequested)
+                        {
+                            reason="write-timeout";
+                            Close(reason);
+                            return;
+                        }
                         Interlocked.Add(ref bytesClientToServer,r.Count);
                         // Disarm the first-message idle timer ONLY after real
                         // non-zero binary bytes have been written to upstream.
@@ -256,6 +363,7 @@ public sealed class GatewaySession
                                 if(tryReserveRetained())
                                 {
                                     retainedReserved=true;
+                                    if(transitionReleasesAttached)Interlocked.Exchange(ref addressReleased,1);
                                     state="detached";
                                     detachedUtc=DateTimeOffset.UtcNow;
                                     retentionTimer=new Timer(_=>Close("retained-duration-expired"),null,settings.EffectiveRetainedDuration,Timeout.InfiniteTimeSpan);
@@ -276,9 +384,21 @@ public sealed class GatewaySession
                             // to the per-address retained-session budget.
                             ReleaseAddressOnce();
                             await Text(new{type="detached"});
-                            await sends.WaitAsync(stop);
-                            try{await webSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"detached",stop);socket=null;}
-                            finally{sends.Release();}
+                            using var closeCts=CancellationTokenSource.CreateLinkedTokenSource(stop);
+                            closeCts.CancelAfter(settings.EffectiveWriteTimeout);
+                            bool acquired=false;
+                            try
+                            {
+                                await sends.WaitAsync(closeCts.Token);
+                                acquired=true;
+                                await webSocket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure,"detached",closeCts.Token);
+                            }
+                            catch(OperationCanceledException)when(!stop.IsCancellationRequested){}
+                            finally
+                            {
+                                socket=null;
+                                if(acquired)sends.Release();
+                            }
                             return;
                         }
                     }

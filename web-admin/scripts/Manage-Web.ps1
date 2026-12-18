@@ -122,7 +122,7 @@ switch($Mode){
    $config=$null
    if(Test-Path -LiteralPath $configPath){$config=Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json}
    if($null -eq $config){$config=New-Object psobject}
-   $defaults=[ordered]@{SqlServer='.\NAGE';GameDatabase='NAGE';MemberDatabase='NageMember';AdminDatabase='NageWebAdmin';ServerRoot=$ServerRoot;ListenUrl="https://0.0.0.0:$port";PublicOrigin="https://${publicIP}:$port";EncryptSql=$true;CertificateThumbprint='';CertificateStoreName='LocalMachine';Testing=$false}
+   $defaults=[ordered]@{SqlServer='.\NAGE';GameDatabase='NAGE';MemberDatabase='NageMember';AdminDatabase='NageWebAdmin';ServerRoot=$ServerRoot;ListenUrl="https://0.0.0.0:$port";PublicOrigin="https://${publicIP}:$port";EncryptSql=$true;CertificateThumbprint='';CertificateStoreName='LocalMachine';Testing=$false;AdminAllowedIps=@('127.0.0.1','::1','192.168.0.0/16','10.0.0.0/8','172.16.0.0/12')}
    foreach($k in $defaults.Keys){if(-not($config.PSObject.Properties.Name -contains $k)){$config|Add-Member -NotePropertyName $k -NotePropertyValue $defaults[$k]}}
    # Reuse the configured certificate only while it is in LocalMachine\My with its private key and valid for more than 30 days.
    $tlsCert=$null;$thumb=[string]$config.CertificateThumbprint
@@ -162,7 +162,7 @@ switch($Mode){
    if([int]$admins.Rows[0].N -eq 0){& $exe --config $configPath --create-admin;if($LASTEXITCODE){throw 'Administrator setup did not complete.'}}
    & $exe --config $configPath --check-db;if($LASTEXITCODE){throw 'App SQL check failed.'}
    $fwName="Nage9-WebAdmin-$port"
-   if(-not(Get-NetFirewallRule -Name $fwName -ErrorAction SilentlyContinue)){New-NetFirewallRule -Name $fwName -DisplayName "Nage9 Web HTTPS $port" -Direction Inbound -Action Allow -Protocol TCP -LocalPort $port -Profile Any | Out-Null}
+   if(-not(Get-NetFirewallRule -Name $fwName -ErrorAction SilentlyContinue)){New-NetFirewallRule -Name $fwName -DisplayName "Nage9 Web HTTPS $port" -Direction Inbound -Action Allow -Protocol TCP -LocalPort $port -Program $exe -Profile Any | Out-Null}
    if(-not [Diagnostics.EventLog]::SourceExists('Nage9WebAdmin')){New-EventLog -LogName Application -Source 'Nage9WebAdmin'}
    Start-Service $serviceName;(Get-Service $serviceName).WaitForStatus('Running',[TimeSpan]::FromSeconds(30))
    $listening=$false

@@ -1,10 +1,13 @@
 #include "shop_ui.h"
 #include "game_api.h"
 #include <winhttp.h>
+#include <wincrypt.h>
+#include <bcrypt.h>
 #include <objidl.h>
 #include <gdiplus.h>
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
@@ -18,6 +21,8 @@
 #include <vector>
 
 #pragma comment(lib, "winhttp.lib")
+#pragma comment(lib, "crypt32.lib")
+#pragma comment(lib, "bcrypt.lib")
 #pragma comment(lib, "gdiplus.lib")
 #pragma comment(lib, "ole32.lib")
 
@@ -109,6 +114,9 @@ struct ShopSharedState {
     std::wstring scheme = L"https";
     std::wstring host = L"192.168.1.13";
     INTERNET_PORT port = 8443;
+    std::string expectedCertSha256; // lowercase 64-hex SHA-256 of pinned server DER cert (empty = strict OS CA only)
+    bool configRejected = false;
+    std::wstring configError;
 
     bool loading = false;
     std::wstring statusText = L"กำลังโหลดรายการสินค้า...";
@@ -129,6 +137,136 @@ struct ShopSharedState {
 };
 
 ShopSharedState g_shop;
+
+void SecureWipeString(std::string& s) {
+    if (!s.empty()) {
+        SecureZeroMemory(&s[0], s.size());
+    }
+    s.clear();
+    s.shrink_to_fit();
+}
+
+void SecureWipeWideString(std::wstring& s) {
+    if (!s.empty()) {
+        SecureZeroMemory(&s[0], s.size() * sizeof(wchar_t));
+    }
+    s.clear();
+    s.shrink_to_fit();
+}
+
+std::string SanitizeHeaderValue(const std::string& raw) {
+    std::string out;
+    out.reserve(raw.size());
+    for (unsigned char c : raw) {
+        if (c == '\r' || c == '\n' || c < 0x20 || c == 0x7F) continue;
+        out.push_back(static_cast<char>(c));
+    }
+    return out;
+}
+
+bool NormalizeCertSha256(const std::string& raw, std::string& outNorm) {
+    outNorm.clear();
+    std::string cleaned;
+    cleaned.reserve(64);
+    for (unsigned char c : raw) {
+        if (c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == ':') continue;
+        if (c >= 'A' && c <= 'F') {
+            cleaned.push_back(static_cast<char>(c - 'A' + 'a'));
+        } else if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+            cleaned.push_back(static_cast<char>(c));
+        } else {
+            return false;
+        }
+    }
+    if (cleaned.empty()) {
+        return true; // Unconfigured (strict OS CA trust only)
+    }
+    if (cleaned.size() != 64) {
+        return false;
+    }
+    outNorm = std::move(cleaned);
+    return true;
+}
+
+bool ConstantTimeEqualsHex64(const std::string& a, const std::string& b) {
+    if (a.size() != 64 || b.size() != 64) return false;
+    unsigned char diff = 0;
+    for (size_t i = 0; i < 64; ++i) {
+        diff |= static_cast<unsigned char>(a[i] ^ b[i]);
+    }
+    return diff == 0;
+}
+
+bool IsIpLiteralHost(const std::wstring& host) {
+    if (host.empty()) return false;
+    // IPv4 literal: a.b.c.d (4 decimal octets 0..255)
+    int parts = 0;
+    size_t i = 0;
+    bool validV4 = true;
+    while (i < host.size() && parts < 4) {
+        int val = 0;
+        int digits = 0;
+        while (i < host.size() && host[i] >= L'0' && host[i] <= L'9') {
+            val = val * 10 + (host[i] - L'0');
+            if (val > 255) { validV4 = false; break; }
+            ++digits;
+            ++i;
+        }
+        if (!validV4 || digits == 0 || digits > 3) { validV4 = false; break; }
+        ++parts;
+        if (parts < 4) {
+            if (i >= host.size() || host[i] != L'.') { validV4 = false; break; }
+            ++i;
+        }
+    }
+    if (validV4 && parts == 4 && i == host.size()) return true;
+
+    // IPv6 literal: contains ':' and only hex digits / ':' / '.' / '[' / ']'
+    bool hasColon = false;
+    for (wchar_t c : host) {
+        if (c == L':') { hasColon = true; continue; }
+        if ((c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'f') || (c >= L'A' && c <= L'F') ||
+            c == L'.' || c == L'[' || c == L']') {
+            continue;
+        }
+        return false;
+    }
+    return hasColon;
+}
+
+bool ComputeSha256Hex(const uint8_t* data, size_t len, std::string& outHex) {
+    outHex.clear();
+    if (!data || len == 0) return false;
+
+    BCRYPT_ALG_HANDLE hAlg = nullptr;
+    BCRYPT_HASH_HANDLE hHash = nullptr;
+    if (BCryptOpenAlgorithmProvider(&hAlg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) != 0) {
+        return false;
+    }
+
+    bool ok = false;
+    DWORD objLen = 0, cbData = 0;
+    if (BCryptGetProperty(hAlg, BCRYPT_OBJECT_LENGTH, reinterpret_cast<PUCHAR>(&objLen), sizeof(objLen), &cbData, 0) == 0 && objLen > 0) {
+        std::vector<uint8_t> hashObj(objLen);
+        if (BCryptCreateHash(hAlg, &hHash, hashObj.data(), objLen, nullptr, 0, 0) == 0) {
+            if (BCryptHashData(hHash, const_cast<PUCHAR>(data), static_cast<ULONG>(len), 0) == 0) {
+                uint8_t digest[32] = {};
+                if (BCryptFinishHash(hHash, digest, sizeof(digest), 0) == 0) {
+                    static constexpr char kHex[] = "0123456789abcdef";
+                    outHex.resize(64);
+                    for (int i = 0; i < 32; ++i) {
+                        outHex[i * 2]     = kHex[(digest[i] >> 4) & 0x0F];
+                        outHex[i * 2 + 1] = kHex[digest[i] & 0x0F];
+                    }
+                    ok = true;
+                }
+            }
+            BCryptDestroyHash(hHash);
+        }
+    }
+    BCryptCloseAlgorithmProvider(hAlg, 0);
+    return ok;
+}
 
 // --- UTF-8 <-> UTF-16 helpers ---
 std::wstring Utf8ToWide(const std::string& s) {
@@ -207,6 +345,17 @@ struct JVal {
         const JVal* v = get(k);
         return (v && v->type == String) ? v->str : def;
     }
+    std::string getStrCI(const char* k, const std::string& def = "") const {
+        if (type != Object || !k) return def;
+        const JVal* exact = get(k);
+        if (exact && exact->type == String) return exact->str;
+        for (const auto& kv : obj) {
+            if (_stricmp(kv.first.c_str(), k) == 0 && kv.second.type == String) {
+                return kv.second.str;
+            }
+        }
+        return def;
+    }
     int getInt(const std::string& k, int def = 0) const {
         const JVal* v = get(k);
         return (v && v->type == Number) ? static_cast<int>(v->i64) : def;
@@ -226,7 +375,7 @@ public:
     explicit JsonParser(const std::string& s) : s_(s) {}
     bool Parse(JVal& out) {
         SkipWs();
-        if (!ParseVal(out)) return false;
+        if (!ParseVal(out, 0)) return false;
         return true;
     }
 
@@ -311,7 +460,10 @@ private:
         return false;
     }
 
-    bool ParseVal(JVal& out) {
+    static constexpr int kMaxDepth = 16;
+
+    bool ParseVal(JVal& out, int depth = 0) {
+        if (depth > kMaxDepth) return false;
         SkipWs();
         if (pos_ >= s_.size()) return false;
         char c = s_[pos_];
@@ -332,7 +484,7 @@ private:
                 if (pos_ >= s_.size() || s_[pos_] != ':') return false;
                 ++pos_;
                 JVal val;
-                if (!ParseVal(val)) return false;
+                if (!ParseVal(val, depth + 1)) return false;
                 out.obj[std::move(key)] = std::move(val);
                 SkipWs();
                 if (pos_ < s_.size() && s_[pos_] == ',') { ++pos_; continue; }
@@ -348,7 +500,7 @@ private:
             if (pos_ < s_.size() && s_[pos_] == ']') { ++pos_; return true; }
             while (pos_ < s_.size()) {
                 JVal val;
-                if (!ParseVal(val)) return false;
+                if (!ParseVal(val, depth + 1)) return false;
                 out.arr.push_back(std::move(val));
                 SkipWs();
                 if (pos_ < s_.size() && s_[pos_] == ',') { ++pos_; continue; }
@@ -386,27 +538,126 @@ private:
     }
 };
 
-// --- WinHTTP helper ---
+// --- WinHTTP helper with TLS SHA-256 Certificate Pinning ---
 struct HttpResp {
     DWORD status = 0;
     std::vector<uint8_t> body;
     std::wstring err;
+    bool truncated = false;
 };
 
-HttpResp HttpRequest(const wchar_t* method, const std::wstring& path, const std::string& jsonBody, const std::string& shopToken) {
+struct WinHttpPinContext {
+    std::string expectedSha256; // empty = OS CA only; 64-hex = strict pinned leaf cert SHA-256
+    bool pinChecked = false;
+    bool pinVerified = false;
+    bool pinFailed = false;
+    bool expiredCert = false;
+    bool handleClosedInCallback = false;
+    DWORD secureFailureFlags = 0;
+    std::string actualSha256;
+};
+
+void CALLBACK WinHttpPinCallback(
+    HINTERNET hInternet,
+    DWORD_PTR dwContext,
+    DWORD dwInternetStatus,
+    LPVOID lpvStatusInformation,
+    DWORD dwStatusInformationLength)
+{
+    auto* ctx = reinterpret_cast<WinHttpPinContext*>(dwContext);
+    if (!ctx) return;
+
+    if (dwInternetStatus == WINHTTP_CALLBACK_STATUS_SECURE_FAILURE) {
+        if (lpvStatusInformation && dwStatusInformationLength >= sizeof(DWORD)) {
+            ctx->secureFailureFlags |= *reinterpret_cast<const DWORD*>(lpvStatusInformation);
+        }
+        return;
+    }
+
+    if (dwInternetStatus == WINHTTP_CALLBACK_STATUS_SENDING_REQUEST) {
+        // Fires AFTER TLS handshake completes and BEFORE HTTP headers (X-Shop-Token) or body (password) are sent!
+        if (ctx->expectedSha256.empty() || ctx->pinChecked) {
+            return;
+        }
+        ctx->pinChecked = true;
+
+        PCCERT_CONTEXT pCert = nullptr;
+        DWORD certSz = sizeof(pCert);
+        bool matched = false;
+        if (WinHttpQueryOption(hInternet, WINHTTP_OPTION_SERVER_CERT_CONTEXT, &pCert, &certSz) && pCert) {
+            bool timeValid = (pCert->pCertInfo && CertVerifyTimeValidity(nullptr, pCert->pCertInfo) == 0);
+            if (!timeValid) {
+                ctx->expiredCert = true;
+            } else if (pCert->pbCertEncoded && pCert->cbCertEncoded > 0) {
+                std::string actualHex;
+                if (ComputeSha256Hex(pCert->pbCertEncoded, pCert->cbCertEncoded, actualHex)) {
+                    ctx->actualSha256 = actualHex;
+                    matched = ConstantTimeEqualsHex64(actualHex, ctx->expectedSha256);
+                }
+            }
+            CertFreeCertificateContext(pCert);
+        }
+
+        if (matched) {
+            ctx->pinVerified = true;
+        } else {
+            ctx->pinFailed = true;
+            ctx->pinVerified = false;
+            // Abort request immediately before any credentials or session tokens leave the client!
+            WinHttpSetStatusCallback(hInternet, nullptr, WINHTTP_CALLBACK_FLAG_ALL_NOTIFICATIONS, 0);
+            ctx->handleClosedInCallback = true;
+            WinHttpCloseHandle(hInternet);
+        }
+    }
+}
+
+HttpResp HttpRequest(
+    const wchar_t* method,
+    const std::wstring& path,
+    const std::string& jsonBody,
+    const std::string& shopToken,
+    size_t maxRespBytes = 2 * 1024 * 1024,
+    int connectTimeoutMs = 6000,
+    int recvTimeoutMs = 10000)
+{
     HttpResp res;
-    std::wstring scheme, host;
+    std::wstring scheme, host, cfgErr;
+    std::string expectedPin;
     INTERNET_PORT port = 8443;
+    bool cfgRejected = false;
     {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
         scheme = g_shop.scheme;
         host = g_shop.host;
         port = g_shop.port;
+        expectedPin = g_shop.expectedCertSha256;
+        cfgRejected = g_shop.configRejected;
+        cfgErr = g_shop.configError;
     }
 
-    HINTERNET hSess = WinHttpOpen(L"Nage9-InGameShop/1.0", WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    if (cfgRejected) {
+        res.err = cfgErr.empty() ? L"การตั้งค่าเซิร์ฟเวอร์ร้านค้าไม่ปลอดภัย" : cfgErr;
+        return res;
+    }
+    if (_wcsicmp(scheme.c_str(), L"https") != 0 || host.empty()) {
+        res.err = L"ระบบรองรับเฉพาะการเชื่อมต่อแบบ HTTPS ที่ปลอดภัยเท่านั้น";
+        return res;
+    }
+
+    HINTERNET hSess = WinHttpOpen(L"Nage9-InGameShop/2.5", WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSess) { res.err = L"เปิด WinHTTP ไม่สำเร็จ"; return res; }
-    WinHttpSetTimeouts(hSess, 5000, 6000, 8000, 10000);
+    WinHttpSetTimeouts(hSess, 5000, connectTimeoutMs, 8000, recvTimeoutMs);
+
+    // Enforce TLS 1.2+ (enable TLS 1.3 where supported by OS)
+    DWORD tlsProtos = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
+#ifdef WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3
+    DWORD tls12_13 = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
+    if (!WinHttpSetOption(hSess, WINHTTP_OPTION_SECURE_PROTOCOLS, &tls12_13, sizeof(tls12_13))) {
+        WinHttpSetOption(hSess, WINHTTP_OPTION_SECURE_PROTOCOLS, &tlsProtos, sizeof(tlsProtos));
+    }
+#else
+    WinHttpSetOption(hSess, WINHTTP_OPTION_SECURE_PROTOCOLS, &tlsProtos, sizeof(tlsProtos));
+#endif
 
     HINTERNET hConn = WinHttpConnect(hSess, host.c_str(), port, 0);
     if (!hConn) {
@@ -415,9 +666,9 @@ HttpResp HttpRequest(const wchar_t* method, const std::wstring& path, const std:
         return res;
     }
 
-    bool isHttps = (_wcsicmp(scheme.c_str(), L"https") == 0);
+    // Strict HTTPS only (always WINHTTP_FLAG_SECURE)
     HINTERNET hReq = WinHttpOpenRequest(hConn, method, path.c_str(), nullptr, WINHTTP_NO_REFERER,
-        WINHTTP_DEFAULT_ACCEPT_TYPES, isHttps ? WINHTTP_FLAG_SECURE : 0);
+        WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
     if (!hReq) {
         WinHttpCloseHandle(hConn);
         WinHttpCloseHandle(hSess);
@@ -425,16 +676,48 @@ HttpResp HttpRequest(const wchar_t* method, const std::wstring& path, const std:
         return res;
     }
 
-    if (isHttps) {
-        // Allow local LAN self-signed cert on private server host
-        DWORD secFlags = SECURITY_FLAG_IGNORE_UNKNOWN_CA | SECURITY_FLAG_IGNORE_CERT_CN_INVALID |
-                         SECURITY_FLAG_IGNORE_CERT_DATE_INVALID | SECURITY_FLAG_IGNORE_CERT_WRONG_USAGE;
+    // Never follow redirects automatically (prevents HTTPS->HTTP downgrade or X-Shop-Token leakage)
+    DWORD redirPolicy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+    WinHttpSetOption(hReq, WINHTTP_OPTION_REDIRECT_POLICY, &redirPolicy, sizeof(redirPolicy));
+
+    WinHttpPinContext pinCtx;
+    pinCtx.expectedSha256 = expectedPin;
+    DWORD_PTR ctxVal = reinterpret_cast<DWORD_PTR>(&pinCtx);
+    WinHttpSetOption(hReq, WINHTTP_OPTION_CONTEXT_VALUE, &ctxVal, sizeof(ctxVal));
+
+    WINHTTP_STATUS_CALLBACK prevCb = WinHttpSetStatusCallback(
+        hReq,
+        WinHttpPinCallback,
+        WINHTTP_CALLBACK_FLAG_SEND_REQUEST | WINHTTP_CALLBACK_FLAG_SECURE_FAILURE,
+        0);
+    if (prevCb == WINHTTP_INVALID_STATUS_CALLBACK) {
+        WinHttpCloseHandle(hReq);
+        WinHttpCloseHandle(hConn);
+        WinHttpCloseHandle(hSess);
+        res.err = L"ตั้งค่าการตรวจสอบใบรับรอง TLS ไม่สำเร็จ";
+        return res;
+    }
+
+    if (!expectedPin.empty()) {
+        // Pinned self-signed cert: allow UNKNOWN_CA (and CN mismatch ONLY for IP-literal hosts),
+        // NEVER ignore expired date or wrong usage, and enforce exact SHA-256 pin before sending headers/body.
+        DWORD secFlags = SECURITY_FLAG_IGNORE_UNKNOWN_CA;
+        if (IsIpLiteralHost(host)) {
+            secFlags |= SECURITY_FLAG_IGNORE_CERT_CN_INVALID;
+        }
         WinHttpSetOption(hReq, WINHTTP_OPTION_SECURITY_FLAGS, &secFlags, sizeof(secFlags));
     }
+    // When expectedPin is empty: do NOT set any SECURITY_FLAG_IGNORE_* flags (strict OS CA trust only).
 
     std::wstring hdrs;
     if (!jsonBody.empty()) hdrs += L"Content-Type: application/json; charset=utf-8\r\n";
-    if (!shopToken.empty()) hdrs += L"X-Shop-Token: " + Utf8ToWide(shopToken) + L"\r\n";
+    if (!shopToken.empty()) {
+        std::string cleanTok = SanitizeHeaderValue(shopToken);
+        if (!cleanTok.empty()) {
+            hdrs += L"X-Shop-Token: " + Utf8ToWide(cleanTok) + L"\r\n";
+        }
+        SecureWipeString(cleanTok);
+    }
 
     BOOL ok = WinHttpSendRequest(
         hReq,
@@ -443,18 +726,32 @@ HttpResp HttpRequest(const wchar_t* method, const std::wstring& path, const std:
         jsonBody.empty() ? WINHTTP_NO_REQUEST_DATA : const_cast<char*>(jsonBody.data()),
         static_cast<DWORD>(jsonBody.size()),
         static_cast<DWORD>(jsonBody.size()),
-        0);
+        ctxVal);
+    DWORD sendErr = ok ? 0 : GetLastError();
 
-    if (ok && WinHttpReceiveResponse(hReq, nullptr)) {
+    // Fail closed if pin was configured but callback never verified it
+    if (ok && !expectedPin.empty() && !pinCtx.pinVerified) {
+        ok = FALSE;
+        pinCtx.pinFailed = true;
+    }
+
+    if (ok && !pinCtx.handleClosedInCallback && WinHttpReceiveResponse(hReq, nullptr)) {
         DWORD st = 0, stSz = sizeof(st);
         WinHttpQueryHeaders(hReq, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
             WINHTTP_HEADER_NAME_BY_INDEX, &st, &stSz, WINHTTP_NO_HEADER_INDEX);
         res.status = st;
 
+        constexpr size_t kMaxRespBytes = 2 * 1024 * 1024;
+        const size_t capBytes = (maxRespBytes > 0 && maxRespBytes <= kMaxRespBytes) ? maxRespBytes : kMaxRespBytes;
+
         for (;;) {
+            if (g_shop.shuttingDown.load()) break;
             DWORD avail = 0;
             if (!WinHttpQueryDataAvailable(hReq, &avail) || avail == 0) break;
-            if (res.body.size() + avail > 2 * 1024 * 1024) break; // cap 2MB
+            if (res.body.size() >= capBytes || avail > capBytes - res.body.size()) {
+                res.truncated = true;
+                break;
+            }
             size_t oldSz = res.body.size();
             res.body.resize(oldSz + avail);
             DWORD read = 0;
@@ -464,11 +761,34 @@ HttpResp HttpRequest(const wchar_t* method, const std::wstring& path, const std:
             }
             res.body.resize(oldSz + read);
         }
+    } else if (pinCtx.pinFailed) {
+        if (pinCtx.expiredCert) {
+            BotLog("SECURITY: TLS server certificate expired or not yet valid; connection aborted.");
+            res.err = L"ใบรับรองความปลอดภัยของเซิร์ฟเวอร์หมดอายุ ปฏิเสธการเชื่อมต่อ";
+        } else {
+            BotLog("SECURITY: TLS certificate SHA-256 pin mismatch! expected=%.12s... actual=%.12s...",
+                pinCtx.expectedSha256.c_str(),
+                pinCtx.actualSha256.empty() ? "(none)" : pinCtx.actualSha256.c_str());
+            res.err = L"ใบรับรองความปลอดภัย (TLS Pin) ของเซิร์ฟเวอร์ไม่ตรงกับที่กำหนด ปฏิเสธการเชื่อมต่อ";
+        }
+    } else if (expectedPin.empty() && (sendErr == ERROR_WINHTTP_SECURE_FAILURE || pinCtx.secureFailureFlags != 0)) {
+        BotLog("TLS ERROR: Untrusted/self-signed cert rejected (flags=0x%08lX); CertificateSha256 missing in Nage9-Launcher.json",
+            static_cast<unsigned long>(pinCtx.secureFailureFlags));
+        res.err = L"ไม่พบ CertificateSha256 ใน Nage9-Launcher.json สำหรับใบรับรองเซิร์ฟเวอร์แบบ Self-Signed";
+    } else if (sendErr == ERROR_WINHTTP_SECURE_FAILURE || pinCtx.secureFailureFlags != 0) {
+        BotLog("TLS ERROR: WinHTTP secure handshake failed (flags=0x%08lX err=%lu)",
+            static_cast<unsigned long>(pinCtx.secureFailureFlags), static_cast<unsigned long>(sendErr));
+        res.err = L"การตรวจสอบใบรับรองความปลอดภัย HTTPS/TLS ไม่ผ่าน";
     } else {
         res.err = L"ไม่สามารถติดต่อเซิร์ฟเวอร์ร้านค้า (ตรวจสอบว่าเปิดเว็บเซิร์ฟเวอร์แล้ว)";
     }
 
-    WinHttpCloseHandle(hReq);
+    SecureWipeWideString(hdrs);
+
+    if (!pinCtx.handleClosedInCallback) {
+        WinHttpSetStatusCallback(hReq, nullptr, WINHTTP_CALLBACK_FLAG_ALL_NOTIFICATIONS, 0);
+        WinHttpCloseHandle(hReq);
+    }
     WinHttpCloseHandle(hConn);
     WinHttpCloseHandle(hSess);
     return res;
@@ -637,6 +957,14 @@ bool ShopUI::Init(HWND gameHwnd) {
     CreateShopBtnWindow();
     CreateInvTabWindow();
     CreateLoginControls();
+
+    {
+        std::lock_guard<std::mutex> lk(iconQueueMtx_);
+        iconQueue_.clear();
+        iconWorkerStop_ = false;
+    }
+    iconWorker_ = std::thread(&ShopUI::IconWorkerLoop, this);
+
     initialized_ = true;
     return true;
 }
@@ -644,6 +972,18 @@ bool ShopUI::Init(HWND gameHwnd) {
 void ShopUI::Shutdown() {
     if (!initialized_) return;
     g_shop.shuttingDown.store(true);
+
+    // Stop and join single bounded icon worker BEFORE destroying GDI+ bitmaps or calling GdiplusShutdown
+    {
+        std::lock_guard<std::mutex> lk(iconQueueMtx_);
+        iconWorkerStop_ = true;
+        iconQueue_.clear();
+    }
+    iconQueueCv_.notify_all();
+    if (iconWorker_.joinable()) {
+        iconWorker_.join();
+    }
+
     RestoreCursor();
     if (invTabHwnd_ && IsWindow(invTabHwnd_)) {
         DestroyWindow(invTabHwnd_);
@@ -661,6 +1001,7 @@ void ShopUI::Shutdown() {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
         g_shop.iconBitmaps.clear();
         g_shop.iconRequested.clear();
+        SecureWipeString(g_shop.sessionToken);
     }
     if (fontMain_) { DeleteObject(fontMain_); fontMain_ = nullptr; }
     if (fontBold_) { DeleteObject(fontBold_); fontBold_ = nullptr; }
@@ -672,36 +1013,125 @@ void ShopUI::Shutdown() {
 }
 
 void ShopUI::LoadServerBaseUrl() {
-    // Auto-read host/url from Nage9-Launcher.json in the game folder so any domain/IP change works automatically
-    std::string cfgPath = GetGameDir() + "Nage9-Launcher.json";
-    std::ifstream f(cfgPath, std::ios::binary);
-    if (!f.is_open()) return;
-    std::string raw((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-    JVal root;
-    JsonParser p(raw);
-    if (!p.Parse(root) || root.type != JVal::Object) return;
+    auto parseJsonFile = [](const std::string& path, JVal& outRoot) -> bool {
+        std::ifstream f(path, std::ios::binary);
+        if (!f.is_open()) return false;
+        f.seekg(0, std::ios::end);
+        std::streamoff sz = f.tellg();
+        if (sz <= 0 || sz > 256 * 1024) return false;
+        f.seekg(0, std::ios::beg);
+        std::string raw(static_cast<size_t>(sz), '\0');
+        if (!f.read(&raw[0], sz)) return false;
+        // Strip optional UTF-8 BOM
+        if (raw.size() >= 3 &&
+            static_cast<unsigned char>(raw[0]) == 0xEF &&
+            static_cast<unsigned char>(raw[1]) == 0xBB &&
+            static_cast<unsigned char>(raw[2]) == 0xBF) {
+            raw.erase(0, 3);
+        }
+        JsonParser p(raw);
+        return p.Parse(outRoot) && outRoot.type == JVal::Object;
+    };
 
-    std::string url = root.getStr("MemberUrl");
-    if (url.empty()) url = root.getStr("RegisterUrl");
-    if (url.empty()) url = root.getStr("WebBaseUrl");
-    if (url.empty()) {
-        std::string host = root.getStr("Host");
-        if (!host.empty()) url = "https://" + host + ":8443";
-    }
-    if (url.empty()) return;
+    auto trimStr = [](const std::string& in) -> std::string {
+        size_t b = 0;
+        while (b < in.size() && (in[b] == ' ' || in[b] == '\t' || in[b] == '\r' || in[b] == '\n')) ++b;
+        size_t e = in.size();
+        while (e > b && (in[e - 1] == ' ' || in[e - 1] == '\t' || in[e - 1] == '\r' || in[e - 1] == '\n')) --e;
+        return in.substr(b, e - b);
+    };
 
-    std::wstring wurl = Utf8ToWide(url);
-    URL_COMPONENTS uc = {};
-    uc.dwStructSize = sizeof(uc);
-    wchar_t sch[16] = {}, hst[128] = {};
-    uc.lpszScheme = sch; uc.dwSchemeLength = 16;
-    uc.lpszHostName = hst; uc.dwHostNameLength = 128;
-    if (WinHttpCrackUrl(wurl.c_str(), static_cast<DWORD>(wurl.size()), 0, &uc) && hst[0] != 0) {
+    auto extractUrlFromConfig = [&](const JVal& root) -> std::string {
+        static const char* kUrlKeys[] = {
+            "WebUrl", "WebsiteUrl", "Endpoint", "MemberUrl", "RegisterUrl", "WebBaseUrl"
+        };
+        for (const char* k : kUrlKeys) {
+            std::string v = trimStr(root.getStrCI(k));
+            if (!v.empty()) return v;
+        }
+        std::string host = trimStr(root.getStrCI("ServerHost"));
+        if (host.empty()) host = trimStr(root.getStrCI("Host"));
+        if (!host.empty()) {
+            // Reject host strings containing URL/path injection characters
+            bool bad = false;
+            for (unsigned char c : host) {
+                if (c <= 0x20 || c == '/' || c == '\\' || c == '@' || c == '?' || c == '#') { bad = true; break; }
+            }
+            if (!bad) return "https://" + host + ":8443";
+        }
+        return "";
+    };
+
+    std::string dir = GetGameDir();
+    JVal launcherRoot, regRoot;
+    bool hasLauncher = parseJsonFile(dir + "Nage9-Launcher.json", launcherRoot);
+    bool hasReg      = parseJsonFile(dir + "Nage9-Register.json", regRoot);
+
+    std::string url;
+    if (hasLauncher) url = extractUrlFromConfig(launcherRoot);
+    if (url.empty() && hasReg) url = extractUrlFromConfig(regRoot);
+
+    std::string rawPin;
+    if (hasLauncher) rawPin = trimStr(launcherRoot.getStrCI("CertificateSha256"));
+    if (rawPin.empty() && hasReg) rawPin = trimStr(regRoot.getStrCI("CertificateSha256"));
+
+    std::string normPin;
+    bool pinValid = NormalizeCertSha256(rawPin, normPin);
+
+    {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
-        g_shop.scheme = sch[0] ? sch : L"https";
-        g_shop.host = hst;
-        g_shop.port = uc.nPort ? uc.nPort : (g_shop.scheme == L"https" ? 443 : 80);
+        g_shop.configRejected = false;
+        g_shop.configError.clear();
+        if (!pinValid) {
+            g_shop.expectedCertSha256.clear();
+            g_shop.configRejected = true;
+            g_shop.configError = L"ค่า CertificateSha256 ใน Nage9-Launcher.json ไม่ถูกต้อง (ต้องเป็นเลขฐาน 16 จำนวน 64 ตัว)";
+            BotLog("SECURITY: Invalid CertificateSha256 in config (expected 64 hex chars)");
+        } else {
+            g_shop.expectedCertSha256 = normPin;
+        }
     }
+
+    if (!url.empty()) {
+        std::wstring wurl = Utf8ToWide(url);
+        URL_COMPONENTS uc = {};
+        uc.dwStructSize = sizeof(uc);
+        wchar_t sch[16] = {}, hst[128] = {};
+        uc.lpszScheme = sch; uc.dwSchemeLength = 16;
+        uc.lpszHostName = hst; uc.dwHostNameLength = 128;
+        if (WinHttpCrackUrl(wurl.c_str(), static_cast<DWORD>(wurl.size()), 0, &uc) && hst[0] != 0) {
+            if (_wcsicmp(sch, L"https") != 0) {
+                std::lock_guard<std::mutex> lk(g_shop.mtx);
+                g_shop.configRejected = true;
+                g_shop.configError = L"การตั้งค่าเซิร์ฟเวอร์ร้านค้าไม่ปลอดภัย (ต้องใช้ https:// เท่านั้น)";
+                BotLog("SECURITY: Rejected non-HTTPS shop URL scheme in config");
+                return;
+            }
+            std::lock_guard<std::mutex> lk(g_shop.mtx);
+            g_shop.scheme = L"https";
+            g_shop.host = hst;
+            g_shop.port = uc.nPort ? uc.nPort : 443;
+        } else {
+            std::lock_guard<std::mutex> lk(g_shop.mtx);
+            g_shop.configRejected = true;
+            g_shop.configError = L"URL เซิร์ฟเวอร์ร้านค้าในไฟล์ตั้งค่าไม่ถูกต้อง";
+            BotLog("SECURITY: Failed to parse shop URL in config");
+            return;
+        }
+    }
+
+    std::string hostUtf8;
+    INTERNET_PORT loggedPort = 0;
+    std::string loggedPin;
+    {
+        std::lock_guard<std::mutex> lk(g_shop.mtx);
+        hostUtf8 = WideToUtf8(g_shop.host);
+        loggedPort = g_shop.port;
+        loggedPin = g_shop.expectedCertSha256;
+    }
+    BotLog("Shop config loaded: https://%s:%u (tlsPin=%s)",
+        hostUtf8.c_str(), static_cast<unsigned int>(loggedPort),
+        loggedPin.empty() ? "OS-CA-only" : loggedPin.substr(0, 12).c_str());
 }
 
 void ShopUI::CreateShopWindow() {
@@ -1049,7 +1479,7 @@ void ShopUI::ShowLoginOverlay(bool show) {
     int cmd = show ? SW_SHOW : SW_HIDE;
     if (edtLogin_) ShowWindow(edtLogin_, cmd);
     if (edtPass_) {
-        if (show) SetWindowTextW(edtPass_, L"");
+        SetWindowTextW(edtPass_, L"");
         ShowWindow(edtPass_, cmd);
     }
     if (btnDoLogin_) ShowWindow(btnDoLogin_, cmd);
@@ -1256,18 +1686,30 @@ void ShopUI::StartFetchCatalog() {
     }).detach();
 }
 
-void ShopUI::RequestIconAsync(int itemId) {
-    if (itemId <= 0 || g_shop.shuttingDown.load()) return;
-    {
-        std::lock_guard<std::mutex> lk(g_shop.mtx);
-        if (g_shop.iconBitmaps.count(itemId) || g_shop.iconRequested.count(itemId)) return;
-        g_shop.iconRequested.insert(itemId);
-    }
-    HWND target = shopHwnd_;
-    std::thread([itemId, target]() {
-        HttpResp r = HttpRequest(L"GET", L"/api/item-icon/" + std::to_wstring(itemId), "", "");
-        if (g_shop.shuttingDown.load()) return;
-        if (r.status == 200 && r.body.size() > 16) {
+void ShopUI::IconWorkerLoop() {
+    constexpr size_t kMaxIconBytes = 256 * 1024;
+    static constexpr uint8_t kPngMagic[8] = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+
+    for (;;) {
+        int itemId = 0;
+        {
+            std::unique_lock<std::mutex> lk(iconQueueMtx_);
+            iconQueueCv_.wait(lk, [this]() {
+                return iconWorkerStop_ || g_shop.shuttingDown.load() || !iconQueue_.empty();
+            });
+            if (iconWorkerStop_ || g_shop.shuttingDown.load()) break;
+            itemId = iconQueue_.front();
+            iconQueue_.pop_front();
+        }
+        if (itemId <= 0 || g_shop.shuttingDown.load()) continue;
+
+        HttpResp r = HttpRequest(L"GET", L"/api/item-icon/" + std::to_wstring(itemId), "", "", kMaxIconBytes, 3000, 4000);
+        if (g_shop.shuttingDown.load()) break;
+
+        // Validate PNG magic header and bounded size (<= 256 KB) before invoking GDI+
+        if (r.status == 200 && !r.truncated &&
+            r.body.size() >= 16 && r.body.size() <= kMaxIconBytes &&
+            std::memcmp(r.body.data(), kPngMagic, sizeof(kPngMagic)) == 0) {
             HGLOBAL hMem = GlobalAlloc(GMEM_MOVEABLE, r.body.size());
             if (hMem) {
                 void* ptr = GlobalLock(hMem);
@@ -1279,12 +1721,21 @@ void ShopUI::RequestIconAsync(int itemId) {
                         std::unique_ptr<Gdiplus::Bitmap> bmp(Gdiplus::Bitmap::FromStream(strm));
                         strm->Release();
                         if (bmp && bmp->GetLastStatus() == Gdiplus::Ok) {
-                            // Clone to memory-backed bitmap independent of stream
-                            std::unique_ptr<Gdiplus::Bitmap> copy(bmp->Clone(0, 0, bmp->GetWidth(), bmp->GetHeight(), PixelFormat32bppPARGB));
-                            if (copy && copy->GetLastStatus() == Gdiplus::Ok) {
-                                std::lock_guard<std::mutex> lk(g_shop.mtx);
-                                g_shop.iconBitmaps[itemId] = std::move(copy);
-                                PostShopRefresh(target);
+                            UINT bw = bmp->GetWidth();
+                            UINT bh = bmp->GetHeight();
+                            if (bw > 0 && bw <= 512 && bh > 0 && bh <= 512) {
+                                // Clone to memory-backed bitmap independent of stream
+                                std::unique_ptr<Gdiplus::Bitmap> copy(bmp->Clone(0, 0, bw, bh, PixelFormat32bppPARGB));
+                                if (copy && copy->GetLastStatus() == Gdiplus::Ok && !g_shop.shuttingDown.load()) {
+                                    HWND target = shopHwnd_;
+                                    {
+                                        std::lock_guard<std::mutex> lk(g_shop.mtx);
+                                        if (!g_shop.shuttingDown.load()) {
+                                            g_shop.iconBitmaps[itemId] = std::move(copy);
+                                        }
+                                    }
+                                    PostShopRefresh(target);
+                                }
                             }
                         }
                     } else {
@@ -1295,12 +1746,46 @@ void ShopUI::RequestIconAsync(int itemId) {
                 }
             }
         }
-    }).detach();
+    }
+}
+
+void ShopUI::RequestIconAsync(int itemId) {
+    if (itemId <= 0 || g_shop.shuttingDown.load()) return;
+    {
+        std::lock_guard<std::mutex> lk(g_shop.mtx);
+        if (g_shop.iconBitmaps.count(itemId) || g_shop.iconRequested.count(itemId)) return;
+        g_shop.iconRequested.insert(itemId);
+    }
+
+    constexpr size_t kMaxIconQueueSize = 128;
+    bool queued = false;
+    {
+        std::lock_guard<std::mutex> lk(iconQueueMtx_);
+        if (!iconWorkerStop_ && !g_shop.shuttingDown.load() && iconQueue_.size() < kMaxIconQueueSize) {
+            iconQueue_.push_back(itemId);
+            queued = true;
+        }
+    }
+    if (queued) {
+        iconQueueCv_.notify_one();
+    } else {
+        std::lock_guard<std::mutex> lk(g_shop.mtx);
+        g_shop.iconRequested.erase(itemId);
+    }
 }
 
 void ShopUI::StartLogin(const std::wstring& loginId, const std::wstring& password) {
     HWND target = shopHwnd_;
-    std::string body = "{\"login\":\"" + JsonEscape(WideToUtf8(loginId)) + "\",\"password\":\"" + JsonEscape(WideToUtf8(password)) + "\"}";
+    std::string loginUtf8 = WideToUtf8(loginId);
+    std::string passUtf8  = WideToUtf8(password);
+    std::string loginEsc  = JsonEscape(loginUtf8);
+    std::string passEsc   = JsonEscape(passUtf8);
+    std::string body = "{\"login\":\"" + loginEsc + "\",\"password\":\"" + passEsc + "\"}";
+    SecureWipeString(passUtf8);
+    SecureWipeString(passEsc);
+    SecureWipeString(loginUtf8);
+    SecureWipeString(loginEsc);
+
     {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
         g_shop.loading = true;
@@ -1309,8 +1794,9 @@ void ShopUI::StartLogin(const std::wstring& loginId, const std::wstring& passwor
     }
     InvalidateRect(target, nullptr, FALSE);
 
-    std::thread([body, target]() {
+    std::thread([body = std::move(body), target]() mutable {
         HttpResp r = HttpRequest(L"POST", L"/api/ingame-shop/login", body, "");
+        SecureWipeString(body);
         std::vector<int> inbIcons;
         bool loginOk = false;
         {
@@ -1324,7 +1810,7 @@ void ShopUI::StartLogin(const std::wstring& loginId, const std::wstring& passwor
                 g_shop.statusText = r.err;
                 g_shop.statusIsError = true;
             } else if (r.status == 200 && parsed) {
-                g_shop.sessionToken = root.getStr("token");
+                g_shop.sessionToken = SanitizeHeaderValue(root.getStr("token"));
                 if (const JVal* st = root.get("state"); st && st->type == JVal::Object) {
                     ParsePlayerStateInto(*st);
                     for (const auto& ie : g_shop.inbox) {
@@ -1344,7 +1830,10 @@ void ShopUI::StartLogin(const std::wstring& loginId, const std::wstring& passwor
         if (target && IsWindow(target) && !g_shop.shuttingDown.load()) {
             PostMessageW(target, WM_SHOP_DATA_READY, loginOk ? 1 : 0, 0);
         }
-        for (int iid : inbIcons) GetShopUI().RequestIconAsync(iid);
+        for (int iid : inbIcons) {
+            if (g_shop.shuttingDown.load()) break;
+            GetShopUI().RequestIconAsync(iid);
+        }
     }).detach();
 }
 
@@ -1357,8 +1846,9 @@ void ShopUI::StartFetchMe() {
     }
     if (tok.empty()) return;
 
-    std::thread([tok, target]() {
+    std::thread([tok = std::move(tok), target]() mutable {
         HttpResp r = HttpRequest(L"GET", L"/api/ingame-shop/me", "", tok);
+        SecureWipeString(tok);
         std::vector<int> inbIcons;
         {
             std::lock_guard<std::mutex> lk(g_shop.mtx);
@@ -1372,14 +1862,17 @@ void ShopUI::StartFetchMe() {
                     }
                 }
             } else if (r.status == 401) {
-                g_shop.sessionToken.clear();
+                SecureWipeString(g_shop.sessionToken);
                 g_shop.loginId.clear();
                 g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
                 g_shop.statusIsError = true;
             }
         }
         PostShopRefresh(target);
-        for (int iid : inbIcons) GetShopUI().RequestIconAsync(iid);
+        for (int iid : inbIcons) {
+            if (g_shop.shuttingDown.load()) break;
+            GetShopUI().RequestIconAsync(iid);
+        }
     }).detach();
 }
 
@@ -1396,8 +1889,9 @@ void ShopUI::StartBuy(int mallId, int quantity) {
     InvalidateRect(target, nullptr, FALSE);
     std::string body = "{\"mallId\":" + std::to_string(mallId) + ",\"quantity\":" + std::to_string(quantity) + "}";
 
-    std::thread([tok, body, target]() {
+    std::thread([tok = std::move(tok), body = std::move(body), target]() mutable {
         HttpResp r = HttpRequest(L"POST", L"/api/ingame-shop/buy", body, tok);
+        SecureWipeString(tok);
         bool ok = false;
         {
             std::lock_guard<std::mutex> lk(g_shop.mtx);
@@ -1422,7 +1916,7 @@ void ShopUI::StartBuy(int mallId, int quantity) {
             }
         }
         PostShopRefresh(target);
-        if (ok) {
+        if (ok && !g_shop.shuttingDown.load()) {
             GetShopUI().StartFetchCatalog();
             GetShopUI().StartFetchMe();
         }
@@ -1446,8 +1940,9 @@ void ShopUI::StartDeliver(long long inboxId, int charPropId) {
     InvalidateRect(target, nullptr, FALSE);
     std::string body = "{\"inboxId\":" + std::to_string(inboxId) + ",\"charPropId\":" + std::to_string(charPropId) + "}";
 
-    std::thread([tok, body, target, activeCharName]() {
+    std::thread([tok = std::move(tok), body = std::move(body), target, activeCharName]() mutable {
         HttpResp r = HttpRequest(L"POST", L"/api/ingame-shop/deliver", body, tok);
+        SecureWipeString(tok);
         bool openNativeBox = false;
         {
             std::lock_guard<std::mutex> lk(g_shop.mtx);
@@ -1481,11 +1976,13 @@ void ShopUI::StartDeliver(long long inboxId, int charPropId) {
                 g_shop.statusIsError = true;
             }
         }
-        if (openNativeBox) {
+        if (openNativeBox && !g_shop.shuttingDown.load()) {
             QueueOpenNativeMileageBox();
         }
         PostShopRefresh(target);
-        GetShopUI().StartFetchMe();
+        if (!g_shop.shuttingDown.load()) {
+            GetShopUI().StartFetchMe();
+        }
     }).detach();
 }
 
@@ -2155,6 +2652,8 @@ LRESULT CALLBACK ShopUI::ShopWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             if (u[0] && p[0]) {
                 self->StartLogin(u, p);
             }
+            SecureZeroMemory(p, sizeof(p));
+            SecureZeroMemory(u, sizeof(u));
             return 0;
         }
         if (id == ID_SHOP_BTN_CANCEL) {

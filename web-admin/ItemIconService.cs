@@ -2,16 +2,17 @@ using System.Collections.Concurrent;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace NageWeb;
 
-public sealed class ItemIconService
+public sealed class ItemIconService : IDisposable
 {
-    const int MaxCacheEntries = 1024;
     const int MaxSheetEntries = 64;
     private readonly string _sheetsDir;
-    private readonly ConcurrentDictionary<int, byte[]?> _cache = new();
-    private readonly ConcurrentDictionary<string, byte[]?> _sheetBytes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly MemoryCache _hitCache = new(new MemoryCacheOptions { SizeLimit = 512 });
+    private readonly MemoryCache _missCache = new(new MemoryCacheOptions { SizeLimit = 256 });
+    private readonly ConcurrentDictionary<string, byte[]> _sheetBytes = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<int, Lazy<Task<byte[]?>>> _inFlight = new();
     private readonly SemaphoreSlim _workGate = new(4, 4);
 
@@ -47,7 +48,8 @@ public sealed class ItemIconService
     public Task<byte[]?> GetIconPngAsync(int itemId, Db db)
     {
         if (itemId is < 1 or > 65535) return Task.FromResult<byte[]?>(null);
-        if (_cache.TryGetValue(itemId, out var cached)) return Task.FromResult(cached);
+        if (_hitCache.TryGetValue(itemId, out byte[]? hit)) return Task.FromResult<byte[]?>(hit);
+        if (_missCache.TryGetValue(itemId, out bool _)) return Task.FromResult<byte[]?>(null);
 
         var lazy = _inFlight.GetOrAdd(itemId, id => new Lazy<Task<byte[]?>>(() => LoadIconPngInternalAsync(id, db), LazyThreadSafetyMode.ExecutionAndPublication));
         return AwaitAndCleanupAsync(itemId, lazy);
@@ -67,12 +69,14 @@ public sealed class ItemIconService
 
     private async Task<byte[]?> LoadIconPngInternalAsync(int itemId, Db db)
     {
-        if (_cache.TryGetValue(itemId, out var cached)) return cached;
+        if (_hitCache.TryGetValue(itemId, out byte[]? hit)) return hit;
+        if (_missCache.TryGetValue(itemId, out bool _)) return null;
 
         await _workGate.WaitAsync();
         try
         {
-            if (_cache.TryGetValue(itemId, out cached)) return cached;
+            if (_hitCache.TryGetValue(itemId, out hit)) return hit;
+            if (_missCache.TryGetValue(itemId, out bool _)) return null;
 
             string? sheet = null;
             int row = 0, col = 0;
@@ -100,9 +104,21 @@ public sealed class ItemIconService
                 png = CropTileToPng(sheet.Trim().ToLowerInvariant(), row, col);
             }
 
-            if (_cache.Count < MaxCacheEntries)
+            if (png != null)
             {
-                _cache.TryAdd(itemId, png);
+                _hitCache.Set(itemId, png, new MemoryCacheEntryOptions
+                {
+                    Size = 1,
+                    SlidingExpiration = TimeSpan.FromMinutes(30)
+                });
+            }
+            else
+            {
+                _missCache.Set(itemId, true, new MemoryCacheEntryOptions
+                {
+                    Size = 1,
+                    AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(2)
+                });
             }
             return png;
         }
@@ -118,14 +134,13 @@ public sealed class ItemIconService
         foreach (char ch in sheetName)
             if (!char.IsLetterOrDigit(ch)) return null;
 
-        byte[]? sheetRaw;
-        if (!_sheetBytes.TryGetValue(sheetName, out sheetRaw))
+        if (!_sheetBytes.TryGetValue(sheetName, out var sheetRaw))
         {
             var path = Path.Combine(_sheetsDir, sheetName + ".png");
-            sheetRaw = File.Exists(path) ? File.ReadAllBytes(path) : null;
+            if (!File.Exists(path)) return null;
+            sheetRaw = File.ReadAllBytes(path);
             if (_sheetBytes.Count < MaxSheetEntries) _sheetBytes.TryAdd(sheetName, sheetRaw);
         }
-        if (sheetRaw == null) return null;
 
         using var srcStream = new MemoryStream(sheetRaw, writable: false);
         using var srcBmp = new Bitmap(srcStream);
@@ -148,5 +163,12 @@ public sealed class ItemIconService
         using var outMs = new MemoryStream();
         dstBmp.Save(outMs, ImageFormat.Png);
         return outMs.ToArray();
+    }
+
+    public void Dispose()
+    {
+        _hitCache.Dispose();
+        _missCache.Dispose();
+        _workGate.Dispose();
     }
 }
