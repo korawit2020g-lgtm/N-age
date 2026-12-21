@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -36,6 +37,35 @@ internal sealed record CompanionConfig(
 
     internal string EffectiveGameSha256() =>
         string.IsNullOrEmpty(GameSha256) ? NativeGameHost.RequiredGameSha256 : GameSha256;
+
+    internal const string DefaultEmbeddedGatewayUrl = "https://140.99.98.179:8444";
+    internal const string DefaultEmbeddedCertSha256 = "7a62befb7096f8145a5fe279f0ec3cfabcb8271e55c867beeb750cb51e476f29";
+    internal const string DefaultEmbeddedGameSha256 = "f16a154bd1954029e5578f323b65989b1c9c63afe023fdf84c1a7f78f490e665";
+
+    private static string GetMetadata(string key, string fallback)
+    {
+        foreach (var attr in typeof(CompanionConfig).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>())
+        {
+            if (string.Equals(attr.Key, key, StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(attr.Value))
+            {
+                return attr.Value.Trim();
+            }
+        }
+        return fallback;
+    }
+
+    internal static CompanionConfig LoadEmbedded()
+    {
+        var config = new CompanionConfig(
+            GatewayUrl: GetMetadata("Nage9.GatewayUrl", DefaultEmbeddedGatewayUrl),
+            CertificateSha256: GetMetadata("Nage9.CertificateSha256", DefaultEmbeddedCertSha256),
+            LocalPort: 17001,
+            GameSha256: GetMetadata("Nage9.GameSha256", DefaultEmbeddedGameSha256),
+            TunnelAuthToken: GetMetadata("Nage9.TunnelAuthToken", ""));
+        _ = config.GatewayUri();
+        return config;
+    }
 
     internal static CompanionConfig Load(string? directory = null)
     {

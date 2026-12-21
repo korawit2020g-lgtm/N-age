@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Net.Security;
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -19,6 +20,31 @@ internal sealed record RegistrationConfig(string Endpoint, string CertificateSha
         if (!string.IsNullOrEmpty(CertificateSha256) && !Regex.IsMatch(CertificateSha256, "\\A[0-9A-Fa-f]{64}\\z"))
             throw new RegistrationException("ค่า CertificateSha256 ในไฟล์ตั้งค่าต้องเป็นเลขฐานสิบหก 64 ตัว");
         return uri;
+    }
+
+    internal const string DefaultEmbeddedEndpoint = "https://140.99.98.179:8443";
+    internal const string DefaultEmbeddedCertSha256 = "7a62befb7096f8145a5fe279f0ec3cfabcb8271e55c867beeb750cb51e476f29";
+
+    private static string GetMetadata(string key, string fallback)
+    {
+        foreach (var attr in typeof(RegistrationConfig).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>())
+        {
+            if (string.Equals(attr.Key, key, StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(attr.Value))
+            {
+                return attr.Value.Trim();
+            }
+        }
+        return fallback;
+    }
+
+    public static RegistrationConfig LoadEmbedded()
+    {
+        var config = new RegistrationConfig(
+            Endpoint: GetMetadata("Nage9.RegisterEndpoint", DefaultEmbeddedEndpoint),
+            CertificateSha256: GetMetadata("Nage9.CertificateSha256", DefaultEmbeddedCertSha256));
+        _ = config.EndpointUri();
+        return config;
     }
 
     public static RegistrationConfig Load(string? directory = null)

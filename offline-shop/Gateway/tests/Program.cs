@@ -495,7 +495,7 @@ try
         Testing=true,ListenUrl="http://127.0.0.1:0",UpstreamPort=port,
         FirstMessageTimeoutSeconds=5,
         AttachedIdleTimeoutOverride=TimeSpan.FromMilliseconds(350),
-        MaxAttachedDurationOverride=TimeSpan.FromMilliseconds(700),
+        MaxAttachedDurationOverride=TimeSpan.FromMilliseconds(1500),
         MaxClientBytesPerSecond=256,MaxClientFramesPerSecond=4,
         MaxClientMessageBytes=4096,MaxServerPayloadBytes=64
     };

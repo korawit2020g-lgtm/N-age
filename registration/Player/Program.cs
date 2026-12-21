@@ -27,7 +27,7 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         try
         {
-            var config = RegistrationConfig.Load();
+            var config = RegistrationConfig.LoadEmbedded();
             using var client = new RegistrationClient(config);
             using var form = new RegistrationForm(client);
             using var game = GameOwner.Find();

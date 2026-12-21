@@ -9,7 +9,7 @@ internal static class Program
         Application.SetDefaultFont(new Font("Leelawadee UI", 10F));
         try
         {
-            CompanionConfig config = CompanionConfig.Load();
+            CompanionConfig config = CompanionConfig.LoadEmbedded();
             Application.Run(new MainForm(config, () => new BridgeTransport(config)));
         }
         catch (CompanionException ex)

@@ -9,7 +9,7 @@ internal static class Program
         var baseDir = AppContext.BaseDirectory;
         try
         {
-            var config = LauncherConfig.LoadFromDirectory(baseDir);
+            var config = LauncherConfig.LoadEmbedded();
             Application.Run(new MainForm(baseDir, config));
         }
         catch (Exception ex)

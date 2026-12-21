@@ -88,11 +88,36 @@ try
     File.WriteAllText(Path.Combine(tempDir, loaded.NormalGameExe), "normal");
     File.WriteAllText(Path.Combine(tempDir, loaded.OfflineShopExe), "shop");
     File.WriteAllText(Path.Combine(tempDir, loaded.RegisterExe), "reg");
+    File.WriteAllText(Path.Combine(tempDir, "ijl11.dll"), "dll");
     File.WriteAllText(Path.Combine(tempDir, "Nage9-Offline-Shop.json"),
         JsonSerializer.Serialize(new { GatewayUrl = "https://192.168.1.13:8444", CertificateSha256 = fakePin, LocalPort = 17001, GameSha256 = gameSha }));
 
     var resPass = ClientIntegrity.VerifyLocalClient(tempDir, loaded);
     Check("VerifyLocalClient passes when all files & GameSha256 match", resPass.Passed);
+
+    // 5b. Embedded config & zero-.json verification
+    var emb = LauncherConfig.LoadEmbedded();
+    emb.Validate();
+    Check("LoadEmbedded validates with ServerHost and CertificateSha256",
+        !string.IsNullOrWhiteSpace(emb.ServerHost) && emb.CertificateSha256.Length == 64 && emb.WebUrl.StartsWith("https://"));
+    var zeroJsonDir = Path.Combine(tempDir, "zero-json");
+    Directory.CreateDirectory(zeroJsonDir);
+    File.WriteAllBytes(Path.Combine(zeroJsonDir, emb.OfflineGameExe), gameBytes);
+    File.WriteAllText(Path.Combine(zeroJsonDir, emb.NormalGameExe), "normal");
+    File.WriteAllText(Path.Combine(zeroJsonDir, emb.OfflineShopExe), "shop");
+    File.WriteAllText(Path.Combine(zeroJsonDir, emb.RegisterExe), "reg");
+    File.WriteAllText(Path.Combine(zeroJsonDir, "ijl11.dll"), "dll");
+    var embWithHash = new LauncherConfig
+    {
+        ServerHost = emb.ServerHost,
+        CertificateSha256 = emb.CertificateSha256,
+        OfflineGameSha256 = gameSha
+    };
+    var resZeroJson = ClientIntegrity.VerifyLocalClient(zeroJsonDir, embWithHash);
+    Check("VerifyLocalClient passes with zero .json files and matching embedded OfflineGameSha256", resZeroJson.Passed);
+    File.WriteAllText(Path.Combine(zeroJsonDir, emb.OfflineGameExe), "tampered-zero-json");
+    var resZeroJsonTampered = ClientIntegrity.VerifyLocalClient(zeroJsonDir, embWithHash);
+    Check("VerifyLocalClient fails with zero .json files when OfflineGameExe tampered", !resZeroJsonTampered.Passed);
 
     File.WriteAllText(Path.Combine(tempDir, loaded.OfflineGameExe), "tampered-binary");
     var resTampered = ClientIntegrity.VerifyLocalClient(tempDir, loaded);

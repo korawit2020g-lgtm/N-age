@@ -296,15 +296,9 @@ public sealed class GatewaySession
                 WebSocketReceiveResult r;
                 if(firstMessageDisarmed)
                 {
-                    using var readIdle=CancellationTokenSource.CreateLinkedTokenSource(attached.Token);
-                    readIdle.CancelAfter(settings.EffectiveAttachedIdleTimeout);
-                    try{r=await webSocket.ReceiveAsync(buffer,readIdle.Token);}
-                    catch(OperationCanceledException)when(!attached.IsCancellationRequested&&readIdle.IsCancellationRequested)
-                    {
-                        reason="attached-idle-timeout";
-                        CloseCore(reason,attachedOnly:true);
-                        return;
-                    }
+                    using var readIdle=new CancellationTokenSource(settings.EffectiveAttachedIdleTimeout);
+                    using var readIdleReg=readIdle.Token.Register(()=>CloseCore("attached-idle-timeout",attachedOnly:true));
+                    r=await webSocket.ReceiveAsync(buffer,attached.Token);
                 }
                 else
                 {

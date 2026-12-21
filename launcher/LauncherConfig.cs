@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -24,6 +25,7 @@ internal sealed class LauncherConfig
     public string NormalGameArgs { get; set; } = "1 0";
     public string OfflineShopExe { get; set; } = "Nage9-Offline-Shop.exe";
     public string OfflineGameExe { get; set; } = "N-Age-Play.exe";
+    public string OfflineGameSha256 { get; set; } = "";
     public string RegisterExe { get; set; } = "Nage9-Register.exe";
     public string GuideFile { get; set; } = "อ่านก่อนเข้าเกม.txt";
     public string PatchManifestUrl { get; set; } = "";
@@ -32,6 +34,56 @@ internal sealed class LauncherConfig
 
     internal string EffectivePatchSigningPublicKey =>
         string.IsNullOrWhiteSpace(PatchSigningPublicKey) ? DefaultPatchSigningPublicKey : PatchSigningPublicKey.Trim();
+
+    internal const string DefaultEmbeddedServerHost = "140.99.98.179";
+    internal const string DefaultEmbeddedCertSha256 = "7a62befb7096f8145a5fe279f0ec3cfabcb8271e55c867beeb750cb51e476f29";
+    internal const string DefaultEmbeddedOfflineGameSha256 = "f16a154bd1954029e5578f323b65989b1c9c63afe023fdf84c1a7f78f490e665";
+
+    private static string GetMetadata(string key, string fallback)
+    {
+        var attrs = typeof(LauncherConfig).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>();
+        foreach (var attr in attrs)
+        {
+            if (string.Equals(attr.Key, key, StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(attr.Value))
+            {
+                return attr.Value.Trim();
+            }
+        }
+        return fallback;
+    }
+
+    public static LauncherConfig LoadEmbedded()
+    {
+        var host = GetMetadata("Nage9.ServerHost", DefaultEmbeddedServerHost);
+        var pin = GetMetadata("Nage9.CertificateSha256", DefaultEmbeddedCertSha256);
+        var offlineSha = GetMetadata("Nage9.OfflineGameSha256", DefaultEmbeddedOfflineGameSha256);
+
+        var cfg = new LauncherConfig
+        {
+            ServerName = "N-Station • N-age 9.0",
+            ServerSubtitle = "เซิร์ฟเวอร์ภาษาไทย 16:9 (1280x720)",
+            ServerHost = host,
+            GameLoginPort = 300,
+            GameAgentPort = 100,
+            WebUrl = $"https://{host}:8443",
+            GatewayUrl = $"https://{host}:8444",
+            CertificateSha256 = pin,
+            NormalGameExe = "N-Age-Play.normal-192.exe",
+            NormalGameArgs = "1 0",
+            OfflineShopExe = "Nage9-Offline-Shop.exe",
+            OfflineGameExe = "N-Age-Play.exe",
+            OfflineGameSha256 = offlineSha,
+            RegisterExe = "Nage9-Register.exe",
+            GuideFile = "อ่านก่อนเข้าเกม.txt",
+            PatchManifestUrl = $"https://{host}:8443/patch/manifest.json",
+            WebsiteUrl = $"https://{host}:8443/member",
+            DiscordUrl = "",
+            Announcement = "เข้าเล่นปกติหรือเปิดหลายจอ กด \"เข้าเกม (โหมดปกติ)\" | ตั้งร้านฝากขาย กด \"ร้านค้าออฟไลน์\" | เติมเงิน เช็กยอดสะสม และซื้อชุดแฟชั่น กด \"เติมเงิน / เว็บมอลล์\""
+        };
+        cfg.Validate();
+        return cfg;
+    }
     public string DiscordUrl { get; set; } = "";
     public string Announcement { get; set; } =
         "เข้าเล่นปกติหรือเปิดหลายจอ กด \"เข้าเกม (โหมดปกติ)\" | ตั้งร้านขายของปิดจอรอขาย กด \"ร้านค้าออฟไลน์\"";

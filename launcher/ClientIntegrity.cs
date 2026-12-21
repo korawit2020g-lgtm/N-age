@@ -493,8 +493,7 @@ internal static class ClientIntegrity
         CheckExists(config.OfflineGameExe, "ตัวเกมโหมดร้านออฟไลน์");
         CheckExists(config.OfflineShopExe, "ตัวช่วยร้านออฟไลน์");
         CheckExists(config.RegisterExe, "โปรแกรมสมัครสมาชิก");
-        CheckExists("Nage9-Register.json", "ตั้งค่าสมัครสมาชิก");
-        CheckExists("Nage9-Offline-Shop.json", "ตั้งค่าร้านออฟไลน์");
+        CheckExists("ijl11.dll", "ระบบเสริมและร้านค้าในเกม");
 
         if (verifiedManifestHashes is not null)
         {
@@ -553,6 +552,29 @@ internal static class ClientIntegrity
             {
                 ok = false;
                 messages.Add($"[ตั้งค่าผิดพลาด] อ่าน Nage9-Offline-Shop.json ไม่ได้: {ex.Message}");
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(config.OfflineGameSha256) && File.Exists(offlineExePath))
+        {
+            try
+            {
+                EnsureNotReparsePoint(offlineExePath, config.OfflineGameExe);
+                var expected = LauncherConfig.NormalizeHex(config.OfflineGameSha256);
+                var actual = ComputeFileSha256(offlineExePath);
+                if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
+                {
+                    ok = false;
+                    messages.Add($"[SHA-256 ไม่ตรง] {config.OfflineGameExe} ไม่ตรงกับค่าที่ฝังไว้ในตัวเข้าเกม");
+                }
+                else
+                {
+                    messages.Add($"[SHA-256 ตรงกัน] {config.OfflineGameExe} พร้อมใช้งานร้านออฟไลน์");
+                }
+            }
+            catch (Exception ex)
+            {
+                ok = false;
+                messages.Add($"[ตรวจสอบผิดพลาด] ตรวจสอบ {config.OfflineGameExe} ไม่ได้: {ex.Message}");
             }
         }
 

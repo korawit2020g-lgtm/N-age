@@ -32,7 +32,7 @@ if ($Preview) {
     $WhatIfPreference = $true
 }
 
-$InstallRoot = $InstallRoot.TrimEnd('\')
+$InstallRoot = [IO.Path]::GetFullPath($InstallRoot).TrimEnd('\')
 
 # Validate explicit SqlAdminSubnets (empty by default = SQL strictly loopback-only!)
 $validatedSubnets = New-Object System.Collections.Generic.List[string]

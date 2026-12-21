@@ -109,12 +109,16 @@ struct ShopInboxEntry {
     int primaryItemId = 0;
 };
 
+constexpr wchar_t kEmbeddedShopHost[] = L"140.99.98.179";
+constexpr INTERNET_PORT kEmbeddedShopPort = 8443;
+constexpr char kEmbeddedCertSha256[] = "7a62befb7096f8145a5fe279f0ec3cfabcb8271e55c867beeb750cb51e476f29";
+
 struct ShopSharedState {
     std::mutex mtx;
     std::wstring scheme = L"https";
-    std::wstring host = L"192.168.1.13";
-    INTERNET_PORT port = 8443;
-    std::string expectedCertSha256; // lowercase 64-hex SHA-256 of pinned server DER cert (empty = strict OS CA only)
+    std::wstring host = kEmbeddedShopHost;
+    INTERNET_PORT port = kEmbeddedShopPort;
+    std::string expectedCertSha256 = kEmbeddedCertSha256; // lowercase 64-hex SHA-256 of pinned server DER cert
     bool configRejected = false;
     std::wstring configError;
 
@@ -772,9 +776,9 @@ HttpResp HttpRequest(
             res.err = L"ใบรับรองความปลอดภัย (TLS Pin) ของเซิร์ฟเวอร์ไม่ตรงกับที่กำหนด ปฏิเสธการเชื่อมต่อ";
         }
     } else if (expectedPin.empty() && (sendErr == ERROR_WINHTTP_SECURE_FAILURE || pinCtx.secureFailureFlags != 0)) {
-        BotLog("TLS ERROR: Untrusted/self-signed cert rejected (flags=0x%08lX); CertificateSha256 missing in Nage9-Launcher.json",
+        BotLog("TLS ERROR: Untrusted/self-signed cert rejected (flags=0x%08lX); embedded CertificateSha256 missing",
             static_cast<unsigned long>(pinCtx.secureFailureFlags));
-        res.err = L"ไม่พบ CertificateSha256 ใน Nage9-Launcher.json สำหรับใบรับรองเซิร์ฟเวอร์แบบ Self-Signed";
+        res.err = L"ไม่พบ CertificateSha256 ที่ฝังในระบบสำหรับใบรับรองเซิร์ฟเวอร์แบบ Self-Signed";
     } else if (sendErr == ERROR_WINHTTP_SECURE_FAILURE || pinCtx.secureFailureFlags != 0) {
         BotLog("TLS ERROR: WinHTTP secure handshake failed (flags=0x%08lX err=%lu)",
             static_cast<unsigned long>(pinCtx.secureFailureFlags), static_cast<unsigned long>(sendErr));
@@ -1013,110 +1017,24 @@ void ShopUI::Shutdown() {
 }
 
 void ShopUI::LoadServerBaseUrl() {
-    auto parseJsonFile = [](const std::string& path, JVal& outRoot) -> bool {
-        std::ifstream f(path, std::ios::binary);
-        if (!f.is_open()) return false;
-        f.seekg(0, std::ios::end);
-        std::streamoff sz = f.tellg();
-        if (sz <= 0 || sz > 256 * 1024) return false;
-        f.seekg(0, std::ios::beg);
-        std::string raw(static_cast<size_t>(sz), '\0');
-        if (!f.read(&raw[0], sz)) return false;
-        // Strip optional UTF-8 BOM
-        if (raw.size() >= 3 &&
-            static_cast<unsigned char>(raw[0]) == 0xEF &&
-            static_cast<unsigned char>(raw[1]) == 0xBB &&
-            static_cast<unsigned char>(raw[2]) == 0xBF) {
-            raw.erase(0, 3);
-        }
-        JsonParser p(raw);
-        return p.Parse(outRoot) && outRoot.type == JVal::Object;
-    };
-
-    auto trimStr = [](const std::string& in) -> std::string {
-        size_t b = 0;
-        while (b < in.size() && (in[b] == ' ' || in[b] == '\t' || in[b] == '\r' || in[b] == '\n')) ++b;
-        size_t e = in.size();
-        while (e > b && (in[e - 1] == ' ' || in[e - 1] == '\t' || in[e - 1] == '\r' || in[e - 1] == '\n')) --e;
-        return in.substr(b, e - b);
-    };
-
-    auto extractUrlFromConfig = [&](const JVal& root) -> std::string {
-        static const char* kUrlKeys[] = {
-            "WebUrl", "WebsiteUrl", "Endpoint", "MemberUrl", "RegisterUrl", "WebBaseUrl"
-        };
-        for (const char* k : kUrlKeys) {
-            std::string v = trimStr(root.getStrCI(k));
-            if (!v.empty()) return v;
-        }
-        std::string host = trimStr(root.getStrCI("ServerHost"));
-        if (host.empty()) host = trimStr(root.getStrCI("Host"));
-        if (!host.empty()) {
-            // Reject host strings containing URL/path injection characters
-            bool bad = false;
-            for (unsigned char c : host) {
-                if (c <= 0x20 || c == '/' || c == '\\' || c == '@' || c == '?' || c == '#') { bad = true; break; }
-            }
-            if (!bad) return "https://" + host + ":8443";
-        }
-        return "";
-    };
-
-    std::string dir = GetGameDir();
-    JVal launcherRoot, regRoot;
-    bool hasLauncher = parseJsonFile(dir + "Nage9-Launcher.json", launcherRoot);
-    bool hasReg      = parseJsonFile(dir + "Nage9-Register.json", regRoot);
-
-    std::string url;
-    if (hasLauncher) url = extractUrlFromConfig(launcherRoot);
-    if (url.empty() && hasReg) url = extractUrlFromConfig(regRoot);
-
-    std::string rawPin;
-    if (hasLauncher) rawPin = trimStr(launcherRoot.getStrCI("CertificateSha256"));
-    if (rawPin.empty() && hasReg) rawPin = trimStr(regRoot.getStrCI("CertificateSha256"));
-
+    // Production config is compiled directly into ijl11.dll (zero external .json files).
     std::string normPin;
-    bool pinValid = NormalizeCertSha256(rawPin, normPin);
+    bool pinValid = NormalizeCertSha256(kEmbeddedCertSha256, normPin);
 
     {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
+        g_shop.scheme = L"https";
+        g_shop.host = kEmbeddedShopHost;
+        g_shop.port = kEmbeddedShopPort;
         g_shop.configRejected = false;
         g_shop.configError.clear();
         if (!pinValid) {
             g_shop.expectedCertSha256.clear();
             g_shop.configRejected = true;
-            g_shop.configError = L"ค่า CertificateSha256 ใน Nage9-Launcher.json ไม่ถูกต้อง (ต้องเป็นเลขฐาน 16 จำนวน 64 ตัว)";
-            BotLog("SECURITY: Invalid CertificateSha256 in config (expected 64 hex chars)");
+            g_shop.configError = L"ค่า CertificateSha256 ที่ฝังในระบบไม่ถูกต้อง";
+            BotLog("SECURITY: Invalid embedded CertificateSha256");
         } else {
             g_shop.expectedCertSha256 = normPin;
-        }
-    }
-
-    if (!url.empty()) {
-        std::wstring wurl = Utf8ToWide(url);
-        URL_COMPONENTS uc = {};
-        uc.dwStructSize = sizeof(uc);
-        wchar_t sch[16] = {}, hst[128] = {};
-        uc.lpszScheme = sch; uc.dwSchemeLength = 16;
-        uc.lpszHostName = hst; uc.dwHostNameLength = 128;
-        if (WinHttpCrackUrl(wurl.c_str(), static_cast<DWORD>(wurl.size()), 0, &uc) && hst[0] != 0) {
-            if (_wcsicmp(sch, L"https") != 0) {
-                std::lock_guard<std::mutex> lk(g_shop.mtx);
-                g_shop.configRejected = true;
-                g_shop.configError = L"การตั้งค่าเซิร์ฟเวอร์ร้านค้าไม่ปลอดภัย (ต้องใช้ https:// เท่านั้น)";
-                BotLog("SECURITY: Rejected non-HTTPS shop URL scheme in config");
-                return;
-            }
-            std::lock_guard<std::mutex> lk(g_shop.mtx);
-            g_shop.scheme = L"https";
-            g_shop.host = hst;
-            g_shop.port = uc.nPort ? uc.nPort : 443;
-        } else {
-            std::lock_guard<std::mutex> lk(g_shop.mtx);
-            g_shop.configRejected = true;
-            g_shop.configError = L"URL เซิร์ฟเวอร์ร้านค้าในไฟล์ตั้งค่าไม่ถูกต้อง";
-            BotLog("SECURITY: Failed to parse shop URL in config");
-            return;
         }
     }
 
@@ -1129,7 +1047,7 @@ void ShopUI::LoadServerBaseUrl() {
         loggedPort = g_shop.port;
         loggedPin = g_shop.expectedCertSha256;
     }
-    BotLog("Shop config loaded: https://%s:%u (tlsPin=%s)",
+    BotLog("Shop embedded config loaded: https://%s:%u (tlsPin=%s)",
         hostUtf8.c_str(), static_cast<unsigned int>(loggedPort),
         loggedPin.empty() ? "OS-CA-only" : loggedPin.substr(0, 12).c_str());
 }

@@ -11,7 +11,7 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <AssemblyName>Nage9-Offline-Shop</AssemblyName>
     <RootNamespace>NageOfflineCompanion</RootNamespace>
-    <Version>0.1.2</Version>
+    <Version>2.6.0</Version>
     <Description>Nage9 offline player-shop laboratory companion</Description>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -19,7 +19,11 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../registration/Player/RegistrationClient.cs" Link="RegistrationCertificatePolicy.cs" />
-    <None Update="Nage9-Offline-Shop.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="Nage9-Offline-Shop.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+    <AssemblyMetadata Include="Nage9.GatewayUrl" Value="$(EmbeddedGatewayUrl)" />
+    <AssemblyMetadata Include="Nage9.CertificateSha256" Value="$(EmbeddedCertificateSha256)" />
+    <AssemblyMetadata Include="Nage9.GameSha256" Value="$(EmbeddedGameSha256)" />
+    <AssemblyMetadata Include="Nage9.TunnelAuthToken" Value="$(EmbeddedTunnelAuthToken)" />
     <InternalsVisibleTo Include="Nage9.Offline.Shop.Tests" />
     <InternalsVisibleTo Include="Nage9.Offline.TransportTests" />
   </ItemGroup>
