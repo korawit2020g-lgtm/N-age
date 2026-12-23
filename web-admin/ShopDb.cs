@@ -784,7 +784,7 @@ public sealed partial class Db
         using var cq = Cmd(c, $"SELECT c.charPropID,c.charName,c.Lv,c.used,c.money,c.glogin,c.glogout FROM {M}charname_1 m JOIN {G}CharInfo c ON c.charPropID=m.charpropid WHERE m.propid=@id AND c.used=1 ORDER BY c.charPropID", null, P("@id", memberPropId, SqlDbType.Int));
         var characters = await Rows(cq);
 
-        using var oq = Cmd(c, $"SELECT COUNT(*) FROM {M}LoginTable WHERE propid=@id", null, P("@id", memberPropId, SqlDbType.Int));
+        using var oq = Cmd(c, $"SELECT COUNT(propid) FROM {M}LoginTable WHERE propid=@id", null, P("@id", memberPropId, SqlDbType.Int));
         bool accountOnline = Convert.ToInt32(await oq.ExecuteScalarAsync()) > 0;
 
         using var tq = Cmd(c, $"SELECT TierId,SeasonName,Title,Description,ThresholdBaht,BonusPoints,ItemsJson,SortOrder FROM {W}TopupTiers WHERE Enabled=1 ORDER BY ThresholdBaht,SortOrder,TierId");
@@ -1243,7 +1243,7 @@ public sealed partial class Db
     public async Task<object> GetPendingMileageItems(int memberPropId, int charPropId)
     {
         using var c = await Open();
-        using (var own = Cmd(c, $"SELECT COUNT(*) FROM {M}charname_1 WHERE propid=@mid AND charpropid=@cid", null, P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int)))
+        using (var own = Cmd(c, $"SELECT COUNT(charpropid) FROM {M}charname_1 WHERE propid=@mid AND charpropid=@cid", null, P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int)))
         {
             if (Convert.ToInt32(await own.ExecuteScalarAsync()) != 1)
                 throw new ApiError(403, "ตัวละครนี้ไม่ได้อยู่ในบัญชีของคุณ");
@@ -1282,7 +1282,7 @@ public sealed partial class Db
             if ((string)preRows[0]["Status"]! != "pending")
                 throw new ApiError(409, "รายการนี้ถูกส่งเข้าคลังไปแล้ว");
         }
-        using (var preOwn = Cmd(c, $"SELECT COUNT(*) FROM {M}charname_1 WHERE propid=@mid AND charpropid=@cid", null, P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int)))
+        using (var preOwn = Cmd(c, $"SELECT COUNT(charpropid) FROM {M}charname_1 WHERE propid=@mid AND charpropid=@cid", null, P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int)))
         {
             if (Convert.ToInt32(await preOwn.ExecuteScalarAsync()) != 1)
                 throw new ApiError(403, "ตัวละครนี้ไม่ได้อยู่ในบัญชีของคุณ");
@@ -1297,7 +1297,7 @@ public sealed partial class Db
             if (irows.Count != 1 || Convert.ToInt32(irows[0]["MemberPropId"]) != memberPropId) throw new ApiError(404, "ไม่พบรายการของขวัญนี้");
             if ((string)irows[0]["Status"]! != "pending") throw new ApiError(409, "รายการนี้ถูกส่งเข้าคลังไปแล้ว");
 
-            using var own = Cmd(c, $"SELECT COUNT(*) FROM {M}charname_1 WHERE propid=@mid AND charpropid=@cid", tx, P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int));
+            using var own = Cmd(c, $"SELECT COUNT(charpropid) FROM {M}charname_1 WHERE propid=@mid AND charpropid=@cid", tx, P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int));
             if (Convert.ToInt32(await own.ExecuteScalarAsync()) != 1) throw new ApiError(403, "ตัวละครนี้ไม่ได้อยู่ในบัญชีของคุณ");
 
             bool gameRunning = s.GameRunning();
@@ -1776,7 +1776,7 @@ public sealed partial class Db
         int pulseMin = sRows.Count == 1 ? Math.Clamp(Convert.ToInt32(sRows[0]["OnlinePulseMinutes"] ?? 15), 1, 240) : 15;
         int fullWaitSec = pulseMin * 60;
 
-        using var oq = Cmd(c, $"SELECT COUNT(*) FROM {M}LoginTable WHERE propid=@id", null, P("@id", memberPropId, SqlDbType.Int));
+        using var oq = Cmd(c, $"SELECT COUNT(propid) FROM {M}LoginTable WHERE propid=@id", null, P("@id", memberPropId, SqlDbType.Int));
         bool isOnline = Convert.ToInt32(await oq.ExecuteScalarAsync()) > 0;
 
         using var tx = c.BeginTransaction(IsolationLevel.Serializable);
@@ -3392,7 +3392,7 @@ public sealed partial class Db
     public async Task<object> GetMemberOfficeWarehouse(int memberPropId, int charPropId)
     {
         using var c = await Open();
-        using var own = Cmd(c, $"SELECT COUNT(*) FROM {M}charname_1 WHERE propid=@mid AND charpropid=@cid", null, P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int));
+        using var own = Cmd(c, $"SELECT COUNT(charpropid) FROM {M}charname_1 WHERE propid=@mid AND charpropid=@cid", null, P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int));
         if (Convert.ToInt32(await own.ExecuteScalarAsync()) != 1)
             throw new ApiError(403, "ตัวละครนี้ไม่ได้อยู่ในบัญชีของคุณ");
 
@@ -3434,7 +3434,7 @@ public sealed partial class Db
     public async Task<object> GetRecoveryCandidates(int memberPropId, int charPropId)
     {
         using var c = await Open();
-        using var own = Cmd(c, $"SELECT COUNT(*) FROM {M}charname_1 WHERE propid=@mid AND charpropid=@cid", null, P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int));
+        using var own = Cmd(c, $"SELECT COUNT(charpropid) FROM {M}charname_1 WHERE propid=@mid AND charpropid=@cid", null, P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int));
         if (Convert.ToInt32(await own.ExecuteScalarAsync()) != 1)
             throw new ApiError(403, "ตัวละครนี้ไม่ได้อยู่ในบัญชีของคุณ");
 

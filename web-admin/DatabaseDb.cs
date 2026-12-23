@@ -56,10 +56,10 @@ public sealed partial class Db
     public async Task<object> GetDatabaseSummary()
     {
         var counts = (await Query(
-            $"SELECT (SELECT COUNT(*) FROM {G}mapprop) AS mapsCount," +
-            $"(SELECT COUNT(*) FROM {G}npcinfo) AS monstersCount," +
-            $"(SELECT COUNT(*) FROM {G}iteminfo) AS itemsCount," +
-            $"(SELECT COUNT(*) FROM {G}CharInfo WHERE used=1) AS playersCount"))[0];
+            $"SELECT (SELECT COUNT(mid) FROM {G}mapprop) AS mapsCount," +
+            $"(SELECT COUNT(propid) FROM {G}npcinfo) AS monstersCount," +
+            $"(SELECT COUNT(ItemID) FROM {G}iteminfo) AS itemsCount," +
+            $"(SELECT COUNT(charPropID) FROM {G}CharInfo WHERE used=1) AS playersCount"))[0];
         int bossesCount = 0;
         try
         {
