@@ -37,6 +37,9 @@
       <button data-tab="wallets">ปรับพอยต์ / ยอดสะสม</button>
       <button data-tab="mall">สินค้าแฟชั่น &amp; เว็บมอลล์</button>
       <button data-tab="tiers">ขั้นโปรโมชั่นสะสม</button>
+      <button data-tab="redeem">โค้ดแลกของ (Redeem)</button>
+      <button data-tab="levelrewards">รางวัลอัปเลเวล</button>
+      <button data-tab="bosses">ตารางบอส</button>
     </nav>
 
     <!-- Tab 1: Topup Approvals -->
@@ -78,9 +81,52 @@
               </label>
               <label class="m-field"><span>Slip Verify HTTPS Endpoint (ถ้าเปิดโหมดอัตโนมัติ)</span><input name="SlipVerifyEndpoint" maxlength="256" placeholder="https://api.slipok.com/api/line/apikey/..."></label>
               <label class="m-field"><span>Slip API Key (เว้นว่างหากไม่เปลี่ยน)</span><input name="SlipVerifyApiKey" type="password" maxlength="256" placeholder="••••••••"></label>
-              <label class="m-field"><span>เหตุผลการแก้ไข (บันทึก Audit 5–250 ตัวอักษร)</span><input name="Reason" required minlength="5" maxlength="250" value="อัปเดตการตั้งค่าพร้อมเพย์และระบบเติมเงิน"></label>
             </div>
           </div>
+
+          <hr class="m-hr">
+          <h3>ตั้งค่า TMWeasy PromptPay QR อัตโนมัติ (หน้าเว็บ /member และในเกม F10)</h3>
+          <div class="m-two-col">
+            <div>
+              <label class="m-field m-check-field">
+                <input type="checkbox" name="TmwEnabled" checked>
+                <span>เปิดใช้งานระบบเติมเงิน QR พร้อมเพย์อัตโนมัติ (TMWeasy)</span>
+              </label>
+              <label class="m-field"><span>TMWeasy API URL (HTTPS)</span><input name="TmwApiUrl" maxlength="256" placeholder="https://tmwallet.thaighost.net/apipp.php"></label>
+              <label class="m-field"><span>TMWeasy Username</span><input name="TmwUser" maxlength="64" placeholder="rebirth2027"></label>
+              <label class="m-field"><span>TMWeasy Password (เว้นว่างหากไม่เปลี่ยน)</span><input name="TmwPassword" type="password" maxlength="256" placeholder="••••••••"></label>
+              <label class="m-field"><span>TMWeasy con_id</span><input name="TmwConId" maxlength="32" placeholder="111812"></label>
+            </div>
+            <div>
+              <label class="m-field">
+                <span>ประเภทพร้อมเพย์รับเงิน</span>
+                <select name="TmwPromptPayType">
+                  <option value="01">01 - เบอร์มือถือ</option>
+                  <option value="02">02 - เลขบัตรประชาชน</option>
+                  <option value="03">03 - E-Wallet กสิกร (15 หลัก)</option>
+                </select>
+              </label>
+              <label class="m-field"><span>เลขพร้อมเพย์ / E-Wallet ID</span><input name="TmwPromptPayNo" maxlength="32" placeholder="004999144376810"></label>
+              <label class="m-field"><span>ชื่อบัญชีแสดงใต้ QR</span><input name="TmwPromptPayName" maxlength="100" placeholder="กรวิชญ์ นวมจิตต์"></label>
+              <label class="m-field"><span>Accode (Line Connect ปล่อยว่างได้)</span><input name="TmwAccode" type="password" maxlength="256" placeholder="ปล่อยว่างถ้าใช้ Line Connect"></label>
+              <label class="m-field"><span>เลขบัญชี 10 หลัก (ถ้าใช้ KBiz — Line Connect ปล่อยว่าง)</span><input name="TmwAccountNo" maxlength="32"></label>
+              <label class="m-field m-check-field">
+                <input type="checkbox" name="TmwDummyMode">
+                <span>โหมดทดสอบ Dummy (กดยืนยันได้โดยไม่โอนเงินจริง — ต้องปิดก่อนเปิดเซิร์ฟจริง!)</span>
+              </label>
+            </div>
+          </div>
+
+          <hr class="m-hr">
+          <h3>ตั้งค่า Discord, แต้มออนไลน์ และรางวัลเช็คอินรายวัน (v2.7.0)</h3>
+          <div class="m-two-col">
+            <label class="m-field"><span>ลิงก์ Discord (https://discord.gg/...)</span><input name="DiscordUrl" maxlength="256" placeholder="https://discord.gg/..."></label>
+            <label class="m-field"><span>แต้มออนไลน์ที่ได้ต่อรอบ (OP)</span><input name="OnlinePointsPerPulse" type="number" min="1" max="1000" value="5"></label>
+            <label class="m-field"><span>ระยะเวลารอบออนไลน์ (นาที)</span><input name="OnlinePulseMinutes" type="number" min="1" max="240" value="15"></label>
+            <label class="m-field"><span>รางวัลเช็คอินรายวัน (OP)</span><input name="DailyCheckinOnlinePoints" type="number" min="0" max="10000" value="20"></label>
+          </div>
+
+          <label class="m-field m-mt-sm"><span>เหตุผลการแก้ไข (บันทึก Audit 5–250 ตัวอักษร)</span><input name="Reason" required minlength="5" maxlength="250" value="อัปเดตการตั้งค่าพร้อมเพย์และระบบเติมเงิน"></label>
           <button type="submit" class="m-btn-primary">บันทึกการตั้งค่า</button>
         </form>
       </div>
@@ -94,6 +140,7 @@
           <form id="wallet-adjust-form">
             <label class="m-field"><span>ชื่อบัญชีผู้เล่น (Login ID)</span><input name="loginId" required maxlength="15" placeholder="เช่น nage111 หรือคลิกจากตารางด้านขวา"></label>
             <label class="m-field"><span>ปรับพอยต์ (+/-)</span><input name="deltaPoints" type="number" required value="10000"></label>
+            <label class="m-field"><span>ปรับแต้มออนไลน์ OP (+/-)</span><input name="deltaOnlinePoints" type="number" value="0"></label>
             <div class="m-quick-row">
               <button type="button" class="m-btn-secondary" data-pt="1000">+1,000</button>
               <button type="button" class="m-btn-secondary" data-pt="5000">+5,000</button>
@@ -117,7 +164,7 @@
           <h3>อันดับกระเป๋าผู้เล่น (Top 50)</h3>
           <div class="m-table-wrap">
             <table class="m-table" id="admin-wallets-table">
-              <thead><tr><th>บัญชี</th><th>พอยต์</th><th>สะสมรอบนี้</th><th>สะสมทั้งหมด</th></tr></thead>
+              <thead><tr><th>บัญชี</th><th>พอยต์</th><th>OP</th><th>สะสมรอบนี้</th><th>สะสมทั้งหมด</th></tr></thead>
               <tbody></tbody>
             </table>
           </div>
@@ -144,6 +191,14 @@
                   <option value="vehicle">มอเตอร์ไซค์ / พาหนะ</option>
                   <option value="utility">ไอเทมช่วยเล่น</option>
                   <option value="rare">ของแรร์</option>
+                  <option value="online_shop">ร้านค้าแต้มออนไลน์ (OP)</option>
+                </select>
+              </label>
+              <label class="m-field">
+                <span>สกุลเงินที่ใช้ซื้อ</span>
+                <select name="currencyType">
+                  <option value="points">พอยต์เติมเงิน (Pt)</option>
+                  <option value="online">แต้มออนไลน์ (OP)</option>
                 </select>
               </label>
               <label class="m-field"><span>ชื่อสินค้า</span><input name="title" required maxlength="100" placeholder="เช่น เซ็ตชุดทหารป่าครบเซ็ต"></label>
@@ -201,6 +256,96 @@
         <div class="m-table-wrap">
           <table class="m-table" id="admin-tiers-table">
             <thead><tr><th>ID</th><th>ยอดสะสม (บาท)</th><th>ชื่อขั้น</th><th>โบนัสพอยต์</th><th>ของรางวัล</th><th>จัดการ</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 6: Redeem Codes -->
+    <section id="atab-redeem" class="m-tab-panel" hidden>
+      <div class="m-card">
+        <h3>เพิ่ม / แก้ไขโค้ดแลกของรางวัล (Redeem Code)</h3>
+        <form id="redeem-admin-form">
+          <input type="hidden" name="codeId" value="">
+          <div class="m-two-col">
+            <label class="m-field"><span>โค้ด (A-Z, 0-9, _, -)</span><input name="code" required maxlength="32" placeholder="WELCOME2026"></label>
+            <label class="m-field"><span>ชื่อกิจกรรม / คำอธิบาย</span><input name="title" required maxlength="100" placeholder="ของขวัญต้อนรับ"></label>
+            <label class="m-field"><span>โบนัสพอยต์ (Pt)</span><input name="bonusPoints" type="number" min="0" value="0"></label>
+            <label class="m-field"><span>โบนัสแต้มออนไลน์ (OP)</span><input name="bonusOnlinePoints" type="number" min="0" value="50"></label>
+            <label class="m-field"><span>จำกัดจำนวนครั้ง (เว้นว่าง = ไม่จำกัด)</span><input name="maxUses" type="number" min="1" placeholder="ไม่จำกัด"></label>
+            <label class="m-field"><span>รายการไอเทม JSON</span><input name="itemsJson" value='[]'></label>
+          </div>
+          <label class="m-field m-check-field"><input type="checkbox" name="enabled" checked><span>เปิดใช้งานโค้ดนี้</span></label>
+          <label class="m-field"><span>เหตุผลการบันทึก</span><input name="reason" required minlength="5" maxlength="250" value="จัดการโค้ดแลกของรางวัล"></label>
+          <button type="submit" class="m-btn-primary">บันทึกโค้ด</button>
+        </form>
+      </div>
+      <div class="m-card m-mt">
+        <h3>รายการโค้ดทั้งหมด</h3>
+        <div class="m-table-wrap">
+          <table class="m-table" id="admin-redeem-table">
+            <thead><tr><th>โค้ด</th><th>ชื่อ</th><th>Pt / OP</th><th>ใช้แล้ว</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 7: Level-Up Rewards -->
+    <section id="atab-levelrewards" class="m-tab-panel" hidden>
+      <div class="m-card">
+        <h3>เพิ่ม / แก้ไขรางวัลอัปเลเวล</h3>
+        <form id="levelreward-admin-form">
+          <input type="hidden" name="rewardId" value="">
+          <div class="m-two-col">
+            <label class="m-field"><span>เลเวลที่ต้องถึง (1–300)</span><input name="requiredLevel" type="number" min="1" max="300" required value="50"></label>
+            <label class="m-field"><span>ชื่อรางวัล</span><input name="title" required maxlength="100" placeholder="บรรลุ Lv 50"></label>
+            <label class="m-field"><span>คำอธิบาย</span><input name="description" maxlength="250"></label>
+            <label class="m-field"><span>โบนัสพอยต์ (Pt)</span><input name="bonusPoints" type="number" min="0" value="0"></label>
+            <label class="m-field"><span>โบนัสแต้มออนไลน์ (OP)</span><input name="bonusOnlinePoints" type="number" min="0" value="50"></label>
+            <label class="m-field"><span>รายการไอเทม JSON</span><input name="itemsJson" value='[]'></label>
+          </div>
+          <label class="m-field"><span>ลำดับการแสดง</span><input name="sortOrder" type="number" value="10"></label>
+          <label class="m-field m-check-field"><input type="checkbox" name="enabled" checked><span>เปิดใช้งานรางวัลนี้</span></label>
+          <label class="m-field"><span>เหตุผลการบันทึก</span><input name="reason" required minlength="5" maxlength="250" value="จัดการรางวัลอัปเลเวล"></label>
+          <button type="submit" class="m-btn-primary">บันทึกรางวัล</button>
+        </form>
+      </div>
+      <div class="m-card m-mt">
+        <h3>รายการรางวัลอัปเลเวลทั้งหมด</h3>
+        <div class="m-table-wrap">
+          <table class="m-table" id="admin-levelrewards-table">
+            <thead><tr><th>Lv</th><th>ชื่อ</th><th>Pt / OP</th><th>ไอเทม</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 8: Boss Schedules -->
+    <section id="atab-bosses" class="m-tab-panel" hidden>
+      <div class="m-card">
+        <h3>เพิ่ม / แก้ไขตารางเวลาบอส</h3>
+        <form id="boss-admin-form">
+          <input type="hidden" name="bossId" value="">
+          <div class="m-two-col">
+            <label class="m-field"><span>ชื่อบอส</span><input name="bossName" required maxlength="80" placeholder="Dark Lord"></label>
+            <label class="m-field"><span>ชื่อแผนที่</span><input name="mapName" required maxlength="80" placeholder="Borbon"></label>
+            <label class="m-field"><span>เวลาเกิด (เวลาไทย คั่นด้วย ,)</span><input name="spawnTimesCsv" required maxlength="200" placeholder="00:00,06:00,12:00,18:00"></label>
+            <label class="m-field"><span>หมายเหตุ</span><input name="note" maxlength="160" placeholder="ดรอปของแรร์"></label>
+          </div>
+          <label class="m-field"><span>ลำดับการแสดง</span><input name="sortOrder" type="number" value="10"></label>
+          <label class="m-field m-check-field"><input type="checkbox" name="enabled" checked><span>เปิดแสดงตารางบอสนี้</span></label>
+          <label class="m-field"><span>เหตุผลการบันทึก</span><input name="reason" required minlength="5" maxlength="250" value="จัดการตารางเวลาบอส"></label>
+          <button type="submit" class="m-btn-primary">บันทึกตารางบอส</button>
+        </form>
+      </div>
+      <div class="m-card m-mt">
+        <h3>ตารางเวลาบอสทั้งหมด</h3>
+        <div class="m-table-wrap">
+          <table class="m-table" id="admin-bosses-table">
+            <thead><tr><th>ชื่อบอส</th><th>แผนที่</th><th>เวลาเกิด (ไทย)</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>

@@ -741,8 +741,8 @@ void BotUI::UpdateHudPosition() {
         oy = 56;
     }
 
-    SetWindowPos(hudHwnd_, nullptr, tl.x + ox, tl.y + oy, HUD_W, HUD_H,
-        SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    // v2.7.0: Legacy horizontal BOT HUD bar is hidden because the unified right-edge vertical sidebar in ShopUI now hosts AUTO.
+    if (IsWindowVisible(hudHwnd_)) ShowWindow(hudHwnd_, SW_HIDE);
 
     if (panelOpen_) {
         int px = cfg.panelPosSaved ? (tl.x + cfg.panelOffsetX) : (tl.x + cliW - PANEL_W - 12);

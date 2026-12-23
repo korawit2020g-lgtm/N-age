@@ -15,6 +15,7 @@
         <span><strong>N-STATION</strong><small>MEMBER PORTAL • N-AGE 9.0</small></span>
       </a>
       <nav class="m-top-links">
+        <a href="/database">ฐานข้อมูลเกม (Wiki) ↗</a>
         <a href="/">สมัครไอดีใหม่</a>
         <button id="btn-logout" class="m-btn-ghost" hidden>ออกจากระบบ</button>
       </nav>
@@ -74,6 +75,11 @@
             <small>Points</small>
           </div>
           <div class="m-stat">
+            <span>แต้มออนไลน์</span>
+            <strong id="stat-online-points" class="m-accent-teal">0</strong>
+            <small>OP</small>
+          </div>
+          <div class="m-stat">
             <span>ยอดสะสมรอบนี้</span>
             <strong id="stat-season" class="m-accent-blue">0</strong>
             <small>บาท</small>
@@ -88,6 +94,7 @@
 
       <nav class="m-tabs" id="member-tabs">
         <button data-tab="mall" class="active">ร้านแฟชั่น &amp; เว็บมอลล์</button>
+        <button data-tab="rewards">เช็คอิน / โค้ด / รางวัลเลเวล</button>
         <button data-tab="promo">โปรโมชั่นเติมเงินสะสม</button>
         <button data-tab="topup">เติมเงิน (พร้อมเพย์)</button>
         <button data-tab="inbox">กล่องของขวัญ / ส่งเข้าคลัง <span id="inbox-badge" class="m-badge" hidden>0</span></button>
@@ -102,8 +109,47 @@
           <button data-cat="vehicle">มอเตอร์ไซค์ / พาหนะ</button>
           <button data-cat="utility">ไอเทมช่วยเล่น</button>
           <button data-cat="rare">ของแรร์</button>
+          <button data-cat="online_shop">แลกแต้มออนไลน์ (OP)</button>
         </div>
         <div id="mall-grid" class="m-grid"></div>
+      </section>
+
+      <!-- Tab: Rewards (Daily Check-in, Redeem Code, Level Rewards) -->
+      <section id="tab-rewards" class="m-tab-panel" hidden>
+        <div class="m-two-col m-mb">
+          <div class="m-card">
+            <span class="m-eyebrow">DAILY CHECK-IN</span>
+            <h2>เช็คอินรายวัน</h2>
+            <p class="m-muted" id="checkin-info">ล็อกอินกดรับแต้มออนไลน์ฟรีได้ทุกวัน</p>
+            <div class="m-checkin-streak">ต่อเนื่อง: <strong id="checkin-streak">0</strong> วัน</div>
+            <button type="button" id="btn-daily-checkin" class="m-btn-teal m-wide">รับรางวัลเช็คอินวันนี้</button>
+          </div>
+          <div class="m-card">
+            <span class="m-eyebrow">REDEEM CODE</span>
+            <h2>กรอกโค้ดรับของรางวัล</h2>
+            <p class="m-muted">ใส่โค้ดกิจกรรมหรือโค้ดต้อนรับ เช่น WELCOME2026</p>
+            <form id="redeem-form" class="m-redeem-form">
+              <label class="m-field">
+                <span>รหัสโค้ด</span>
+                <input name="code" required maxlength="32" placeholder="เช่น WELCOME2026">
+              </label>
+              <button type="submit" class="m-btn-primary m-wide">แลกรับโค้ด</button>
+            </form>
+          </div>
+        </div>
+        <div class="m-card">
+          <div class="m-head-row m-mb-sm">
+            <div>
+              <span class="m-eyebrow">LEVEL-UP MILESTONES</span>
+              <h2>รางวัลอัปเลเวล</h2>
+            </div>
+            <label class="m-field m-char-select">
+              <span>เลือกตัวละครเช็คเลเวล</span>
+              <select id="reward-char-select"></select>
+            </label>
+          </div>
+          <div id="level-rewards-list" class="m-tiers-list"></div>
+        </div>
       </section>
 
       <!-- Tab: Cumulative Topup Promo -->
@@ -124,53 +170,115 @@
 
       <!-- Tab: Top-up -->
       <section id="tab-topup" class="m-tab-panel" hidden>
-        <div class="m-two-col">
-          <div class="m-card">
-            <h3>ข้อมูลบัญชีรับโอน (พร้อมเพย์)</h3>
-            <div class="m-bank-box">
-              <div><span>ธนาคาร / ช่องทาง</span><strong id="pp-bank">-</strong></div>
-              <div><span>เลขพร้อมเพย์ / บัญชี</span><strong id="pp-number" class="m-mono">-</strong></div>
-              <div><span>ชื่อบัญชี</span><strong id="pp-name">-</strong></div>
-              <div><span>อัตราแลกเปลี่ยน</span><strong id="pp-rate">-</strong></div>
-              <div><span>เติมขั้นต่ำ</span><strong id="pp-min">-</strong></div>
-              <div><span>โหมดตรวจสลิป</span><strong id="pp-mode">-</strong></div>
+        <!-- Primary: TMWeasy Automatic PromptPay QR -->
+        <div id="tmw-auto-card" class="m-card m-mb">
+          <div class="m-head-row m-mb-sm">
+            <div>
+              <span class="m-eyebrow">AUTO PROMPTPAY QR • เข้าทันทีไม่ต้องแนบสลิป</span>
+              <h2 class="m-mt-0 m-mb-0">สแกน QR พร้อมเพย์อัตโนมัติ</h2>
             </div>
-            <button type="button" id="btn-copy-pp" class="m-btn-secondary m-wide">คัดลอกเลขพร้อมเพย์</button>
-            <p class="m-hint">โอนเงินตามจำนวนที่ต้องการ แล้วอัปโหลดรูปสลิปในฟอร์มด้านขวา ห้ามส่งรูปสลิปซ้ำ</p>
+            <div class="m-tmw-meta">
+              <span id="tmw-rate-pill" class="m-pill ok">1 บาท = 10 พอยต์</span>
+              <span id="tmw-dummy-pill" class="m-pill err" hidden>DUMMY TEST MODE</span>
+            </div>
           </div>
 
-          <div class="m-card">
-            <h3>แจ้งโอนเงิน &amp; แนบสลิป</h3>
-            <form id="topup-form">
-              <div class="m-preset-row" id="amount-presets">
+          <div class="m-two-col">
+            <div>
+              <p class="m-muted m-mt-0">เลือกยอดเติมเงินที่ต้องการ ระบบจะสร้าง QR Code พร้อมยอดสตางค์เฉพาะรายการ — สแกนจ่ายเสร็จแล้วกด <strong>แจ้งการโอนเงิน</strong> พอยต์และยอดสะสมจะเข้าทันที</p>
+              <div class="m-tmw-grid" id="tmw-amount-presets">
+                <button type="button" data-amt="50">50 ฿</button>
                 <button type="button" data-amt="100">100 ฿</button>
+                <button type="button" data-amt="150">150 ฿</button>
                 <button type="button" data-amt="300">300 ฿</button>
                 <button type="button" data-amt="500">500 ฿</button>
-                <button type="button" data-amt="1000">1,000 ฿</button>
+                <button type="button" data-amt="1000" class="active">1,000 ฿</button>
                 <button type="button" data-amt="3000">3,000 ฿</button>
+                <button type="button" data-amt="4000">4,000 ฿</button>
+                <button type="button" data-amt="6000">6,000 ฿</button>
               </div>
-              <label class="m-field">
-                <span>จำนวนเงินที่โอน (บาท)</span>
-                <input name="amountBaht" id="topup-amount" type="number" min="1" max="200000" required placeholder="เช่น 300">
-                <small id="topup-preview-pts" class="m-muted"></small>
+              <label class="m-field m-mt-sm">
+                <span>หรือระบุยอดเงินเอง (จำนวนเต็ม ไม่มีทศนิยม)</span>
+                <input id="tmw-amount-input" type="number" min="50" max="200000" step="1" value="1000">
+                <small id="tmw-preview-pts" class="m-accent-blue"></small>
               </label>
-              <label class="m-field">
-                <span>เลขอ้างอิงสลิป (ไม่บังคับ แต่ช่วยตรวจไวขึ้น)</span>
-                <input name="transferRef" maxlength="64" placeholder="เลขที่รายการบนสลิป">
-              </label>
-              <label class="m-field">
-                <span>แนบรูปสลิปโอนเงิน (PNG / JPG / WEBP ไม่เกิน 3 MB)</span>
-                <input name="slip" id="slip-input" type="file" accept="image/png,image/jpeg,image/webp" required>
-              </label>
-              <img id="slip-preview" class="m-slip-preview" alt="ตัวอย่างสลิป" hidden>
-              <label class="m-field">
-                <span>หมายเหตุเพิ่มเติม (ถ้ามี)</span>
-                <input name="note" maxlength="200" placeholder="เช่น โอนเวลา 12:30">
-              </label>
-              <button type="submit" class="m-btn-primary m-wide">ส่งสลิปแจ้งโอนเงิน</button>
-            </form>
+              <button type="button" id="btn-tmw-create" class="m-btn-blue m-wide">สร้าง QR Code พร้อมเพย์</button>
+              <p class="m-hint">หมายเหตุ: ช่วง 00:00–02:00 ธนาคารปรับปรุงระบบ อาจตรวจยอดช้ากว่าปกติ ควรกดตรวจเป็นระยะ</p>
+            </div>
+
+            <div class="m-tmw-qr-panel">
+              <div class="m-tmw-qr-frame">
+                <div id="tmw-qr-placeholder" class="m-tmw-qr-empty">
+                  <strong>เลือกยอดเงินด้านซ้าย</strong>
+                  <span>แล้วกดปุ่ม "สร้าง QR Code พร้อมเพย์"</span>
+                </div>
+                <img id="tmw-qr-img" class="m-tmw-qr-img" alt="PromptPay QR Code" hidden>
+              </div>
+              <div class="m-tmw-readout">
+                <div id="tmw-acc-name" class="m-muted">บัญชีรับโอน: -</div>
+                <div id="tmw-exact-amt" class="m-tmw-exact" hidden>-</div>
+                <div id="tmw-exact-warn" class="m-tmw-warn" hidden>** กรุณาโอนตรงยอดสตางค์ที่แสดงเท่านั้น **</div>
+                <div id="tmw-timer" class="m-tmw-timer" hidden>เหลือเวลา: -- : --</div>
+              </div>
+              <div class="m-tmw-actions">
+                <button type="button" id="btn-tmw-confirm" class="m-btn-teal m-wide" disabled>แจ้งการโอนเงิน (ตรวจยอดทันที)</button>
+                <button type="button" id="btn-tmw-cancel" class="m-btn-ghost m-wide" hidden>ยกเลิก / สร้าง QR ใหม่</button>
+              </div>
+            </div>
           </div>
         </div>
+
+        <!-- Secondary Fallback: Manual Slip Upload -->
+        <details class="m-card m-slip-details">
+          <summary class="m-slip-summary">ทางเลือกสำรอง: โอนเองและแนบสลิปส่งแอดมินตรวจ</summary>
+          <div class="m-two-col m-mt-sm">
+            <div class="m-card">
+              <h3>ข้อมูลบัญชีรับโอน (พร้อมเพย์)</h3>
+              <div class="m-bank-box">
+                <div><span>ธนาคาร / ช่องทาง</span><strong id="pp-bank">-</strong></div>
+                <div><span>เลขพร้อมเพย์ / บัญชี</span><strong id="pp-number" class="m-mono">-</strong></div>
+                <div><span>ชื่อบัญชี</span><strong id="pp-name">-</strong></div>
+                <div><span>อัตราแลกเปลี่ยน</span><strong id="pp-rate">-</strong></div>
+                <div><span>เติมขั้นต่ำ</span><strong id="pp-min">-</strong></div>
+                <div><span>โหมดตรวจสลิป</span><strong id="pp-mode">-</strong></div>
+              </div>
+              <button type="button" id="btn-copy-pp" class="m-btn-secondary m-wide">คัดลอกเลขพร้อมเพย์</button>
+              <p class="m-hint">โอนเงินตามจำนวนที่ต้องการ แล้วอัปโหลดรูปสลิปในฟอร์มด้านขวา ห้ามส่งรูปสลิปซ้ำ</p>
+            </div>
+
+            <div class="m-card">
+              <h3>แจ้งโอนเงิน &amp; แนบสลิป</h3>
+              <form id="topup-form">
+                <div class="m-preset-row" id="amount-presets">
+                  <button type="button" data-amt="100">100 ฿</button>
+                  <button type="button" data-amt="300">300 ฿</button>
+                  <button type="button" data-amt="500">500 ฿</button>
+                  <button type="button" data-amt="1000">1,000 ฿</button>
+                  <button type="button" data-amt="3000">3,000 ฿</button>
+                </div>
+                <label class="m-field">
+                  <span>จำนวนเงินที่โอน (บาท)</span>
+                  <input name="amountBaht" id="topup-amount" type="number" min="1" max="200000" required placeholder="เช่น 300">
+                  <small id="topup-preview-pts" class="m-muted"></small>
+                </label>
+                <label class="m-field">
+                  <span>เลขอ้างอิงสลิป (ไม่บังคับ แต่ช่วยตรวจไวขึ้น)</span>
+                  <input name="transferRef" maxlength="64" placeholder="เลขที่รายการบนสลิป">
+                </label>
+                <label class="m-field">
+                  <span>แนบรูปสลิปโอนเงิน (PNG / JPG / WEBP ไม่เกิน 3 MB)</span>
+                  <input name="slip" id="slip-input" type="file" accept="image/png,image/jpeg,image/webp" required>
+                </label>
+                <img id="slip-preview" class="m-slip-preview" alt="ตัวอย่างสลิป" hidden>
+                <label class="m-field">
+                  <span>หมายเหตุเพิ่มเติม (ถ้ามี)</span>
+                  <input name="note" maxlength="200" placeholder="เช่น โอนเวลา 12:30">
+                </label>
+                <button type="submit" class="m-btn-primary m-wide">ส่งสลิปแจ้งโอนเงิน</button>
+              </form>
+            </div>
+          </div>
+        </details>
 
         <div class="m-card m-mt">
           <h3>ประวัติรายการเติมเงินล่าสุด</h3>

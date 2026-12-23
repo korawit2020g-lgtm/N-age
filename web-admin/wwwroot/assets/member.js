@@ -2,6 +2,9 @@
   let csrf = '';
   let dash = null;
   let activeCat = 'all';
+  let tmwActiveIdPay = '';
+  let tmwRemainSec = 0;
+  let tmwTimerHandle = null;
 
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -108,14 +111,17 @@
       card.appendChild(top);
 
       const foot = el('div', 'm-item-foot');
-      foot.appendChild(el('div', 'm-price', `${fmt(m.PricePoints)} พอยต์`));
-      const btn = el('button', 'm-btn-primary', 'ซื้อเลย');
+      const isOnlineCur = String(m.CurrencyType || 'points').toLowerCase() === 'online';
+      foot.appendChild(el('div', isOnlineCur ? 'm-price m-accent-teal' : 'm-price', `${fmt(m.PricePoints)} ${isOnlineCur ? 'OP' : 'พอยต์'}`));
+      const actions = el('div', 'm-item-actions');
+      const btn = el('button', isOnlineCur ? 'm-btn-teal' : 'm-btn-primary', 'ซื้อเลย');
       btn.type = 'button';
-      if (Number(dash.wallet.PointsBalance) < Number(m.PricePoints)) {
-        btn.title = 'พอยต์ไม่พอ กรุณาเติมเงินก่อน';
+      const curBal = isOnlineCur ? Number(dash.wallet.OnlinePoints || 0) : Number(dash.wallet.PointsBalance || 0);
+      if (curBal < Number(m.PricePoints)) {
+        btn.title = isOnlineCur ? 'แต้มออนไลน์ไม่พอ' : 'พอยต์ไม่พอ กรุณาเติมเงินก่อน';
       }
       btn.addEventListener('click', async () => {
-        if (!confirm(`ยืนยันซื้อ "${m.Title}" ราคา ${fmt(m.PricePoints)} พอยต์?`)) return;
+        if (!confirm(`ยืนยันซื้อ "${m.Title}" ราคา ${fmt(m.PricePoints)} ${isOnlineCur ? 'แต้มออนไลน์ (OP)' : 'พอยต์'}?`)) return;
         btn.disabled = true;
         try {
           const res = await api(`/api/member/mall/${m.MallId}/buy`, { method: 'POST', json: { quantity: 1 } });
@@ -127,7 +133,24 @@
           btn.disabled = false;
         }
       });
-      foot.appendChild(btn);
+      const giftBtn = el('button', 'm-btn-secondary', 'ส่งของขวัญ');
+      giftBtn.type = 'button';
+      giftBtn.addEventListener('click', async () => {
+        const friend = prompt(`ระบุชื่อตัวละครเพื่อนที่จะส่ง "${m.Title}" ให้ (${fmt(m.PricePoints)} ${isOnlineCur ? 'OP' : 'พอยต์'}):`, '');
+        if (!friend || !friend.trim()) return;
+        giftBtn.disabled = true;
+        try {
+          const res = await api(`/api/member/mall/${m.MallId}/buy`, { method: 'POST', json: { quantity: 1, giftCharName: friend.trim() } });
+          toast(res.message);
+          await loadDashboard();
+        } catch (e) {
+          toast(e.message, true);
+        } finally {
+          giftBtn.disabled = false;
+        }
+      });
+      actions.append(btn, giftBtn);
+      foot.appendChild(actions);
       card.appendChild(foot);
       grid.appendChild(card);
     });
@@ -183,6 +206,21 @@
     $('#pp-rate').textContent = `1 บาท = ${fmt(s.PointsPerBaht)} พอยต์`;
     $('#pp-min').textContent = `${fmt(s.MinTopupBaht)} บาท`;
     $('#pp-mode').textContent = s.SlipVerifyMode === 'manual' ? 'แอดมินตรวจสอบสลิป' : `ตรวจสลิปอัตโนมัติ (${s.SlipVerifyMode})`;
+
+    // TMWeasy Auto QR header & settings
+    const tmwCard = $('#tmw-auto-card');
+    if (tmwCard) {
+      tmwCard.hidden = s.TmwEnabled === false || s.TmwEnabled === 0;
+      $('#tmw-rate-pill').textContent = `1 บาท = ${fmt(s.PointsPerBaht)} พอยต์`;
+      $('#tmw-dummy-pill').hidden = !s.TmwDummyMode;
+      const accName = s.TmwPromptPayName || s.PromptPayName || '-';
+      const accNo = s.TmwPromptPayNo || s.PromptPayNumber || '';
+      $('#tmw-acc-name').textContent = accNo ? `ชื่อบัญชี: ${accName} (${accNo})` : `ชื่อบัญชี: ${accName}`;
+      const minB = Number(s.MinTopupBaht || 50);
+      const amtInp = $('#tmw-amount-input');
+      if (amtInp) amtInp.min = String(minB);
+      updateTmwPreview();
+    }
 
     const tb = $('#topup-history tbody');
     tb.replaceChildren();
@@ -277,6 +315,76 @@
     });
   }
 
+  function renderRewards() {
+    const chkOp = Number(dash.settings.DailyCheckinOnlinePoints || 20);
+    const streak = Number(dash.wallet.DailyCheckinStreak || 0);
+    const checked = !!dash.wallet.CheckedInToday;
+    const chkInfo = $('#checkin-info');
+    if (chkInfo) chkInfo.textContent = `ล็อกอินกดรับ +${fmt(chkOp)} แต้มออนไลน์ (OP) ฟรีได้ทุกวัน (รีเซ็ตเที่ยงคืนเวลาไทย)`;
+    if ($('#checkin-streak')) $('#checkin-streak').textContent = fmt(streak);
+    const chkBtn = $('#btn-daily-checkin');
+    if (chkBtn) {
+      chkBtn.disabled = checked;
+      chkBtn.textContent = checked ? 'เช็คอินวันนี้แล้ว ✓' : `รับรางวัลเช็คอิน (+${fmt(chkOp)} OP)`;
+    }
+
+    const sel = $('#reward-char-select');
+    const prev = sel?.value;
+    const chars = dash.characters || [];
+    if (sel) {
+      sel.replaceChildren();
+      if (!chars.length) sel.appendChild(el('option', '', 'ยังไม่มีตัวละคร'));
+      else {
+        chars.forEach((c) => {
+          const opt = el('option', '', `${c.charName} (Lv.${c.Lv})`);
+          opt.value = c.charPropID;
+          sel.appendChild(opt);
+        });
+        if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
+      }
+    }
+
+    const list = $('#level-rewards-list');
+    if (!list) return;
+    list.replaceChildren();
+    (dash.levelRewards || []).forEach((lr) => {
+      const card = el('div', 'm-tier-card' + (lr.eligible ? ' eligible' : ''));
+      const left = el('div');
+      left.appendChild(el('h3', '', lr.title));
+      const bonusTxt = [
+        lr.bonusPoints > 0 ? `+${fmt(lr.bonusPoints)} พอยต์` : '',
+        lr.bonusOnlinePoints > 0 ? `+${fmt(lr.bonusOnlinePoints)} OP` : ''
+      ].filter(Boolean).join(' • ');
+      left.appendChild(el('p', 'm-muted', lr.description + (bonusTxt ? ` (${bonusTxt})` : '')));
+      if (lr.items && lr.items.length) {
+        left.appendChild(renderIconStrip(lr.items));
+        left.appendChild(renderBundleList(lr.items));
+      }
+      card.appendChild(left);
+
+      const btn = el('button', lr.claimed ? 'm-btn-secondary' : lr.eligible ? 'm-btn-teal' : 'm-btn-secondary',
+        lr.claimed ? 'รับแล้ว ✓' : lr.eligible ? 'กดรับรางวัล' : `ต้องถึง Lv.${lr.requiredLevel}`);
+      btn.type = 'button';
+      btn.disabled = !lr.eligible || !chars.length;
+      if (lr.eligible && chars.length) {
+        btn.addEventListener('click', async () => {
+          const cid = Number(sel?.value || chars[0].charPropID);
+          btn.disabled = true;
+          try {
+            const res = await api(`/api/member/level-rewards/${lr.rewardId}/claim`, { method: 'POST', json: { charPropId: cid } });
+            toast(res.message);
+            await loadDashboard();
+          } catch (e) {
+            toast(e.message, true);
+            btn.disabled = false;
+          }
+        });
+      }
+      card.appendChild(btn);
+      list.appendChild(card);
+    });
+  }
+
   async function loadDashboard() {
     dash = await api('/api/member/dashboard');
     $('#login-view').hidden = true;
@@ -288,6 +396,7 @@
     $('#user-avatar').textContent = (login || 'N')[0].toUpperCase();
     $('#season-label').textContent = dash.settings.PromoSeasonName || '';
     $('#stat-points').textContent = fmt(dash.wallet.PointsBalance);
+    if ($('#stat-online-points')) $('#stat-online-points').textContent = fmt(dash.wallet.OnlinePoints || 0);
     $('#stat-season').textContent = fmt(dash.wallet.SeasonTopupBaht);
     $('#stat-total').textContent = fmt(dash.wallet.TotalTopupBaht);
 
@@ -301,6 +410,7 @@
     }
 
     renderMall();
+    renderRewards();
     renderTiers();
     renderTopup();
     renderInbox();
@@ -327,6 +437,37 @@
     $('#login-view').hidden = false;
     $('#btn-logout').hidden = true;
     toast('ออกจากระบบแล้ว');
+  });
+
+  $('#btn-daily-checkin')?.addEventListener('click', async () => {
+    const btn = $('#btn-daily-checkin');
+    btn.disabled = true;
+    try {
+      const res = await api('/api/member/daily-checkin', { method: 'POST', json: {} });
+      toast(res.message);
+      await loadDashboard();
+    } catch (e) {
+      toast(e.message, true);
+      btn.disabled = false;
+    }
+  });
+
+  $('#redeem-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const code = (e.target.elements.code?.value || '').trim();
+    if (!code) return;
+    const btn = e.target.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await api('/api/member/redeem', { method: 'POST', json: { code } });
+      toast(res.message);
+      e.target.reset();
+      await loadDashboard();
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   });
 
   $$('#member-tabs button').forEach((btn) => {
@@ -360,6 +501,132 @@
     $('#topup-preview-pts').textContent = amt > 0 ? `จะได้รับประมาณ ${fmt(amt * rate)} พอยต์ (+สะสม ${fmt(amt)} บาท)` : '';
   }
   $('#topup-amount').addEventListener('input', updatePointPreview);
+
+  function updateTmwPreview() {
+    const inp = $('#tmw-amount-input');
+    const out = $('#tmw-preview-pts');
+    if (!inp || !out) return;
+    const amt = Math.floor(Number(inp.value || 0));
+    const rate = dash ? Number(dash.settings.PointsPerBaht || 10) : 10;
+    out.textContent = amt > 0 ? `จะได้รับทันที ${fmt(amt * rate)} พอยต์ (+สะสมโปรโมชั่น ${fmt(amt)} บาท)` : '';
+  }
+
+  function clearTmwActiveQr() {
+    tmwActiveIdPay = '';
+    tmwRemainSec = 0;
+    if (tmwTimerHandle) { clearInterval(tmwTimerHandle); tmwTimerHandle = null; }
+    const img = $('#tmw-qr-img');
+    const ph = $('#tmw-qr-placeholder');
+    if (img) { img.hidden = true; img.removeAttribute('src'); }
+    if (ph) ph.hidden = false;
+    if ($('#tmw-exact-amt')) $('#tmw-exact-amt').hidden = true;
+    if ($('#tmw-exact-warn')) $('#tmw-exact-warn').hidden = true;
+    if ($('#tmw-timer')) $('#tmw-timer').hidden = true;
+    if ($('#btn-tmw-confirm')) $('#btn-tmw-confirm').disabled = true;
+    if ($('#btn-tmw-cancel')) $('#btn-tmw-cancel').hidden = true;
+  }
+
+  function startTmwTimer(seconds) {
+    if (tmwTimerHandle) clearInterval(tmwTimerHandle);
+    tmwRemainSec = Math.max(0, Math.floor(Number(seconds || 600)));
+    const timerEl = $('#tmw-timer');
+    const confirmBtn = $('#btn-tmw-confirm');
+    const renderTick = () => {
+      if (!timerEl) return;
+      timerEl.hidden = false;
+      if (tmwRemainSec <= 0) {
+        clearInterval(tmwTimerHandle);
+        tmwTimerHandle = null;
+        timerEl.textContent = 'หมดเวลาโอนเงิน กรุณากด "ยกเลิก / สร้าง QR ใหม่"';
+        if (confirmBtn) confirmBtn.disabled = true;
+        return;
+      }
+      const mm = String(Math.floor(tmwRemainSec / 60)).padStart(2, '0');
+      const ss = String(tmwRemainSec % 60).padStart(2, '0');
+      timerEl.textContent = `เหลือเวลาโอน: ${mm} : ${ss}`;
+    };
+    renderTick();
+    tmwTimerHandle = setInterval(() => {
+      tmwRemainSec -= 1;
+      renderTick();
+    }, 1000);
+  }
+
+  $$('#tmw-amount-presets button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      $$('#tmw-amount-presets button').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      const inp = $('#tmw-amount-input');
+      if (inp) inp.value = btn.dataset.amt;
+      updateTmwPreview();
+    });
+  });
+
+  $('#tmw-amount-input')?.addEventListener('input', () => {
+    const val = String($('#tmw-amount-input').value || '');
+    $$('#tmw-amount-presets button').forEach((b) => b.classList.toggle('active', b.dataset.amt === val));
+    updateTmwPreview();
+  });
+
+  $('#btn-tmw-create')?.addEventListener('click', async () => {
+    const btn = $('#btn-tmw-create');
+    const amt = Math.floor(Number($('#tmw-amount-input')?.value || 0));
+    const minB = dash ? Number(dash.settings.MinTopupBaht || 50) : 50;
+    if (!Number.isFinite(amt) || amt < minB) {
+      toast(`กรุณาระบุยอดเติมเงินอย่างน้อย ${fmt(minB)} บาท (จำนวนเต็ม)`, true);
+      return;
+    }
+    btn.disabled = true;
+    try {
+      await ensureCsrf();
+      const res = await api('/api/member/tmw/create', { method: 'POST', json: { amountBaht: amt } });
+      tmwActiveIdPay = res.idPay;
+      const img = $('#tmw-qr-img');
+      img.src = `data:image/png;base64,${res.qrBase64}`;
+      img.hidden = false;
+      $('#tmw-qr-placeholder').hidden = true;
+      $('#tmw-acc-name').textContent = `ชื่อบัญชี: ${res.promptPayName || '-'} (${res.promptPayNo || '-'})`;
+      $('#tmw-exact-amt').textContent = `โอนตรงยอด: ${res.amountExact} บาท`;
+      $('#tmw-exact-amt').hidden = false;
+      $('#tmw-exact-warn').hidden = false;
+      $('#btn-tmw-confirm').disabled = false;
+      $('#btn-tmw-cancel').hidden = false;
+      startTmwTimer(res.timeOutSec || 600);
+      toast(res.message || 'สร้าง QR Code สำเร็จ');
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $('#btn-tmw-confirm')?.addEventListener('click', async () => {
+    if (!tmwActiveIdPay) return;
+    const btn = $('#btn-tmw-confirm');
+    btn.disabled = true;
+    try {
+      await ensureCsrf();
+      const res = await api('/api/member/tmw/confirm', { method: 'POST', json: { idPay: tmwActiveIdPay } });
+      clearTmwActiveQr();
+      toast(res.message || 'เติมเงินสำเร็จแล้ว!');
+      await loadDashboard();
+    } catch (err) {
+      toast(err.message, true);
+      if (tmwActiveIdPay && tmwRemainSec > 0) btn.disabled = false;
+    }
+  });
+
+  $('#btn-tmw-cancel')?.addEventListener('click', async () => {
+    const oldId = tmwActiveIdPay;
+    clearTmwActiveQr();
+    if (oldId) {
+      try {
+        await ensureCsrf();
+        await api('/api/member/tmw/cancel', { method: 'POST', json: { idPay: oldId } });
+      } catch {}
+    }
+    toast('ยกเลิกรายการ QR แล้ว สามารถสร้างรายการใหม่ได้ทันที');
+  });
 
   $('#btn-copy-pp').addEventListener('click', async () => {
     const num = $('#pp-number').textContent;

@@ -169,11 +169,18 @@ void BotConfig::Load(const std::string& charName) {
     // Hard-enforced server policy: Union Battle war-map block cannot be disabled via .ini tampering
     blockWarMap            = true;
 
-    hudOffsetX    = ReadIniInt(path, "UI", "HudOffsetX", -1);
-    hudOffsetY    = ReadIniInt(path, "UI", "HudOffsetY", -1);
-    panelPosSaved = ReadIniInt(path, "UI", "PanelPosSaved", 0) != 0;
-    panelOffsetX  = ReadIniInt(path, "UI", "PanelOffsetX", 0);
-    panelOffsetY  = ReadIniInt(path, "UI", "PanelOffsetY", 0);
+    hudOffsetX       = ReadIniInt(path, "UI", "HudOffsetX", -1);
+    hudOffsetY       = ReadIniInt(path, "UI", "HudOffsetY", -1);
+    panelPosSaved    = ReadIniInt(path, "UI", "PanelPosSaved", 0) != 0;
+    panelOffsetX     = ReadIniInt(path, "UI", "PanelOffsetX", 0);
+    panelOffsetY     = ReadIniInt(path, "UI", "PanelOffsetY", 0);
+    shopPosSaved     = ReadIniInt(path, "UI", "ShopPosSaved", 0) != 0;
+    shopOffsetX      = ReadIniInt(path, "UI", "ShopOffsetX", 0);
+    shopOffsetY      = ReadIniInt(path, "UI", "ShopOffsetY", 0);
+    sidebarPosSaved  = ReadIniInt(path, "UI", "SidebarPosSaved", 0) != 0;
+    sidebarOffsetX   = ReadIniInt(path, "UI", "SidebarOffsetX", -1);
+    sidebarOffsetY   = ReadIniInt(path, "UI", "SidebarOffsetY", -1);
+    sidebarCollapsed = ReadIniInt(path, "UI", "SidebarCollapsed", 0) != 0;
 
     // Clamp all numeric bounds (both lower and upper)
     if (anchorRadius < 5.0f) anchorRadius = 5.0f;
@@ -269,6 +276,13 @@ void BotConfig::Save(const std::string& charName) const {
     WriteIniInt(path, "UI", "PanelPosSaved", panelPosSaved ? 1 : 0);
     WriteIniInt(path, "UI", "PanelOffsetX", panelOffsetX);
     WriteIniInt(path, "UI", "PanelOffsetY", panelOffsetY);
+    WriteIniInt(path, "UI", "ShopPosSaved", shopPosSaved ? 1 : 0);
+    WriteIniInt(path, "UI", "ShopOffsetX", shopOffsetX);
+    WriteIniInt(path, "UI", "ShopOffsetY", shopOffsetY);
+    WriteIniInt(path, "UI", "SidebarPosSaved", sidebarPosSaved ? 1 : 0);
+    WriteIniInt(path, "UI", "SidebarOffsetX", sidebarOffsetX);
+    WriteIniInt(path, "UI", "SidebarOffsetY", sidebarOffsetY);
+    WriteIniInt(path, "UI", "SidebarCollapsed", sidebarCollapsed ? 1 : 0);
 }
 
 } // namespace nage

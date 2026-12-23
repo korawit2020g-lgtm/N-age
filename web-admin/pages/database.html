@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>N-Age 9.0 Wiki &amp; ฐานข้อมูลเกม • N-Station</title>
+  <link rel="stylesheet" href="/assets/database.css">
+  <script src="/assets/database.js" defer></script>
+</head>
+<body>
+  <header class="db-topbar">
+    <div class="db-topbar-left">
+      <button id="db-menu-toggle" class="db-icon-btn" type="button" aria-label="เปิด/ปิดเมนู">☰</button>
+      <a href="/database" class="db-brand" data-nav>
+        <span class="db-brand-badge">N</span>
+        <span class="db-brand-title">N-age <em>9.0 Wiki</em></span>
+      </a>
+    </div>
+    <nav class="db-topbar-links">
+      <a href="/">สมัครไอดี</a>
+      <a href="/member">ระบบสมาชิก / เติมเงิน</a>
+    </nav>
+  </header>
+
+  <div class="db-shell">
+    <aside id="db-sidebar" class="db-sidebar">
+      <div class="db-nav-group">
+        <div class="db-nav-label">N-STATION</div>
+        <a class="db-nav-link" href="/">สมัครไอดีใหม่</a>
+        <a class="db-nav-link" href="/member">เติมเงิน / เว็บมอลล์</a>
+        <a class="db-nav-link" href="/ranking" data-nav data-key="ranking">อันดับผู้เล่น (Ranking)</a>
+        <a class="db-nav-link" href="/database/boss" data-nav data-key="boss">ตารางบอส &amp; Boss Log</a>
+      </div>
+
+      <div class="db-nav-group">
+        <div class="db-nav-label">WIKI • ฐานข้อมูล</div>
+        <a class="db-nav-link" href="/database/map" data-nav data-key="map">แผนที่ (Maps)</a>
+        <a class="db-nav-link" href="/database/monster" data-nav data-key="monster">มอนสเตอร์ (Monsters)</a>
+        <a class="db-nav-link" href="/database/items" data-nav data-key="items">ไอเทมทั้งหมด (Items)</a>
+        <div class="db-nav-sub">
+          <a class="db-nav-sublink" href="/database/items/weapon" data-nav>อาวุธ (Weapons)</a>
+          <a class="db-nav-sublink" href="/database/items/armor" data-nav>ชุดเกราะ (Armor)</a>
+          <a class="db-nav-sublink" href="/database/items/fashion" data-nav>แฟชั่น (Fashion)</a>
+          <a class="db-nav-sublink" href="/database/items/vehicle" data-nav>พาหนะ (Vehicles)</a>
+          <a class="db-nav-sublink" href="/database/items/consumable" data-nav>ยา / ใช้งาน</a>
+        </div>
+      </div>
+
+      <div class="db-sidebar-stats" id="db-sidebar-stats">
+        <div><span>แผนที่</span><strong id="sum-maps">-</strong></div>
+        <div><span>มอนสเตอร์</span><strong id="sum-monsters">-</strong></div>
+        <div><span>ไอเทม</span><strong id="sum-items">-</strong></div>
+        <div><span>บอส</span><strong id="sum-bosses">-</strong></div>
+      </div>
+    </aside>
+
+    <main class="db-main">
+      <div class="db-notice">
+        <span class="db-notice-icon">!</span>
+        <span class="db-notice-text">ข้อมูลแผนที่ มอนสเตอร์ อัตราดรอป และอันดับผู้เล่นดึงตรงจากฐานข้อมูลเซิร์ฟเวอร์จริงแบบเรียลไทม์</span>
+        <a id="db-discord-link" class="db-discord-btn" href="#" target="_blank" rel="noopener noreferrer" hidden>Discord</a>
+      </div>
+
+      <div id="db-view" class="db-content">
+        <div class="db-loading">กำลังโหลดฐานข้อมูล...</div>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

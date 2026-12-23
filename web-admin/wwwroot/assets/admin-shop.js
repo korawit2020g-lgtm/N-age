@@ -52,9 +52,13 @@
 
     // Fill settings form
     const sf = $('#shop-settings-form');
-    ['BankName', 'PromptPayNumber', 'PromptPayName', 'PointsPerBaht', 'MinTopupBaht', 'PromoSeasonName', 'SlipVerifyMode', 'SlipVerifyEndpoint'].forEach((k) => {
+    ['BankName', 'PromptPayNumber', 'PromptPayName', 'PointsPerBaht', 'MinTopupBaht', 'PromoSeasonName', 'SlipVerifyMode', 'SlipVerifyEndpoint',
+      'TmwApiUrl', 'TmwUser', 'TmwConId', 'TmwPromptPayType', 'TmwPromptPayNo', 'TmwPromptPayName', 'TmwAccountNo',
+      'DiscordUrl', 'OnlinePointsPerPulse', 'OnlinePulseMinutes', 'DailyCheckinOnlinePoints'].forEach((k) => {
       if (sf.elements[k] && d.settings[k] !== undefined && d.settings[k] !== null) sf.elements[k].value = d.settings[k];
     });
+    if (sf.elements.TmwEnabled) sf.elements.TmwEnabled.checked = !!d.settings.TmwEnabled;
+    if (sf.elements.TmwDummyMode) sf.elements.TmwDummyMode.checked = !!d.settings.TmwDummyMode;
 
     // Topup orders table
     const tb = $('#admin-topups-table tbody');
@@ -77,6 +81,10 @@
           $('#slip-dialog').showModal();
         });
         tdSlip.appendChild(bView);
+      } else if (o.Channel === 'tmweasy_qr') {
+        tdSlip.appendChild(el('span', 'm-pill ok', 'QR อัตโนมัติ'));
+      } else if (o.Channel === 'tmweasy_dummy') {
+        tdSlip.appendChild(el('span', 'm-pill warn', 'DUMMY QR'));
       } else {
         tdSlip.textContent = '-';
       }
@@ -134,13 +142,14 @@
       });
       tr.appendChild(el('td', '', w.LoginId));
       tr.appendChild(el('td', 'm-accent-orange', fmt(w.PointsBalance)));
+      tr.appendChild(el('td', 'm-accent-teal', fmt(w.OnlinePoints || 0)));
       tr.appendChild(el('td', 'm-accent-blue', fmt(w.SeasonTopupBaht)));
       tr.appendChild(el('td', '', fmt(w.TotalTopupBaht)));
       wb.appendChild(tr);
     });
 
     // Mall table
-    const catNames = { fashion_set: 'แฟชั่นเซ็ต', fashion_head: 'ประดับ/หมวก', vehicle: 'พาหนะ', utility: 'ช่วยเล่น', rare: 'ของแรร์' };
+    const catNames = { fashion_set: 'แฟชั่นเซ็ต', fashion_head: 'ประดับ/หมวก', vehicle: 'พาหนะ', utility: 'ช่วยเล่น', rare: 'ของแรร์', online_shop: 'แต้มออนไลน์' };
     const mb = $('#admin-mall-table tbody');
     mb.replaceChildren();
     (d.mall || []).forEach((m) => {
@@ -163,7 +172,7 @@
       wrap.appendChild(titleSpan);
       tdTitle.appendChild(wrap);
       tr.appendChild(tdTitle);
-      tr.appendChild(el('td', 'm-accent-orange', fmt(m.PricePoints)));
+      tr.appendChild(el('td', 'm-accent-orange', `${fmt(m.PricePoints)} ${String(m.CurrencyType || 'points') === 'online' ? 'OP' : 'Pt'}`));
       const stockText = m.StockLimit == null
         ? `ขายแล้ว ${fmt(m.SoldCount)} / ไม่จำกัด`
         : `เหลือ ${fmt(Math.max(0, Number(m.StockLimit) - Number(m.SoldCount)))} / ${fmt(m.StockLimit)} (ขาย ${fmt(m.SoldCount)})`;
@@ -219,6 +228,98 @@
       tr.appendChild(td);
       tib.appendChild(tr);
     });
+
+    // Redeem codes table
+    const rcb = $('#admin-redeem-table tbody');
+    if (rcb) {
+      rcb.replaceChildren();
+      (d.redeemCodes || []).forEach((rc) => {
+        const tr = el('tr');
+        tr.appendChild(el('td', 'm-mono', rc.Code));
+        tr.appendChild(el('td', '', rc.Title));
+        tr.appendChild(el('td', '', `+${fmt(rc.BonusPoints)} Pt / +${fmt(rc.BonusOnlinePoints)} OP`));
+        tr.appendChild(el('td', '', rc.MaxUses == null ? `${fmt(rc.UsedCount)} / ∞` : `${fmt(rc.UsedCount)} / ${fmt(rc.MaxUses)}`));
+        const tdEn = el('td');
+        tdEn.appendChild(el('span', rc.Enabled ? 'm-pill ok' : 'm-pill warn', rc.Enabled ? 'เปิด' : 'ปิด'));
+        tr.appendChild(tdEn);
+        const td = el('td');
+        const bDel = el('button', 'm-btn-danger', 'ลบ');
+        bDel.type = 'button';
+        bDel.addEventListener('click', async () => {
+          const reason = prompt(`ยืนยันลบโค้ด "${rc.Code}"? เหตุผล:`, 'ปิดโค้ดกิจกรรม');
+          if (!reason) return;
+          try {
+            await api(`/api/admin/shop/redeem-codes/${rc.CodeId}?reason=${encodeURIComponent(reason)}`, { method: 'DELETE' });
+            toast('ลบโค้ดแล้ว');
+            await loadOverview();
+          } catch (e) { toast(e.message, true); }
+        });
+        td.appendChild(bDel);
+        tr.appendChild(td);
+        rcb.appendChild(tr);
+      });
+    }
+
+    // Level rewards table
+    const lrb = $('#admin-levelrewards-table tbody');
+    if (lrb) {
+      lrb.replaceChildren();
+      (d.levelRewards || []).forEach((lr) => {
+        const tr = el('tr');
+        tr.appendChild(el('td', 'm-accent-blue', `Lv.${lr.RequiredLevel}`));
+        tr.appendChild(el('td', '', lr.Title));
+        tr.appendChild(el('td', '', `+${fmt(lr.BonusPoints)} Pt / +${fmt(lr.BonusOnlinePoints)} OP`));
+        tr.appendChild(el('td', 'm-muted', (lr.items || []).map((i) => `${i.label || i.itemId} x${i.count}`).join(', ') || '-'));
+        const tdEn = el('td');
+        tdEn.appendChild(el('span', lr.Enabled ? 'm-pill ok' : 'm-pill warn', lr.Enabled ? 'เปิด' : 'ปิด'));
+        tr.appendChild(tdEn);
+        const td = el('td');
+        const bDel = el('button', 'm-btn-danger', 'ลบ');
+        bDel.type = 'button';
+        bDel.addEventListener('click', async () => {
+          const reason = prompt(`ยืนยันลบรางวัล "${lr.Title}"? เหตุผล:`, 'ปรับรางวัลเลเวล');
+          if (!reason) return;
+          try {
+            await api(`/api/admin/shop/level-rewards/${lr.RewardId}?reason=${encodeURIComponent(reason)}`, { method: 'DELETE' });
+            toast('ลบรางวัลแล้ว');
+            await loadOverview();
+          } catch (e) { toast(e.message, true); }
+        });
+        td.appendChild(bDel);
+        tr.appendChild(td);
+        lrb.appendChild(tr);
+      });
+    }
+
+    // Boss schedules table
+    const bsb = $('#admin-bosses-table tbody');
+    if (bsb) {
+      bsb.replaceChildren();
+      (d.bosses || []).forEach((b) => {
+        const tr = el('tr');
+        tr.appendChild(el('td', '', b.BossName));
+        tr.appendChild(el('td', '', b.MapName));
+        tr.appendChild(el('td', 'm-mono', b.SpawnTimesCsv));
+        const tdEn = el('td');
+        tdEn.appendChild(el('span', b.Enabled ? 'm-pill ok' : 'm-pill warn', b.Enabled ? 'เปิด' : 'ปิด'));
+        tr.appendChild(tdEn);
+        const td = el('td');
+        const bDel = el('button', 'm-btn-danger', 'ลบ');
+        bDel.type = 'button';
+        bDel.addEventListener('click', async () => {
+          const reason = prompt(`ยืนยันลบตารางบอส "${b.BossName}"? เหตุผล:`, 'ปรับตารางบอส');
+          if (!reason) return;
+          try {
+            await api(`/api/admin/shop/bosses/${b.BossId}?reason=${encodeURIComponent(reason)}`, { method: 'DELETE' });
+            toast('ลบตารางบอสแล้ว');
+            await loadOverview();
+          } catch (e) { toast(e.message, true); }
+        });
+        td.appendChild(bDel);
+        tr.appendChild(td);
+        bsb.appendChild(tr);
+      });
+    }
   }
 
   $$('#admin-tabs button').forEach((btn) => {
@@ -236,6 +337,8 @@
     e.preventDefault();
     const fd = new FormData(e.target);
     const keyVal = fd.get('SlipVerifyApiKey')?.toString();
+    const tmwPwVal = fd.get('TmwPassword')?.toString();
+    const tmwAcVal = fd.get('TmwAccode')?.toString();
     try {
       const res = await api('/api/admin/shop/settings', {
         method: 'PUT',
@@ -250,7 +353,22 @@
           slipVerifyApiKey: keyVal ? keyVal : null,
           promoSeasonName: fd.get('PromoSeasonName'),
           resetSeasonTopup: false,
-          reason: fd.get('Reason')
+          reason: fd.get('Reason'),
+          tmwEnabled: !!e.target.elements.TmwEnabled?.checked,
+          tmwApiUrl: fd.get('TmwApiUrl'),
+          tmwUser: fd.get('TmwUser'),
+          tmwPassword: tmwPwVal ? tmwPwVal : null,
+          tmwConId: fd.get('TmwConId'),
+          tmwPromptPayType: fd.get('TmwPromptPayType'),
+          tmwPromptPayNo: fd.get('TmwPromptPayNo'),
+          tmwPromptPayName: fd.get('TmwPromptPayName'),
+          tmwAccode: tmwAcVal !== undefined && tmwAcVal !== '' ? tmwAcVal : null,
+          tmwAccountNo: fd.get('TmwAccountNo'),
+          tmwDummyMode: !!e.target.elements.TmwDummyMode?.checked,
+          discordUrl: fd.get('DiscordUrl'),
+          onlinePointsPerPulse: Number(fd.get('OnlinePointsPerPulse') || 5),
+          onlinePulseMinutes: Number(fd.get('OnlinePulseMinutes') || 15),
+          dailyCheckinOnlinePoints: Number(fd.get('DailyCheckinOnlinePoints') || 20)
         }
       });
       toast(res.message);
@@ -267,6 +385,7 @@
         json: {
           loginId: fd.get('loginId'),
           deltaPoints: Number(fd.get('deltaPoints')),
+          deltaOnlinePoints: Number(fd.get('deltaOnlinePoints') || 0),
           addTopupBaht: Number(fd.get('addTopupBaht')),
           reason: fd.get('reason')
         }
@@ -325,6 +444,7 @@
     if (!f) return;
     f.elements.mallId.value = String(m.MallId);
     f.elements.category.value = m.Category || 'fashion_set';
+    if (f.elements.currencyType) f.elements.currencyType.value = m.CurrencyType || 'points';
     f.elements.title.value = m.Title || '';
     f.elements.description.value = m.Description || '';
     f.elements.badge.value = m.Badge || '';
@@ -421,6 +541,7 @@
         json: {
           mallId: rawId ? Number(rawId) : null,
           category: fd.get('category'),
+          currencyType: fd.get('currencyType') || 'points',
           title: fd.get('title'),
           description: fd.get('description'),
           badge: fd.get('badge'),
@@ -451,7 +572,86 @@
     });
   });
 
-  const ALLOWED_TABS = ['topups', 'settings', 'wallets', 'mall', 'tiers'];
+  $('#redeem-admin-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      const items = JSON.parse(fd.get('itemsJson') || '[]');
+      const rawMax = (fd.get('maxUses') || '').toString().trim();
+      const rawId = (fd.get('codeId') || '').toString().trim();
+      const res = await api('/api/admin/shop/redeem-codes', {
+        method: 'POST',
+        json: {
+          codeId: rawId ? Number(rawId) : null,
+          code: fd.get('code'),
+          title: fd.get('title'),
+          bonusPoints: Number(fd.get('bonusPoints') || 0),
+          bonusOnlinePoints: Number(fd.get('bonusOnlinePoints') || 0),
+          items: normalizeBundleItems(Array.isArray(items) ? items : []),
+          maxUses: rawMax ? Number(rawMax) : null,
+          expiresUtc: null,
+          enabled: !!e.target.elements.enabled.checked,
+          reason: fd.get('reason')
+        }
+      });
+      toast(res.message);
+      e.target.reset();
+      await loadOverview();
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $('#levelreward-admin-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      const items = JSON.parse(fd.get('itemsJson') || '[]');
+      const rawId = (fd.get('rewardId') || '').toString().trim();
+      const res = await api('/api/admin/shop/level-rewards', {
+        method: 'POST',
+        json: {
+          rewardId: rawId ? Number(rawId) : null,
+          requiredLevel: Number(fd.get('requiredLevel')),
+          title: fd.get('title'),
+          description: fd.get('description') || '',
+          bonusPoints: Number(fd.get('bonusPoints') || 0),
+          bonusOnlinePoints: Number(fd.get('bonusOnlinePoints') || 0),
+          items: normalizeBundleItems(Array.isArray(items) ? items : []),
+          enabled: !!e.target.elements.enabled.checked,
+          sortOrder: Number(fd.get('sortOrder') || 10),
+          reason: fd.get('reason')
+        }
+      });
+      toast(res.message);
+      e.target.reset();
+      await loadOverview();
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $('#boss-admin-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      const rawId = (fd.get('bossId') || '').toString().trim();
+      const res = await api('/api/admin/shop/bosses', {
+        method: 'POST',
+        json: {
+          bossId: rawId ? Number(rawId) : null,
+          bossName: fd.get('bossName'),
+          mapName: fd.get('mapName'),
+          spawnTimesCsv: fd.get('spawnTimesCsv'),
+          note: fd.get('note') || '',
+          enabled: !!e.target.elements.enabled.checked,
+          sortOrder: Number(fd.get('sortOrder') || 10),
+          reason: fd.get('reason')
+        }
+      });
+      toast(res.message);
+      e.target.reset();
+      await loadOverview();
+    } catch (err) { toast(err.message, true); }
+  });
+
+  const ALLOWED_TABS = ['topups', 'settings', 'wallets', 'mall', 'tiers', 'redeem', 'levelrewards', 'bosses'];
   if (location.hash) {
     const t = location.hash.replace('#', '');
     if (ALLOWED_TABS.includes(t)) {

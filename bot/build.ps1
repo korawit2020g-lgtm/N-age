@@ -25,7 +25,7 @@ cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W3 /GS /guard:cf /D_CRT_SECURE_NO_WARNI
   /Fe:"$outDll" /Fo:"$outDir\\" /link /DEF:"$botDir\ijl11_proxy.def" /DYNAMICBASE /NXCOMPAT /SAFESEH user32.lib gdi32.lib comctl32.lib bcrypt.lib crypt32.lib winhttp.lib gdiplus.lib ole32.lib winmm.lib
 "@
 
-Write-Host "Building 32-bit ijl11.dll (N-Age 9.0 Auto-Bot v2.5.0)..." -ForegroundColor Cyan
+Write-Host "Building 32-bit ijl11.dll (N-Age 9.0 Auto-Bot & PromptPay Shop v2.6.0)..." -ForegroundColor Cyan
 $tmpBat = Join-Path $outDir '_build_bot.bat'
 Set-Content -Path $tmpBat -Value $cmd -Encoding ASCII
 & cmd.exe /c "`"$tmpBat`""

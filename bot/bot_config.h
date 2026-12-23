@@ -74,12 +74,19 @@ struct BotConfig {
     bool pvpStopOnSuddenDmg = false;
     bool blockWarMap = true;
 
-    // UI Position (relative to game client area; -1 = auto dock for HUD)
+    // UI Position (relative to game client area; -1 = auto dock for HUD/Sidebar)
     int hudOffsetX = -1;
     int hudOffsetY = -1;
     bool panelPosSaved = false;
     int panelOffsetX = 0;
     int panelOffsetY = 0;
+    bool shopPosSaved = false;
+    int shopOffsetX = 0;
+    int shopOffsetY = 0;
+    bool sidebarPosSaved = false;
+    int sidebarOffsetX = -1;
+    int sidebarOffsetY = -1;
+    bool sidebarCollapsed = false;
 
     std::string GetIniPath(const std::string& charName) const;
     void Load(const std::string& charName);

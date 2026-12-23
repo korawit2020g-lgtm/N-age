@@ -497,6 +497,104 @@ public static class ShopWebApi
             catch { throw new ApiError(401, "โทเคนร้านค้าไม่ถูกต้อง กรุณาเข้าสู่ระบบใหม่"); }
         }
 
+        static string ResolveClientIp(HttpContext c)
+        {
+            var ip = c.Connection.RemoteIpAddress;
+            if (ip == null) return "127.0.0.1";
+            if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+            return ip.ToString();
+        }
+
+        async Task<IResult> HandleTmwCreateAsync(int propId, string loginId, int amountBaht, string channel, CancellationToken ct)
+        {
+            var cfg = await db.GetTmwConfigAsync();
+            if (!cfg.Enabled) throw new ApiError(503, "ระบบเติมเงิน QR อัตโนมัติปิดใช้งานชั่วคราว");
+            if (amountBaht < cfg.MinTopupBaht || amountBaht > 200000)
+                throw new ApiError(400, $"ยอดเติมเงินต้องอยู่ระหว่าง {cfg.MinTopupBaht:N0} – 200,000 บาท");
+
+            var created = await TmwClient.CreatePayAsync(cfg, loginId, amountBaht, ct);
+            int pointsPreview = checked(amountBaht * cfg.PointsPerBaht);
+            await db.RecordTmwSessionAsync(created.IdPay, propId, loginId, amountBaht, created.AmountExact, pointsPreview, channel, created.TimeOutSec);
+
+            return Results.Ok(new
+            {
+                idPay = created.IdPay,
+                amountBaht = created.AmountBaht,
+                amountExact = created.AmountExactText,
+                qrBase64 = created.QrBase64,
+                timeOutSec = created.TimeOutSec,
+                promptPayNo = cfg.PromptPayNo,
+                promptPayName = cfg.PromptPayName,
+                promptPayType = cfg.PromptPayType,
+                pointsPerBaht = cfg.PointsPerBaht,
+                pointsPreview,
+                dummyMode = cfg.DummyMode,
+                message = cfg.DummyMode
+                    ? "[DUMMY TEST] สร้าง QR สำเร็จ — กดแจ้งการโอนเงินทดสอบได้เลย"
+                    : "สร้าง QR Code สำเร็จ กรุณาสแกนโอนตามยอดที่แสดงแล้วกด แจ้งการโอนเงิน"
+            });
+        }
+
+        async Task<IResult> HandleTmwConfirmAsync(int propId, string loginId, string idPayRaw, string clientIp, string channel, CancellationToken ct)
+        {
+            var idPay = (idPayRaw ?? "").Trim();
+            if (idPay.Length < 2 || idPay.Length > 64 || !Regex.IsMatch(idPay, @"\A[A-Za-z0-9_\-]+\z"))
+                throw new ApiError(400, "รหัสรายการ QR (idPay) ไม่ถูกต้อง");
+
+            var gate = TmwClient.GetConfirmLock(idPay);
+            await gate.WaitAsync(ct);
+            try
+            {
+                var session = await db.GetOwnedTmwSessionAsync(idPay, propId);
+                if (session == null)
+                    throw new ApiError(404, "ไม่พบรายการ QR นี้ในบัญชีของคุณ กรุณาสร้าง QR Code ใหม่");
+                if (session.Status == "confirmed")
+                    throw new ApiError(409, "รายการ QR นี้ได้รับพอยต์ไปแล้ว ไม่สามารถยืนยันซ้ำได้");
+                if (session.Status != "open")
+                    throw new ApiError(409, "รายการ QR นี้ถูกยกเลิกหรือหมดอายุแล้ว กรุณาสร้าง QR ใหม่");
+
+                var cfg = await db.GetTmwConfigAsync();
+                int confirmedBaht;
+                string datePay = "";
+                if (cfg.DummyMode)
+                {
+                    confirmedBaht = session.AmountBaht;
+                    datePay = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+                }
+                else
+                {
+                    var res = await TmwClient.ConfirmPayAsync(cfg, idPay, clientIp, ct);
+                    if (!res.Ok)
+                        throw new ApiError(409, res.Message);
+                    confirmedBaht = res.ConfirmedBaht > 0 ? res.ConfirmedBaht : session.AmountBaht;
+                    datePay = res.DatePay;
+                }
+
+                var done = await db.CompleteTmwTopupOrderAsync(idPay, propId, loginId, confirmedBaht, channel, cfg.DummyMode, datePay);
+                done["message"] = $"เติมเงินสำเร็จ {confirmedBaht:N0} บาท ได้รับ +{Convert.ToInt32(done["pointsAwarded"]):N0} พอยต์ (คงเหลือ {Convert.ToInt32(done["balanceAfter"]):N0} พอยต์)";
+                return Results.Ok(done);
+            }
+            finally
+            {
+                gate.Release();
+            }
+        }
+
+        async Task<IResult> HandleTmwCancelAsync(int propId, string idPayRaw, CancellationToken ct)
+        {
+            var idPay = (idPayRaw ?? "").Trim();
+            if (idPay.Length < 2 || idPay.Length > 64 || !Regex.IsMatch(idPay, @"\A[A-Za-z0-9_\-]+\z"))
+                throw new ApiError(400, "รหัสรายการ QR ไม่ถูกต้อง");
+            var session = await db.GetOwnedTmwSessionAsync(idPay, propId);
+            if (session != null && session.Status == "open")
+            {
+                var cfg = await db.GetTmwConfigAsync();
+                await TmwClient.CancelPayAsync(cfg, idPay, ct);
+                await db.MarkTmwSessionStatusAsync(idPay, propId, "cancelled");
+            }
+            return Results.Ok(new { cancelled = true, message = "ยกเลิกรายการ QR แล้ว" });
+        }
+
         // In-Game Point Shop API (WinHTTP / Native Client Overlay)
         app.MapGet("/api/ingame-shop/catalog", async () => Results.Ok(await db.GetPublicMallCatalog()))
            .RequireRateLimiting("read");
@@ -525,8 +623,41 @@ public static class ShopWebApi
         app.MapPost("/api/ingame-shop/buy", async (InGameShopBuyRequest r, HttpContext c) =>
         {
             var (propId, loginId) = await VerifyShopToken(c);
-            return Results.Ok(await db.BuyMallItem(propId, loginId, r.MallId, r.Quantity));
+            return Results.Ok(await db.BuyMallItem(propId, loginId, r.MallId, r.Quantity, r.GiftCharName));
         }).RequireRateLimiting("write");
+
+        app.MapPost("/api/ingame-shop/redeem", async (RedeemCodeRequest r, HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            return Results.Ok(await db.RedeemCode(propId, loginId, r.Code));
+        }).RequireRateLimiting("redeem");
+
+        app.MapPost("/api/ingame-shop/daily-checkin", async (HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            return Results.Ok(await db.ClaimDailyCheckin(propId, loginId));
+        }).RequireRateLimiting("write");
+
+        app.MapPost("/api/ingame-shop/online-pulse", async (HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            return Results.Ok(await db.ProcessOnlinePulse(propId, loginId));
+        }).RequireRateLimiting("read");
+
+        app.MapPost("/api/ingame-shop/level-rewards/{rewardId:int}/claim", async (int rewardId, LevelRewardClaimRequest r, HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            return Results.Ok(await db.ClaimLevelReward(propId, loginId, rewardId, r.CharPropId));
+        }).RequireRateLimiting("write");
+
+        app.MapPost("/api/ingame-shop/tiers/{tierId:int}/claim", async (int tierId, HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            return Results.Ok(await db.ClaimTopupTier(propId, loginId, tierId));
+        }).RequireRateLimiting("write");
+
+        app.MapGet("/api/ingame-shop/bosses", async () => Results.Ok(new { bosses = await db.GetPublicBossSchedules() }))
+           .RequireRateLimiting("read");
 
         app.MapPost("/api/ingame-shop/deliver", async (InGameShopDeliverRequest r, HttpContext c) =>
         {
@@ -540,6 +671,31 @@ public static class ShopWebApi
             var (propId, _) = await VerifyShopToken(c);
             return Results.Ok(await db.GetPendingMileageItems(propId, charPropId));
         }).RequireRateLimiting("read");
+
+        // In-Game TMWeasy PromptPay QR Auto-Topup API (X-Shop-Token authenticated)
+        app.MapGet("/api/ingame-shop/tmw/info", async (HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            return Results.Ok(await db.GetInGameShopPlayerState(propId, loginId));
+        }).RequireRateLimiting("read");
+
+        app.MapPost("/api/ingame-shop/tmw/create", async (TmwCreateRequest r, HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            return await HandleTmwCreateAsync(propId, loginId, r.AmountBaht, "ingame_shop", c.RequestAborted);
+        }).RequireRateLimiting("tmw_create");
+
+        app.MapPost("/api/ingame-shop/tmw/confirm", async (TmwIdPayRequest r, HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            return await HandleTmwConfirmAsync(propId, loginId, r.IdPay, ResolveClientIp(c), "ingame_shop", c.RequestAborted);
+        }).RequireRateLimiting("tmw_confirm");
+
+        app.MapPost("/api/ingame-shop/tmw/cancel", async (TmwIdPayRequest r, HttpContext c) =>
+        {
+            var (propId, _) = await VerifyShopToken(c);
+            return await HandleTmwCancelAsync(propId, r.IdPay, c.RequestAborted);
+        }).RequireRateLimiting("write");
 
         // Real in-game item icon PNG endpoint (cached in memory + browser)
         app.MapGet("/api/item-icon/{itemId:int}", async (int itemId, HttpContext c) =>
@@ -667,6 +823,30 @@ public static class ShopWebApi
           .AddEndpointFilter(PlayerCsrfAnyContent)
           .RequireRateLimiting("topup");
 
+        app.MapPost("/api/member/tmw/create", async (TmwCreateRequest r, HttpContext c) =>
+        {
+            var (memId, login) = CurrentPlayer(c);
+            return await HandleTmwCreateAsync(memId, login, r.AmountBaht, "web_member", c.RequestAborted);
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
+          .AddEndpointFilter(PlayerCsrf)
+          .RequireRateLimiting("tmw_create");
+
+        app.MapPost("/api/member/tmw/confirm", async (TmwIdPayRequest r, HttpContext c) =>
+        {
+            var (memId, login) = CurrentPlayer(c);
+            return await HandleTmwConfirmAsync(memId, login, r.IdPay, ResolveClientIp(c), "web_member", c.RequestAborted);
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
+          .AddEndpointFilter(PlayerCsrf)
+          .RequireRateLimiting("tmw_confirm");
+
+        app.MapPost("/api/member/tmw/cancel", async (TmwIdPayRequest r, HttpContext c) =>
+        {
+            var (memId, _) = CurrentPlayer(c);
+            return await HandleTmwCancelAsync(memId, r.IdPay, c.RequestAborted);
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
+          .AddEndpointFilter(PlayerCsrf)
+          .RequireRateLimiting("write");
+
         app.MapPost("/api/member/tiers/{tierId:int}/claim", async (int tierId, HttpContext c) =>
         {
             var (memId, login) = CurrentPlayer(c);
@@ -677,7 +857,28 @@ public static class ShopWebApi
         app.MapPost("/api/member/mall/{mallId:int}/buy", async (int mallId, BuyMallRequest r, HttpContext c) =>
         {
             var (memId, login) = CurrentPlayer(c);
-            return Results.Ok(await db.BuyMallItem(memId, login, mallId, r.Quantity));
+            return Results.Ok(await db.BuyMallItem(memId, login, mallId, r.Quantity, r.GiftCharName));
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
+          .AddEndpointFilter(PlayerCsrf).RequireRateLimiting("write");
+
+        app.MapPost("/api/member/redeem", async (RedeemCodeRequest r, HttpContext c) =>
+        {
+            var (memId, login) = CurrentPlayer(c);
+            return Results.Ok(await db.RedeemCode(memId, login, r.Code));
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
+          .AddEndpointFilter(PlayerCsrf).RequireRateLimiting("redeem");
+
+        app.MapPost("/api/member/daily-checkin", async (HttpContext c) =>
+        {
+            var (memId, login) = CurrentPlayer(c);
+            return Results.Ok(await db.ClaimDailyCheckin(memId, login));
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
+          .AddEndpointFilter(PlayerCsrf).RequireRateLimiting("write");
+
+        app.MapPost("/api/member/level-rewards/{rewardId:int}/claim", async (int rewardId, LevelRewardClaimRequest r, HttpContext c) =>
+        {
+            var (memId, login) = CurrentPlayer(c);
+            return Results.Ok(await db.ClaimLevelReward(memId, login, rewardId, r.CharPropId));
         }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
           .AddEndpointFilter(PlayerCsrf).RequireRateLimiting("write");
 
@@ -747,6 +948,36 @@ public static class ShopWebApi
         {
             await db.DeleteTopupTier(tierId, reason, WebApi.Current(c));
             return Results.Ok(new { message = "ลบขั้นโปรโมชั่นแล้ว" });
+        }).RequireAuthorization(p => p.RequireRole("owner")).AddEndpointFilter(CsrfAnyContent).RequireRateLimiting("write");
+
+        app.MapPost("/api/admin/shop/redeem-codes", async (RedeemCodeUpsert r, HttpContext c) =>
+            Results.Ok(new { codeId = await db.SaveRedeemCode(r, WebApi.Current(c)), message = "บันทึกโค้ดแลกของแล้ว" }))
+          .RequireAuthorization(p => p.RequireRole("owner")).AddEndpointFilter(WebApi.Csrf).RequireRateLimiting("write");
+
+        app.MapDelete("/api/admin/shop/redeem-codes/{codeId:int}", async (int codeId, string reason, HttpContext c) =>
+        {
+            await db.DeleteRedeemCode(codeId, reason, WebApi.Current(c));
+            return Results.Ok(new { message = "ลบโค้ดแล้ว" });
+        }).RequireAuthorization(p => p.RequireRole("owner")).AddEndpointFilter(CsrfAnyContent).RequireRateLimiting("write");
+
+        app.MapPost("/api/admin/shop/level-rewards", async (LevelRewardUpsert r, HttpContext c) =>
+            Results.Ok(new { rewardId = await db.SaveLevelReward(r, WebApi.Current(c)), message = "บันทึกรางวัลอัปเลเวลแล้ว" }))
+          .RequireAuthorization(p => p.RequireRole("owner")).AddEndpointFilter(WebApi.Csrf).RequireRateLimiting("write");
+
+        app.MapDelete("/api/admin/shop/level-rewards/{rewardId:int}", async (int rewardId, string reason, HttpContext c) =>
+        {
+            await db.DeleteLevelReward(rewardId, reason, WebApi.Current(c));
+            return Results.Ok(new { message = "ลบรางวัลอัปเลเวลแล้ว" });
+        }).RequireAuthorization(p => p.RequireRole("owner")).AddEndpointFilter(CsrfAnyContent).RequireRateLimiting("write");
+
+        app.MapPost("/api/admin/shop/bosses", async (BossScheduleUpsert r, HttpContext c) =>
+            Results.Ok(new { bossId = await db.SaveBossSchedule(r, WebApi.Current(c)), message = "บันทึกตารางบอสแล้ว" }))
+          .RequireAuthorization(p => p.RequireRole("owner")).AddEndpointFilter(WebApi.Csrf).RequireRateLimiting("write");
+
+        app.MapDelete("/api/admin/shop/bosses/{bossId:int}", async (int bossId, string reason, HttpContext c) =>
+        {
+            await db.DeleteBossSchedule(bossId, reason, WebApi.Current(c));
+            return Results.Ok(new { message = "ลบตารางบอสแล้ว" });
         }).RequireAuthorization(p => p.RequireRole("owner")).AddEndpointFilter(CsrfAnyContent).RequireRateLimiting("write");
     }
 }

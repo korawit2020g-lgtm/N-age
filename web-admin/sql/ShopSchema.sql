@@ -22,6 +22,51 @@ END;
 IF EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID('dbo.ShopSettings') AND name='SlipVerifyApiKey' AND max_length > 0 AND max_length < 2048)
  ALTER TABLE dbo.ShopSettings ALTER COLUMN SlipVerifyApiKey nvarchar(1024) NOT NULL;
 
+-- TMWeasy Automatic PromptPay QR columns on ShopSettings (idempotent upgrade for existing DBs)
+IF COL_LENGTH('dbo.ShopSettings','TmwEnabled') IS NULL
+ ALTER TABLE dbo.ShopSettings ADD TmwEnabled bit NOT NULL CONSTRAINT DF_ShopSettings_TmwEnabled DEFAULT(1);
+IF COL_LENGTH('dbo.ShopSettings','TmwApiUrl') IS NULL
+ ALTER TABLE dbo.ShopSettings ADD TmwApiUrl nvarchar(256) NOT NULL CONSTRAINT DF_ShopSettings_TmwApiUrl DEFAULT(N'https://tmwallet.thaighost.net/apipp.php');
+IF COL_LENGTH('dbo.ShopSettings','TmwUser') IS NULL
+ ALTER TABLE dbo.ShopSettings ADD TmwUser nvarchar(64) NOT NULL CONSTRAINT DF_ShopSettings_TmwUser DEFAULT(N'rebirth2027');
+IF COL_LENGTH('dbo.ShopSettings','TmwPassword') IS NULL
+ ALTER TABLE dbo.ShopSettings ADD TmwPassword nvarchar(1024) NOT NULL CONSTRAINT DF_ShopSettings_TmwPassword DEFAULT(N'123456');
+IF COL_LENGTH('dbo.ShopSettings','TmwConId') IS NULL
+ ALTER TABLE dbo.ShopSettings ADD TmwConId nvarchar(32) NOT NULL CONSTRAINT DF_ShopSettings_TmwConId DEFAULT(N'111812');
+IF COL_LENGTH('dbo.ShopSettings','TmwPromptPayType') IS NULL
+ ALTER TABLE dbo.ShopSettings ADD TmwPromptPayType varchar(8) NOT NULL CONSTRAINT DF_ShopSettings_TmwPromptPayType DEFAULT('03');
+IF COL_LENGTH('dbo.ShopSettings','TmwPromptPayNo') IS NULL
+ ALTER TABLE dbo.ShopSettings ADD TmwPromptPayNo nvarchar(32) NOT NULL CONSTRAINT DF_ShopSettings_TmwPromptPayNo DEFAULT(N'004999144376810');
+IF COL_LENGTH('dbo.ShopSettings','TmwPromptPayName') IS NULL
+ ALTER TABLE dbo.ShopSettings ADD TmwPromptPayName nvarchar(100) NOT NULL CONSTRAINT DF_ShopSettings_TmwPromptPayName DEFAULT(N'กรวิชญ์ นวมจิตต์');
+IF COL_LENGTH('dbo.ShopSettings','TmwAccode') IS NULL
+ ALTER TABLE dbo.ShopSettings ADD TmwAccode nvarchar(1024) NOT NULL CONSTRAINT DF_ShopSettings_TmwAccode DEFAULT(N'');
+IF COL_LENGTH('dbo.ShopSettings','TmwAccountNo') IS NULL
+ ALTER TABLE dbo.ShopSettings ADD TmwAccountNo nvarchar(32) NOT NULL CONSTRAINT DF_ShopSettings_TmwAccountNo DEFAULT(N'');
+IF COL_LENGTH('dbo.ShopSettings','TmwDummyMode') IS NULL
+ ALTER TABLE dbo.ShopSettings ADD TmwDummyMode bit NOT NULL CONSTRAINT DF_ShopSettings_TmwDummyMode DEFAULT(0);
+
+-- Persistent TMWeasy QR payment session audit log (prevents tampering, replay, and tracks every QR created)
+IF OBJECT_ID('dbo.TmwPaySessions','U') IS NULL
+BEGIN
+ CREATE TABLE dbo.TmwPaySessions(
+  IdPay varchar(64) NOT NULL PRIMARY KEY,
+  MemberPropId int NOT NULL,
+  LoginId varchar(16) NOT NULL,
+  AmountBaht int NOT NULL CHECK(AmountBaht>0),
+  AmountExact decimal(12,2) NOT NULL DEFAULT(0),
+  PointsPreview int NOT NULL DEFAULT(0),
+  Channel varchar(24) NOT NULL DEFAULT('web_member'),
+  Status varchar(20) NOT NULL DEFAULT('open') CHECK(Status IN('open','confirmed','cancelled','expired')),
+  OrderId varchar(32) NULL,
+  CreatedUtc datetime NOT NULL DEFAULT(GETUTCDATE()),
+  ExpiresUtc datetime NULL,
+  ConfirmedUtc datetime NULL
+ );
+ CREATE INDEX IX_TmwPaySessions_Member ON dbo.TmwPaySessions(MemberPropId,CreatedUtc DESC);
+ CREATE INDEX IX_TmwPaySessions_Status ON dbo.TmwPaySessions(Status,CreatedUtc DESC);
+END;
+
 IF OBJECT_ID('dbo.PlayerWallets','U') IS NULL
 BEGIN
  CREATE TABLE dbo.PlayerWallets(
@@ -203,3 +248,165 @@ BEGIN
 END;
 
 UPDATE dbo.WebSchemaInfo SET Version=3 WHERE Id=1 AND Product='Nage9WebAdmin' AND Version IN(1,2);
+
+-- =====================================================================
+-- v2.7.0 Retro QoL, Rewards & Redeem Pack (SQL Server 2014+ compatible)
+-- =====================================================================
+
+-- 1. Online Points & Daily Check-in columns on PlayerWallets
+IF COL_LENGTH('dbo.PlayerWallets','OnlinePoints') IS NULL
+ ALTER TABLE dbo.PlayerWallets ADD OnlinePoints int NOT NULL CONSTRAINT DF_PlayerWallets_OnlinePoints DEFAULT(0) CHECK(OnlinePoints>=0);
+IF COL_LENGTH('dbo.PlayerWallets','LastOnlineRewardUtc') IS NULL
+ ALTER TABLE dbo.PlayerWallets ADD LastOnlineRewardUtc datetime NULL;
+IF COL_LENGTH('dbo.PlayerWallets','LastDailyCheckinDate') IS NULL
+ ALTER TABLE dbo.PlayerWallets ADD LastDailyCheckinDate date NULL;
+IF COL_LENGTH('dbo.PlayerWallets','DailyCheckinStreak') IS NULL
+ ALTER TABLE dbo.PlayerWallets ADD DailyCheckinStreak int NOT NULL CONSTRAINT DF_PlayerWallets_DailyCheckinStreak DEFAULT(0);
+
+-- 2. Discord URL & Online/Daily reward tuning on ShopSettings
+IF COL_LENGTH('dbo.ShopSettings','DiscordUrl') IS NULL
+ ALTER TABLE dbo.ShopSettings ADD DiscordUrl nvarchar(256) NOT NULL CONSTRAINT DF_ShopSettings_DiscordUrl DEFAULT(N'');
+IF COL_LENGTH('dbo.ShopSettings','OnlinePointsPerPulse') IS NULL
+ ALTER TABLE dbo.ShopSettings ADD OnlinePointsPerPulse int NOT NULL CONSTRAINT DF_ShopSettings_OnlinePointsPerPulse DEFAULT(5);
+IF COL_LENGTH('dbo.ShopSettings','OnlinePulseMinutes') IS NULL
+ ALTER TABLE dbo.ShopSettings ADD OnlinePulseMinutes int NOT NULL CONSTRAINT DF_ShopSettings_OnlinePulseMinutes DEFAULT(15);
+IF COL_LENGTH('dbo.ShopSettings','DailyCheckinOnlinePoints') IS NULL
+ ALTER TABLE dbo.ShopSettings ADD DailyCheckinOnlinePoints int NOT NULL CONSTRAINT DF_ShopSettings_DailyCheckinOnlinePoints DEFAULT(20);
+
+-- 3. MallItems CurrencyType ('points' | 'online') + 'online_shop' Category
+IF COL_LENGTH('dbo.MallItems','CurrencyType') IS NULL
+ ALTER TABLE dbo.MallItems ADD CurrencyType varchar(16) NOT NULL CONSTRAINT DF_MallItems_CurrencyType DEFAULT('points') CHECK(CurrencyType IN('points','online'));
+
+DECLARE @catChk sysname;
+SELECT TOP 1 @catChk = cc.name
+FROM sys.check_constraints cc
+JOIN sys.columns col ON col.object_id = cc.parent_object_id AND col.column_id = cc.parent_column_id
+WHERE cc.parent_object_id = OBJECT_ID(N'dbo.MallItems') AND col.name = 'Category' AND cc.name <> N'CK_MallItems_Category';
+IF @catChk IS NOT NULL
+ EXEC(N'ALTER TABLE dbo.MallItems DROP CONSTRAINT [' + @catChk + N']');
+IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID(N'dbo.MallItems') AND name = N'CK_MallItems_Category')
+ ALTER TABLE dbo.MallItems ADD CONSTRAINT CK_MallItems_Category CHECK(Category IN('fashion_set','fashion_head','vehicle','utility','rare','online_shop'));
+
+IF NOT EXISTS(SELECT 1 FROM dbo.MallItems WHERE CurrencyType='online')
+BEGIN
+ INSERT dbo.MallItems(Category,CurrencyType,Title,Description,Badge,PricePoints,ItemsJson,StockLimit,Enabled,SortOrder)
+ VALUES('online_shop','online',N'การ์ดคูณ EXP x2 (แต้มออนไลน์)',N'แลกได้ฟรีด้วยแต้มออนไลน์ที่ได้จากการอยู่ในเกม',N'FREE',50,N'[{"itemId":43520,"count":1,"label":"การ์ดคูณ EXP x2"}]',NULL,1,200);
+ INSERT dbo.MallItems(Category,CurrencyType,Title,Description,Badge,PricePoints,ItemsJson,StockLimit,Enabled,SortOrder)
+ VALUES('online_shop','online',N'การ์ดเปลี่ยนทรงผม (แต้มออนไลน์)',N'เปลี่ยนสไตล์ทรงผมหรือใบหน้าตัวละครได้ทันที',N'ONLINE',40,N'[{"itemId":43521,"count":1,"label":"การ์ดเปลี่ยนทรงผม"}]',NULL,1,210);
+ INSERT dbo.MallItems(Category,CurrencyType,Title,Description,Badge,PricePoints,ItemsJson,StockLimit,Enabled,SortOrder)
+ VALUES('online_shop','online',N'ถุงโชคดี x2 (แต้มออนไลน์)',N'สุ่มรับไอเทมและของรางวัลภายในเกม 2 ถุง',N'HOT',30,N'[{"itemId":43501,"count":2,"label":"ถุงโชคดี"}]',NULL,1,220);
+ INSERT dbo.MallItems(Category,CurrencyType,Title,Description,Badge,PricePoints,ItemsJson,StockLimit,Enabled,SortOrder)
+ VALUES('online_shop','online',N'โทรโข่ง x2 (แต้มออนไลน์)',N'ประกาศข้อความทั้งเซิร์ฟเวอร์ 2 ชิ้น',N'ONLINE',25,N'[{"itemId":43525,"count":2,"label":"โทรโข่ง"}]',NULL,1,230);
+END;
+
+-- 4. Redeem Codes
+IF OBJECT_ID('dbo.RedeemCodes','U') IS NULL
+BEGIN
+ CREATE TABLE dbo.RedeemCodes(
+  CodeId int IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  Code varchar(32) NOT NULL CONSTRAINT UQ_RedeemCodes_Code UNIQUE,
+  Title nvarchar(100) NOT NULL,
+  BonusPoints int NOT NULL DEFAULT(0) CHECK(BonusPoints>=0),
+  BonusOnlinePoints int NOT NULL DEFAULT(0) CHECK(BonusOnlinePoints>=0),
+  ItemsJson nvarchar(max) NOT NULL,
+  MaxUses int NULL,
+  UsedCount int NOT NULL DEFAULT(0),
+  ExpiresUtc datetime NULL,
+  Enabled bit NOT NULL DEFAULT(1),
+  CreatedUtc datetime NOT NULL DEFAULT(GETUTCDATE())
+ );
+END;
+
+IF OBJECT_ID('dbo.RedeemCodeClaims','U') IS NULL
+BEGIN
+ CREATE TABLE dbo.RedeemCodeClaims(
+  ClaimId bigint IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  CodeId int NOT NULL,
+  MemberPropId int NOT NULL,
+  LoginId varchar(16) NOT NULL,
+  ClaimedUtc datetime NOT NULL DEFAULT(GETUTCDATE()),
+  CONSTRAINT UQ_RedeemCodeClaims_Code_Member UNIQUE(CodeId,MemberPropId)
+ );
+END;
+
+IF NOT EXISTS(SELECT 1 FROM dbo.RedeemCodes)
+BEGIN
+ INSERT dbo.RedeemCodes(Code,Title,BonusPoints,BonusOnlinePoints,ItemsJson,MaxUses,ExpiresUtc,Enabled)
+ VALUES('WELCOME2026',N'ของขวัญต้อนรับผู้เล่นใหม่',0,100,N'[{"itemId":43520,"count":1,"label":"การ์ดคูณ EXP x2"},{"itemId":43501,"count":2,"label":"ถุงโชคดี"}]',NULL,NULL,1);
+END;
+
+-- 5. Level-Up Rewards
+IF OBJECT_ID('dbo.LevelRewards','U') IS NULL
+BEGIN
+ CREATE TABLE dbo.LevelRewards(
+  RewardId int IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  RequiredLevel int NOT NULL CONSTRAINT UQ_LevelRewards_RequiredLevel UNIQUE CHECK(RequiredLevel BETWEEN 1 AND 300),
+  Title nvarchar(100) NOT NULL,
+  Description nvarchar(250) NOT NULL,
+  BonusPoints int NOT NULL DEFAULT(0) CHECK(BonusPoints>=0),
+  BonusOnlinePoints int NOT NULL DEFAULT(0) CHECK(BonusOnlinePoints>=0),
+  ItemsJson nvarchar(max) NOT NULL,
+  Enabled bit NOT NULL DEFAULT(1),
+  SortOrder int NOT NULL DEFAULT(0)
+ );
+END;
+
+IF OBJECT_ID('dbo.LevelRewardClaims','U') IS NULL
+BEGIN
+ CREATE TABLE dbo.LevelRewardClaims(
+  ClaimId bigint IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  MemberPropId int NOT NULL,
+  LoginId varchar(16) NOT NULL,
+  RewardId int NOT NULL,
+  CharPropId int NOT NULL,
+  CharName nvarchar(32) NOT NULL,
+  ClaimedUtc datetime NOT NULL DEFAULT(GETUTCDATE()),
+  CONSTRAINT UQ_LevelRewardClaims_Member_Reward UNIQUE(MemberPropId,RewardId)
+ );
+END;
+
+IF NOT EXISTS(SELECT 1 FROM dbo.LevelRewards)
+BEGIN
+ INSERT dbo.LevelRewards(RequiredLevel,Title,Description,BonusPoints,BonusOnlinePoints,ItemsJson,Enabled,SortOrder)
+ VALUES(10,N'บรรลุ Lv 10 — เริ่มต้นการผจญภัย',N'ถุงโชคดี 1 ชิ้น + 20 แต้มออนไลน์',0,20,N'[{"itemId":43501,"count":1,"label":"ถุงโชคดี"}]',1,10);
+ INSERT dbo.LevelRewards(RequiredLevel,Title,Description,BonusPoints,BonusOnlinePoints,ItemsJson,Enabled,SortOrder)
+ VALUES(30,N'บรรลุ Lv 30 — นักสู้หน้าใหม่',N'การ์ดคูณ EXP x2 + 30 แต้มออนไลน์',0,30,N'[{"itemId":43520,"count":1,"label":"การ์ดคูณ EXP x2"}]',1,20);
+ INSERT dbo.LevelRewards(RequiredLevel,Title,Description,BonusPoints,BonusOnlinePoints,ItemsJson,Enabled,SortOrder)
+ VALUES(50,N'บรรลุ Lv 50 — เปลี่ยนลุคสุดเท่',N'การ์ดเปลี่ยนทรงผม + ถุงโชคดี 2 ชิ้น + 50 แต้มออนไลน์',0,50,N'[{"itemId":43521,"count":1,"label":"การ์ดเปลี่ยนทรงผม"},{"itemId":43501,"count":2,"label":"ถุงโชคดี"}]',1,30);
+ INSERT dbo.LevelRewards(RequiredLevel,Title,Description,BonusPoints,BonusOnlinePoints,ItemsJson,Enabled,SortOrder)
+ VALUES(70,N'บรรลุ Lv 70 — เสียงดังทั้งเมือง',N'โทรโข่ง 2 ชิ้น + การ์ดคูณ EXP x2 + 70 แต้มออนไลน์',0,70,N'[{"itemId":43525,"count":2,"label":"โทรโข่ง"},{"itemId":43520,"count":1,"label":"การ์ดคูณ EXP x2"}]',1,40);
+ INSERT dbo.LevelRewards(RequiredLevel,Title,Description,BonusPoints,BonusOnlinePoints,ItemsJson,Enabled,SortOrder)
+ VALUES(80,N'บรรลุ Lv 80 — แฟชั่นซัมเมอร์เสื้อ',N'เสื้อฮาวาย + 80 แต้มออนไลน์',0,80,N'[{"itemId":33016,"count":1,"label":"เสื้อฮาวาย"}]',1,50);
+ INSERT dbo.LevelRewards(RequiredLevel,Title,Description,BonusPoints,BonusOnlinePoints,ItemsJson,Enabled,SortOrder)
+ VALUES(90,N'บรรลุ Lv 90 — แฟชั่นซัมเมอร์กางเกง',N'กางเกงฮาวาย + 100 แต้มออนไลน์',0,100,N'[{"itemId":33017,"count":1,"label":"กางเกงฮาวาย"}]',1,60);
+ INSERT dbo.LevelRewards(RequiredLevel,Title,Description,BonusPoints,BonusOnlinePoints,ItemsJson,Enabled,SortOrder)
+ VALUES(100,N'บรรลุ Lv 100 — เส้นทางฮีโร่',N'อัญมณีทองคำ 1 ชิ้น + การ์ดคูณ EXP x2 + 150 แต้มออนไลน์',0,150,N'[{"itemId":45516,"count":1,"label":"อัญมณีทองคำ"},{"itemId":43520,"count":1,"label":"การ์ดคูณ EXP x2"}]',1,70);
+ INSERT dbo.LevelRewards(RequiredLevel,Title,Description,BonusPoints,BonusOnlinePoints,ItemsJson,Enabled,SortOrder)
+ VALUES(110,N'บรรลุ Lv 110 — ตำนานนักซิ่ง',N'มอเตอร์ไซค์ฮาร์เลย์ 1500cc + 200 แต้มออนไลน์',0,200,N'[{"itemId":41003,"count":1,"label":"ฮาร์เลย์ 1500cc"}]',1,80);
+END;
+
+-- 6. Boss Schedules
+IF OBJECT_ID('dbo.BossSchedules','U') IS NULL
+BEGIN
+ CREATE TABLE dbo.BossSchedules(
+  BossId int IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  BossName nvarchar(80) NOT NULL,
+  MapName nvarchar(80) NOT NULL,
+  SpawnTimesCsv nvarchar(200) NOT NULL,
+  Note nvarchar(160) NOT NULL DEFAULT(N''),
+  Enabled bit NOT NULL DEFAULT(1),
+  SortOrder int NOT NULL DEFAULT(0)
+ );
+END;
+
+IF NOT EXISTS(SELECT 1 FROM dbo.BossSchedules)
+BEGIN
+ INSERT dbo.BossSchedules(BossName,MapName,SpawnTimesCsv,Note,Enabled,SortOrder)
+ VALUES(N'บอสสนามกลาง (Field Boss)',N'Field 1',N'02:00,06:00,10:00,14:00,18:00,22:00',N'เกิดทุก 4 ชั่วโมง (เวลาไทย UTC+7)',1,10);
+ INSERT dbo.BossSchedules(BossName,MapName,SpawnTimesCsv,Note,Enabled,SortOrder)
+ VALUES(N'บอสดันเจี้ยน 1',N'Dungeon 1-2',N'00:30,04:30,08:30,12:30,16:30,20:30',N'เหมาะกับปาร์ตี้เริ่มต้น-กลาง',1,20);
+ INSERT dbo.BossSchedules(BossName,MapName,SpawnTimesCsv,Note,Enabled,SortOrder)
+ VALUES(N'บอสดันเจี้ยน 3',N'Dungeon 3-2',N'01:00,07:00,13:00,19:00',N'ดรอปของแรร์ระดับสูง',1,30);
+ INSERT dbo.BossSchedules(BossName,MapName,SpawnTimesCsv,Note,Enabled,SortOrder)
+ VALUES(N'บอสไทม์วอลล์ (Twall Boss)',N'Twall Boss',N'12:00,20:00,23:00',N'บอสใหญ่ประจำวัน รางวัลพิเศษ',1,40);
+END;

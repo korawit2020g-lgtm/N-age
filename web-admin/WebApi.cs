@@ -44,6 +44,7 @@ public static class WebApi
         ContentWebApi.Map(app,db);
         ShopWebApi.Map(app,db);
         PatchWebApi.Map(app);
+        DatabaseWebApi.Map(app,db);
         app.MapGet("/",async c=>{c.Response.ContentType="text/html; charset=utf-8";await c.Response.SendFileAsync(Path.Combine(root,"register.html"));});
         app.MapGet("/admin/login",async c=>{c.Response.ContentType="text/html; charset=utf-8";await c.Response.SendFileAsync(Path.Combine(root,"login.html"));});
         app.MapGet("/admin",async c=>{c.Response.ContentType="text/html; charset=utf-8";await c.Response.SendFileAsync(Path.Combine(root,"admin.html"));}).RequireAuthorization();
