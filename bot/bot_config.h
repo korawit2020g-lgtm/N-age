@@ -77,6 +77,8 @@ struct BotConfig {
     // UI Position (relative to game client area; -1 = auto dock for HUD/Sidebar)
     int hudOffsetX = -1;
     int hudOffsetY = -1;
+    int infoHudOffsetX = -1;
+    int infoHudOffsetY = -1;
     bool panelPosSaved = false;
     int panelOffsetX = 0;
     int panelOffsetY = 0;

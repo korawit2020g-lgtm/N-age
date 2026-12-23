@@ -52,8 +52,8 @@ constexpr COLORREF COL_STM_BAR      = RGB(16, 185, 129);   // STM emerald
 
 constexpr int HUD_W   = 152;
 constexpr int HUD_H   = 32;
-constexpr int INFO_HUD_W = 304;
-constexpr int INFO_HUD_H = 26;
+constexpr int INFO_HUD_W = 296;
+constexpr int INFO_HUD_H = 24;
 constexpr int PANEL_W = 414;
 constexpr int PANEL_H = 616;
 
@@ -234,6 +234,7 @@ void BotUI::Shutdown() {
     RestoreGameCursor();
     panelDragging_ = false;
     hudDragging_ = false;
+    infoHudDragging_ = false;
     initialized_ = false;
     if (panelHwnd_ && IsWindow(panelHwnd_)) {
         DestroyWindow(panelHwnd_);
@@ -274,12 +275,12 @@ void BotUI::CreateInfoHudWindow() {
     WNDCLASSW wc = {};
     wc.lpfnWndProc = InfoHudWndProc;
     wc.hInstance = GetModuleHandleW(nullptr);
-    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.hCursor = LoadCursorW(nullptr, IDC_SIZEALL);
     wc.lpszClassName = L"Nage9TopRightInfoHudClass";
     RegisterClassW(&wc);
 
     infoHudHwnd_ = CreateWindowExW(
-        WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
+        WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
         wc.lpszClassName,
         L"NageInfoHUD",
         WS_POPUP,
@@ -358,7 +359,7 @@ void BotUI::BuildPanelControls() {
     lblHuntSummary_   = makeCtrl(L"STATIC", L"เป้าหมาย: -", SS_LEFT, 20, ty + 246, 366, 36, 0);
     chkReduceEffects_ = makeCtrl(L"BUTTON", L"ซ่อน/ลด Effect (ลดแลค)", BS_AUTOCHECKBOX, 20, ty + 294, 198, 20, ID_CHK_BASE + 60);
     chkLockCamera_    = makeCtrl(L"BUTTON", L"ล็อกมุมกล้อง", BS_AUTOCHECKBOX, 226, ty + 294, 158, 20, ID_CHK_BASE + 61);
-    chkShowInfoHud_   = makeCtrl(L"BUTTON", L"แสดง HUD มุมขวาบน", BS_AUTOCHECKBOX, 20, ty + 318, 220, 20, ID_CHK_BASE + 62);
+    chkShowInfoHud_   = makeCtrl(L"BUTTON", L"แสดงแถบพิกัด/FPS ด้านบน (ลากย้ายได้)", BS_AUTOCHECKBOX, 20, ty + 318, 240, 20, ID_CHK_BASE + 62);
 
     // ===== TAB 1: POTION + AUTO-REST =====
     chkHpPot_  = makeCtrl(L"BUTTON", L"ปั๊ม HP เมื่อต่ำกว่า (%)", BS_AUTOCHECKBOX, 20, ty + 10, 165, 22, ID_CHK_BASE + 20);
@@ -658,7 +659,7 @@ void BotUI::ApplyControlsToConfig() {
 
 bool BotUI::IsWindowOwnedByBotUi(HWND h) const {
     if (!h || !IsWindow(h)) return false;
-    if (h == hudHwnd_ || h == panelHwnd_) return true;
+    if (h == hudHwnd_ || h == infoHudHwnd_ || h == panelHwnd_) return true;
     if (GetShopUI().IsShopWindow(h)) return true;
     if (panelHwnd_ && IsChild(panelHwnd_, h)) return true;
     if (panelHwnd_ && (GetWindow(h, GW_OWNER) == panelHwnd_ || GetAncestor(h, GA_ROOTOWNER) == panelHwnd_)) {
@@ -701,11 +702,13 @@ void BotUI::RestoreGameCursor() {
 
 void BotUI::SyncCursorVisibility() {
     if (!initialized_) return;
-    if (panelDragging_ || hudDragging_) {
+    if (panelDragging_ || hudDragging_ || infoHudDragging_) {
         EnsureBotCursorVisible(LoadCursorW(nullptr, IDC_SIZEALL));
         return;
     }
-    bool anyVisible = (hudHwnd_ && IsWindowVisible(hudHwnd_)) || (panelHwnd_ && IsWindowVisible(panelHwnd_));
+    bool anyVisible = (hudHwnd_ && IsWindowVisible(hudHwnd_)) ||
+                      (infoHudHwnd_ && IsWindowVisible(infoHudHwnd_)) ||
+                      (panelHwnd_ && IsWindowVisible(panelHwnd_));
     if (!anyVisible) {
         RestoreGameCursor();
         return;
@@ -813,8 +816,15 @@ void BotUI::UpdateInfoHudPosition() {
 
     POINT tl = { 0, 0 };
     ClientToScreen(gameHwnd_, &tl);
-    int x = tl.x + cliW - INFO_HUD_W - 10;
-    int y = tl.y + 8;
+    auto& cfg = GetBotEngine().config;
+    int ox = cfg.infoHudOffsetX;
+    int oy = cfg.infoHudOffsetY;
+    if (ox < 0 || oy < 0 || ox > cliW - INFO_HUD_W || oy > cliH - INFO_HUD_H) {
+        ox = std::max(0, (cliW - INFO_HUD_W) / 2);
+        oy = 6;
+    }
+    int x = tl.x + ox;
+    int y = tl.y + oy;
 
     bool wasVis = (IsWindowVisible(infoHudHwnd_) != FALSE);
     RECT wr = {};
@@ -1051,7 +1061,7 @@ void BotUI::PaintInfoHud(HDC hdc, const RECT& rc) {
     PlayerState ps = ReadPlayerState();
     int fps = ReadNativeFps();
     std::wstring mapName = GetMapDisplayName(ps.mapId);
-    if (mapName.size() > 18) mapName = mapName.substr(0, 17) + L"…";
+    if (mapName.size() > 22) mapName = mapName.substr(0, 21) + L"…";
 
     wchar_t buf[160];
     if (fps > 0) {
@@ -1095,6 +1105,77 @@ LRESULT CALLBACK BotUI::InfoHudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
     }
     if (msg == WM_ERASEBKGND) return 1;
     if (msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+    switch (msg) {
+    case WM_SETCURSOR:
+        self->EnsureBotCursorVisible(LoadCursorW(nullptr, IDC_SIZEALL));
+        return TRUE;
+    case WM_LBUTTONDOWN: {
+        RECT cli = {};
+        if (!self->gameHwnd_ || !GetClientRect(self->gameHwnd_, &cli)) return 0;
+        int cliW = cli.right - cli.left;
+        int cliH = cli.bottom - cli.top;
+        auto& cfg = GetBotEngine().config;
+        int ox = cfg.infoHudOffsetX;
+        int oy = cfg.infoHudOffsetY;
+        if (ox < 0 || oy < 0 || ox > cliW - INFO_HUD_W || oy > cliH - INFO_HUD_H) {
+            ox = std::max(0, (cliW - INFO_HUD_W) / 2);
+            oy = 6;
+        }
+        self->infoHudDragging_ = true;
+        self->infoHudDragStartOffX_ = ox;
+        self->infoHudDragStartOffY_ = oy;
+        GetCursorPos(&self->infoHudDragStartScreen_);
+        SetCapture(hwnd);
+        self->EnsureBotCursorVisible(LoadCursorW(nullptr, IDC_SIZEALL));
+        return 0;
+    }
+    case WM_MOUSEMOVE: {
+        if (self->infoHudDragging_) {
+            POINT pt = {};
+            GetCursorPos(&pt);
+            int dx = pt.x - self->infoHudDragStartScreen_.x;
+            int dy = pt.y - self->infoHudDragStartScreen_.y;
+            RECT cli = {};
+            int cliW = 0, cliH = 0;
+            if (self->gameHwnd_ && GetClientRect(self->gameHwnd_, &cli)) {
+                cliW = cli.right - cli.left;
+                cliH = cli.bottom - cli.top;
+            }
+            int maxX = std::max(0, cliW - INFO_HUD_W);
+            int maxY = std::max(0, cliH - INFO_HUD_H);
+            auto& cfg = GetBotEngine().config;
+            cfg.infoHudOffsetX = std::max(0, std::min(maxX, self->infoHudDragStartOffX_ + dx));
+            cfg.infoHudOffsetY = std::max(0, std::min(maxY, self->infoHudDragStartOffY_ + dy));
+            self->UpdateInfoHudPosition();
+            return 0;
+        }
+        TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, hwnd, 0 };
+        TrackMouseEvent(&tme);
+        return 0;
+    }
+    case WM_LBUTTONUP:
+    case WM_CAPTURECHANGED:
+        if (self->infoHudDragging_) {
+            self->infoHudDragging_ = false;
+            if (msg == WM_LBUTTONUP && GetCapture() == hwnd) {
+                ReleaseCapture();
+            }
+            GetBotEngine().SaveConfig();
+            self->SyncCursorVisibility();
+        }
+        return 0;
+    case WM_RBUTTONUP: {
+        auto& cfg = GetBotEngine().config;
+        cfg.infoHudOffsetX = -1;
+        cfg.infoHudOffsetY = -1;
+        self->UpdateInfoHudPosition();
+        GetBotEngine().SaveConfig();
+        return 0;
+    }
+    case WM_MOUSELEAVE:
+        self->SyncCursorVisibility();
+        return 0;
+    }
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 

@@ -432,6 +432,10 @@ try
     Check("LoadEmbedded preserves production host and certificate SHA-256 pin",
         embProd.ServerHost == "140.99.98.179" &&
         embProd.CertificateSha256 == "7a62befb7096f8145a5fe279f0ec3cfabcb8271e55c867beeb750cb51e476f29");
+    Check("LoadEmbedded clears browser WebsiteUrl and points notice to in-game SHOP (F10)",
+        string.IsNullOrEmpty(embProd.WebsiteUrl) &&
+        !embProd.Announcement.Contains("เว็บมอลล์") &&
+        embProd.Announcement.Contains("SHOP (F10)"));
 
     var iniDir = Path.Combine(tempDir, "ini-settings");
     Directory.CreateDirectory(iniDir);

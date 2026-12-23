@@ -60,6 +60,10 @@ private:
     POINT hudDragStartScreen_ = {};
     int hudDragStartOffX_ = 0;
     int hudDragStartOffY_ = 0;
+    bool infoHudDragging_ = false;
+    POINT infoHudDragStartScreen_ = {};
+    int infoHudDragStartOffX_ = 0;
+    int infoHudDragStartOffY_ = 0;
     bool panelDragging_ = false;
     POINT panelDragStartScreen_ = {};
     int panelDragStartWinX_ = 0;

@@ -171,6 +171,8 @@ void BotConfig::Load(const std::string& charName) {
 
     hudOffsetX       = ReadIniInt(path, "UI", "HudOffsetX", -1);
     hudOffsetY       = ReadIniInt(path, "UI", "HudOffsetY", -1);
+    infoHudOffsetX   = ReadIniInt(path, "UI", "InfoHudOffsetX", -1);
+    infoHudOffsetY   = ReadIniInt(path, "UI", "InfoHudOffsetY", -1);
     panelPosSaved    = ReadIniInt(path, "UI", "PanelPosSaved", 0) != 0;
     panelOffsetX     = ReadIniInt(path, "UI", "PanelOffsetX", 0);
     panelOffsetY     = ReadIniInt(path, "UI", "PanelOffsetY", 0);
@@ -277,6 +279,8 @@ void BotConfig::Save(const std::string& charName) const {
 
     WriteIniInt(path, "UI", "HudOffsetX", hudOffsetX);
     WriteIniInt(path, "UI", "HudOffsetY", hudOffsetY);
+    WriteIniInt(path, "UI", "InfoHudOffsetX", infoHudOffsetX);
+    WriteIniInt(path, "UI", "InfoHudOffsetY", infoHudOffsetY);
     WriteIniInt(path, "UI", "PanelPosSaved", panelPosSaved ? 1 : 0);
     WriteIniInt(path, "UI", "PanelOffsetX", panelOffsetX);
     WriteIniInt(path, "UI", "PanelOffsetY", panelOffsetY);

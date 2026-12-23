@@ -165,8 +165,8 @@ internal sealed class MainForm : Form
 
         int btnX = 520;
         int btnW = 214;
-        int btnH = 34;
-        int gap = 6;
+        int btnH = 38;
+        int gap = 8;
         int curY = 118;
 
         var btnOfflineShop = CreateClassicButton("เปิดร้านค้าออฟไลน์  (ฝากร้านปิดจอ)", new Point(btnX, curY), new Size(btnW, btnH), ButtonTheme.SteelCyan);
@@ -181,12 +181,6 @@ internal sealed class MainForm : Form
         Controls.Add(btnRegister);
         curY += btnH + gap;
 
-        var btnMemberPortal = CreateClassicButton("เติมเงิน / โปรสะสม & เว็บมอลล์", new Point(btnX, curY), new Size(btnW, btnH), ButtonTheme.SteelTeal);
-        btnMemberPortal.Name = "btnMemberPortal";
-        btnMemberPortal.Click += (_, _) => OpenMemberPortal();
-        Controls.Add(btnMemberPortal);
-        curY += btnH + gap;
-
         _btnVerify = CreateClassicButton("ตรวจสอบไฟล์เกม", new Point(btnX, curY), new Size(btnW, btnH), ButtonTheme.SteelDark);
         _btnVerify.Click += async (_, _) => await RunIntegrityCheckAsync();
         Controls.Add(_btnVerify);
@@ -195,23 +189,23 @@ internal sealed class MainForm : Form
         if (!string.IsNullOrWhiteSpace(_config.PatchManifestUrl))
         {
             var halfW = (btnW - 6) / 2;
-            _btnPatch = CreateClassicButton("อัปเดตแพตช์", new Point(btnX, curY), new Size(halfW, 32), ButtonTheme.SteelDark);
+            _btnPatch = CreateClassicButton("อัปเดตแพตช์", new Point(btnX, curY), new Size(halfW, 36), ButtonTheme.SteelDark);
             _btnPatch.Click += async (_, _) => await RunPatchUpdateAsync();
             Controls.Add(_btnPatch);
 
-            var btnGuide = CreateClassicButton("คู่มือเข้าเล่น", new Point(btnX + halfW + 6, curY), new Size(btnW - halfW - 6, 32), ButtonTheme.SteelDark);
+            var btnGuide = CreateClassicButton("คู่มือเข้าเล่น", new Point(btnX + halfW + 6, curY), new Size(btnW - halfW - 6, 36), ButtonTheme.SteelDark);
             btnGuide.Click += (_, _) => OpenGuideFile();
             Controls.Add(btnGuide);
         }
         else
         {
-            var btnGuide = CreateClassicButton("คู่มือ & วิธีเข้าเล่น", new Point(btnX, curY), new Size(btnW, 32), ButtonTheme.SteelDark);
+            var btnGuide = CreateClassicButton("คู่มือ & วิธีเข้าเล่น", new Point(btnX, curY), new Size(btnW, 36), ButtonTheme.SteelDark);
             btnGuide.Click += (_, _) => OpenGuideFile();
             Controls.Add(btnGuide);
         }
-        curY += 32 + gap;
+        curY += 36 + gap;
 
-        var btnSettings = CreateClassicButton("ตั้งค่าเกม", new Point(btnX, curY), new Size(btnW, 34), ButtonTheme.SteelDark);
+        var btnSettings = CreateClassicButton("ตั้งค่าเกม", new Point(btnX, curY), new Size(btnW, btnH), ButtonTheme.SteelDark);
         btnSettings.Name = "btnSettings";
         btnSettings.Click += (_, _) => OpenSettingsDialog();
         Controls.Add(btnSettings);
@@ -222,8 +216,8 @@ internal sealed class MainForm : Form
             Name = "btnPlayNormal",
             Text = "GAME START",
             SubText = "เข้าเกม (โหมดปกติ • เปิดหลายจอได้)",
-            Location = new Point(520, 360),
-            Size = new Size(214, 112),
+            Location = new Point(520, 348),
+            Size = new Size(214, 124),
             Theme = ButtonTheme.AmberStart,
             Font = new Font("Tahoma", 16f, FontStyle.Bold),
             Cursor = Cursors.Hand
@@ -268,7 +262,7 @@ internal sealed class MainForm : Form
     private static string BuildClassicNoticeText(string raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
-            return "• กด GAME START เพื่อเข้าเล่นเกมปกติ หรือเปิดหลายจอพร้อมกันได้\n• กด \"เปิดร้านค้าออฟไลน์\" เพื่อตั้งร้านฝากขายแล้วปิดหน้าจอได้\n• กด \"เติมเงิน / เว็บมอลล์\" เพื่อเติมเงิน เช็กยอดสะสม และซื้อชุดแฟชั่น";
+            return "• กด GAME START เพื่อเข้าเล่นเกมปกติ หรือเปิดหลายจอพร้อมกันได้\n• กด \"เปิดร้านค้าออฟไลน์\" เพื่อตั้งร้านฝากขายแล้วปิดหน้าจอได้\n• ซื้อไอเท็มพ้อยต์และดูโปรโมชั่นได้ที่ปุ่ม SHOP (F10) ภายในเกม";
         var parts = raw.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return parts.Length > 1
             ? string.Join(Environment.NewLine, parts.Select(p => "• " + p))
@@ -521,7 +515,7 @@ internal sealed class MainForm : Form
 
             webOnline = snap.WebOnline;
             _ledGame.SetState(snap.GameOnline ? LedOnline : LedOffline, snap.GameOnline ? "เซิร์ฟเวอร์เกมออนไลน์" : "เซิร์ฟเวอร์เกมออฟไลน์");
-            _ledWeb.SetState(snap.WebOnline ? LedOnline : LedOffline, snap.WebOnline ? "เว็บสมาชิกและเติมเงินออนไลน์" : "เว็บสมาชิกออฟไลน์");
+            _ledWeb.SetState(snap.WebOnline ? LedOnline : LedOffline, snap.WebOnline ? "ระบบแพตช์และสมาชิกออนไลน์" : "เว็บสมาชิกออฟไลน์");
             _ledShop.SetState(snap.GatewayOnline ? LedOnline : LedOffline, snap.GatewayOnline ? "ระบบร้านค้าออฟไลน์พร้อมใช้งาน" : "ระบบร้านค้าออฟไลน์ปิดอยู่");
 
             var ready = snap.GameOnline && snap.WebOnline && snap.GatewayOnline;
@@ -610,29 +604,6 @@ internal sealed class MainForm : Form
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             ShowError(ex.Message);
-        }
-    }
-
-    private void OpenMemberPortal()
-    {
-        var target = !string.IsNullOrWhiteSpace(_config.WebsiteUrl)
-            ? _config.WebsiteUrl.Trim()
-            : (!string.IsNullOrWhiteSpace(_config.WebUrl) ? _config.WebUrl.TrimEnd('/') + "/member" : "");
-        if (string.IsNullOrWhiteSpace(target))
-        {
-            ShowError("ยังไม่เปิดใช้งานลิงก์หน้าสมาชิกในขณะนี้");
-            return;
-        }
-        try
-        {
-            var uri = LauncherConfig.ParseSafeBrowserUri(target, nameof(_config.WebsiteUrl), allowEmpty: false)!;
-            Process.Start(new ProcessStartInfo { FileName = uri.AbsoluteUri, UseShellExecute = true });
-            _lblFooterStatus.ForeColor = TextCyan;
-            _lblFooterStatus.Text = "เปิดหน้าเติมเงิน / โปรโมชั่นสะสม & เว็บมอลล์ในเบราว์เซอร์แล้ว";
-        }
-        catch (Exception ex)
-        {
-            ShowError($"ไม่สามารถเปิดเว็บสมาชิกได้: {ex.Message}");
         }
     }
 

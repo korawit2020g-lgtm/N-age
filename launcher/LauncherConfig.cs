@@ -77,9 +77,9 @@ internal sealed class LauncherConfig
             RegisterExe = "Nage9-Register.exe",
             GuideFile = "อ่านก่อนเข้าเกม.txt",
             PatchManifestUrl = $"https://{host}:8443/patch/manifest.json",
-            WebsiteUrl = $"https://{host}:8443/member",
+            WebsiteUrl = "",
             DiscordUrl = "",
-            Announcement = "เข้าเล่นปกติหรือเปิดหลายจอ กด \"เข้าเกม (โหมดปกติ)\" | ตั้งร้านฝากขาย กด \"ร้านค้าออฟไลน์\" | เติมเงิน เช็กยอดสะสม และซื้อชุดแฟชั่น กด \"เติมเงิน / เว็บมอลล์\""
+            Announcement = "เข้าเล่นปกติหรือเปิดหลายจอ กด \"เข้าเกม (โหมดปกติ)\" | ตั้งร้านฝากขาย กด \"ร้านค้าออฟไลน์\" | ซื้อไอเท็มพ้อยต์และโปรโมชั่น กดปุ่ม SHOP (F10) ภายในเกม"
         };
         cfg.Validate();
         return cfg;
