@@ -29,6 +29,7 @@
       <div class="m-stat"><span>ยอดเติมอนุมัติรวม</span><strong id="kpi-baht" class="m-accent-blue">0</strong><small>บาท</small></div>
       <div class="m-stat"><span>ของรอรับเข้าคลัง</span><strong id="kpi-inbox">0</strong><small>ชิ้น</small></div>
       <div class="m-stat"><span>สมาชิกที่มีกระเป๋า</span><strong id="kpi-wallets">0</strong><small>บัญชี</small></div>
+      <div class="m-stat"><span>กู้คืนรออนุมัติ</span><strong id="kpi-recoveries" class="m-accent-gold">0</strong><small>คำขอ</small></div>
     </div>
 
     <nav class="m-tabs" id="admin-tabs">
@@ -36,6 +37,10 @@
       <button data-tab="settings">ตั้งค่าพร้อมเพย์ / API สลิป</button>
       <button data-tab="wallets">ปรับพอยต์ / ยอดสะสม</button>
       <button data-tab="mall">สินค้าแฟชั่น &amp; เว็บมอลล์</button>
+      <button data-tab="craft">สูตรคราฟต์ (Craft)</button>
+      <button data-tab="missions">ภารกิจ (Missions)</button>
+      <button data-tab="vip">สมาชิก VIP</button>
+      <button data-tab="recovery">กู้คืนไอเทม (1-Click)</button>
       <button data-tab="tiers">ขั้นโปรโมชั่นสะสม</button>
       <button data-tab="redeem">โค้ดแลกของ (Redeem)</button>
       <button data-tab="levelrewards">รางวัลอัปเลเวล</button>
@@ -141,6 +146,7 @@
             <label class="m-field"><span>ชื่อบัญชีผู้เล่น (Login ID)</span><input name="loginId" required maxlength="15" placeholder="เช่น nage111 หรือคลิกจากตารางด้านขวา"></label>
             <label class="m-field"><span>ปรับพอยต์ (+/-)</span><input name="deltaPoints" type="number" required value="10000"></label>
             <label class="m-field"><span>ปรับแต้มออนไลน์ OP (+/-)</span><input name="deltaOnlinePoints" type="number" value="0"></label>
+            <label class="m-field"><span>ปรับแต้มกิจกรรม EP (+/-)</span><input name="deltaEventPoints" type="number" value="0"></label>
             <div class="m-quick-row">
               <button type="button" class="m-btn-secondary" data-pt="1000">+1,000</button>
               <button type="button" class="m-btn-secondary" data-pt="5000">+5,000</button>
@@ -164,7 +170,7 @@
           <h3>อันดับกระเป๋าผู้เล่น (Top 50)</h3>
           <div class="m-table-wrap">
             <table class="m-table" id="admin-wallets-table">
-              <thead><tr><th>บัญชี</th><th>พอยต์</th><th>OP</th><th>สะสมรอบนี้</th><th>สะสมทั้งหมด</th></tr></thead>
+              <thead><tr><th>บัญชี</th><th>พอยต์</th><th>OP</th><th>EP</th><th>VIP</th><th>สะสมรอบนี้</th><th>สะสมทั้งหมด</th></tr></thead>
               <tbody></tbody>
             </table>
           </div>
@@ -199,6 +205,7 @@
                 <select name="currencyType">
                   <option value="points">พอยต์เติมเงิน (Pt)</option>
                   <option value="online">แต้มออนไลน์ (OP)</option>
+                  <option value="event">แต้มกิจกรรม (EP)</option>
                 </select>
               </label>
               <label class="m-field"><span>ชื่อสินค้า</span><input name="title" required maxlength="100" placeholder="เช่น เซ็ตชุดทหารป่าครบเซ็ต"></label>
@@ -273,6 +280,7 @@
             <label class="m-field"><span>ชื่อกิจกรรม / คำอธิบาย</span><input name="title" required maxlength="100" placeholder="ของขวัญต้อนรับ"></label>
             <label class="m-field"><span>โบนัสพอยต์ (Pt)</span><input name="bonusPoints" type="number" min="0" value="0"></label>
             <label class="m-field"><span>โบนัสแต้มออนไลน์ (OP)</span><input name="bonusOnlinePoints" type="number" min="0" value="50"></label>
+            <label class="m-field"><span>โบนัสแต้มกิจกรรม (EP)</span><input name="bonusEventPoints" type="number" min="0" value="0"></label>
             <label class="m-field"><span>จำกัดจำนวนครั้ง (เว้นว่าง = ไม่จำกัด)</span><input name="maxUses" type="number" min="1" placeholder="ไม่จำกัด"></label>
             <label class="m-field"><span>รายการไอเทม JSON</span><input name="itemsJson" value='[]'></label>
           </div>
@@ -285,7 +293,7 @@
         <h3>รายการโค้ดทั้งหมด</h3>
         <div class="m-table-wrap">
           <table class="m-table" id="admin-redeem-table">
-            <thead><tr><th>โค้ด</th><th>ชื่อ</th><th>Pt / OP</th><th>ใช้แล้ว</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
+            <thead><tr><th>โค้ด</th><th>ชื่อ</th><th>Pt / OP / EP</th><th>ใช้แล้ว</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>
@@ -317,6 +325,142 @@
         <div class="m-table-wrap">
           <table class="m-table" id="admin-levelrewards-table">
             <thead><tr><th>Lv</th><th>ชื่อ</th><th>Pt / OP</th><th>ไอเทม</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab: Craft Recipes -->
+    <section id="atab-craft" class="m-tab-panel" hidden>
+      <div class="m-card">
+        <h3>เพิ่ม / แก้ไขสูตรคราฟต์ (Craft Recipe)</h3>
+        <form id="craft-admin-form">
+          <input type="hidden" name="recipeId" value="">
+          <div class="m-two-col">
+            <div>
+              <label class="m-field">
+                <span>หมวดหมู่</span>
+                <select name="category">
+                  <option value="weapon">Weapon</option>
+                  <option value="costume">Costume</option>
+                  <option value="vehicle">Vehicle</option>
+                  <option value="rare">Rare</option>
+                  <option value="etc">Etc</option>
+                </select>
+              </label>
+              <label class="m-field"><span>ชื่อสูตรคราฟต์</span><input name="title" required maxlength="100" placeholder="เช่น คราฟต์ชุดนาวิกโยธิน"></label>
+              <label class="m-field"><span>คำอธิบาย</span><input name="description" maxlength="300"></label>
+              <div class="m-two-col m-gap-sm">
+                <label class="m-field"><span>Result ItemID</span><input name="resultItemId" type="number" min="1" max="65535" required value="43520"></label>
+                <label class="m-field"><span>จำนวนผลลัพธ์</span><input name="resultCount" type="number" min="1" max="255" required value="1"></label>
+              </div>
+              <label class="m-field"><span>วัตถุดิบ JSON</span><input name="materialsJson" required value='[{"itemId":43501,"count":2,"label":"ถุงโชคดี"}]'></label>
+            </div>
+            <div>
+              <div class="m-two-col m-gap-sm">
+                <label class="m-field"><span>ค่า Pt</span><input name="costPoints" type="number" min="0" value="0"></label>
+                <label class="m-field"><span>ค่า OP</span><input name="costOnlinePoints" type="number" min="0" value="20"></label>
+              </div>
+              <div class="m-two-col m-gap-sm">
+                <label class="m-field"><span>ค่า EP</span><input name="costEventPoints" type="number" min="0" value="0"></label>
+                <label class="m-field"><span>% สำเร็จ (1–100)</span><input name="successRatePct" type="number" min="1" max="100" value="100"></label>
+              </div>
+              <label class="m-field"><span>ลำดับการแสดง</span><input name="sortOrder" type="number" value="10"></label>
+              <label class="m-field m-check-field"><input type="checkbox" name="keepMaterialsOnFail" checked><span>ไม่เสียวัตถุดิบเมื่อคราฟต์ล้มเหลว (หักเฉพาะค่าธรรมเนียม)</span></label>
+              <label class="m-field m-check-field"><input type="checkbox" name="enabled" checked><span>เปิดใช้งานสูตรนี้</span></label>
+              <label class="m-field"><span>เหตุผลการบันทึก</span><input name="reason" required minlength="5" maxlength="250" value="จัดการสูตรคราฟต์ไอเทม"></label>
+            </div>
+          </div>
+          <button type="submit" class="m-btn-primary">บันทึกสูตรคราฟต์</button>
+        </form>
+      </div>
+      <div class="m-card m-mt">
+        <h3>สูตรคราฟต์ทั้งหมด</h3>
+        <div class="m-table-wrap"><table class="m-table" id="admin-craft-table"><thead><tr><th>ID</th><th>หมวด</th><th>ชื่อสูตร</th><th>ผลลัพธ์</th><th>ค่าใช้จ่าย</th><th>%</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div class="m-card m-mt">
+        <h3>ประวัติการคราฟต์ล่าสุด (50 รายการ)</h3>
+        <div class="m-table-wrap"><table class="m-table" id="admin-craft-logs-table"><thead><tr><th>บัญชี</th><th>ตัวละคร</th><th>สูตร</th><th>ผล</th><th>คงวัตถุดิบ</th><th>เวลา</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- Tab: Missions -->
+    <section id="atab-missions" class="m-tab-panel" hidden>
+      <div class="m-card">
+        <h3>เพิ่ม / แก้ไขภารกิจ (Daily / Weekly Mission)</h3>
+        <form id="mission-admin-form">
+          <input type="hidden" name="missionId" value="">
+          <div class="m-two-col">
+            <div>
+              <label class="m-field">
+                <span>รอบภารกิจ</span>
+                <select name="periodType">
+                  <option value="daily">รายวัน (Daily)</option>
+                  <option value="weekly">รายสัปดาห์ (Weekly)</option>
+                </select>
+              </label>
+              <label class="m-field">
+                <span>เงื่อนไขภารกิจ</span>
+                <select name="missionType">
+                  <option value="online_minutes">ออนไลน์สะสม (นาที)</option>
+                  <option value="checkin_streak">เช็คอินต่อเนื่อง (วัน)</option>
+                  <option value="boss_kill">ล่าบอสจาก BossKill (ตัว)</option>
+                </select>
+              </label>
+              <label class="m-field"><span>Target NPC PropID (เฉพาะล่าบอส เว้นว่าง = บอสทุกตัว)</span><input name="targetNpcPropId" type="number" min="1" placeholder="เว้นว่าง = บอสทุกตัว"></label>
+              <label class="m-field"><span>เป้าหมายที่ต้องทำครบ</span><input name="targetValue" type="number" min="1" required value="60"></label>
+              <label class="m-field"><span>ชื่อภารกิจ</span><input name="title" required maxlength="100" placeholder="เช่น ออนไลน์ครบ 60 นาที"></label>
+              <label class="m-field"><span>คำอธิบาย</span><input name="description" maxlength="300"></label>
+            </div>
+            <div>
+              <div class="m-two-col m-gap-sm">
+                <label class="m-field"><span>รางวัล Pt</span><input name="rewardPoints" type="number" min="0" value="0"></label>
+                <label class="m-field"><span>รางวัล OP</span><input name="rewardOnlinePoints" type="number" min="0" value="20"></label>
+              </div>
+              <label class="m-field"><span>รางวัล EP</span><input name="rewardEventPoints" type="number" min="0" value="10"></label>
+              <label class="m-field"><span>รายการไอเทม JSON</span><input name="itemsJson" value='[]'></label>
+              <label class="m-field"><span>ลำดับการแสดง</span><input name="sortOrder" type="number" value="10"></label>
+              <label class="m-field m-check-field"><input type="checkbox" name="enabled" checked><span>เปิดใช้งานภารกิจนี้</span></label>
+              <label class="m-field"><span>เหตุผลการบันทึก</span><input name="reason" required minlength="5" maxlength="250" value="จัดการภารกิจผู้เล่น"></label>
+            </div>
+          </div>
+          <button type="submit" class="m-btn-primary">บันทึกภารกิจ</button>
+        </form>
+      </div>
+      <div class="m-card m-mt">
+        <h3>รายการภารกิจทั้งหมด</h3>
+        <div class="m-table-wrap"><table class="m-table" id="admin-missions-table"><thead><tr><th>ID</th><th>รอบ</th><th>ประเภท</th><th>ชื่อภารกิจ</th><th>เป้า</th><th>รางวัล</th><th>สถานะ</th><th>จัดการ</th></tr></thead><tbody></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- Tab: VIP -->
+    <section id="atab-vip" class="m-tab-panel" hidden>
+      <div class="m-two-col">
+        <div class="m-card">
+          <h3>มอบ / ต่ออายุ / ยกเลิกสิทธิ์ VIP (Owner)</h3>
+          <form id="admin-vip-grant-form">
+            <label class="m-field"><span>ชื่อบัญชีผู้เล่น (Login ID)</span><input name="loginId" required maxlength="15" placeholder="เช่น nage111"></label>
+            <label class="m-field"><span>จำนวนวัน VIP (ใส่ 0 เพื่อยกเลิก VIP)</span><input name="days" type="number" min="0" max="3650" required value="30"></label>
+            <label class="m-field"><span>อ้างอิงแพ็กเกจ (เว้นว่าง = ค่ามาตรฐาน 10% / x2)</span><input name="packageId" type="number" min="1" placeholder="1 หรือ 2"></label>
+            <label class="m-field"><span>เหตุผล (5–250 ตัวอักษร)</span><input name="reason" required minlength="5" maxlength="250" value="มอบสิทธิ์ VIP โดยผู้ดูแลระบบ"></label>
+            <button type="submit" class="m-btn-primary m-wide">บันทึกสิทธิ์ VIP</button>
+          </form>
+        </div>
+        <div class="m-card">
+          <h3>แพ็กเกจ VIP ในระบบ</h3>
+          <div class="m-table-wrap"><table class="m-table" id="admin-vip-packages-table"><thead><tr><th>ID</th><th>ชื่อแพ็กเกจ</th><th>วัน</th><th>ราคา Pt</th><th>ลด %</th><th>OP x</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab: Item Recovery (1-Click Approve) -->
+    <section id="atab-recovery" class="m-tab-panel" hidden>
+      <div class="m-card">
+        <h3>คำขอกู้คืนไอเทม (1-Click Approve เข้ากล่องของขวัญ)</h3>
+        <div class="m-table-wrap">
+          <table class="m-table" id="admin-recovery-table">
+            <thead><tr><th>#</th><th>บัญชี / ตัวละคร</th><th>ไอเทม</th><th>เหตุผลผู้เล่น</th><th>สถานะ</th><th>จัดการ (1-Click)</th></tr></thead>
             <tbody></tbody>
           </table>
         </div>

@@ -1,6 +1,6 @@
 $ErrorActionPreference='Stop'
 $root=Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. "$root\deliverables\Nage9-WS2019-SQL2014\scripts\Nage.Common.ps1"
+. "$root\deliverables\Nage9-VM-192.168.1.13\Server\Setup-Scripts\Nage.Common.ps1"
 $work=Join-Path $root ('.staging\web-qa-'+[guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path $work)
 & icacls.exe $work /grant '*S-1-5-20:(OI)(CI)(M)' | Out-Null
@@ -10,7 +10,7 @@ $names=@{NAGE="CodexWebTest_Game_$tag";NageMember="CodexWebTest_Member_$tag";Adm
 $cn=Open-NageSql '.\SQLEXPRESS'
 try {
  foreach($original in @('NAGE','NageMember')){
-  $temp=$names[$original];$backup=ConvertTo-NageSqlLiteral "$root\deliverables\Nage9-WS2019-SQL2014\backups-sql2005\${original}_SQL2005.bak"
+  $temp=$names[$original];$backup=ConvertTo-NageSqlLiteral "$root\deliverables\Nage9-VM-192.168.1.13\Server\backups-sql2005\${original}_SQL2005.bak"
   $files=Get-NageSqlTable $cn "RESTORE FILELISTONLY FROM DISK=$backup"
   $moves=foreach($r in $files.Rows){$ext=if($r.Type -eq 'D'){'mdf'}else{'ldf'};'MOVE '+(ConvertTo-NageSqlLiteral $r.LogicalName)+' TO '+(ConvertTo-NageSqlLiteral (Join-Path $work ($temp+'.'+$ext)))}
   Invoke-NageSql $cn ("RESTORE DATABASE [$temp] FROM DISK=$backup WITH "+($moves -join ', ')+',CHECKSUM,RECOVERY;')

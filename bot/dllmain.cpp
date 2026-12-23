@@ -1,6 +1,9 @@
 #define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
 #include <windows.h>
 #include <bcrypt.h>
+#include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include "game_api.h"
@@ -8,6 +11,7 @@
 #include "bot_ui.h"
 #include "shop_ui.h"
 #include "anti_cheat.h"
+#include "discord_rpc.h"
 
 #pragma comment(lib, "bcrypt.lib")
 
@@ -112,8 +116,10 @@ void EnsureOriginalIjlLoaded() {
 void TeardownOnGameThread(HWND hwnd) {
     if (InterlockedExchange(&g_shuttingDown, 1) != 0) return;
     KillTimer(hwnd, BOT_TIMER_ID);
+    nage::DiscordRpc::Shutdown();
     nage::AntiCheat::Shutdown();
     nage::GetBotEngine().Stop(L"กำลังปิดเกม");
+    nage::RestoreLagReduction();
     nage::GetShopUI().Shutdown();
     nage::GetBotUI().Shutdown();
     nage::RemoveClientStabilityPatches();
@@ -130,11 +136,13 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         WPARAM expected = g_initNonce;
         if (expected != 0 && wp == expected && InterlockedCompareExchange(&g_botInited, 1, 0) == 0) {
             nage::InstallClientStabilityPatches();
+            nage::ApplyClientNageIni(hwnd, true);
             nage::AntiCheat::Init();
             nage::GetBotUI().Init(hwnd);
             nage::GetShopUI().Init(hwnd);
+            nage::DiscordRpc::Init();
             SetTimer(hwnd, BOT_TIMER_ID, 200, nullptr);
-            nage::BotLog("Auto-Bot v2.5.0 + In-Game Shop + Anti-Cheat initialized on game main thread (HWND=%p).", hwnd);
+            nage::BotLog("Auto-Bot v3.0.0 + In-Game Shop + Discord RPC initialized on game main thread (HWND=%p).", hwnd);
         }
         return 0;
     }
@@ -181,20 +189,80 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
 
     case WM_TIMER:
         if (wp == BOT_TIMER_ID) {
+            static unsigned s_perfTick = 0;
             nage::AntiCheat::Tick();
             nage::GetBotEngine().TickOnMainThread();
+            if ((++s_perfTick % 5u) == 0u) {
+                nage::ApplyLagReduction(nage::GetBotEngine().config.reduceEffects);
+                nage::EnforceClientNageIniAudio();
+            }
+            const auto& ps = nage::GetBotEngine().stats.lastPlayer;
+            nage::DiscordRpc::Update(ps.inWorld, ps.mapId, ps.level);
             nage::GetBotUI().OnTimerTick();
             nage::GetShopUI().OnTimerTick();
             return 0;
         }
         break;
 
+    case WM_RBUTTONDOWN:
+    case WM_RBUTTONUP:
+    case WM_CAPTURECHANGED:
+    case WM_MOUSEWHEEL:
+    case WM_MOUSEMOVE:
     case WM_MOVE:
     case WM_SIZE:
-    case WM_ACTIVATE:
-        nage::GetBotUI().OnGameWindowMoved();
-        nage::GetShopUI().OnGameWindowMoved();
+    case WM_ACTIVATE: {
+        static bool s_rBtnDown = false;
+        static POINT s_rBtnDownPt = {};
+        if (msg == WM_RBUTTONDOWN) {
+            s_rBtnDown = true;
+            s_rBtnDownPt.x = static_cast<short>(LOWORD(lp));
+            s_rBtnDownPt.y = static_cast<short>(HIWORD(lp));
+            break;
+        }
+        if (msg == WM_RBUTTONUP || msg == WM_CAPTURECHANGED) {
+            s_rBtnDown = false;
+            break;
+        }
+        if (msg == WM_ACTIVATE) {
+            if (LOWORD(wp) == WA_INACTIVE) {
+                s_rBtnDown = false;
+            }
+            nage::GetBotUI().OnGameWindowMoved();
+            nage::GetShopUI().OnGameWindowMoved();
+            break;
+        }
+        if (msg == WM_MOVE || msg == WM_SIZE) {
+            nage::GetBotUI().OnGameWindowMoved();
+            nage::GetShopUI().OnGameWindowMoved();
+            break;
+        }
+        if (msg == WM_MOUSEMOVE && (wp & MK_RBUTTON) == 0) {
+            s_rBtnDown = false;
+        }
+        if (nage::IsInWorld() && nage::GetBotEngine().config.lockCamera) {
+            if (msg == WM_MOUSEWHEEL) {
+                return 0;
+            }
+            if (msg == WM_MOUSEMOVE && (wp & MK_RBUTTON) != 0) {
+                int mx = static_cast<short>(LOWORD(lp));
+                int my = static_cast<short>(HIWORD(lp));
+                if (!s_rBtnDown) {
+                    s_rBtnDown = true;
+                    s_rBtnDownPt.x = mx;
+                    s_rBtnDownPt.y = my;
+                } else {
+                    int threshX = std::max(4, GetSystemMetrics(SM_CXDRAG));
+                    int threshY = std::max(4, GetSystemMetrics(SM_CYDRAG));
+                    if (std::abs(mx - s_rBtnDownPt.x) >= threshX ||
+                        std::abs(my - s_rBtnDownPt.y) >= threshY) {
+                        return 0;
+                    }
+                }
+            }
+        }
         break;
+    }
 
     case WM_KEYDOWN:
         if (nage::IsInWorld() && !nage::IsChatInputActive()) {
@@ -308,6 +376,7 @@ BOOL WINAPI DllMain(HMODULE hModule, DWORD ulReason, LPVOID) {
         g_initThread = CreateThread(nullptr, 0, WatcherThreadProc, nullptr, 0, nullptr);
     } else if (ulReason == DLL_PROCESS_DETACH) {
         InterlockedExchange(&g_shuttingDown, 1);
+        nage::DiscordRpc::DetachOnProcessExit();
         if (g_initThread) {
             CloseHandle(g_initThread);
             g_initThread = nullptr;

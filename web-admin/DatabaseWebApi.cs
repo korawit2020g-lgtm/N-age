@@ -5,6 +5,7 @@ public static class DatabaseWebApi
     public static void Map(WebApplication app, Db db)
     {
         var pagesRoot = Path.Combine(AppContext.BaseDirectory, "pages");
+        var patches = app.Services.GetRequiredService<PatchStorage>();
 
         static IResult SendWikiPage(HttpContext c, string pagesRoot)
         {
@@ -16,6 +17,7 @@ public static class DatabaseWebApi
         string[] spaRoutes =
         [
             "/database",
+            "/database/info",
             "/database/map",
             "/database/map/info/{mid:int}",
             "/database/monster",
@@ -35,6 +37,9 @@ public static class DatabaseWebApi
 
         // Read-only JSON APIs (strictly rate-limited with "read")
         app.MapGet("/api/database/summary", async () => Results.Ok(await db.GetDatabaseSummary()))
+           .RequireRateLimiting("read");
+
+        app.MapGet("/api/database/info", async () => Results.Ok(await db.GetDatabaseInfo(patches)))
            .RequireRateLimiting("read");
 
         app.MapGet("/api/database/maps", async (string? q) => Results.Ok(await db.GetDatabaseMaps(q)))

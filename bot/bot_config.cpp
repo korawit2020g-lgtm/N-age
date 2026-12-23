@@ -182,6 +182,10 @@ void BotConfig::Load(const std::string& charName) {
     sidebarOffsetY   = ReadIniInt(path, "UI", "SidebarOffsetY", -1);
     sidebarCollapsed = ReadIniInt(path, "UI", "SidebarCollapsed", 0) != 0;
 
+    reduceEffects    = ReadIniInt(path, "Perf", "ReduceEffects", 0) != 0;
+    lockCamera       = ReadIniInt(path, "Perf", "LockCamera", 0) != 0;
+    showInfoHud      = ReadIniInt(path, "Perf", "ShowInfoHud", 1) != 0;
+
     // Clamp all numeric bounds (both lower and upper)
     if (anchorRadius < 5.0f) anchorRadius = 5.0f;
     if (anchorRadius > 120.0f) anchorRadius = 120.0f;
@@ -283,6 +287,10 @@ void BotConfig::Save(const std::string& charName) const {
     WriteIniInt(path, "UI", "SidebarOffsetX", sidebarOffsetX);
     WriteIniInt(path, "UI", "SidebarOffsetY", sidebarOffsetY);
     WriteIniInt(path, "UI", "SidebarCollapsed", sidebarCollapsed ? 1 : 0);
+
+    WriteIniInt(path, "Perf", "ReduceEffects", reduceEffects ? 1 : 0);
+    WriteIniInt(path, "Perf", "LockCamera", lockCamera ? 1 : 0);
+    WriteIniInt(path, "Perf", "ShowInfoHud", showInfoHud ? 1 : 0);
 }
 
 } // namespace nage

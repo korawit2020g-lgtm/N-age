@@ -1,6 +1,6 @@
 $ErrorActionPreference='Stop'
 $root=Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
-. "$root\deliverables\Nage9-WS2019-SQL2014\scripts\Nage.Common.ps1"
+. "$root\deliverables\Nage9-VM-192.168.1.13\Server\Setup-Scripts\Nage.Common.ps1"
 $state=Get-Content "$root\.staging\web-qa-state.json" -Raw | ConvertFrom-Json
 $cn=Open-NageSql '.\SQLEXPRESS'
 try {

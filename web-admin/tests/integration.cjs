@@ -1,7 +1,7 @@
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),crypto=require('node:crypto');
 const root=path.resolve(__dirname,'../..');
 const state=JSON.parse(fs.readFileSync(path.join(root,'.staging/web-qa-state.json'),'utf8').replace(/^\uFEFF/,''));
-const exe=path.join(root,'deliverables/Nage9-WebAdmin/app/Nage9WebAdmin.exe');
+const exe=process.env.NAGEWEB_EXE||path.join(root,'web-admin/publish/Nage9WebAdmin.exe');
 const env={...process.env,NAGEWEB_TEST_MODE:'1'},origin='http://127.0.0.1:18090';
 const ps='C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
 const checks=[];let server,logs='';

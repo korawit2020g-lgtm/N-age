@@ -290,6 +290,7 @@ dialog.m-dialog::backdrop { background: rgba(4, 8, 16, 0.78); }
 }
 
 .m-accent-teal { color: #3fd8c5; }
+.m-accent-gold { color: #ffd166; }
 .m-item-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .m-checkin-streak { font-size: 16px; margin: 10px 0 14px; color: #c7d6ec; }
 .m-checkin-streak strong { color: #3fd8c5; font-size: 22px; }
@@ -297,3 +298,16 @@ dialog.m-dialog::backdrop { background: rgba(4, 8, 16, 0.78); }
 .m-gap-sm { gap: 10px; }
 .m-flex-1 { flex: 1; }
 .m-mr-sm { margin-right: 6px; }
+.m-pill.vip { background: linear-gradient(135deg, rgba(245, 158, 11, 0.28), rgba(242, 100, 25, 0.28)); color: #ffd166; border: 1px solid #f59e0b; }
+.m-strike { text-decoration: line-through; opacity: 0.6; font-size: 13px; margin-right: 6px; }
+.m-office-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; }
+.m-slot-card { background: rgba(11, 18, 32, 0.72); border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; gap: 10px; align-items: center; }
+.m-slot-card.empty { opacity: 0.55; }
+.m-slot-info { min-width: 0; flex: 1; }
+.m-slot-name { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-slot-meta { font-size: 11.5px; color: var(--muted); }
+.m-bundle-row { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 6px; background: rgba(255,255,255,0.06); font-size: 13px; }
+.m-picker-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 6px; background: rgba(255,255,255,0.04); font-size: 12.5px; }
+.m-btn-xs { padding: 2px 8px; font-size: 12px; }
+.m-row-click { cursor: pointer; }
+.m-admin-item-cell { display: flex; align-items: center; gap: 6px; }

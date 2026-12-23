@@ -2,6 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <mutex>
@@ -41,7 +42,8 @@ private:
     void UpdateInvTabPosition();
     void ShowLoginOverlay(bool show);
     void ShowRedeemOverlay(bool show);
-    void ShowGiftOverlay(bool show, int mallId = 0, const std::wstring& title = L"", int price = 0, bool isOnline = false);
+    void ShowGiftOverlay(bool show, int mallId = 0, const std::wstring& title = L"", int price = 0, const std::string& currencyType = "points");
+    void ShowRecoverOverlay(bool show, int charPropId = 0, const std::string& backupId = "", int itemId = 0, int itemCount = 1, const std::wstring& itemName = L"");
     void LayoutControls();
     void PaintShop(HDC hdc, const RECT& rc);
     void PaintShopBtn(HDC hdc, const RECT& rc);
@@ -53,10 +55,20 @@ private:
 
     void LoadServerBaseUrl();
     void StartFetchCatalog();
+    void StartFetchMaps();
     void StartFetchMe();
     void StartFetchBosses();
+    void StartFetchCraftCatalog();
+    void StartFetchVip();
+    void StartFetchMissions();
+    void StartFetchOffice(int charPropId);
+    void StartFetchRecover(int charPropId);
     void StartLogin(const std::wstring& loginId, const std::wstring& password);
     void StartBuy(int mallId, int quantity, const std::wstring& giftCharName = L"");
+    void StartCraft(int recipeId, int charPropId, bool useWarehouse);
+    void StartBuyVip(int packageId);
+    void StartClaimMission(int missionId);
+    void StartSubmitRecover(int charPropId, const std::string& backupId, int itemId, int itemCount, const std::wstring& reason);
     void StartDeliver(long long inboxId, int charPropId);
     void StartPullPendingMileage(int charPropId);
     void StartRedeemCode(const std::wstring& code);
@@ -69,6 +81,7 @@ private:
     void StartTmwCancel();
     void RequestIconAsync(int itemId);
     void IconWorkerLoop();
+    int GetSelectedCharPropId() const;
 
     void HandleClick(int x, int y);
     void HandleMouseMove(int x, int y);
@@ -89,6 +102,9 @@ private:
     HWND edtGiftChar_ = nullptr;
     HWND btnDoGift_ = nullptr;
     HWND btnCancelGift_ = nullptr;
+    HWND edtRecoverReason_ = nullptr;
+    HWND btnDoRecover_ = nullptr;
+    HWND btnCancelRecover_ = nullptr;
     HWND cmbChar_ = nullptr;
 
     bool initialized_ = false;
@@ -96,10 +112,18 @@ private:
     bool loginOverlayOpen_ = false;
     bool redeemOverlayOpen_ = false;
     bool giftOverlayOpen_ = false;
+    bool recoverOverlayOpen_ = false;
     int giftMallId_ = 0;
     std::wstring giftItemTitle_;
     int giftItemPrice_ = 0;
-    bool giftIsOnline_ = false;
+    std::string giftCurrencyType_ = "points";
+
+    int recCharPropId_ = 0;
+    std::string recBackupId_;
+    int recItemId_ = 0;
+    int recItemCount_ = 1;
+    std::wstring recItemName_;
+
     bool dragging_ = false;
     POINT dragStartScreen_ = {};
     int dragStartWinX_ = 0;
@@ -112,14 +136,18 @@ private:
     int btnDragStartOffX_ = 0;
     int btnDragStartOffY_ = 0;
     bool btnHover_ = false;
-    int sidebarHoverIdx_ = -1; // -1=none, 0=collapse, 1..7=AUTO..DISCORD
+    int sidebarHoverIdx_ = -1; // -1=none, 0=collapse, 1..8=AUTO..WIKI
     bool sidebarCollapsed_ = false;
     bool sidebarLoadedCfg_ = false;
     bool invTabHover_ = false;
     int invTabHeight_ = 94;
     int cursorShowBoost_ = 0;
 
-    int activeCat_ = 0; // 0=all,1=fashion_set,2=fashion_head,3=vehicle,4=utility,5=rare,6=online_shop,7=rewards,8=boss,9=inbox,10=topup_qr
+    int activeCat_ = 0; // 0..6=mall, 7=CRAFT, 8=VIP, 9=MISSIONS, 10=REWARDS, 11=BOSS, 12=OFFICE/RECOVER, 13=MAIL, 14=TOPUP_QR
+    int craftCatFilter_ = 0; // 0=all,1=weapon,2=costume,3=vehicle,4=rare,5=etc
+    bool craftUseWarehouse_ = false;
+    int officeSubTab_ = 0; // 0=OFFICE (remote warehouse), 1=RECOVER ITEM
+    int lastOfficeCharId_ = 0;
     int scrollY_ = 0;
     int hoverBtnIdx_ = -1;
     int hoverGiftBtnIdx_ = -1;
@@ -127,13 +155,19 @@ private:
     int hoverHeaderBtn_ = 0; // 1=refresh, 2=login/logout, 3=close, 4=topup_qr
     bool hoverPullBtn_ = false;
     bool hoverCheckinBtn_ = false;
-    int hoverRewardIdx_ = -1; // 0..N-1 levelRewards, 1000+i topupTiers
-    int selectedTopupIdx_ = 1; // default 100 baht
-    int hoverTopupCtrl_ = 0;   // 1..9=presets, 10=createQR, 11=refreshWallet, 12=confirmQR, 13=cancelQR, 14=loginFromTopup
+    int hoverRewardIdx_ = -1;
+    int hoverCraftSub_ = -1; // 0..5=cat filter, 10=warehouse toggle, 100+i=craft btn
+    int hoverVipIdx_ = -1;
+    int hoverMissionIdx_ = -1;
+    int hoverOfficeSub_ = -1; // 0=office, 1=recover, 2=refresh, 100+i=recover item
+    int selectedTopupIdx_ = 1;
+    int hoverTopupCtrl_ = 0;
     int pendingBuyMallId_ = 0;
+    int pendingCraftRecipeId_ = 0;
+    int pendingVipPkgId_ = 0;
     int mileageClaimSentTotal_ = 0;
-    ULONGLONG nextOnlinePulseTickMs_ = 0;
-    bool onlinePulseInFlight_ = false;
+    std::atomic<ULONGLONG> nextOnlinePulseTickMs_{ 0 };
+    std::atomic<bool> onlinePulseInFlight_{ false };
     ULONGLONG lastBossTickMs_ = 0;
 
     HFONT fontMain_ = nullptr;

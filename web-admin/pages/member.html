@@ -63,6 +63,7 @@
           <div>
             <div class="m-user-name" id="user-login">-</div>
             <div class="m-user-meta">
+              <span id="vip-badge" class="m-pill vip" hidden>VIP</span>
               <span id="online-badge" class="m-pill">กำลังตรวจ...</span>
               <span id="season-label" class="m-muted"></span>
             </div>
@@ -80,6 +81,11 @@
             <small>OP</small>
           </div>
           <div class="m-stat">
+            <span>แต้มกิจกรรม</span>
+            <strong id="stat-event-points" class="m-accent-gold">0</strong>
+            <small>EP</small>
+          </div>
+          <div class="m-stat">
             <span>ยอดสะสมรอบนี้</span>
             <strong id="stat-season" class="m-accent-blue">0</strong>
             <small>บาท</small>
@@ -94,6 +100,10 @@
 
       <nav class="m-tabs" id="member-tabs">
         <button data-tab="mall" class="active">ร้านแฟชั่น &amp; เว็บมอลล์</button>
+        <button data-tab="craft">คราฟต์ (Craft)</button>
+        <button data-tab="missions">ภารกิจ (Missions)</button>
+        <button data-tab="vip">สมาชิก VIP</button>
+        <button data-tab="office">คลัง &amp; กู้ไอเทม (OFFICE)</button>
         <button data-tab="rewards">เช็คอิน / โค้ด / รางวัลเลเวล</button>
         <button data-tab="promo">โปรโมชั่นเติมเงินสะสม</button>
         <button data-tab="topup">เติมเงิน (พร้อมเพย์)</button>
@@ -110,8 +120,114 @@
           <button data-cat="utility">ไอเทมช่วยเล่น</button>
           <button data-cat="rare">ของแรร์</button>
           <button data-cat="online_shop">แลกแต้มออนไลน์ (OP)</button>
+          <button data-cat="event_shop">แลกแต้มกิจกรรม (EP)</button>
         </div>
         <div id="mall-grid" class="m-grid"></div>
+      </section>
+
+      <!-- Tab: Craft -->
+      <section id="tab-craft" class="m-tab-panel" hidden>
+        <div class="m-card m-mb">
+          <div class="m-head-row">
+            <div>
+              <span class="m-eyebrow">CRAFT SYSTEM</span>
+              <h2 class="m-mt-0 m-mb-0">ระบบคราฟต์ไอเทม</h2>
+              <p class="m-muted m-mb-0">ใช้วัตถุดิบจากกล่องของขวัญเว็บ (Inbox) ได้ตลอดเวลา หรือจากคลังส่วนตัวเมื่อเซิร์ฟเวอร์ปิด</p>
+            </div>
+            <div class="m-head-row">
+              <label class="m-field m-char-select">
+                <span>ตัวละครที่รับไอเทม</span>
+                <select id="craft-char-select"></select>
+              </label>
+              <label class="m-field m-check-field m-mb-0">
+                <input type="checkbox" id="craft-use-wh">
+                <span>ใช้วัตถุดิบจากคลังส่วนตัว (Warehouse)</span>
+              </label>
+            </div>
+          </div>
+        </div>
+        <div class="m-filter-row" id="craft-filters">
+          <button data-cat="all" class="active">ทั้งหมด</button>
+          <button data-cat="weapon">Weapon</button>
+          <button data-cat="costume">Costume</button>
+          <button data-cat="vehicle">Vehicle</button>
+          <button data-cat="rare">Rare</button>
+          <button data-cat="etc">Etc</button>
+        </div>
+        <div id="craft-grid" class="m-grid m-mb"></div>
+        <div class="m-card">
+          <h3>ประวัติการคราฟต์ล่าสุด</h3>
+          <div class="m-table-wrap"><table class="m-table" id="craft-logs-table"><thead><tr><th>สูตร</th><th>ตัวละคร</th><th>ผลลัพธ์</th><th>การส่ง</th><th>เวลา</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </section>
+
+      <!-- Tab: Missions -->
+      <section id="tab-missions" class="m-tab-panel" hidden>
+        <div class="m-card m-mb">
+          <span class="m-eyebrow">DAILY &amp; WEEKLY MISSIONS</span>
+          <h2 class="m-mt-0">ภารกิจรายวัน &amp; รายสัปดาห์</h2>
+          <p class="m-muted m-mb-0">ทำภารกิจออนไลน์ เช็คอินต่อเนื่อง หรือล่าบอส (อ้างอิงเวลาไทย UTC+7) เพื่อรับ Event Point (EP) และไอเทมพิเศษ</p>
+        </div>
+        <div id="missions-list" class="m-tiers-list"></div>
+      </section>
+
+      <!-- Tab: VIP -->
+      <section id="tab-vip" class="m-tab-panel" hidden>
+        <div id="vip-status-card" class="m-card m-mb">
+          <span class="m-eyebrow">VIP MEMBERSHIP</span>
+          <h2 class="m-mt-0">สถานะสมาชิก VIP</h2>
+          <p id="vip-status-text" class="m-muted m-mb-0">กำลังโหลด...</p>
+        </div>
+        <div id="vip-packages-list" class="m-grid"></div>
+      </section>
+
+      <!-- Tab: Office & Recover Item -->
+      <section id="tab-office" class="m-tab-panel" hidden>
+        <div class="m-card m-mb">
+          <div class="m-head-row m-mb-sm">
+            <div>
+              <span class="m-eyebrow">REMOTE WAREHOUSE (READ-ONLY)</span>
+              <h2 class="m-mt-0 m-mb-0">คลังส่วนตัวระยะไกล (OFFICE)</h2>
+            </div>
+            <div class="m-head-row">
+              <label class="m-field m-char-select">
+                <span>เลือกตัวละคร</span>
+                <select id="office-char-select"></select>
+              </label>
+              <button type="button" id="btn-office-load" class="m-btn-blue">โหลดข้อมูลคลัง</button>
+            </div>
+          </div>
+          <div id="office-slots-grid" class="m-office-grid"></div>
+        </div>
+
+        <div class="m-two-col m-mb">
+          <div class="m-card">
+            <span class="m-eyebrow">RECOVER ITEM</span>
+            <h2 class="m-mt-0">แจ้งขอกู้คืนไอเทมจาก Snapshot</h2>
+            <p class="m-muted">เลือกไอเทมจากรายการสำรองล่าสุด หรือกรอกรหัสไอเทมที่ต้องการกู้คืนเพื่อให้ GM ตรวจสอบ</p>
+            <form id="recover-form">
+              <label class="m-field"><span>Backup ID (ไม่บังคับ)</span><input name="backupId" id="recover-backup-id" maxlength="32" placeholder="คลิกเลือกจากรายการด้านขวาหรือเว้นว่าง"></label>
+              <div class="m-two-col m-gap-sm">
+                <label class="m-field"><span>รหัสไอเทม (Item ID)</span><input name="itemId" id="recover-item-id" type="number" min="1" max="65535" required placeholder="เช่น 33008"></label>
+                <label class="m-field"><span>จำนวน</span><input name="itemCount" id="recover-item-count" type="number" min="1" max="255" required value="1"></label>
+              </div>
+              <label class="m-field"><span>เหตุผล / รายละเอียด (5–250 ตัวอักษร)</span><input name="reason" required minlength="5" maxlength="250" placeholder="เช่น ไอเทมหายหลังหลุดจากเซิร์ฟเวอร์"></label>
+              <button type="submit" class="m-btn-primary m-wide">ส่งคำขอกู้คืนไอเทม</button>
+            </form>
+          </div>
+          <div class="m-card">
+            <div class="m-head-row m-mb-sm">
+              <h3 class="m-mt-0 m-mb-0">รายการไอเทมจาก Snapshot ล่าสุด</h3>
+              <button type="button" id="btn-recover-load" class="m-btn-secondary">โหลด Snapshot</button>
+            </div>
+            <div id="recover-candidates-list" class="m-picker-results"></div>
+          </div>
+        </div>
+
+        <div class="m-card">
+          <h3>ประวัติคำขอกู้คืนไอเทมของคุณ</h3>
+          <div class="m-table-wrap"><table class="m-table" id="recover-requests-table"><thead><tr><th>#</th><th>ตัวละคร</th><th>ไอเทม</th><th>เหตุผล</th><th>สถานะ</th><th>หมายเหตุ GM</th></tr></thead><tbody></tbody></table></div>
+        </div>
       </section>
 
       <!-- Tab: Rewards (Daily Check-in, Redeem Code, Level Rewards) -->

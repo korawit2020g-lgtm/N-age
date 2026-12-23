@@ -1,8 +1,8 @@
 {
-    "version":  "2026.12.18.1101",
-    "generatedUtc":  "2026-12-18T04:01:29.4635810Z",
-    "fileCount":  7,
-    "totalBytes":  349931272,
+    "version":  "2026.12.23.1809",
+    "generatedUtc":  "2026-12-23T11:09:13.7272211Z",
+    "fileCount":  9,
+    "totalBytes":  444422408,
     "files":  [
                   {
                       "path":  "chatact.msg",
@@ -12,8 +12,8 @@
                   },
                   {
                       "path":  "ijl11.dll",
-                      "sha256":  "908cb60b9d839294dc70fca6873172acf4406e7b8b278ece28fb391b88646d45",
-                      "size":  527872,
+                      "sha256":  "b783e370ca3f630e38d70120139cc933e63ffb88a8492f9910b9a9037b16e2c1",
+                      "size":  683008,
                       "url":  "/patch/files/ijl11.dll"
                   },
                   {
@@ -30,21 +30,33 @@
                   },
                   {
                       "path":  "Nage9-Launcher.exe",
-                      "sha256":  "aec266cfd2cc767251711601738acc9dbfacc123ea1f69f98da2bf578beb03b4",
-                      "size":  116885676,
+                      "sha256":  "526a2fd5b5086d6c23f4a39ff8646b4f8ad13e1cd8451401048c19164b3825c3",
+                      "size":  116902060,
                       "url":  "/patch/files/Nage9-Launcher.exe"
                   },
                   {
                       "path":  "Nage9-Offline-Shop.exe",
-                      "sha256":  "ca9a21535e69386928be2bd71638db35eb5b6597f219f6371d6cf9e3bf9713e5",
-                      "size":  116160708,
+                      "sha256":  "46e61bb00e4ad5b5b6f1f45dde6f113ab9ef59fd7a351137f895152656327699",
+                      "size":  116164804,
                       "url":  "/patch/files/Nage9-Offline-Shop.exe"
                   },
                   {
                       "path":  "Nage9-Register.exe",
-                      "sha256":  "e732c19683e15040197cd44444b00c4eba60d15abff9f4c6f814467de58f1903",
+                      "sha256":  "d42ba42bc415154bb64e805a10af554b74d6775191c367e7f3fffd524ed28515",
                       "size":  116099244,
                       "url":  "/patch/files/Nage9-Register.exe"
+                  },
+                  {
+                      "path":  "N-Age-Play.exe",
+                      "sha256":  "f16a154bd1954029e5578f323b65989b1c9c63afe023fdf84c1a7f78f490e665",
+                      "size":  47157760,
+                      "url":  "/patch/files/N-Age-Play.exe"
+                  },
+                  {
+                      "path":  "N-Age-Play.normal-192.exe",
+                      "sha256":  "f24ada274b012d28cbb619220f37fd9b56435ee4d449224be3d61260c7303d9b",
+                      "size":  47157760,
+                      "url":  "/patch/files/N-Age-Play.normal-192.exe"
                   }
               ]
 }

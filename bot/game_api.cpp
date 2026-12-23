@@ -1305,4 +1305,254 @@ void RequestNativeMileageList() {
     QueueOpenNativeMileageBox();
 }
 
+namespace {
+
+bool g_lagSaved = false;
+bool g_lagApplied = false;
+uint8_t g_origEffectOpt = 1;
+uint32_t g_origFogOpt = 1;
+uint32_t g_origWeatherOpt = 1;
+std::mutex g_lagMtx;
+
+bool g_nageIniLoaded = false;
+bool g_nageIniMuteMusic = false;
+bool g_nageIniMuteSound = false;
+std::mutex g_nageIniMtx;
+
+std::mutex g_mapNameMtx;
+std::unordered_map<int, std::wstring> g_mapNameCache;
+
+bool ParseResolutionWxH(const char* raw, int& outW, int& outH) {
+    outW = 0;
+    outH = 0;
+    if (!raw || !*raw) return false;
+    int w = 0, h = 0;
+    if (sscanf_s(raw, "%dx%d", &w, &h) != 2 && sscanf_s(raw, "%dX%d", &w, &h) != 2) {
+        return false;
+    }
+    if (w < 640 || w > 7680 || h < 480 || h > 4320) return false;
+    outW = w;
+    outH = h;
+    return true;
+}
+
+} // namespace
+
+void ApplyLagReduction(bool enable) {
+    std::lock_guard<std::mutex> lk(g_lagMtx);
+    if (!IsClientSupported()) return;
+
+    if (enable) {
+        if (!g_lagSaved) {
+            uint8_t eff = 1;
+            uint32_t fog = 1, wth = 1;
+            bool ok1 = SafeRead<uint8_t>(addr::EFFECT_OPT, eff);
+            bool ok2 = SafeRead<uint32_t>(addr::FOG_OPT, fog);
+            bool ok3 = SafeRead<uint32_t>(addr::WEATHER_OPT, wth);
+            if (ok1) g_origEffectOpt = eff;
+            if (ok2) g_origFogOpt = fog;
+            if (ok3) g_origWeatherOpt = wth;
+            g_lagSaved = ok1 || ok2 || ok3;
+        }
+        SafeWrite<uint8_t>(addr::EFFECT_OPT, 0);
+        SafeWrite<uint32_t>(addr::FOG_OPT, 0);
+        SafeWrite<uint32_t>(addr::WEATHER_OPT, 0);
+        g_lagApplied = true;
+    } else if (g_lagApplied) {
+        if (g_lagSaved) {
+            SafeWrite<uint8_t>(addr::EFFECT_OPT, g_origEffectOpt);
+            SafeWrite<uint32_t>(addr::FOG_OPT, g_origFogOpt);
+            SafeWrite<uint32_t>(addr::WEATHER_OPT, g_origWeatherOpt);
+        }
+        g_lagApplied = false;
+    }
+}
+
+void RestoreLagReduction() {
+    std::lock_guard<std::mutex> lk(g_lagMtx);
+    if (!g_lagApplied || !g_lagSaved) return;
+    if (IsClientSupported()) {
+        SafeWrite<uint8_t>(addr::EFFECT_OPT, g_origEffectOpt);
+        SafeWrite<uint32_t>(addr::FOG_OPT, g_origFogOpt);
+        SafeWrite<uint32_t>(addr::WEATHER_OPT, g_origWeatherOpt);
+    }
+    g_lagApplied = false;
+}
+
+void ApplyClientNageIni(HWND gameHwnd, bool applyWindowLayout) {
+    std::string dir = GetGameDir();
+    if (dir.empty()) return;
+    std::string iniPath = dir + "nage.ini";
+    if (GetFileAttributesA(iniPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        return;
+    }
+
+    int winMode = GetPrivateProfileIntA("nage", "window_mode", -1, iniPath.c_str());
+    int music = GetPrivateProfileIntA("nage", "music", 1, iniPath.c_str());
+    int sound = GetPrivateProfileIntA("nage", "sound", 1, iniPath.c_str());
+    char resBuf[64] = {};
+    GetPrivateProfileStringA("nage", "resolution", "", resBuf, sizeof(resBuf) - 1, iniPath.c_str());
+    int resW = 0, resH = 0;
+    bool hasRes = ParseResolutionWxH(resBuf, resW, resH);
+
+    {
+        std::lock_guard<std::mutex> lk(g_nageIniMtx);
+        g_nageIniLoaded = true;
+        g_nageIniMuteMusic = (music == 0);
+        g_nageIniMuteSound = (sound == 0);
+    }
+
+    EnforceClientNageIniAudio();
+
+    if (!applyWindowLayout || !gameHwnd || !IsWindow(gameHwnd)) return;
+
+    if (winMode == 2) {
+        // Borderless mode
+        HMONITOR hMon = MonitorFromWindow(gameHwnd, MONITOR_DEFAULTTONEAREST);
+        MONITORINFO mi = { sizeof(mi) };
+        GetMonitorInfoW(hMon, &mi);
+        int monW = mi.rcMonitor.right - mi.rcMonitor.left;
+        int monH = mi.rcMonitor.bottom - mi.rcMonitor.top;
+        int workW = mi.rcWork.right - mi.rcWork.left;
+        int workH = mi.rcWork.bottom - mi.rcWork.top;
+
+        LONG_PTR style = GetWindowLongPtrW(gameHwnd, GWL_STYLE);
+        style &= ~(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER);
+        style |= (WS_POPUP | WS_VISIBLE);
+        SetWindowLongPtrW(gameHwnd, GWL_STYLE, style);
+
+        LONG_PTR exStyle = GetWindowLongPtrW(gameHwnd, GWL_EXSTYLE);
+        exStyle &= ~(WS_EX_DLGMODALFRAME | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE);
+        SetWindowLongPtrW(gameHwnd, GWL_EXSTYLE, exStyle);
+
+        int targetW = hasRes ? std::min(resW, monW) : monW;
+        int targetH = hasRes ? std::min(resH, monH) : monH;
+        int x = mi.rcMonitor.left + std::max(0, (monW - targetW) / 2);
+        int y = mi.rcMonitor.top + std::max(0, (monH - targetH) / 2);
+        if (hasRes && (resW < workW || resH < workH)) {
+            x = mi.rcWork.left + std::max(0, (workW - targetW) / 2);
+            y = mi.rcWork.top + std::max(0, (workH - targetH) / 2);
+        }
+        SetWindowPos(gameHwnd, nullptr, x, y, targetW, targetH,
+            SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        BotLog("Applied nage.ini borderless mode %dx%d", targetW, targetH);
+    } else if (winMode == 1 && hasRes) {
+        // Windowed mode resize
+        HMONITOR hMon = MonitorFromWindow(gameHwnd, MONITOR_DEFAULTTONEAREST);
+        MONITORINFO mi = { sizeof(mi) };
+        GetMonitorInfoW(hMon, &mi);
+        int workW = mi.rcWork.right - mi.rcWork.left;
+        int workH = mi.rcWork.bottom - mi.rcWork.top;
+
+        DWORD style = static_cast<DWORD>(GetWindowLongPtrW(gameHwnd, GWL_STYLE));
+        DWORD exStyle = static_cast<DWORD>(GetWindowLongPtrW(gameHwnd, GWL_EXSTYLE));
+        RECT rc = { 0, 0, resW, resH };
+        AdjustWindowRectEx(&rc, style, FALSE, exStyle);
+        int winW = rc.right - rc.left;
+        int winH = rc.bottom - rc.top;
+        int x = mi.rcWork.left + std::max(0, (workW - winW) / 2);
+        int y = mi.rcWork.top + std::max(0, (workH - winH) / 2);
+        SetWindowPos(gameHwnd, nullptr, x, y, winW, winH,
+            SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        BotLog("Applied nage.ini windowed mode client %dx%d", resW, resH);
+    }
+}
+
+void EnforceClientNageIniAudio() {
+    bool muteMusic = false;
+    bool muteSound = false;
+    {
+        std::lock_guard<std::mutex> lk(g_nageIniMtx);
+        if (!g_nageIniLoaded) return;
+        muteMusic = g_nageIniMuteMusic;
+        muteSound = g_nageIniMuteSound;
+    }
+    if (muteMusic && IsClientSupported()) {
+        SafeWrite<uint8_t>(addr::BGM_OPT, 0);
+    }
+    if (muteSound) {
+        waveOutSetVolume(nullptr, 0);
+    }
+}
+
+int ReadNativeFps() {
+    uint32_t raw = 0;
+    if (SafeRead<uint32_t>(addr::FPS_COUNTER, raw)) {
+        if (raw >= 1 && raw <= 500) {
+            return static_cast<int>(raw);
+        }
+        float f = 0.0f;
+        std::memcpy(&f, &raw, sizeof(f));
+        if (std::isfinite(f) && f >= 1.0f && f <= 500.0f) {
+            return static_cast<int>(f + 0.5f);
+        }
+    }
+
+    // Fallback frame/clock delta estimator if native FPS address is 0
+    static double s_lastClock = 0.0;
+    static ULONGLONG s_lastTick = 0;
+    static int s_fallbackFps = 0;
+    ULONGLONG now = GetTickCount64();
+    double curClock = 0.0;
+    if (SafeRead<double>(addr::GAME_CLOCK_DOUBLE, curClock) && std::isfinite(curClock) && curClock > 0.0) {
+        if (s_lastClock > 0.0 && now > s_lastTick && (now - s_lastTick) >= 500ULL) {
+            double wallSec = static_cast<double>(now - s_lastTick) / 1000.0;
+            double gameSec = curClock - s_lastClock;
+            if (wallSec > 0.0 && gameSec > 0.0) {
+                int est = static_cast<int>((gameSec / wallSec) * 60.0 + 0.5);
+                if (est < 1) est = 1;
+                if (est > 144) est = 144;
+                s_fallbackFps = est;
+            }
+            s_lastClock = curClock;
+            s_lastTick = now;
+        } else if (s_lastClock <= 0.0) {
+            s_lastClock = curClock;
+            s_lastTick = now;
+        }
+    }
+    return s_fallbackFps;
+}
+
+void UpdateMapNameCache(int mapId, const std::wstring& name) {
+    if (mapId < 0 || name.empty()) return;
+    std::lock_guard<std::mutex> lk(g_mapNameMtx);
+    g_mapNameCache[mapId] = name;
+}
+
+std::wstring GetMapDisplayName(int mapId) {
+    if (mapId < 0) return L"ล็อบบี้";
+    {
+        std::lock_guard<std::mutex> lk(g_mapNameMtx);
+        auto it = g_mapNameCache.find(mapId);
+        if (it != g_mapNameCache.end() && !it->second.empty()) {
+            return it->second;
+        }
+    }
+    switch (mapId) {
+    case 0:  return L"Central (เมืองกลาง)";
+    case 1:  return L"Residential 1 (ที่พักอาศัย 1)";
+    case 2:  return L"Residential 2 (ที่พักอาศัย 2)";
+    case 3:  return L"Commercial (ย่านการค้า)";
+    case 4:  return L"School (โรงเรียน)";
+    case 5:  return L"Hospital (โรงพยาบาล)";
+    case 6:  return L"Prison (คุก)";
+    case 7:  return L"Underground 1 (ใต้ดิน 1)";
+    case 8:  return L"Underground 2 (ใต้ดิน 2)";
+    case 9:  return L"Forest (ป่า)";
+    case 10: return L"Beach (ชายหาด)";
+    case 11: return L"Industrial (เขตอุตสาหกรรม)";
+    case 12: return L"Airport (สนามบิน)";
+    case 13: return L"Stadium (สนามกีฬา)";
+    case 14: return L"Lab (ห้องทดลอง)";
+    case 15: return L"Cemetery (สุสาน)";
+    case 16: return L"Desert (ทะเลทราย)";
+    case 17: return L"Union Battle (สนามรบ)";
+    case 18: return L"Castle (ปราสาท)";
+    case 19: return L"Harbor (ท่าเรือ)";
+    case 20: return L"Snow Field (ทุ่งหิมะ)";
+    default: return L"แผนที่ #" + std::to_wstring(mapId);
+    }
+}
+
 } // namespace nage

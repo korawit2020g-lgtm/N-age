@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.SqlClient;
 using System.Globalization;
+using System.Text.Json;
 
 namespace NageWeb;
 
@@ -600,6 +601,122 @@ public sealed partial class Db
         }
         catch (SqlException ex) when (ex.Number is 208 or 229) { }
 
+        static double ClampRangePct(int min, int max, int rating)
+        {
+            if (rating <= 0 || min >= rating || max < min) return 0.0;
+            int lo = Math.Max(min, 0);
+            int hi = Math.Min(max, rating - 1);
+            if (hi < lo) return 0.0;
+            return Math.Round((hi - lo + 1) * 100.0 / rating, 4);
+        }
+
+        var upgradeProbs = new List<object>();
+        try
+        {
+            var pr = await Query(
+                $"SELECT upgrade, rating, upgrade_Min, upgrade_Max, same_Min, same_Max, lost_min, lost_Max, cost " +
+                $"FROM {G}UpgradeProb WHERE upgrade BETWEEN 0 AND 8 ORDER BY upgrade");
+            foreach (var x in pr)
+            {
+                int upg = Convert.ToInt32(x["upgrade"] ?? 0);
+                int rating = Convert.ToInt32(x["rating"] ?? 0);
+                upgradeProbs.Add(new
+                {
+                    targetLevel = upg + 1,
+                    upgrade = upg,
+                    rating,
+                    cost = Convert.ToInt32(x["cost"] ?? 0),
+                    successPct = ClampRangePct(Convert.ToInt32(x["upgrade_Min"] ?? 0), Convert.ToInt32(x["upgrade_Max"] ?? -1), rating),
+                    samePct = ClampRangePct(Convert.ToInt32(x["same_Min"] ?? 0), Convert.ToInt32(x["same_Max"] ?? -1), rating),
+                    lostPct = ClampRangePct(Convert.ToInt32(x["lost_min"] ?? 0), Convert.ToInt32(x["lost_Max"] ?? -1), rating)
+                });
+            }
+        }
+        catch (SqlException ex) when (ex.Number is 208 or 229) { }
+
+        var upgradeStages = new List<object>();
+        try
+        {
+            var stageCols = new Dictionary<int, string[]>();
+            stageCols[1] = Enumerable.Range(1, 20).Select(n => $"add1_{n}").ToArray();
+            stageCols[2] = Enumerable.Range(1, 15).Select(n => $"add2_{n}").ToArray();
+            for (int st = 3; st <= 7; st++)
+                stageCols[st] = Enumerable.Range(1, 10).Select(n => $"add{st}_{n}").ToArray();
+
+            var allCols = stageCols.OrderBy(kv => kv.Key).SelectMany(kv => kv.Value).ToArray();
+            var uiRows = await Query(
+                $"SELECT TOP 1 {string.Join(", ", allCols)} FROM {G}UpgradeInfo WHERE ItemID=@id",
+                P("@id", itemId, SqlDbType.Int));
+            if (uiRows.Count == 1)
+            {
+                var uRow = uiRows[0];
+                var stageIds = new Dictionary<int, List<int>>();
+                var distinctVariantIds = new HashSet<int>();
+                for (int st = 1; st <= 7; st++)
+                {
+                    var idsForStage = new List<int>();
+                    foreach (var col in stageCols[st])
+                    {
+                        int vid = Convert.ToInt32(uRow[col] ?? 0);
+                        if (vid > 0 && !idsForStage.Contains(vid))
+                        {
+                            idsForStage.Add(vid);
+                            distinctVariantIds.Add(vid);
+                        }
+                    }
+                    stageIds[st] = idsForStage;
+                }
+
+                var variantMap = new Dictionary<int, object>();
+                if (distinctVariantIds.Count > 0)
+                {
+                    var idList = distinctVariantIds.OrderBy(v => v).ToList();
+                    var ps = idList.Select((vid, idx) => P($"@u{idx}", vid, SqlDbType.Int)).ToArray();
+                    var vRows = await Query(
+                        $"SELECT ItemID, RTRIM(ItemName) AS ItemName, attack, defence, add_Str, add_Dex, add_INT, add_esp, add_spt, inc_HP, inc_Sta, inc_Sp, bAddAp, bAddDp, bAddMartial, bAddBrandish " +
+                        $"FROM {G}iteminfo WHERE ItemID IN ({string.Join(", ", ps.Select(p => p.ParameterName))})",
+                        ps);
+                    foreach (var vr in vRows)
+                    {
+                        int vid = I(vr["ItemID"]);
+                        variantMap[vid] = new
+                        {
+                            itemId = vid,
+                            name = (vr["ItemName"]?.ToString() ?? "").Trim(),
+                            attack = I(vr["attack"]),
+                            defence = I(vr["defence"]),
+                            addStr = I(vr["add_Str"]),
+                            addDex = I(vr["add_Dex"]),
+                            addInt = I(vr["add_INT"]),
+                            addEsp = I(vr["add_esp"]),
+                            addSpt = I(vr["add_spt"]),
+                            incHp = I(vr["inc_HP"]),
+                            incSta = I(vr["inc_Sta"]),
+                            incSp = I(vr["inc_Sp"]),
+                            addAp = I(vr["bAddAp"]),
+                            addDp = I(vr["bAddDp"]),
+                            addMartial = I(vr["bAddMartial"]),
+                            addBrandish = I(vr["bAddBrandish"])
+                        };
+                    }
+                }
+
+                for (int st = 1; st <= 7; st++)
+                {
+                    var variants = new List<object>();
+                    foreach (var vid in stageIds[st])
+                    {
+                        if (variantMap.TryGetValue(vid, out var obj)) variants.Add(obj);
+                    }
+                    if (variants.Count > 0)
+                    {
+                        upgradeStages.Add(new { stage = st, variants });
+                    }
+                }
+            }
+        }
+        catch (SqlException ex) when (ex.Number is 208 or 229) { }
+
         return new
         {
             item = new
@@ -651,7 +768,128 @@ public sealed partial class Db
                 heroFlag = I(r["hero_flag"])
             },
             droppedBy,
-            stores
+            stores,
+            upgradeTable = new
+            {
+                probs = upgradeProbs,
+                stages = upgradeStages
+            }
+        };
+    }
+
+    public async Task<object> GetDatabaseInfo(PatchStorage patches)
+    {
+        int pointsPerBaht = 10;
+        int onlinePointsPerPulse = 5;
+        int onlinePulseMinutes = 15;
+        int dailyCheckinOnlinePoints = 20;
+        string discordUrl = "";
+        try
+        {
+            var sr = await Query($"SELECT TOP 1 PointsPerBaht, OnlinePointsPerPulse, OnlinePulseMinutes, DailyCheckinOnlinePoints, DiscordUrl FROM {W}ShopSettings WHERE Id=1");
+            if (sr.Count == 1)
+            {
+                pointsPerBaht = Math.Max(1, Convert.ToInt32(sr[0]["PointsPerBaht"] ?? 10));
+                onlinePointsPerPulse = Math.Max(1, Convert.ToInt32(sr[0]["OnlinePointsPerPulse"] ?? 5));
+                onlinePulseMinutes = Math.Max(1, Convert.ToInt32(sr[0]["OnlinePulseMinutes"] ?? 15));
+                dailyCheckinOnlinePoints = Math.Max(0, Convert.ToInt32(sr[0]["DailyCheckinOnlinePoints"] ?? 20));
+                discordUrl = (sr[0]["DiscordUrl"]?.ToString() ?? "").Trim();
+            }
+        }
+        catch { }
+
+        string patchVersion = "0";
+        int fileCount = 0;
+        long totalBytes = 0;
+        try
+        {
+            if (File.Exists(patches.ManifestPath))
+            {
+                using var doc = JsonDocument.Parse(await File.ReadAllTextAsync(patches.ManifestPath));
+                var root = doc.RootElement;
+                if (root.TryGetProperty("version", out var vEl) && vEl.ValueKind == JsonValueKind.String)
+                    patchVersion = vEl.GetString() ?? "0";
+                if (root.TryGetProperty("files", out var filesEl) && filesEl.ValueKind == JsonValueKind.Array)
+                {
+                    fileCount = filesEl.GetArrayLength();
+                    foreach (var f in filesEl.EnumerateArray())
+                    {
+                        if (f.TryGetProperty("size", out var szEl) && szEl.ValueKind == JsonValueKind.Number)
+                            totalBytes += szEl.GetInt64();
+                    }
+                }
+            }
+        }
+        catch { }
+
+        var changelog = new[]
+        {
+            new
+            {
+                version = "v3.0.0",
+                date = "2026-12-23",
+                title = "อัปเดตใหญ่ Phase 1 + Phase 2 — Modern UI, Craft, Mission, VIP & Office",
+                items = new[]
+                {
+                    "เพิ่มสกุลเงินที่ 3 Event Point (EP) สำหรับกิจกรรม ภารกิจ และร้านค้าพิเศษ",
+                    "ระบบ Craft System (คราฟต์ไอเทมในเกมและ /member) รองรับสูตร 5 หมวดและโอกาสติด/ไม่เสียวัตถุดิบ",
+                    "ระบบ Daily / Weekly Mission (ออนไลน์, เช็คอินต่อเนื่อง, ล่าบอสจาก BossKill) รับ EP และของรางวัล",
+                    "ระบบ VIP Membership ราย 7/30 วัน (แต้มออนไลน์ x2, โบนัสเช็คอิน, ส่วนลดเว็บมอลล์, ป้าย [VIP] บน Ranking)",
+                    "ระบบ OFFICE ดูคลังส่วนตัวระยะไกลแบบอ่านอย่างเดียว และ RECOVER ITEM ขอคืนไอเทมให้ GM อนุมัติใน 1 คลิก",
+                    "หน้าต่างตั้งค่าเกม NDSettings ใน Launcher, Discord Rich Presence, ลดแลค Effect/ล็อกมุมกล้อง และ HUD มุมขวาบน",
+                    "ตารางคำนวณอัปเกรด +1 ถึง +9 ในหน้าข้อมูลไอเทม และหน้าข้อมูลเซิร์ฟเวอร์ /database/info"
+                }
+            },
+            new
+            {
+                version = "v2.7.0",
+                date = "2026-12-18",
+                title = "Retro QoL Pack — แต้มออนไลน์ เช็คอินรายวัน โค้ดรางวัล และตารางบอส",
+                items = new[]
+                {
+                    "เพิ่มแต้มออนไลน์ (OP) จากการอยู่ในเกม, เช็คอินรายวัน, ระบบ Redeem Code และรางวัลอัปเลเวล",
+                    "เปิดใช้งานร้านค้าในเกม (F10) พร้อมส่งของเข้าตัวละครทันทีเมื่อออนไลน์ผ่าน Item_to_Game"
+                }
+            },
+            new
+            {
+                version = "v2.6.0",
+                date = "2026-12-16",
+                title = "Wiki & Database Portal และ Auto-Patch Launcher",
+                items = new[]
+                {
+                    "เปิดพอร์ทัล Wiki แผนที่ มอนสเตอร์ อัตราดรอป ไอเทม Ranking และ Boss Log แบบเรียลไทม์",
+                    "เพิ่มระบบ Auto-Patch ตรวจสอบ SHA-256 ผ่าน TLS Cert Pinning ใน Nage9-Launcher.exe"
+                }
+            },
+            new
+            {
+                version = "v2.5.0",
+                date = "2026-12-10",
+                title = "Member Portal & PromptPay QR",
+                items = new[]
+                {
+                    "เปิดระบบสมาชิก /member เติมเงินพร้อมเพย์อัตโนมัติ (TMWeasy) แนบสลิป และโปรโมชั่นเติมสะสม"
+                }
+            }
+        };
+
+        return new
+        {
+            serverName = "N-Station • N-age 9.0",
+            version = "v3.0.0",
+            pointsPerBaht,
+            onlinePointsPerPulse,
+            onlinePulseMinutes,
+            dailyCheckinOnlinePoints,
+            discordUrl,
+            patch = new
+            {
+                patchVersion,
+                fileCount,
+                totalBytes
+            },
+            changelog
         };
     }
 
@@ -665,23 +903,40 @@ public sealed partial class Db
             "prana" => 7,
             _ => null
         };
-        string filter = classCode.HasValue ? "AND baseskill = @cls" : "";
+        string filter = classCode.HasValue ? "AND c.baseskill = @cls" : "";
+        string filterSimple = classCode.HasValue ? "AND baseskill = @cls" : "";
         List<Dictionary<string, object?>> rows;
         bool hasFlv = true;
+        bool hasVipCol = true;
         try
         {
             rows = await Query(
-                $"SELECT TOP 50 charPropID, RTRIM(charName) AS charName, Lv, Exp, baseskill, flv, glogin, glogout " +
-                $"FROM {G}CharInfo WHERE used=1 {filter} ORDER BY Lv DESC, Exp DESC, charPropID ASC",
+                $"SELECT TOP 50 c.charPropID, RTRIM(c.charName) AS charName, c.Lv, c.Exp, c.baseskill, c.flv, c.glogin, c.glogout, " +
+                $"CASE WHEN w.VipExpiresUtc IS NOT NULL AND w.VipExpiresUtc > GETUTCDATE() THEN 1 ELSE 0 END AS isVip " +
+                $"FROM {G}CharInfo c " +
+                $"OUTER APPLY (SELECT TOP 1 m.propid FROM {M}charname_1 m WITH (NOLOCK) WHERE m.charpropid = c.charPropID ORDER BY m.propid) cm " +
+                $"LEFT JOIN {W}PlayerWallets w ON w.MemberPropId = cm.propid " +
+                $"WHERE c.used=1 {filter} ORDER BY c.Lv DESC, c.Exp DESC, c.charPropID ASC",
                 P("@cls", classCode ?? -1, SqlDbType.Int));
         }
-        catch (SqlException ex) when (ex.Number is 207 or 230)
+        catch (SqlException)
         {
-            hasFlv = false;
-            rows = await Query(
-                $"SELECT TOP 50 charPropID, RTRIM(charName) AS charName, Lv, Exp, baseskill, glogin, glogout " +
-                $"FROM {G}CharInfo WHERE used=1 {filter} ORDER BY Lv DESC, Exp DESC, charPropID ASC",
-                P("@cls", classCode ?? -1, SqlDbType.Int));
+            hasVipCol = false;
+            try
+            {
+                rows = await Query(
+                    $"SELECT TOP 50 charPropID, RTRIM(charName) AS charName, Lv, Exp, baseskill, flv, glogin, glogout, 0 AS isVip " +
+                    $"FROM {G}CharInfo WHERE used=1 {filterSimple} ORDER BY Lv DESC, Exp DESC, charPropID ASC",
+                    P("@cls", classCode ?? -1, SqlDbType.Int));
+            }
+            catch (SqlException ex) when (ex.Number is 207 or 230)
+            {
+                hasFlv = false;
+                rows = await Query(
+                    $"SELECT TOP 50 charPropID, RTRIM(charName) AS charName, Lv, Exp, baseskill, glogin, glogout, 0 AS isVip " +
+                    $"FROM {G}CharInfo WHERE used=1 {filterSimple} ORDER BY Lv DESC, Exp DESC, charPropID ASC",
+                    P("@cls", classCode ?? -1, SqlDbType.Int));
+            }
         }
 
         int rank = 1;
@@ -701,7 +956,8 @@ public sealed partial class Db
                 classCode = bs,
                 className = BaseSkillLabels.TryGetValue(bs, out var cl) ? cl : $"Class {bs}",
                 fame = hasFlv ? Convert.ToInt32(r["flv"] ?? 0) : 0,
-                online
+                online,
+                isVip = hasVipCol && Convert.ToInt32(r["isVip"] ?? 0) == 1
             };
         }).ToList();
 

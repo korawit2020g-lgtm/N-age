@@ -17,43 +17,45 @@ namespace nage {
 
 namespace {
 
-// Authentic 2004 N-Age 9.0 In-Game Window Palette (sampled directly from inven_panel.ntt & ogame.ntt)
-constexpr COLORREF COL_FRAME_OUTER  = RGB(26, 22, 14);     // Crisp dark bronze outer outline
-constexpr COLORREF COL_FRAME_HI     = RGB(212, 191, 127);  // Champagne-olive top/left bevel highlight
-constexpr COLORREF COL_FRAME_TOP    = RGB(136, 120, 76);   // Brushed khaki-olive metallic top
-constexpr COLORREF COL_FRAME_BOT    = RGB(104, 91, 56);    // Brushed khaki-olive metallic bottom
-constexpr COLORREF COL_FRAME_SHAD   = RGB(64, 54, 32);     // Inner groove / shadow bevel
-constexpr COLORREF COL_BG_DEEP      = RGB(36, 28, 18);     // Recessed dark espresso-olive cavity (ogame.ntt)
-constexpr COLORREF COL_BG_CARD      = RGB(44, 44, 34);     // Dark olive-slate interior card
-constexpr COLORREF COL_BG_EDIT      = RGB(24, 23, 18);     // Sunken dark olive-charcoal edit/stats well
-constexpr COLORREF COL_HDR_TOP      = RGB(52, 60, 46);     // Dark olive-slate title strip (ogame header)
-constexpr COLORREF COL_HDR_BOT      = RGB(34, 40, 30);     // Title strip bottom
-constexpr COLORREF COL_BORDER_GOLD  = RGB(196, 178, 114);  // Warm gold-olive active highlight rim
-constexpr COLORREF COL_BORDER_DIM   = RGB(114, 102, 66);   // Olive-bronze panel rim
-constexpr COLORREF COL_BORDER_DARK  = RGB(16, 14, 10);     // Sunken inner dark outline
-constexpr COLORREF COL_TEXT_MAIN    = RGB(246, 240, 220);  // Warm ivory primary text
-constexpr COLORREF COL_TEXT_GOLD    = RGB(242, 218, 140);  // Champagne gold accent text
-constexpr COLORREF COL_TEXT_MUTED   = RGB(204, 194, 158);  // Warm khaki-cream muted text
-constexpr COLORREF COL_LED_ON       = RGB(74, 236, 118);   // Active green LED
-constexpr COLORREF COL_LED_PAUSE    = RGB(248, 196, 62);   // Pause/Rest amber LED
-constexpr COLORREF COL_LED_ALERT    = RGB(246, 82, 76);    // PvP/Durability alert red LED
-constexpr COLORREF COL_LED_OFF      = RGB(122, 118, 98);   // Inactive muted olive LED
-constexpr COLORREF COL_BTN_START_T  = RGB(212, 152, 46);   // N-Age champagne-amber start top
-constexpr COLORREF COL_BTN_START_B  = RGB(144, 90, 18);    // N-Age bronze-amber start bottom
-constexpr COLORREF COL_BTN_STOP_T   = RGB(186, 56, 48);    // Garnet crimson stop top
-constexpr COLORREF COL_BTN_STOP_B   = RGB(116, 26, 22);    // Deep crimson stop bottom
-constexpr COLORREF COL_BTN_OLIVE_T  = RGB(126, 118, 78);   // N-Age khaki-olive button top (ogame)
-constexpr COLORREF COL_BTN_OLIVE_B  = RGB(82, 76, 48);     // N-Age khaki-olive button bottom
-constexpr COLORREF COL_BTN_GREEN_T  = RGB(94, 128, 72);    // Preset full-farm moss-olive top
-constexpr COLORREF COL_BTN_GREEN_B  = RGB(58, 82, 44);     // Preset full-farm moss-olive bottom
-constexpr COLORREF COL_HP_BAR       = RGB(208, 44, 46);    // Native N-Age HP crimson
-constexpr COLORREF COL_SP_BAR       = RGB(38, 122, 218);   // Native N-Age SP cobalt blue
-constexpr COLORREF COL_STM_BAR      = RGB(58, 178, 68);    // Native N-Age STM/EXP emerald green
+// Dark Modern N-Station • N-Age 9.0 v3.0.0 Palette
+constexpr COLORREF COL_FRAME_OUTER  = RGB(36, 48, 68);     // Crisp dark slate outer outline
+constexpr COLORREF COL_FRAME_HI     = RGB(56, 189, 248);   // #38BDF8 Cyan highlight accent
+constexpr COLORREF COL_FRAME_TOP    = RGB(20, 26, 36);     // #141A24 Header/panel slate top
+constexpr COLORREF COL_FRAME_BOT    = RGB(16, 20, 28);     // #10141C Deep midnight bottom
+constexpr COLORREF COL_FRAME_SHAD   = RGB(10, 13, 19);     // Inner shadow bevel
+constexpr COLORREF COL_BG_DEEP      = RGB(16, 20, 28);     // #10141C Deep background
+constexpr COLORREF COL_BG_CARD      = RGB(25, 32, 45);     // #19202D Card surface
+constexpr COLORREF COL_BG_EDIT      = RGB(13, 17, 24);     // Sunken dark input/stats well
+constexpr COLORREF COL_HDR_TOP      = RGB(20, 26, 36);     // #141A24 Title strip top
+constexpr COLORREF COL_HDR_BOT      = RGB(16, 20, 28);     // #10141C Title strip bottom
+constexpr COLORREF COL_BORDER_GOLD  = RGB(245, 158, 11);   // #F59E0B Amber/gold accent rim
+constexpr COLORREF COL_BORDER_DIM   = RGB(45, 58, 79);     // Subtle slate card border
+constexpr COLORREF COL_BORDER_DARK  = RGB(12, 16, 24);     // Sunken inner dark outline
+constexpr COLORREF COL_TEXT_MAIN    = RGB(241, 245, 249);  // #F1F5F9 Crisp off-white text
+constexpr COLORREF COL_TEXT_GOLD    = RGB(245, 158, 11);   // #F59E0B Gold accent text
+constexpr COLORREF COL_TEXT_MUTED   = RGB(148, 163, 184);  // #94A3B8 Muted slate text
+constexpr COLORREF COL_LED_ON       = RGB(52, 211, 153);   // Emerald active LED
+constexpr COLORREF COL_LED_PAUSE    = RGB(245, 158, 11);   // Amber pause/rest LED
+constexpr COLORREF COL_LED_ALERT    = RGB(244, 63, 94);    // Rose alert red LED
+constexpr COLORREF COL_LED_OFF      = RGB(100, 116, 139);  // Inactive slate LED
+constexpr COLORREF COL_BTN_START_T  = RGB(14, 165, 233);   // Modern cyan-blue start top
+constexpr COLORREF COL_BTN_START_B  = RGB(2, 132, 199);    // Modern cyan-blue start bottom
+constexpr COLORREF COL_BTN_STOP_T   = RGB(225, 29, 72);    // Modern rose crimson stop top
+constexpr COLORREF COL_BTN_STOP_B   = RGB(159, 18, 57);    // Deep rose crimson stop bottom
+constexpr COLORREF COL_BTN_OLIVE_T  = RGB(35, 45, 62);     // Modern slate secondary button top
+constexpr COLORREF COL_BTN_OLIVE_B  = RGB(24, 31, 44);     // Modern slate secondary button bottom
+constexpr COLORREF COL_BTN_GREEN_T  = RGB(16, 185, 129);   // Emerald preset button top
+constexpr COLORREF COL_BTN_GREEN_B  = RGB(5, 150, 105);    // Emerald preset button bottom
+constexpr COLORREF COL_HP_BAR       = RGB(225, 29, 72);    // HP crimson
+constexpr COLORREF COL_SP_BAR       = RGB(56, 189, 248);   // SP cyan
+constexpr COLORREF COL_STM_BAR      = RGB(16, 185, 129);   // STM emerald
 
 constexpr int HUD_W   = 152;
 constexpr int HUD_H   = 32;
+constexpr int INFO_HUD_W = 304;
+constexpr int INFO_HUD_H = 26;
 constexpr int PANEL_W = 414;
-constexpr int PANEL_H = 556;
+constexpr int PANEL_H = 616;
 
 enum CtrlId {
     ID_BTN_START_STOP   = 1001,
@@ -108,20 +110,11 @@ void Draw3DBevelFrame(HDC hdc, const RECT& rc, COLORREF topLeft, COLORREF botRig
 }
 
 void DrawBrassRivet(HDC hdc, int cx, int cy) {
-    // 3D brass screw/rivet matching native N-Age inven_panel.ntt & ogame.ntt corners
-    HBRUSH body = CreateSolidBrush(RGB(178, 152, 86));
-    HPEN rim = CreatePen(PS_SOLID, 1, RGB(44, 36, 18));
-    HBRUSH oldB = static_cast<HBRUSH>(SelectObject(hdc, body));
-    HPEN oldP = static_cast<HPEN>(SelectObject(hdc, rim));
-    Ellipse(hdc, cx - 3, cy - 3, cx + 4, cy + 4);
-    SelectObject(hdc, oldB);
-    SelectObject(hdc, oldP);
+    // Dark Modern subtle cyan/slate corner accent dot
+    HBRUSH body = CreateSolidBrush(COL_FRAME_HI);
+    RECT dot = { cx - 1, cy - 1, cx + 2, cy + 2 };
+    FillRect(hdc, &dot, body);
     DeleteObject(body);
-    DeleteObject(rim);
-    // Specular highlight dot (top-left)
-    SetPixel(hdc, cx - 1, cy - 1, RGB(248, 236, 188));
-    SetPixel(hdc, cx,     cy - 1, RGB(230, 210, 148));
-    SetPixel(hdc, cx - 1, cy,     RGB(224, 202, 138));
 }
 
 void DrawProgressBar(HDC hdc, const RECT& rc, int cur, int maxVal, COLORREF barCol, const wchar_t* label, HFONT font) {
@@ -229,9 +222,10 @@ bool BotUI::Init(HWND gameHwnd) {
     gameHwnd_ = gameHwnd;
     CreateFontsAndBrushes();
     CreateHudWindow();
+    CreateInfoHudWindow();
     CreatePanelWindow();
-    initialized_ = (hudHwnd_ != nullptr && panelHwnd_ != nullptr);
-    BotLog("BotUI v2::Init complete hud=%p panel=%p owner=%p", hudHwnd_, panelHwnd_, gameHwnd_);
+    initialized_ = (hudHwnd_ != nullptr && infoHudHwnd_ != nullptr && panelHwnd_ != nullptr);
+    BotLog("BotUI v3::Init complete hud=%p infoHud=%p panel=%p owner=%p", hudHwnd_, infoHudHwnd_, panelHwnd_, gameHwnd_);
     return initialized_;
 }
 
@@ -244,6 +238,10 @@ void BotUI::Shutdown() {
     if (panelHwnd_ && IsWindow(panelHwnd_)) {
         DestroyWindow(panelHwnd_);
         panelHwnd_ = nullptr;
+    }
+    if (infoHudHwnd_ && IsWindow(infoHudHwnd_)) {
+        DestroyWindow(infoHudHwnd_);
+        infoHudHwnd_ = nullptr;
     }
     if (hudHwnd_ && IsWindow(hudHwnd_)) {
         DestroyWindow(hudHwnd_);
@@ -266,6 +264,26 @@ void BotUI::CreateHudWindow() {
         L"NageBotHUD",
         WS_POPUP,
         0, 0, HUD_W, HUD_H,
+        gameHwnd_,
+        nullptr,
+        wc.hInstance,
+        this);
+}
+
+void BotUI::CreateInfoHudWindow() {
+    WNDCLASSW wc = {};
+    wc.lpfnWndProc = InfoHudWndProc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.lpszClassName = L"Nage9TopRightInfoHudClass";
+    RegisterClassW(&wc);
+
+    infoHudHwnd_ = CreateWindowExW(
+        WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
+        wc.lpszClassName,
+        L"NageInfoHUD",
+        WS_POPUP,
+        0, 0, INFO_HUD_W, INFO_HUD_H,
         gameHwnd_,
         nullptr,
         wc.hInstance,
@@ -337,7 +355,10 @@ void BotUI::BuildPanelControls() {
         chkSkillF_[i] = makeCtrl(L"BUTTON", fNames[i], BS_AUTOCHECKBOX, 22 + i * 54, ty + 216, 48, 20, ID_CHK_BASE + 10 + i);
     }
     edtSkillInterval_ = makeCtrl(L"EDIT", L"2200", WS_BORDER | ES_NUMBER | ES_CENTER, 298, ty + 215, 58, 22, ID_EDT_BASE + 2);
-    lblHuntSummary_   = makeCtrl(L"STATIC", L"เป้าหมาย: -", SS_LEFT, 20, ty + 248, 366, 44, 0);
+    lblHuntSummary_   = makeCtrl(L"STATIC", L"เป้าหมาย: -", SS_LEFT, 20, ty + 246, 366, 36, 0);
+    chkReduceEffects_ = makeCtrl(L"BUTTON", L"ซ่อน/ลด Effect (ลดแลค)", BS_AUTOCHECKBOX, 20, ty + 294, 198, 20, ID_CHK_BASE + 60);
+    chkLockCamera_    = makeCtrl(L"BUTTON", L"ล็อกมุมกล้อง", BS_AUTOCHECKBOX, 226, ty + 294, 158, 20, ID_CHK_BASE + 61);
+    chkShowInfoHud_   = makeCtrl(L"BUTTON", L"แสดง HUD มุมขวาบน", BS_AUTOCHECKBOX, 20, ty + 318, 220, 20, ID_CHK_BASE + 62);
 
     // ===== TAB 1: POTION + AUTO-REST =====
     chkHpPot_  = makeCtrl(L"BUTTON", L"ปั๊ม HP เมื่อต่ำกว่า (%)", BS_AUTOCHECKBOX, 20, ty + 10, 165, 22, ID_CHK_BASE + 20);
@@ -463,7 +484,8 @@ void BotUI::SwitchTab(int tabIndex) {
     showList({ btnPresetFull_, btnPresetAssist_, chkHuntEnable_, chkUseAnchor_, btnSetAnchor_,
                lblAnchorCoord_, edtAnchorRadius_, chkReturnAnchor_, btnScanMonNames_,
                cmbMonFilterMode_, edtMonFilterList_, chkSkillF_[0], chkSkillF_[1], chkSkillF_[2],
-               chkSkillF_[3], chkSkillF_[4], edtSkillInterval_, lblHuntSummary_ }, tabIndex == 0);
+               chkSkillF_[3], chkSkillF_[4], edtSkillInterval_, lblHuntSummary_,
+               chkReduceEffects_, chkLockCamera_, chkShowInfoHud_ }, tabIndex == 0);
 
     showList({ chkHpPot_, edtHpPct_, cmbHpSlot_, chkSpPot_, edtSpPct_, cmbSpSlot_,
                chkStmPot_, edtStmPct_, cmbStmSlot_, edtPotCooldown_, chkSafeStop_, edtSafeStopPct_,
@@ -506,6 +528,9 @@ void BotUI::SyncControlsFromConfig() {
     for (int i = 0; i < 5; ++i) {
         SendMessageW(chkSkillF_[i], BM_SETCHECK, cfg.attackSkillEnabled[i] ? BST_CHECKED : BST_UNCHECKED, 0);
     }
+    SendMessageW(chkReduceEffects_, BM_SETCHECK, cfg.reduceEffects ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(chkLockCamera_,    BM_SETCHECK, cfg.lockCamera    ? BST_CHECKED : BST_UNCHECKED, 0);
+    SendMessageW(chkShowInfoHud_,   BM_SETCHECK, cfg.showInfoHud   ? BST_CHECKED : BST_UNCHECKED, 0);
 
     SendMessageW(chkHpPot_, BM_SETCHECK, cfg.hpPotEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
     SetEditInt(edtHpPct_, cfg.hpPotPercent);
@@ -574,6 +599,9 @@ void BotUI::ApplyControlsToConfig() {
     for (int i = 0; i < 5; ++i) {
         cfg.attackSkillEnabled[i] = (SendMessageW(chkSkillF_[i], BM_GETCHECK, 0, 0) == BST_CHECKED);
     }
+    cfg.reduceEffects = (SendMessageW(chkReduceEffects_, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    cfg.lockCamera    = (SendMessageW(chkLockCamera_,    BM_GETCHECK, 0, 0) == BST_CHECKED);
+    cfg.showInfoHud   = (SendMessageW(chkShowInfoHud_,   BM_GETCHECK, 0, 0) == BST_CHECKED);
 
     cfg.hpPotEnabled = (SendMessageW(chkHpPot_, BM_GETCHECK, 0, 0) == BST_CHECKED);
     cfg.hpPotPercent = std::max(5, std::min(99, GetEditInt(edtHpPct_, 65)));
@@ -717,6 +745,8 @@ void BotUI::ClampPanelToVirtualScreen(int& x, int& y) const {
 void BotUI::UpdateHudPosition() {
     if (!initialized_ || !gameHwnd_ || !IsWindow(gameHwnd_)) return;
 
+    UpdateInfoHudPosition();
+
     bool show = IsInWorld() && IsWindowVisible(gameHwnd_) && !IsIconic(gameHwnd_);
     if (!show) {
         if (IsWindowVisible(hudHwnd_)) ShowWindow(hudHwnd_, SW_HIDE);
@@ -766,6 +796,35 @@ void BotUI::UpdateHudPosition() {
         ShowWindow(panelHwnd_, SW_HIDE);
         SyncCursorVisibility();
     }
+}
+
+void BotUI::UpdateInfoHudPosition() {
+    if (!initialized_ || !infoHudHwnd_ || !gameHwnd_ || !IsWindow(gameHwnd_)) return;
+    RECT cli = {};
+    if (!GetClientRect(gameHwnd_, &cli)) return;
+    int cliW = cli.right - cli.left;
+    int cliH = cli.bottom - cli.top;
+    bool show = IsInWorld() && IsWindowVisible(gameHwnd_) && !IsIconic(gameHwnd_) &&
+                GetBotEngine().config.showInfoHud && cliW >= 200 && cliH >= 150;
+    if (!show) {
+        if (IsWindowVisible(infoHudHwnd_)) ShowWindow(infoHudHwnd_, SW_HIDE);
+        return;
+    }
+
+    POINT tl = { 0, 0 };
+    ClientToScreen(gameHwnd_, &tl);
+    int x = tl.x + cliW - INFO_HUD_W - 10;
+    int y = tl.y + 8;
+
+    bool wasVis = (IsWindowVisible(infoHudHwnd_) != FALSE);
+    RECT wr = {};
+    bool haveWr = (GetWindowRect(infoHudHwnd_, &wr) != FALSE);
+    if (!wasVis || !haveWr || wr.left != x || wr.top != y ||
+        (wr.right - wr.left) != INFO_HUD_W || (wr.bottom - wr.top) != INFO_HUD_H) {
+        UINT flags = SWP_NOZORDER | SWP_NOACTIVATE | (wasVis ? 0 : SWP_SHOWWINDOW);
+        SetWindowPos(infoHudHwnd_, nullptr, x, y, INFO_HUD_W, INFO_HUD_H, flags);
+    }
+    InvalidateRect(infoHudHwnd_, nullptr, FALSE);
 }
 
 void BotUI::OnGameWindowMoved() {
@@ -879,6 +938,9 @@ void BotUI::RefreshFromEngine() {
     if (hudHwnd_ && IsWindowVisible(hudHwnd_)) {
         InvalidateRect(hudHwnd_, nullptr, FALSE);
     }
+    if (infoHudHwnd_ && IsWindowVisible(infoHudHwnd_)) {
+        InvalidateRect(infoHudHwnd_, nullptr, FALSE);
+    }
     if (panelOpen_ && panelHwnd_ && IsWindowVisible(panelHwnd_)) {
         RefreshLiveReadout();
     }
@@ -965,13 +1027,75 @@ void BotUI::PaintHud(HDC hdc, const RECT& rc) {
     DrawTextW(hdc, on ? L"BOT ON" : L"BOT OFF", -1, &lblRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(hdc, oldF);
 
-    // Right classic khaki-olive button ("ตั้งค่า")
+    // Right modern slate button ("ตั้งค่า")
     RECT rightRc = { 96, 4, rc.right - 8, rc.bottom - 4 };
     DrawBevelButton(hdc, rightRc, L"ตั้งค่า",
-        (hudHoverPart_ == 2 || panelOpen_) ? RGB(154, 142, 92) : COL_BTN_OLIVE_T,
-        (hudHoverPart_ == 2 || panelOpen_) ? RGB(104, 96, 60)  : COL_BTN_OLIVE_B,
-        (hudHoverPart_ == 2 || panelOpen_) ? COL_FRAME_HI      : COL_BORDER_GOLD,
+        (hudHoverPart_ == 2 || panelOpen_) ? RGB(30, 58, 95) : COL_BTN_OLIVE_T,
+        (hudHoverPart_ == 2 || panelOpen_) ? RGB(20, 40, 68) : COL_BTN_OLIVE_B,
+        (hudHoverPart_ == 2 || panelOpen_) ? COL_FRAME_HI    : COL_BORDER_GOLD,
         COL_TEXT_MAIN, panelOpen_);
+}
+
+void BotUI::PaintInfoHud(HDC hdc, const RECT& rc) {
+    HDC mem = CreateCompatibleDC(hdc);
+    HBITMAP bmp = CreateCompatibleBitmap(hdc, rc.right, rc.bottom);
+    HBITMAP oldBmp = static_cast<HBITMAP>(SelectObject(mem, bmp));
+
+    FillVertGrad(mem, rc, COL_HDR_TOP, COL_BG_DEEP);
+    DrawBorderRect(mem, rc, COL_BORDER_DIM);
+    RECT accent = { 1, 1, 4, rc.bottom - 1 };
+    HBRUSH accBr = CreateSolidBrush(COL_FRAME_HI);
+    FillRect(mem, &accent, accBr);
+    DeleteObject(accBr);
+
+    PlayerState ps = ReadPlayerState();
+    int fps = ReadNativeFps();
+    std::wstring mapName = GetMapDisplayName(ps.mapId);
+    if (mapName.size() > 18) mapName = mapName.substr(0, 17) + L"…";
+
+    wchar_t buf[160];
+    if (fps > 0) {
+        _snwprintf_s(buf, _countof(buf), _TRUNCATE, L"%s  •  X:%.0f Z:%.0f  •  FPS:%d",
+            mapName.c_str(), ps.x, ps.z, fps);
+    } else {
+        _snwprintf_s(buf, _countof(buf), _TRUNCATE, L"%s  •  X:%.0f Z:%.0f  •  FPS:--",
+            mapName.c_str(), ps.x, ps.z);
+    }
+
+    SetBkMode(mem, TRANSPARENT);
+    SetTextColor(mem, COL_TEXT_MAIN);
+    HFONT oldF = static_cast<HFONT>(SelectObject(mem, fontSmall_));
+    RECT tr = { 9, 0, rc.right - 8, rc.bottom };
+    DrawTextW(mem, buf, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    SelectObject(mem, oldF);
+
+    BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, oldBmp);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+}
+
+LRESULT CALLBACK BotUI::InfoHudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    BotUI* self = reinterpret_cast<BotUI*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (msg == WM_CREATE) {
+        auto* cs = reinterpret_cast<CREATESTRUCTW*>(lp);
+        self = reinterpret_cast<BotUI*>(cs->lpCreateParams);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+        return 0;
+    }
+    if (!self) return DefWindowProcW(hwnd, msg, wp, lp);
+    if (msg == WM_PAINT) {
+        PAINTSTRUCT ps;
+        HDC hdc = BeginPaint(hwnd, &ps);
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        self->PaintInfoHud(hdc, rc);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    if (msg == WM_ERASEBKGND) return 1;
+    if (msg == WM_MOUSEACTIVATE) return MA_NOACTIVATE;
+    return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
 void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
@@ -1017,7 +1141,7 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
     SetTextColor(hdc, COL_TEXT_GOLD);
     HFONT oldF = static_cast<HFONT>(SelectObject(hdc, fontTitle_));
     RECT titleRc = { 35, 6, rc.right - 44, 30 };
-    DrawTextW(hdc, L"N-AGE 9.0  •  ระบบบอทอัตโนมัติ", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextW(hdc, L"N-STATION  •  N-AGE 9.0 AUTO-BOT v3.0", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(hdc, oldF);
 
     // Close [X] button inside right side of title bar
@@ -1098,10 +1222,10 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
         RECT trc = { left, 132, right, 158 };
         bool active = (t == activeTab_);
         DrawBevelButton(hdc, trc, tabLabels[t],
-            active ? RGB(72, 70, 50)    : COL_BTN_OLIVE_T,
+            active ? RGB(30, 58, 95)    : COL_BTN_OLIVE_T,
             active ? COL_BG_CARD        : COL_BTN_OLIVE_B,
             active ? COL_FRAME_HI       : COL_BORDER_DIM,
-            active ? RGB(255, 248, 224) : COL_TEXT_MUTED, false);
+            active ? COL_TEXT_MAIN      : COL_TEXT_MUTED, false);
         if (active) {
             // Bright gold top accent bar on active tab
             RECT topCap = { trc.left + 2, trc.top + 1, trc.right - 2, trc.top + 3 };
@@ -1135,6 +1259,13 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
 
         RECT ms = { 360, ty + 216, 388, ty + 236 };
         DrawTextW(hdc, L"ms", -1, &ms, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+
+        HPEN sepPerf = CreatePen(PS_SOLID, 1, COL_BORDER_DIM);
+        HPEN oldPerfP = static_cast<HPEN>(SelectObject(hdc, sepPerf));
+        MoveToEx(hdc, 22, ty + 286, nullptr);
+        LineTo(hdc, rc.right - 22, ty + 286);
+        SelectObject(hdc, oldPerfP);
+        DeleteObject(sepPerf);
     } else if (activeTab_ == 1) {
         RECT s1 = { 20, ty + 116, 208, ty + 136 };
         DrawTextW(hdc, L"หน่วงเวลาปั๊มยา (มิลลิวินาที):", -1, &s1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -1537,6 +1668,11 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         }
         if (code == BN_CLICKED || code == CBN_SELCHANGE || code == EN_CHANGE) {
             self->ApplyControlsToConfig();
+            if (id == ID_CHK_BASE + 60 && code == BN_CLICKED) {
+                ApplyLagReduction(GetBotEngine().config.reduceEffects);
+            } else if (id == ID_CHK_BASE + 62 && code == BN_CLICKED) {
+                self->UpdateInfoHudPosition();
+            }
             return 0;
         }
         break;

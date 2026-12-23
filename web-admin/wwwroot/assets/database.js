@@ -147,7 +147,9 @@
     rkBtn.addEventListener('click', () => navigate('/ranking'));
     const bsBtn = el('button', 'db-btn-sec', 'ตารางบอส & Boss Log');
     bsBtn.addEventListener('click', () => navigate('/database/boss'));
-    bar.append(mBtn, mobBtn, itBtn, rkBtn, bsBtn);
+    const infoBtn = el('button', 'db-btn-sec', 'ข้อมูลเซิร์ฟ / Patch Notes');
+    infoBtn.addEventListener('click', () => navigate('/database/info'));
+    bar.append(mBtn, mobBtn, itBtn, rkBtn, bsBtn, infoBtn);
     card.appendChild(bar);
     view.appendChild(card);
   }
@@ -688,6 +690,120 @@
     card.appendChild(sg);
     view.appendChild(card);
 
+    // Upgrade Calculator (+1 to +9)
+    const upg = d.upgradeTable || { probs: [], stages: [] };
+    if ((upg.probs && upg.probs.length) || (upg.stages && upg.stages.length)) {
+      const upgCard = el('div', 'db-card');
+      upgCard.appendChild(el('h2', '', 'ตารางคำนวณค่าสถานะอัปเกรด (+1 ถึง +9)'));
+
+      const probMap = new Map((upg.probs || []).map((p) => [Number(p.targetLevel), p]));
+      const stageMap = new Map((upg.stages || []).map((s) => [Number(s.stage), s.variants || []]));
+      let selectedStage = 1;
+
+      const tabsRow = el('div', 'db-upg-tabs');
+      const detailHost = el('div');
+
+      function formatVariantBonus(v) {
+        const parts = [];
+        if (v.attack) parts.push(`ATK ${fmt(v.attack)}`);
+        if (v.defence) parts.push(`DEF ${fmt(v.defence)}`);
+        if (v.addAp) parts.push(`+AP ${fmt(v.addAp)}`);
+        if (v.addDp) parts.push(`+DP ${fmt(v.addDp)}`);
+        if (v.addStr) parts.push(`+STR ${fmt(v.addStr)}`);
+        if (v.addDex) parts.push(`+DEX ${fmt(v.addDex)}`);
+        if (v.addInt) parts.push(`+INT ${fmt(v.addInt)}`);
+        if (v.addEsp) parts.push(`+ESP ${fmt(v.addEsp)}`);
+        if (v.addSpt) parts.push(`+SPT ${fmt(v.addSpt)}`);
+        if (v.incHp) parts.push(`+HP ${fmt(v.incHp)}`);
+        if (v.incSta) parts.push(`+STA ${fmt(v.incSta)}`);
+        if (v.incSp) parts.push(`+SP ${fmt(v.incSp)}`);
+        if (v.addMartial) parts.push(`+Martial ${fmt(v.addMartial)}`);
+        if (v.addBrandish) parts.push(`+Brandish ${fmt(v.addBrandish)}`);
+        return parts.length ? parts.join(' • ') : '-';
+      }
+
+      function renderStage() {
+        tabsRow.querySelectorAll('button').forEach((b) => b.classList.toggle('active', Number(b.dataset.stage) === selectedStage));
+        detailHost.replaceChildren();
+
+        const pr = probMap.get(selectedStage);
+        if (pr) {
+          const sumGrid = el('div', 'db-upg-summary');
+          [
+            [`ระดับเป้าหมาย`, `+${selectedStage}`],
+            [`โอกาสสำเร็จ`, `${Number(pr.successPct).toFixed(2)}%`],
+            [`คงเดิม (ไม่แตก)`, `${Number(pr.samePct).toFixed(2)}%`],
+            [`ล้มเหลว/สูญหาย`, `${Number(pr.lostPct).toFixed(2)}%`],
+            [`ค่าใช้จ่าย`, `${fmt(pr.cost)} เงินในเกม`]
+          ].forEach(([l, val]) => {
+            const tile = el('div', 'db-stat-tile');
+            tile.append(el('span', '', l), el('strong', '', val));
+            sumGrid.appendChild(tile);
+          });
+          detailHost.appendChild(sumGrid);
+        }
+
+        const variants = stageMap.get(selectedStage) || [];
+        if (variants.length) {
+          const vw = el('div', 'db-table-wrap');
+          const vt = el('table', 'db-table');
+          const vh = el('thead');
+          const vhr = el('tr');
+          ['Icon', 'Item ID', 'ชื่อไอเทมผลลัพธ์', 'ค่าสถานะ / โบนัส'].forEach((h) => vhr.appendChild(el('th', '', h)));
+          vh.appendChild(vhr);
+          const vb = el('tbody');
+          variants.forEach((v) => {
+            const tr = el('tr');
+            const tdIc = el('td');
+            tdIc.appendChild(makeIcon(v.itemId));
+            tr.append(tdIc, el('td', '', `#${v.itemId}`), el('td', '', v.name || `#${v.itemId}`), el('td', '', formatVariantBonus(v)));
+            vb.appendChild(tr);
+          });
+          vt.append(vh, vb);
+          vw.appendChild(vt);
+          detailHost.appendChild(vw);
+        } else if (selectedStage >= 8) {
+          detailHost.appendChild(el('div', 'db-upg-note', 'หมายเหตุ: ตาราง UpgradeInfo ในฐานข้อมูลเกมกำหนดรหัสผลลัพธ์ไว้ถึง +7 ส่วนระดับ +8 และ +9 แสดงอัตราสำเร็จและค่าใช้จ่ายจาก UpgradeProb'));
+        } else {
+          detailHost.appendChild(el('div', 'db-upg-note', `ไม่มีข้อมูลไอเทมผลลัพธ์เฉพาะระดับ +${selectedStage} สำหรับไอเทมนี้ในตาราง UpgradeInfo`));
+        }
+      }
+
+      for (let st = 1; st <= 9; st++) {
+        const b = el('button', 'db-btn-sec' + (st === selectedStage ? ' active' : ''), `+${st}`);
+        b.type = 'button';
+        b.dataset.stage = String(st);
+        b.addEventListener('click', () => { selectedStage = st; renderStage(); });
+        tabsRow.appendChild(b);
+      }
+      upgCard.append(tabsRow, detailHost);
+      renderStage();
+
+      if (upg.probs && upg.probs.length) {
+        upgCard.appendChild(el('div', 'db-upg-note', 'ตารางภาพรวมโอกาสอัปเกรดทั้งหมด (+1 ถึง +9 จาก UpgradeProb):'));
+        const pw = el('div', 'db-table-wrap');
+        const pt = el('table', 'db-table');
+        const ph = el('thead');
+        const phr = el('tr');
+        ['ระดับ', 'สำเร็จ', 'คงเดิม', 'สูญหาย', 'ค่าใช้จ่าย'].forEach((h, i) => phr.appendChild(el('th', i > 0 ? 'db-num' : '', h)));
+        ph.appendChild(phr);
+        const pb = el('tbody');
+        upg.probs.forEach((pr) => {
+          const tr = el('tr');
+          const tdS = el('td', 'db-num'); tdS.appendChild(el('span', 'db-badge db-badge-prob', `${Number(pr.successPct).toFixed(2)}%`));
+          const tdM = el('td', 'db-num'); tdM.appendChild(el('span', 'db-badge db-badge-same', `${Number(pr.samePct).toFixed(2)}%`));
+          const tdL = el('td', 'db-num'); tdL.appendChild(el('span', 'db-badge db-badge-lost', `${Number(pr.lostPct).toFixed(2)}%`));
+          tr.append(el('td', '', `+${pr.targetLevel}`), tdS, tdM, tdL, el('td', 'db-num', fmt(pr.cost)));
+          pb.appendChild(tr);
+        });
+        pt.append(ph, pb);
+        pw.appendChild(pt);
+        upgCard.appendChild(pw);
+      }
+
+      view.appendChild(upgCard);
+    }
+
     // Dropped By
     const drCard = el('div', 'db-card');
     drCard.appendChild(el('h2', '', 'ดรอปจากมอนสเตอร์ (Dropped By)'));
@@ -782,9 +898,14 @@
       tbody.replaceChildren();
       d.players.forEach((p) => {
         const tr = el('tr');
+        const tdName = el('td');
+        tdName.appendChild(document.createTextNode(p.charName || '-'));
+        if (p.isVip) {
+          tdName.appendChild(el('span', 'db-badge db-badge-vip', '[VIP]'));
+        }
         const tdSt = el('td');
         tdSt.appendChild(el('span', p.online ? 'db-badge db-badge-online' : 'db-badge db-badge-off', p.online ? 'ออนไลน์' : 'ออฟไลน์'));
-        tr.append(el('td', '', `#${p.rank}`), el('td', '', p.charName), el('td', 'db-num', fmt(p.level)), el('td', '', p.className), el('td', 'db-num', fmt(p.fame)), tdSt);
+        tr.append(el('td', '', `#${p.rank}`), tdName, el('td', 'db-num', fmt(p.level)), el('td', '', p.className), el('td', 'db-num', fmt(p.fame)), tdSt);
         tbody.appendChild(tr);
       });
       if (!d.players.length) {
@@ -855,6 +976,71 @@
     view.appendChild(kCard);
   }
 
+  async function renderServerInfo(view) {
+    setActiveNav('info');
+    const d = await api('/api/database/info');
+    view.replaceChildren();
+    view.appendChild(buildHeading(`${d.serverName || 'N-Station • N-age 9.0'} (${d.version || 'v3.0.0'})`, [
+      { label: 'Wiki', href: '/database' },
+      { label: 'ข้อมูลเซิร์ฟเวอร์ & Patch Notes' }
+    ]));
+
+    const infoCard = el('div', 'db-card');
+    infoCard.appendChild(el('h2', '', 'รายละเอียดเซิร์ฟเวอร์ & อัตราพอยต์'));
+    const sg = el('div', 'db-stats-grid');
+    const mb = ((Number(d.patch?.totalBytes || 0)) / (1024 * 1024)).toFixed(2);
+    [
+      ['เวอร์ชัน', d.version || 'v3.0.0'],
+      ['เรทเติมเงิน', `1 ฿ = ${fmt(d.pointsPerBaht)} Pt`],
+      ['แต้มออนไลน์', `+${fmt(d.onlinePointsPerPulse)} OP / ${fmt(d.onlinePulseMinutes)} นาที`],
+      ['เช็คอินรายวัน', `+${fmt(d.dailyCheckinOnlinePoints)} OP`],
+      ['แพตช์ล่าสุด', d.patch?.patchVersion || '0'],
+      ['ไฟล์แพตช์', `${fmt(d.patch?.fileCount || 0)} ไฟล์ (${mb} MB)`]
+    ].forEach(([l, v]) => {
+      const t = el('div', 'db-stat-tile');
+      t.append(el('span', '', l), el('strong', '', v));
+      sg.appendChild(t);
+    });
+    infoCard.appendChild(sg);
+
+    const links = el('div', 'db-toolbar');
+    const regA = el('a', 'db-btn', 'สมัครไอดีเกม');
+    regA.href = '/';
+    const memA = el('a', 'db-btn-sec', 'เข้าหน้าสมาชิก / เว็บมอลล์');
+    memA.href = '/member';
+    const manA = el('a', 'db-btn-sec', 'ดาวน์โหลด Manifest แพตช์');
+    manA.href = '/patch/manifest.json';
+    manA.target = '_blank';
+    manA.rel = 'noopener noreferrer';
+    links.append(regA, memA, manA);
+    if (d.discordUrl && /^https:\/\//i.test(d.discordUrl)) {
+      const discA = el('a', 'db-discord-btn', 'เข้าร่วม Discord');
+      discA.href = d.discordUrl;
+      discA.target = '_blank';
+      discA.rel = 'noopener noreferrer';
+      links.appendChild(discA);
+    }
+    infoCard.appendChild(el('div', 'db-upg-note', 'อัปเดตตัวเกมอัตโนมัติผ่าน Nage9-Launcher.exe (ตรวจสอบ SHA-256 และ TLS Cert Pinning ทุกไฟล์)'));
+    infoCard.appendChild(links);
+    view.appendChild(infoCard);
+
+    const logCard = el('div', 'db-card');
+    logCard.appendChild(el('h2', '', 'ประวัติการอัปเดต (Patch Notes Changelog)'));
+    const list = el('div', 'db-changelog-list');
+    (d.changelog || []).forEach((c) => {
+      const item = el('div', 'db-changelog-card');
+      const hd = el('div', 'db-changelog-head');
+      hd.appendChild(el('h3', '', `${c.version} — ${c.title}`));
+      hd.appendChild(el('span', 'db-badge db-badge-prob', c.date || ''));
+      const ul = el('ul', 'db-changelog-ul');
+      (c.items || []).forEach((line) => ul.appendChild(el('li', '', line)));
+      item.append(hd, ul);
+      list.appendChild(item);
+    });
+    logCard.appendChild(list);
+    view.appendChild(logCard);
+  }
+
   async function route() {
     clearBossTimer();
     const view = $('#db-view');
@@ -863,6 +1049,7 @@
     try {
       let m;
       if (p === '/database') await renderHome(view);
+      else if (p === '/database/info') await renderServerInfo(view);
       else if (p === '/database/map') await renderMapList(view);
       else if ((m = p.match(/^\/database\/map\/info\/(\d+)$/))) await renderMapInfo(view, Number(m[1]));
       else if (p === '/database/monster') await renderMonsterList(view);

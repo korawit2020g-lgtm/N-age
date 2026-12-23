@@ -165,9 +165,9 @@ internal sealed class MainForm : Form
 
         int btnX = 520;
         int btnW = 214;
-        int btnH = 38;
-        int gap = 8;
-        int curY = 120;
+        int btnH = 34;
+        int gap = 6;
+        int curY = 118;
 
         var btnOfflineShop = CreateClassicButton("เปิดร้านค้าออฟไลน์  (ฝากร้านปิดจอ)", new Point(btnX, curY), new Size(btnW, btnH), ButtonTheme.SteelCyan);
         btnOfflineShop.Name = "btnOfflineShop";
@@ -195,20 +195,26 @@ internal sealed class MainForm : Form
         if (!string.IsNullOrWhiteSpace(_config.PatchManifestUrl))
         {
             var halfW = (btnW - 6) / 2;
-            _btnPatch = CreateClassicButton("อัปเดตแพตช์", new Point(btnX, curY), new Size(halfW, 34), ButtonTheme.SteelDark);
+            _btnPatch = CreateClassicButton("อัปเดตแพตช์", new Point(btnX, curY), new Size(halfW, 32), ButtonTheme.SteelDark);
             _btnPatch.Click += async (_, _) => await RunPatchUpdateAsync();
             Controls.Add(_btnPatch);
 
-            var btnGuide = CreateClassicButton("คู่มือเข้าเล่น", new Point(btnX + halfW + 6, curY), new Size(btnW - halfW - 6, 34), ButtonTheme.SteelDark);
+            var btnGuide = CreateClassicButton("คู่มือเข้าเล่น", new Point(btnX + halfW + 6, curY), new Size(btnW - halfW - 6, 32), ButtonTheme.SteelDark);
             btnGuide.Click += (_, _) => OpenGuideFile();
             Controls.Add(btnGuide);
         }
         else
         {
-            var btnGuide = CreateClassicButton("คู่มือ & วิธีเข้าเล่น", new Point(btnX, curY), new Size(btnW, 34), ButtonTheme.SteelDark);
+            var btnGuide = CreateClassicButton("คู่มือ & วิธีเข้าเล่น", new Point(btnX, curY), new Size(btnW, 32), ButtonTheme.SteelDark);
             btnGuide.Click += (_, _) => OpenGuideFile();
             Controls.Add(btnGuide);
         }
+        curY += 32 + gap;
+
+        var btnSettings = CreateClassicButton("ตั้งค่าเกม", new Point(btnX, curY), new Size(btnW, 34), ButtonTheme.SteelDark);
+        btnSettings.Name = "btnSettings";
+        btnSettings.Click += (_, _) => OpenSettingsDialog();
+        Controls.Add(btnSettings);
 
         // Classic 2004 MMO Glossy Amber-Gold GAME START Hero Button (tight balanced alignment with left column)
         _btnPlayNormal = new NageBevelButton
@@ -414,7 +420,7 @@ internal sealed class MainForm : Form
         g.DrawString("N-Station • โซน 1", fVal, bBright, 68, 26);
 
         g.DrawString("เวอร์ชัน:", fKey, bMuted, 10, 43);
-        g.DrawString("N-Age 9.0 ภาษาไทย", fVal, bCyan, 68, 43);
+        g.DrawString("N-Age 9.0 v3.0.0", fVal, bCyan, 68, 43);
     }
 
     private static void PaintTechInsetFrame(Graphics g, Rectangle r, string headerTitle)
@@ -546,16 +552,27 @@ internal sealed class MainForm : Form
         if (_isPatching) return;
         try
         {
+            var gameArgs = GameSettingsIni.ResolveNormalGameArgs(_baseDir);
             using var locks = ClientIntegrity.OpenAndVerifyNormalGameForLaunch(
                 _baseDir,
                 _config,
                 _verifiedManifestHashes,
                 _lastPatchFailed);
-            StartProcessSafe(locks.GameExePath, _config.NormalGameArgs, "เปิดเกมโหมดปกติแล้ว (สามารถกด GAME START เปิดจอที่ 2 เพิ่มได้)");
+            StartProcessSafe(locks.GameExePath, gameArgs, "เปิดเกมโหมดปกติแล้ว (สามารถกด GAME START เปิดจอที่ 2 เพิ่มได้)");
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             ShowError(ex.Message);
+        }
+    }
+
+    private void OpenSettingsDialog()
+    {
+        using var dlg = new SettingsForm(_baseDir);
+        if (dlg.ShowDialog(this) == DialogResult.OK)
+        {
+            _lblFooterStatus.ForeColor = TextCyan;
+            _lblFooterStatus.Text = "บันทึกการตั้งค่าเกมลงใน nage.ini เรียบร้อยแล้ว";
         }
     }
 

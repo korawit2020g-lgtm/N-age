@@ -410,3 +410,207 @@ BEGIN
  INSERT dbo.BossSchedules(BossName,MapName,SpawnTimesCsv,Note,Enabled,SortOrder)
  VALUES(N'บอสไทม์วอลล์ (Twall Boss)',N'Twall Boss',N'12:00,20:00,23:00',N'บอสใหญ่ประจำวัน รางวัลพิเศษ',1,40);
 END;
+
+-- =====================================================================
+-- v3.0.0 Economy, Craft, Mission, VIP, Office & Item Recovery Pack
+-- (SQL Server 2014 SP3 compatible; WebSchemaInfo.Version remains 3)
+-- =====================================================================
+
+-- 1. EventPoints (EP), VIP perks & online minutes tracking on PlayerWallets
+IF COL_LENGTH('dbo.PlayerWallets','EventPoints') IS NULL
+ ALTER TABLE dbo.PlayerWallets ADD EventPoints int NOT NULL CONSTRAINT DF_PlayerWallets_EventPoints DEFAULT(0) CHECK(EventPoints>=0);
+IF COL_LENGTH('dbo.PlayerWallets','VipTier') IS NULL
+ ALTER TABLE dbo.PlayerWallets ADD VipTier tinyint NOT NULL CONSTRAINT DF_PlayerWallets_VipTier DEFAULT(0);
+IF COL_LENGTH('dbo.PlayerWallets','VipExpiresUtc') IS NULL
+ ALTER TABLE dbo.PlayerWallets ADD VipExpiresUtc datetime NULL;
+IF COL_LENGTH('dbo.PlayerWallets','VipPackageId') IS NULL
+ ALTER TABLE dbo.PlayerWallets ADD VipPackageId int NULL;
+IF COL_LENGTH('dbo.PlayerWallets','VipDiscountPct') IS NULL
+ ALTER TABLE dbo.PlayerWallets ADD VipDiscountPct int NOT NULL CONSTRAINT DF_PlayerWallets_VipDiscountPct DEFAULT(0) CHECK(VipDiscountPct BETWEEN 0 AND 80);
+IF COL_LENGTH('dbo.PlayerWallets','VipOnlineMultiplier') IS NULL
+ ALTER TABLE dbo.PlayerWallets ADD VipOnlineMultiplier int NOT NULL CONSTRAINT DF_PlayerWallets_VipOnlineMultiplier DEFAULT(1) CHECK(VipOnlineMultiplier BETWEEN 1 AND 10);
+IF COL_LENGTH('dbo.PlayerWallets','VipCheckinBonusOp') IS NULL
+ ALTER TABLE dbo.PlayerWallets ADD VipCheckinBonusOp int NOT NULL CONSTRAINT DF_PlayerWallets_VipCheckinBonusOp DEFAULT(0) CHECK(VipCheckinBonusOp>=0);
+IF COL_LENGTH('dbo.PlayerWallets','VipCheckinBonusEp') IS NULL
+ ALTER TABLE dbo.PlayerWallets ADD VipCheckinBonusEp int NOT NULL CONSTRAINT DF_PlayerWallets_VipCheckinBonusEp DEFAULT(0) CHECK(VipCheckinBonusEp>=0);
+IF COL_LENGTH('dbo.PlayerWallets','DailyOnlineMinutes') IS NULL
+ ALTER TABLE dbo.PlayerWallets ADD DailyOnlineMinutes int NOT NULL CONSTRAINT DF_PlayerWallets_DailyOnlineMinutes DEFAULT(0);
+IF COL_LENGTH('dbo.PlayerWallets','DailyOnlineDate') IS NULL
+ ALTER TABLE dbo.PlayerWallets ADD DailyOnlineDate date NULL;
+IF COL_LENGTH('dbo.PlayerWallets','WeeklyOnlineMinutes') IS NULL
+ ALTER TABLE dbo.PlayerWallets ADD WeeklyOnlineMinutes int NOT NULL CONSTRAINT DF_PlayerWallets_WeeklyOnlineMinutes DEFAULT(0);
+IF COL_LENGTH('dbo.PlayerWallets','WeeklyOnlineKey') IS NULL
+ ALTER TABLE dbo.PlayerWallets ADD WeeklyOnlineKey varchar(16) NOT NULL CONSTRAINT DF_PlayerWallets_WeeklyOnlineKey DEFAULT('');
+
+-- 2. Extend MallItems.CurrencyType to allow ('points','online','event') & RedeemCodes.BonusEventPoints
+IF COL_LENGTH('dbo.RedeemCodes','BonusEventPoints') IS NULL
+ ALTER TABLE dbo.RedeemCodes ADD BonusEventPoints int NOT NULL CONSTRAINT DF_RedeemCodes_BonusEventPoints DEFAULT(0) CHECK(BonusEventPoints>=0);
+
+DECLARE @curChk sysname;
+SELECT TOP 1 @curChk = cc.name
+FROM sys.check_constraints cc
+JOIN sys.columns col ON col.object_id = cc.parent_object_id AND col.column_id = cc.parent_column_id
+WHERE cc.parent_object_id = OBJECT_ID(N'dbo.MallItems') AND col.name = 'CurrencyType' AND cc.name <> N'CK_MallItems_CurrencyType';
+IF @curChk IS NOT NULL
+ EXEC(N'ALTER TABLE dbo.MallItems DROP CONSTRAINT [' + @curChk + N']');
+IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID(N'dbo.MallItems') AND name = N'CK_MallItems_CurrencyType')
+ ALTER TABLE dbo.MallItems ADD CONSTRAINT CK_MallItems_CurrencyType CHECK(CurrencyType IN('points','online','event'));
+
+-- 3. Craft System (CraftRecipes & CraftLogs)
+IF OBJECT_ID('dbo.CraftRecipes','U') IS NULL
+BEGIN
+ CREATE TABLE dbo.CraftRecipes(
+  RecipeId int IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  Category varchar(24) NOT NULL CHECK(Category IN('weapon','costume','vehicle','rare','etc')),
+  Title nvarchar(100) NOT NULL,
+  Description nvarchar(300) NOT NULL DEFAULT(N''),
+  ResultItemId int NOT NULL,
+  ResultCount int NOT NULL DEFAULT(1) CHECK(ResultCount BETWEEN 1 AND 255),
+  MaterialsJson nvarchar(max) NOT NULL,
+  CostPoints int NOT NULL DEFAULT(0) CHECK(CostPoints>=0),
+  CostOnlinePoints int NOT NULL DEFAULT(0) CHECK(CostOnlinePoints>=0),
+  CostEventPoints int NOT NULL DEFAULT(0) CHECK(CostEventPoints>=0),
+  SuccessRatePct int NOT NULL DEFAULT(100) CHECK(SuccessRatePct BETWEEN 1 AND 100),
+  KeepMaterialsOnFail bit NOT NULL DEFAULT(0),
+  Enabled bit NOT NULL DEFAULT(1),
+  SortOrder int NOT NULL DEFAULT(0),
+  CreatedUtc datetime NOT NULL DEFAULT(GETUTCDATE())
+ );
+END;
+
+IF OBJECT_ID('dbo.CraftLogs','U') IS NULL
+BEGIN
+ CREATE TABLE dbo.CraftLogs(
+  LogId bigint IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  MemberPropId int NOT NULL,
+  LoginId varchar(16) NOT NULL,
+  CharPropId int NOT NULL,
+  CharName nvarchar(32) NOT NULL,
+  RecipeId int NOT NULL,
+  Title nvarchar(100) NOT NULL,
+  CostPoints int NOT NULL,
+  CostOnlinePoints int NOT NULL,
+  CostEventPoints int NOT NULL,
+  SuccessRatePct int NOT NULL,
+  Succeeded bit NOT NULL,
+  KeptMaterials bit NOT NULL,
+  DeliveryMode varchar(24) NOT NULL,
+  CreatedUtc datetime NOT NULL DEFAULT(GETUTCDATE())
+ );
+ CREATE INDEX IX_CraftLogs_Member ON dbo.CraftLogs(MemberPropId,LogId DESC);
+END;
+
+IF NOT EXISTS(SELECT 1 FROM dbo.CraftRecipes)
+BEGIN
+ INSERT dbo.CraftRecipes(Category,Title,Description,ResultItemId,ResultCount,MaterialsJson,CostPoints,CostOnlinePoints,CostEventPoints,SuccessRatePct,KeepMaterialsOnFail,Enabled,SortOrder)
+ VALUES('weapon',N'คราฟต์การ์ดคูณ EXP x2 (พิเศษ)',N'ใช้ถุงโชคดี 2 ชิ้น + แต้มออนไลน์เพื่อหลอมเป็นการ์ดคูณ EXP x2',43520,1,N'[{"itemId":43501,"count":2,"label":"ถุงโชคดี"}]',0,20,0,100,1,1,10);
+ INSERT dbo.CraftRecipes(Category,Title,Description,ResultItemId,ResultCount,MaterialsJson,CostPoints,CostOnlinePoints,CostEventPoints,SuccessRatePct,KeepMaterialsOnFail,Enabled,SortOrder)
+ VALUES('costume',N'คราฟต์ชุดนาวิกโยธิน (เสื้อ)',N'ใช้อัญมณีทองคำ 1 ชิ้น + EP เพื่อสร้างเสื้อนาวิกโยธิน',33008,1,N'[{"itemId":45516,"count":1,"label":"อัญมณีทองคำ"}]',0,0,20,85,1,1,20);
+ INSERT dbo.CraftRecipes(Category,Title,Description,ResultItemId,ResultCount,MaterialsJson,CostPoints,CostOnlinePoints,CostEventPoints,SuccessRatePct,KeepMaterialsOnFail,Enabled,SortOrder)
+ VALUES('vehicle',N'คราฟต์มอเตอร์ไซค์ฮาร์เลย์ 1500cc',N'ใช้อัญมณีทองคำ 2 ชิ้น + EP เพื่อประกอบฮาร์เลย์ 1500cc',41003,1,N'[{"itemId":45516,"count":2,"label":"อัญมณีทองคำ"}]',0,50,30,75,1,1,30);
+ INSERT dbo.CraftRecipes(Category,Title,Description,ResultItemId,ResultCount,MaterialsJson,CostPoints,CostOnlinePoints,CostEventPoints,SuccessRatePct,KeepMaterialsOnFail,Enabled,SortOrder)
+ VALUES('rare',N'หลอมอัญมณีทองคำ (Gold Gem)',N'ใช้ถุงโชคดี 3 ชิ้น + แต้ม EP หลอมเป็นอัญมณีทองคำ',45516,1,N'[{"itemId":43501,"count":3,"label":"ถุงโชคดี"}]',0,30,10,80,0,1,40);
+ INSERT dbo.CraftRecipes(Category,Title,Description,ResultItemId,ResultCount,MaterialsJson,CostPoints,CostOnlinePoints,CostEventPoints,SuccessRatePct,KeepMaterialsOnFail,Enabled,SortOrder)
+ VALUES('etc',N'คราฟต์โทรโข่งประกาศ x2',N'ใช้การ์ดเปลี่ยนทรงผม 1 ใบ แลกเป็นโทรโข่ง 2 ชิ้น',43525,2,N'[{"itemId":43521,"count":1,"label":"การ์ดเปลี่ยนทรงผม"}]',0,10,0,100,1,1,50);
+END;
+
+-- 4. Daily & Weekly Missions (Missions & MissionClaims)
+IF OBJECT_ID('dbo.Missions','U') IS NULL
+BEGIN
+ CREATE TABLE dbo.Missions(
+  MissionId int IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  PeriodType varchar(16) NOT NULL CHECK(PeriodType IN('daily','weekly')),
+  MissionType varchar(24) NOT NULL CHECK(MissionType IN('online_minutes','checkin_streak','boss_kill')),
+  TargetNpcPropId int NULL,
+  TargetValue int NOT NULL CHECK(TargetValue>0),
+  Title nvarchar(100) NOT NULL,
+  Description nvarchar(300) NOT NULL DEFAULT(N''),
+  RewardPoints int NOT NULL DEFAULT(0) CHECK(RewardPoints>=0),
+  RewardOnlinePoints int NOT NULL DEFAULT(0) CHECK(RewardOnlinePoints>=0),
+  RewardEventPoints int NOT NULL DEFAULT(0) CHECK(RewardEventPoints>=0),
+  ItemsJson nvarchar(max) NOT NULL DEFAULT(N'[]'),
+  Enabled bit NOT NULL DEFAULT(1),
+  SortOrder int NOT NULL DEFAULT(0),
+  CreatedUtc datetime NOT NULL DEFAULT(GETUTCDATE())
+ );
+END;
+
+IF OBJECT_ID('dbo.MissionClaims','U') IS NULL
+BEGIN
+ CREATE TABLE dbo.MissionClaims(
+  ClaimId bigint IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  MemberPropId int NOT NULL,
+  LoginId varchar(16) NOT NULL,
+  MissionId int NOT NULL,
+  PeriodKey varchar(16) NOT NULL,
+  RewardPoints int NOT NULL,
+  RewardOnlinePoints int NOT NULL,
+  RewardEventPoints int NOT NULL,
+  InboxId bigint NULL,
+  ClaimedUtc datetime NOT NULL DEFAULT(GETUTCDATE()),
+  CONSTRAINT UQ_MissionClaims_Member_Mission_Period UNIQUE(MemberPropId,MissionId,PeriodKey)
+ );
+END;
+
+IF NOT EXISTS(SELECT 1 FROM dbo.Missions)
+BEGIN
+ INSERT dbo.Missions(PeriodType,MissionType,TargetNpcPropId,TargetValue,Title,Description,RewardPoints,RewardOnlinePoints,RewardEventPoints,ItemsJson,Enabled,SortOrder)
+ VALUES('daily','online_minutes',NULL,60,N'ภารกิจรายวัน: ออนไลน์ครบ 60 นาที',N'สะสมเวลาออนไลน์ในเกมครบ 60 นาทีภายในวันนี้ รับแต้มกิจกรรม EP และถุงโชคดี',0,20,10,N'[{"itemId":43501,"count":1,"label":"ถุงโชคดี"}]',1,10);
+ INSERT dbo.Missions(PeriodType,MissionType,TargetNpcPropId,TargetValue,Title,Description,RewardPoints,RewardOnlinePoints,RewardEventPoints,ItemsJson,Enabled,SortOrder)
+ VALUES('daily','boss_kill',NULL,1,N'ภารกิจรายวัน: ล่าบอสประจำวัน 1 ตัว',N'สังหารบอสที่บันทึกใน BossKill อย่างน้อย 1 ตัวภายในวันนี้',0,30,15,N'[]',1,20);
+ INSERT dbo.Missions(PeriodType,MissionType,TargetNpcPropId,TargetValue,Title,Description,RewardPoints,RewardOnlinePoints,RewardEventPoints,ItemsJson,Enabled,SortOrder)
+ VALUES('weekly','checkin_streak',NULL,5,N'ภารกิจรายสัปดาห์: เช็คอินต่อเนื่อง 5 วัน',N'เช็คอินรายวันต่อเนื่องครบ 5 วัน รับแต้ม EP และการ์ดคูณ EXP x2',0,50,30,N'[{"itemId":43520,"count":1,"label":"การ์ดคูณ EXP x2"}]',1,30);
+ INSERT dbo.Missions(PeriodType,MissionType,TargetNpcPropId,TargetValue,Title,Description,RewardPoints,RewardOnlinePoints,RewardEventPoints,ItemsJson,Enabled,SortOrder)
+ VALUES('weekly','online_minutes',NULL,300,N'ภารกิจรายสัปดาห์: ออนไลน์ครบ 300 นาที',N'สะสมเวลาออนไลน์ในสัปดาห์นี้ครบ 300 นาที รับอัญมณีทองคำและ EP',0,80,40,N'[{"itemId":45516,"count":1,"label":"อัญมณีทองคำ"}]',1,40);
+END;
+
+-- 5. VIP Membership Packages (7-day & 30-day)
+IF OBJECT_ID('dbo.VipPackages','U') IS NULL
+BEGIN
+ CREATE TABLE dbo.VipPackages(
+  PackageId int IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  Title nvarchar(100) NOT NULL,
+  Description nvarchar(300) NOT NULL DEFAULT(N''),
+  DurationDays int NOT NULL CHECK(DurationDays BETWEEN 1 AND 365),
+  PricePoints int NOT NULL CHECK(PricePoints>0),
+  MallDiscountPct int NOT NULL DEFAULT(10) CHECK(MallDiscountPct BETWEEN 0 AND 80),
+  OnlineMultiplier int NOT NULL DEFAULT(2) CHECK(OnlineMultiplier BETWEEN 1 AND 10),
+  CheckinBonusOp int NOT NULL DEFAULT(20) CHECK(CheckinBonusOp>=0),
+  CheckinBonusEp int NOT NULL DEFAULT(5) CHECK(CheckinBonusEp>=0),
+  Enabled bit NOT NULL DEFAULT(1),
+  SortOrder int NOT NULL DEFAULT(0)
+ );
+END;
+
+IF NOT EXISTS(SELECT 1 FROM dbo.VipPackages)
+BEGIN
+ INSERT dbo.VipPackages(Title,Description,DurationDays,PricePoints,MallDiscountPct,OnlineMultiplier,CheckinBonusOp,CheckinBonusEp,Enabled,SortOrder)
+ VALUES(N'VIP 7 วัน (Silver Pass)',N'รับแต้มออนไลน์ x2 • เช็คอินโบนัส +20 OP / +5 EP • ส่วนลดเว็บมอลล์ 10% • ป้าย [VIP] บน Ranking',7,500,10,2,20,5,1,10);
+ INSERT dbo.VipPackages(Title,Description,DurationDays,PricePoints,MallDiscountPct,OnlineMultiplier,CheckinBonusOp,CheckinBonusEp,Enabled,SortOrder)
+ VALUES(N'VIP 30 วัน (Gold Pass)',N'รับแต้มออนไลน์ x2 • เช็คอินโบนัส +40 OP / +10 EP • ส่วนลดเว็บมอลล์ 15% • ป้าย [VIP] บน Ranking',30,1500,15,2,40,10,1,20);
+END;
+
+-- 6. Item Recovery Requests (RECOVER ITEM)
+IF OBJECT_ID('dbo.RecoveryRequests','U') IS NULL
+BEGIN
+ CREATE TABLE dbo.RecoveryRequests(
+  RequestId bigint IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  MemberPropId int NOT NULL,
+  LoginId varchar(16) NOT NULL,
+  CharPropId int NOT NULL,
+  CharName nvarchar(32) NOT NULL,
+  BackupId varchar(32) NULL,
+  ItemId int NOT NULL,
+  ItemCount int NOT NULL DEFAULT(1) CHECK(ItemCount BETWEEN 1 AND 255),
+  ItemName nvarchar(64) NOT NULL,
+  Reason nvarchar(250) NOT NULL,
+  Status varchar(20) NOT NULL DEFAULT('pending') CHECK(Status IN('pending','approved','rejected')),
+  AdminNote nvarchar(250) NULL,
+  ReviewedBy varchar(32) NULL,
+  ReviewedUtc datetime NULL,
+  InboxId bigint NULL,
+  CreatedUtc datetime NOT NULL DEFAULT(GETUTCDATE())
+ );
+ CREATE INDEX IX_RecoveryRequests_Status ON dbo.RecoveryRequests(Status,RequestId DESC);
+ CREATE INDEX IX_RecoveryRequests_Member ON dbo.RecoveryRequests(MemberPropId,RequestId DESC);
+END;

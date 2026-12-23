@@ -2,6 +2,7 @@
   let csrf = '';
   let dash = null;
   let activeCat = 'all';
+  let activeCraftCat = 'all';
   let tmwActiveIdPay = '';
   let tmwRemainSec = 0;
   let tmwTimerHandle = null;
@@ -93,11 +94,16 @@
   function renderMall() {
     const grid = $('#mall-grid');
     grid.replaceChildren();
-    const list = (dash.mall || []).filter((m) => activeCat === 'all' || m.Category === activeCat);
+    const list = (dash.mall || []).filter((m) => {
+      if (activeCat === 'all') return true;
+      if (activeCat === 'event_shop') return String(m.CurrencyType || 'points').toLowerCase() === 'event';
+      return m.Category === activeCat;
+    });
     if (!list.length) {
       grid.appendChild(el('div', 'm-card m-muted', 'ยังไม่มีสินค้าในหมวดนี้'));
       return;
     }
+    const vipDisc = dash.vip?.isVip ? Number(dash.vip.vipDiscountPct || 0) : 0;
     list.forEach((m) => {
       const card = el('div', 'm-item-card');
       const top = el('div');
@@ -111,17 +117,31 @@
       card.appendChild(top);
 
       const foot = el('div', 'm-item-foot');
-      const isOnlineCur = String(m.CurrencyType || 'points').toLowerCase() === 'online';
-      foot.appendChild(el('div', isOnlineCur ? 'm-price m-accent-teal' : 'm-price', `${fmt(m.PricePoints)} ${isOnlineCur ? 'OP' : 'พอยต์'}`));
+      const curType = String(m.CurrencyType || 'points').toLowerCase();
+      const isOnlineCur = curType === 'online';
+      const isEventCur = curType === 'event';
+      const origPrice = Number(m.PricePoints || 0);
+      const effPrice = (!isOnlineCur && !isEventCur && vipDisc > 0)
+        ? Math.max(1, Math.floor(origPrice * (100 - vipDisc) / 100))
+        : origPrice;
+      const curLabel = isOnlineCur ? 'OP' : isEventCur ? 'EP' : 'พอยต์';
+      const priceBox = el('div', isOnlineCur ? 'm-price m-accent-teal' : isEventCur ? 'm-price m-accent-gold' : 'm-price');
+      if (effPrice < origPrice) {
+        priceBox.appendChild(el('span', 'm-strike', fmt(origPrice)));
+        priceBox.appendChild(document.createTextNode(`${fmt(effPrice)} ${curLabel} (VIP -${vipDisc}%)`));
+      } else {
+        priceBox.textContent = `${fmt(effPrice)} ${curLabel}`;
+      }
+      foot.appendChild(priceBox);
       const actions = el('div', 'm-item-actions');
       const btn = el('button', isOnlineCur ? 'm-btn-teal' : 'm-btn-primary', 'ซื้อเลย');
       btn.type = 'button';
-      const curBal = isOnlineCur ? Number(dash.wallet.OnlinePoints || 0) : Number(dash.wallet.PointsBalance || 0);
-      if (curBal < Number(m.PricePoints)) {
-        btn.title = isOnlineCur ? 'แต้มออนไลน์ไม่พอ' : 'พอยต์ไม่พอ กรุณาเติมเงินก่อน';
+      const curBal = isOnlineCur ? Number(dash.wallet.OnlinePoints || 0) : isEventCur ? Number(dash.wallet.EventPoints || 0) : Number(dash.wallet.PointsBalance || 0);
+      if (curBal < effPrice) {
+        btn.title = isOnlineCur ? 'แต้มออนไลน์ไม่พอ' : isEventCur ? 'แต้ม EP ไม่พอ' : 'พอยต์ไม่พอ กรุณาเติมเงินก่อน';
       }
       btn.addEventListener('click', async () => {
-        if (!confirm(`ยืนยันซื้อ "${m.Title}" ราคา ${fmt(m.PricePoints)} ${isOnlineCur ? 'แต้มออนไลน์ (OP)' : 'พอยต์'}?`)) return;
+        if (!confirm(`ยืนยันซื้อ "${m.Title}" ราคา ${fmt(effPrice)} ${curLabel}?`)) return;
         btn.disabled = true;
         try {
           const res = await api(`/api/member/mall/${m.MallId}/buy`, { method: 'POST', json: { quantity: 1 } });
@@ -136,7 +156,7 @@
       const giftBtn = el('button', 'm-btn-secondary', 'ส่งของขวัญ');
       giftBtn.type = 'button';
       giftBtn.addEventListener('click', async () => {
-        const friend = prompt(`ระบุชื่อตัวละครเพื่อนที่จะส่ง "${m.Title}" ให้ (${fmt(m.PricePoints)} ${isOnlineCur ? 'OP' : 'พอยต์'}):`, '');
+        const friend = prompt(`ระบุชื่อตัวละครเพื่อนที่จะส่ง "${m.Title}" ให้ (${fmt(effPrice)} ${curLabel}):`, '');
         if (!friend || !friend.trim()) return;
         giftBtn.disabled = true;
         try {
@@ -385,6 +405,296 @@
     });
   }
 
+  function populateCharSelect(sel, chars) {
+    if (!sel) return;
+    const prev = sel.value;
+    sel.replaceChildren();
+    if (!chars.length) {
+      sel.appendChild(el('option', '', 'ยังไม่มีตัวละคร'));
+    } else {
+      chars.forEach((c) => {
+        const opt = el('option', '', `${c.charName} (Lv.${c.Lv})`);
+        opt.value = c.charPropID;
+        sel.appendChild(opt);
+      });
+      if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
+    }
+  }
+
+  function renderCraft() {
+    const chars = dash.characters || [];
+    const sel = $('#craft-char-select');
+    populateCharSelect(sel, chars);
+
+    const grid = $('#craft-grid');
+    if (grid) {
+      grid.replaceChildren();
+      const list = (dash.craftRecipes || []).filter((r) => activeCraftCat === 'all' || r.category === activeCraftCat);
+      if (!list.length) {
+        grid.appendChild(el('div', 'm-card m-muted', 'ยังไม่มีสูตรคราฟต์ในหมวดนี้'));
+      } else {
+        list.forEach((r) => {
+          const card = el('div', 'm-item-card');
+          const top = el('div');
+          const head = el('div', 'm-item-head');
+          head.appendChild(el('h3', '', r.title));
+          head.appendChild(el('span', 'm-tag', `${r.successRatePct}%${r.keepMaterialsOnFail ? ' • ไม่หาย' : ''}`));
+          top.appendChild(head);
+          top.appendChild(renderIconStrip([{ itemId: r.resultItemId, count: r.resultCount, label: r.resultItemName }]));
+          top.appendChild(el('p', 'm-muted', r.description || ''));
+          top.appendChild(el('small', 'm-muted', 'วัตถุดิบที่ต้องใช้:'));
+          top.appendChild(renderBundleList(r.materials || []));
+          card.appendChild(top);
+
+          const foot = el('div', 'm-item-foot');
+          const fees = [
+            r.costPoints > 0 ? `${fmt(r.costPoints)} Pt` : '',
+            r.costOnlinePoints > 0 ? `${fmt(r.costOnlinePoints)} OP` : '',
+            r.costEventPoints > 0 ? `${fmt(r.costEventPoints)} EP` : ''
+          ].filter(Boolean).join(' + ') || 'ฟรีค่าธรรมเนียม';
+          foot.appendChild(el('div', 'm-price', fees));
+          const btn = el('button', 'm-btn-primary', 'คราฟต์เลย');
+          btn.type = 'button';
+          btn.disabled = !chars.length;
+          btn.addEventListener('click', async () => {
+            const cid = Number(sel?.value || 0);
+            if (!cid) return;
+            const useWh = !!$('#craft-use-wh')?.checked;
+            if (!confirm(`ยืนยันคราฟต์ "${r.title}" (โอกาสสำเร็จ ${r.successRatePct}%)?`)) return;
+            btn.disabled = true;
+            try {
+              const res = await api('/api/member/craft', {
+                method: 'POST',
+                json: { recipeId: r.recipeId, charPropId: cid, useWarehouseMaterials: useWh }
+              });
+              toast(res.message, !res.succeeded);
+              await loadDashboard();
+            } catch (e) {
+              toast(e.message, true);
+            } finally {
+              btn.disabled = false;
+            }
+          });
+          foot.appendChild(btn);
+          card.appendChild(foot);
+          grid.appendChild(card);
+        });
+      }
+    }
+
+    const cb = $('#craft-logs-table tbody');
+    if (cb) {
+      cb.replaceChildren();
+      (dash.craftLogs || []).forEach((l) => {
+        const tr = el('tr');
+        tr.appendChild(el('td', '', l.Title));
+        tr.appendChild(el('td', '', l.CharName));
+        const tdRes = el('td');
+        tdRes.appendChild(el('span', l.Succeeded ? 'm-pill ok' : 'm-pill warn', l.Succeeded ? 'สำเร็จ' : (l.KeptMaterials ? 'ไม่ติด (ของอยู่ครบ)' : 'ล้มเหลว')));
+        tr.appendChild(tdRes);
+        tr.appendChild(el('td', 'm-muted', l.DeliveryMode || '-'));
+        tr.appendChild(el('td', 'm-muted', fmtDate(l.CreatedUtc)));
+        cb.appendChild(tr);
+      });
+    }
+  }
+
+  function renderMissions() {
+    const list = $('#missions-list');
+    if (!list) return;
+    list.replaceChildren();
+    const missions = dash.missions || [];
+    if (!missions.length) {
+      list.appendChild(el('div', 'm-card m-muted', 'ยังไม่มีภารกิจที่เปิดใช้งาน'));
+      return;
+    }
+    missions.forEach((m) => {
+      const card = el('div', 'm-tier-card' + (m.eligible ? ' eligible' : ''));
+      const left = el('div');
+      const periodTag = m.periodType === 'weekly' ? '[รายสัปดาห์]' : '[รายวัน]';
+      left.appendChild(el('h3', '', `${periodTag} ${m.title}`));
+      const rewTxt = [
+        m.rewardPoints > 0 ? `+${fmt(m.rewardPoints)} Pt` : '',
+        m.rewardOnlinePoints > 0 ? `+${fmt(m.rewardOnlinePoints)} OP` : '',
+        m.rewardEventPoints > 0 ? `+${fmt(m.rewardEventPoints)} EP` : ''
+      ].filter(Boolean).join(' • ');
+      left.appendChild(el('p', 'm-muted', (m.description || '') + (rewTxt ? ` (${rewTxt})` : '')));
+      const pct = Math.min(100, Math.round((Number(m.progress || 0) * 100) / Math.max(1, Number(m.targetValue || 1))));
+      const prog = el('div', 'm-progress');
+      const fill = el('div', 'm-progress-fill');
+      fill.style.width = `${pct}%`;
+      prog.appendChild(fill);
+      left.appendChild(prog);
+      left.appendChild(el('small', 'm-muted', `ความคืบหน้า: ${fmt(m.progress)} / ${fmt(m.targetValue)} (${m.periodKey})`));
+      if (m.items && m.items.length) left.appendChild(renderBundleList(m.items));
+      card.appendChild(left);
+
+      const btn = el('button', m.claimed ? 'm-btn-secondary' : m.eligible ? 'm-btn-teal' : 'm-btn-secondary',
+        m.claimed ? 'รับแล้ว ✓' : m.eligible ? 'กดรับรางวัล' : 'ยังไม่ครบเงื่อนไข');
+      btn.type = 'button';
+      btn.disabled = !m.eligible;
+      if (m.eligible) {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          try {
+            const res = await api(`/api/member/missions/${m.missionId}/claim`, { method: 'POST', json: {} });
+            toast(res.message);
+            await loadDashboard();
+          } catch (e) {
+            toast(e.message, true);
+            btn.disabled = false;
+          }
+        });
+      }
+      card.appendChild(btn);
+      list.appendChild(card);
+    });
+  }
+
+  function renderVip() {
+    const vip = dash.vip || {};
+    const statusTxt = $('#vip-status-text');
+    if (statusTxt) {
+      statusTxt.textContent = vip.isVip
+        ? `สถานะ VIP เปิดใช้งานอยู่ • เหลือ ${fmt(vip.vipDaysRemaining)} วัน (หมดอายุ ${fmtDate(vip.vipExpiresUtc)}) • แต้มออนไลน์ x${vip.vipOnlineMultiplier} • ส่วนลดเว็บมอลล์ ${vip.vipDiscountPct}% • โบนัสเช็คอิน +${fmt(vip.vipCheckinBonusOp)} OP / +${fmt(vip.vipCheckinBonusEp)} EP`
+        : 'ยังไม่ได้เป็นสมาชิก VIP — สมัครแพ็กเกจด้านล่างเพื่อรับแต้มออนไลน์ x2, โบนัสเช็คอิน, ส่วนลดเว็บมอลล์ และป้าย [VIP] บน Ranking';
+    }
+    const grid = $('#vip-packages-list');
+    if (!grid) return;
+    grid.replaceChildren();
+    (dash.vipPackages || []).forEach((p) => {
+      const card = el('div', 'm-item-card');
+      const top = el('div');
+      const head = el('div', 'm-item-head');
+      head.appendChild(el('h3', '', p.title));
+      head.appendChild(el('span', 'm-tag', `${p.durationDays} วัน`));
+      top.appendChild(head);
+      top.appendChild(el('p', 'm-muted', p.description || ''));
+      const ul = el('ul', 'm-bundle-ul');
+      [
+        `แต้มออนไลน์ x${p.onlineMultiplier}`,
+        `ส่วนลดเว็บมอลล์ ${p.mallDiscountPct}%`,
+        `โบนัสเช็คอิน +${fmt(p.checkinBonusOp)} OP / +${fmt(p.checkinBonusEp)} EP`,
+        'ป้าย [VIP] บนอันดับ Ranking'
+      ].forEach((txt) => {
+        const li = el('li');
+        li.textContent = txt;
+        ul.appendChild(li);
+      });
+      top.appendChild(ul);
+      card.appendChild(top);
+
+      const foot = el('div', 'm-item-foot');
+      foot.appendChild(el('div', 'm-price', `${fmt(p.pricePoints)} พอยต์`));
+      const btn = el('button', 'm-btn-primary', vip.isVip ? 'ต่ออายุ VIP' : 'สมัคร VIP');
+      btn.type = 'button';
+      btn.addEventListener('click', async () => {
+        if (!confirm(`ยืนยันซื้อ "${p.title}" ราคา ${fmt(p.pricePoints)} พอยต์?`)) return;
+        btn.disabled = true;
+        try {
+          const res = await api(`/api/member/vip/${p.packageId}/buy`, { method: 'POST', json: {} });
+          toast(res.message);
+          await loadDashboard();
+        } catch (e) {
+          toast(e.message, true);
+        } finally {
+          btn.disabled = false;
+        }
+      });
+      foot.appendChild(btn);
+      card.appendChild(foot);
+      grid.appendChild(card);
+    });
+  }
+
+  function renderOffice() {
+    const chars = dash.characters || [];
+    populateCharSelect($('#office-char-select'), chars);
+
+    const tb = $('#recover-requests-table tbody');
+    if (tb) {
+      tb.replaceChildren();
+      (dash.recoveryRequests || []).forEach((r) => {
+        const tr = el('tr');
+        tr.appendChild(el('td', '', `#${r.RequestId}`));
+        tr.appendChild(el('td', '', r.CharName));
+        tr.appendChild(el('td', '', `${r.ItemName} x${r.ItemCount} (#${r.ItemId})`));
+        tr.appendChild(el('td', 'm-muted', r.Reason));
+        const tdSt = el('td');
+        const cls = r.Status === 'approved' ? 'm-pill ok' : r.Status === 'rejected' ? 'm-pill err' : 'm-pill warn';
+        const lbl = r.Status === 'approved' ? 'อนุมัติแล้ว' : r.Status === 'rejected' ? 'ปฏิเสธ' : 'รออนุมัติ';
+        tdSt.appendChild(el('span', cls, lbl));
+        tr.appendChild(tdSt);
+        tr.appendChild(el('td', 'm-muted', r.AdminNote || '-'));
+        tb.appendChild(tr);
+      });
+    }
+  }
+
+  async function loadOfficeWarehouse() {
+    const cid = Number($('#office-char-select')?.value || 0);
+    const grid = $('#office-slots-grid');
+    if (!cid || !grid) return;
+    grid.replaceChildren(el('div', 'm-muted', 'กำลังโหลดคลังส่วนตัว...'));
+    try {
+      const d = await api(`/api/member/office/${cid}`);
+      grid.replaceChildren();
+      (d.slots || []).forEach((s) => {
+        const card = el('div', 'm-slot-card' + (s.empty ? ' empty' : ''));
+        const info = el('div', 'm-slot-info');
+        if (!s.empty) {
+          const img = document.createElement('img');
+          img.className = 'm-icon-sm';
+          img.src = `/api/item-icon/${s.itemId}`;
+          img.alt = '';
+          card.appendChild(img);
+          info.appendChild(el('div', 'm-slot-name', `${s.name} x${s.count}`));
+          info.appendChild(el('div', 'm-slot-meta', `ช่อง ${s.slot + 1} • #${s.itemId} • Dur ${s.durability}`));
+        } else {
+          info.appendChild(el('div', 'm-slot-name', `ช่อง ${s.slot + 1} (ว่าง)`));
+        }
+        card.appendChild(info);
+        grid.appendChild(card);
+      });
+    } catch (e) {
+      grid.replaceChildren(el('div', 'm-muted', e.message));
+    }
+  }
+
+  async function loadRecoverCandidates() {
+    const cid = Number($('#office-char-select')?.value || 0);
+    const list = $('#recover-candidates-list');
+    if (!cid || !list) return;
+    list.replaceChildren(el('div', 'm-muted', 'กำลังโหลด Snapshot...'));
+    try {
+      const d = await api(`/api/member/recover/candidates?charPropId=${cid}`);
+      list.replaceChildren();
+      if (!(d.candidates || []).length) {
+        list.appendChild(el('div', 'm-muted', 'ไม่พบ Snapshot สำรองของตัวละครนี้ (กรอก ItemID ด้านซ้ายได้)'));
+        return;
+      }
+      (d.candidates || []).slice(0, 40).forEach((c) => {
+        const row = el('div', 'm-picker-row');
+        const img = document.createElement('img');
+        img.className = 'm-icon-sm';
+        img.src = `/api/item-icon/${c.itemId}`;
+        img.alt = '';
+        const txt = el('span', 'm-flex-1', `${c.itemName} (#${c.itemId}) x${c.count} • ${c.area}`);
+        const pick = el('button', 'm-btn-teal m-btn-xs', 'เลือก');
+        pick.type = 'button';
+        pick.addEventListener('click', () => {
+          $('#recover-backup-id').value = c.backupId || '';
+          $('#recover-item-id').value = String(c.itemId);
+          $('#recover-item-count').value = String(c.count);
+        });
+        row.append(img, txt, pick);
+        list.appendChild(row);
+      });
+    } catch (e) {
+      list.replaceChildren(el('div', 'm-muted', e.message));
+    }
+  }
+
   async function loadDashboard() {
     dash = await api('/api/member/dashboard');
     $('#login-view').hidden = true;
@@ -397,8 +707,19 @@
     $('#season-label').textContent = dash.settings.PromoSeasonName || '';
     $('#stat-points').textContent = fmt(dash.wallet.PointsBalance);
     if ($('#stat-online-points')) $('#stat-online-points').textContent = fmt(dash.wallet.OnlinePoints || 0);
+    if ($('#stat-event-points')) $('#stat-event-points').textContent = fmt(dash.wallet.EventPoints || 0);
     $('#stat-season').textContent = fmt(dash.wallet.SeasonTopupBaht);
     $('#stat-total').textContent = fmt(dash.wallet.TotalTopupBaht);
+
+    const vb = $('#vip-badge');
+    if (vb) {
+      if (dash.vip?.isVip) {
+        vb.textContent = `VIP (${fmt(dash.vip.vipDaysRemaining)} วัน)`;
+        vb.hidden = false;
+      } else {
+        vb.hidden = true;
+      }
+    }
 
     const ob = $('#online-badge');
     if (dash.accountOnline) {
@@ -410,6 +731,10 @@
     }
 
     renderMall();
+    renderCraft();
+    renderMissions();
+    renderVip();
+    renderOffice();
     renderRewards();
     renderTiers();
     renderTopup();
@@ -486,6 +811,47 @@
       activeCat = btn.dataset.cat;
       if (dash) renderMall();
     });
+  });
+
+  $$('#craft-filters button').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      $$('#craft-filters button').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeCraftCat = btn.dataset.cat;
+      if (dash) renderCraft();
+    });
+  });
+
+  $('#btn-office-load')?.addEventListener('click', loadOfficeWarehouse);
+  $('#btn-recover-load')?.addEventListener('click', loadRecoverCandidates);
+
+  $('#recover-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const cid = Number($('#office-char-select')?.value || 0);
+    if (!cid) { toast('กรุณาเลือกตัวละครก่อน', true); return; }
+    const fd = new FormData(e.target);
+    const btn = e.target.querySelector('button[type="submit"]');
+    if (btn) btn.disabled = true;
+    try {
+      const res = await api('/api/member/recover', {
+        method: 'POST',
+        json: {
+          charPropId: cid,
+          backupId: (fd.get('backupId') || '').toString().trim() || null,
+          itemId: Number(fd.get('itemId')),
+          itemCount: Number(fd.get('itemCount')),
+          reason: fd.get('reason')
+        }
+      });
+      toast(res.message);
+      e.target.reset();
+      $('#recover-item-count').value = '1';
+      await loadDashboard();
+    } catch (err) {
+      toast(err.message, true);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   });
 
   $$('#amount-presets button').forEach((btn) => {

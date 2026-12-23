@@ -17,15 +17,18 @@ public:
     void RefreshFromEngine();
     bool IsPanelVisible() const;
     HWND GetHudHwnd() const { return hudHwnd_; }
+    HWND GetInfoHudHwnd() const { return infoHudHwnd_; }
     HWND GetPanelHwnd() const { return panelHwnd_; }
 
 private:
     static LRESULT CALLBACK HudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+    static LRESULT CALLBACK InfoHudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     static LRESULT CALLBACK PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
     void CreateFontsAndBrushes();
     void DestroyFontsAndBrushes();
     void CreateHudWindow();
+    void CreateInfoHudWindow();
     void CreatePanelWindow();
     void BuildPanelControls();
     void SwitchTab(int tabIndex);
@@ -34,17 +37,20 @@ private:
     void RefreshLiveReadout();
     void RefreshQuickSlotCombos();
     void UpdateHudPosition();
+    void UpdateInfoHudPosition();
     bool IsWindowOwnedByBotUi(HWND h) const;
     void EnsureBotCursorVisible(HCURSOR cur);
     void RestoreGameCursor();
     void SyncCursorVisibility();
     void ClampPanelToVirtualScreen(int& x, int& y) const;
     void PaintHud(HDC hdc, const RECT& rc);
+    void PaintInfoHud(HDC hdc, const RECT& rc);
     void PaintPanel(HDC hdc, const RECT& rc);
     void DrawBevelButton(HDC hdc, const RECT& rc, const wchar_t* text, COLORREF topCol, COLORREF botCol, COLORREF borderCol, COLORREF textCol, bool pressed);
 
     HWND gameHwnd_ = nullptr;
     HWND hudHwnd_ = nullptr;
+    HWND infoHudHwnd_ = nullptr;
     HWND panelHwnd_ = nullptr;
     bool panelOpen_ = false;
     bool initialized_ = false;
@@ -89,6 +95,9 @@ private:
     HWND chkSkillF_[5] = {};
     HWND edtSkillInterval_ = nullptr;
     HWND lblHuntSummary_ = nullptr;
+    HWND chkReduceEffects_ = nullptr;
+    HWND chkLockCamera_ = nullptr;
+    HWND chkShowInfoHud_ = nullptr;
 
     // Tab 1: Potion + Auto-Rest
     HWND chkHpPot_ = nullptr;

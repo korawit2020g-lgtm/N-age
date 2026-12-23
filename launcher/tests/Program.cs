@@ -426,6 +426,112 @@ try
             if (Directory.Exists(junctionDir)) Directory.Delete(junctionDir);
         }
     }
+
+    // 15. M3 NDSettings (GameSettingsIni): round-trip, clamping, reparse-point rejection, zero-.json, CLI args
+    var embProd = LauncherConfig.LoadEmbedded();
+    Check("LoadEmbedded preserves production host and certificate SHA-256 pin",
+        embProd.ServerHost == "140.99.98.179" &&
+        embProd.CertificateSha256 == "7a62befb7096f8145a5fe279f0ec3cfabcb8271e55c867beeb750cb51e476f29");
+
+    var iniDir = Path.Combine(tempDir, "ini-settings");
+    Directory.CreateDirectory(iniDir);
+
+    // Defaults when nage.ini does not exist
+    var iniDefaults = GameSettingsIni.Load(iniDir);
+    Check("GameSettingsIni.Load returns sane defaults when nage.ini absent",
+        iniDefaults.Resolution == "1280x720" &&
+        iniDefaults.WindowMode == GameSettings.ModeWindowed &&
+        iniDefaults.Sound && iniDefaults.Music && iniDefaults.Vsync &&
+        Directory.GetFiles(iniDir, "*.json", SearchOption.AllDirectories).Length == 0);
+
+    // Round-trip all allowed resolutions & window modes & audio/vsync flags
+    foreach (var res in GameSettingsIni.AllowedResolutions)
+    {
+        var saved = new GameSettings
+        {
+            Resolution = res,
+            WindowMode = GameSettings.ModeBorderless,
+            Sound = false,
+            Music = false,
+            Vsync = false
+        };
+        GameSettingsIni.Save(iniDir, saved);
+        var reloaded = GameSettingsIni.Load(iniDir);
+        Check($"GameSettingsIni round-trip succeeds for {res}",
+            reloaded.Resolution == res &&
+            reloaded.WindowMode == GameSettings.ModeBorderless &&
+            !reloaded.Sound && !reloaded.Music && !reloaded.Vsync);
+    }
+
+    // Zero-.json assertion and no UTF-8 BOM in nage.ini
+    var iniPath = Path.Combine(iniDir, GameSettingsIni.IniFileName);
+    var iniRawBytes = File.ReadAllBytes(iniPath);
+    var hasBom = iniRawBytes.Length >= 3 && iniRawBytes[0] == 0xEF && iniRawBytes[1] == 0xBB && iniRawBytes[2] == 0xBF;
+    Check("GameSettingsIni writes nage.ini without BOM and creates zero .json files",
+        File.Exists(iniPath) && !hasBom &&
+        Directory.GetFiles(iniDir, "*.json", SearchOption.AllDirectories).Length == 0);
+
+    // Preserves unrelated INI sections
+    File.WriteAllText(iniPath, "[other]\nfoo=bar\n\n[nage]\nresolution=1920x1080\nwindow_mode=0\nsound=1\nmusic=0\nvsync=1\n");
+    var loadedPreserved = GameSettingsIni.Load(iniDir);
+    loadedPreserved.WindowMode = GameSettings.ModeWindowed;
+    GameSettingsIni.Save(iniDir, loadedPreserved);
+    var iniTextAfterSave = File.ReadAllText(iniPath);
+    Check("GameSettingsIni preserves unrelated INI sections across Save",
+        iniTextAfterSave.Contains("[other]") && iniTextAfterSave.Contains("foo=bar") &&
+        GameSettingsIni.Load(iniDir).WindowMode == GameSettings.ModeWindowed);
+
+    // Clamping invalid resolution and invalid window_mode
+    File.WriteAllText(iniPath, "[nage]\nresolution=800x600\nwindow_mode=99\nsound=invalid\nmusic=0\nvsync=0\n");
+    var clamped = GameSettingsIni.Load(iniDir);
+    Check("GameSettingsIni clamps invalid resolution and window_mode",
+        clamped.Resolution == "1280x720" &&
+        clamped.WindowMode == GameSettings.ModeWindowed &&
+        clamped.Sound && !clamped.Music && !clamped.Vsync);
+
+    var savedInvalid = new GameSettings { Resolution = "3840x2160", WindowMode = -5 };
+    GameSettingsIni.Save(iniDir, savedInvalid);
+    var clampedAfterSave = GameSettingsIni.Load(iniDir);
+    Check("GameSettingsIni.Save clamps invalid resolution and negative window_mode",
+        clampedAfterSave.Resolution == "1280x720" &&
+        clampedAfterSave.WindowMode == GameSettings.ModeWindowed);
+
+    // CLI args selection ("0 0" for Fullscreen, "1 0" for Windowed/Borderless) + NormalGameArgsPattern validation
+    GameSettingsIni.Save(iniDir, new GameSettings { Resolution = "1920x1080", WindowMode = GameSettings.ModeFullscreen });
+    var argsFullscreen = GameSettingsIni.ResolveNormalGameArgs(iniDir);
+    GameSettingsIni.Save(iniDir, new GameSettings { Resolution = "1600x900", WindowMode = GameSettings.ModeWindowed });
+    var argsWindowed = GameSettingsIni.ResolveNormalGameArgs(iniDir);
+    GameSettingsIni.Save(iniDir, new GameSettings { Resolution = "1366x768", WindowMode = GameSettings.ModeBorderless });
+    var argsBorderless = GameSettingsIni.ResolveNormalGameArgs(iniDir);
+    Check("CLI args selection returns '0 0' for Fullscreen and '1 0' for Windowed/Borderless",
+        argsFullscreen == "0 0" &&
+        argsWindowed == "1 0" &&
+        argsBorderless == "1 0" &&
+        LauncherConfig.NormalGameArgsPattern.IsMatch(argsFullscreen) &&
+        LauncherConfig.NormalGameArgsPattern.IsMatch(argsWindowed) &&
+        LauncherConfig.NormalGameArgsPattern.IsMatch(argsBorderless));
+
+    // Reparse-point rejection for GameSettingsIni.Load and Save
+    var iniJunctionDir = Path.Combine(tempDir, "junc-ini");
+    var mkIniJunc = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{iniJunctionDir}\" \"{iniDir}\"")
+    { CreateNoWindow = true, UseShellExecute = false });
+    mkIniJunc!.WaitForExit();
+    Check("Test INI directory junction created", mkIniJunc.ExitCode == 0 && (File.GetAttributes(iniJunctionDir) & FileAttributes.ReparsePoint) != 0);
+    try
+    {
+        CheckThrows<InvalidOperationException>("GameSettingsIni.Load rejects reparse point directory", () =>
+            GameSettingsIni.Load(iniJunctionDir));
+        CheckThrows<InvalidOperationException>("GameSettingsIni.Save rejects reparse point directory", () =>
+            GameSettingsIni.Save(iniJunctionDir, new GameSettings()));
+    }
+    finally
+    {
+        if (Directory.Exists(iniJunctionDir)) Directory.Delete(iniJunctionDir);
+    }
+
+    // Final zero-.json check on iniDir
+    Check("Zero .json files created in iniDir after all GameSettingsIni operations",
+        Directory.GetFiles(iniDir, "*.json", SearchOption.AllDirectories).Length == 0);
 }
 finally
 {

@@ -17,6 +17,11 @@ namespace addr {
     constexpr uintptr_t CHAT_INPUT_ACTIVE = 0x023DA828; // uint8_t: != 0 when typing in chat box
     constexpr uintptr_t AUTO_ATTACK_OPT   = 0x023FD13A; // uint8_t (Option -> Auto Attack)
     constexpr uintptr_t RUN_MODE_OPT      = 0x023FD132; // uint8_t (Option -> Run)
+    constexpr uintptr_t FOG_OPT           = 0x023FD144; // uint32_t (Option -> Fog)
+    constexpr uintptr_t WEATHER_OPT       = 0x023FD148; // uint32_t (Option -> Weather)
+    constexpr uintptr_t EFFECT_OPT        = 0x023FD150; // uint8_t (Option -> Effects)
+    constexpr uintptr_t BGM_OPT           = 0x023FD157; // uint8_t (Option -> Music/BGM)
+    constexpr uintptr_t FPS_COUNTER       = 0x028DD858; // uint32_t (Native FPS counter)
 
     // Local Player Stats
     constexpr uintptr_t CUR_HP            = 0x023D1D0C; // int
@@ -253,6 +258,15 @@ bool ReadInventoryBoxAnchor(int& outBox0Left, int& outBox0Top, int& outBox0Heigh
 void QueueOpenNativeMileageBox();
 bool ProcessPendingMileageBoxOpen();
 void RequestNativeMileageList();
+
+// Lag reduction, client nage.ini application, FPS & map name helpers (v3.0.0)
+void ApplyLagReduction(bool enable);
+void RestoreLagReduction();
+void ApplyClientNageIni(HWND gameHwnd, bool applyWindowLayout);
+void EnforceClientNageIniAudio();
+int ReadNativeFps();
+void UpdateMapNameCache(int mapId, const std::wstring& name);
+std::wstring GetMapDisplayName(int mapId);
 
 void BotLog(const char* fmt, ...);
 std::string GetGameDir();

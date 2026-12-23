@@ -88,6 +88,11 @@ struct BotConfig {
     int sidebarOffsetY = -1;
     bool sidebarCollapsed = false;
 
+    // Performance & View Helpers ([Perf])
+    bool reduceEffects = false;
+    bool lockCamera = false;
+    bool showInfoHud = true;
+
     std::string GetIniPath(const std::string& charName) const;
     void Load(const std::string& charName);
     void Save(const std::string& charName) const;

@@ -234,6 +234,18 @@ a:hover { text-decoration: underline; }
 .db-badge-online { background: rgba(56,193,114,.18); color: #84e8aa; border: 1px solid #2fa35f; }
 .db-badge-off { background: rgba(154,163,178,.14); color: var(--muted); }
 .db-badge-prob { background: rgba(240,180,41,.16); color: #ffd97d; font-variant-numeric: tabular-nums; }
+.db-badge-vip { background: linear-gradient(135deg, rgba(245,158,11,.28), rgba(201,111,40,.28)); color: #ffd97d; border: 1px solid #f59e0b; margin-left: 6px; }
+.db-badge-same { background: rgba(78,161,243,.16); color: #93c8ff; font-variant-numeric: tabular-nums; }
+.db-badge-lost { background: rgba(229,83,75,.16); color: #ff9c97; font-variant-numeric: tabular-nums; }
+
+.db-upg-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.db-upg-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.db-upg-note { font-size: 12.5px; color: var(--muted); margin: 8px 0 12px; }
+.db-changelog-list { display: grid; gap: 12px; }
+.db-changelog-card { background: var(--surface-2); border: 1px solid var(--border); border-left: 4px solid var(--orange); border-radius: 8px; padding: 14px 16px; }
+.db-changelog-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.db-changelog-head h3 { margin: 0; font-size: 15.5px; color: #ffcf9c; }
+.db-changelog-ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-size: 13.5px; color: #dce2ec; }
 
 .db-map-radar-wrap {
   display: grid; grid-template-columns: minmax(280px, 420px) minmax(0, 1fr); gap: 16px; align-items: start; margin-bottom: 16px;

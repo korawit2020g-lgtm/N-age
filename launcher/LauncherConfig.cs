@@ -9,7 +9,7 @@ internal sealed class LauncherConfig
 {
     internal const string DefaultPatchSigningPublicKey = "";
     private static readonly Regex Hex64 = new("^[0-9a-fA-F]{64}$", RegexOptions.Compiled);
-    private static readonly Regex NormalGameArgsPattern = new("^[0-9 ]{0,32}$", RegexOptions.Compiled);
+    internal static readonly Regex NormalGameArgsPattern = new("^[0-9 ]{0,32}$", RegexOptions.Compiled);
     private static readonly string[] ExeExtensions = [".exe"];
     private static readonly string[] GuideExtensions = [".txt", ".md"];
 
@@ -181,11 +181,17 @@ internal sealed class LauncherConfig
             ValidateLocalFileName(GuideFile, nameof(GuideFile), GuideExtensions);
         }
 
-        NormalGameArgs = NormalGameArgs ?? "";
-        if (!NormalGameArgsPattern.IsMatch(NormalGameArgs))
+        NormalGameArgs = ValidateNormalGameArgs(NormalGameArgs);
+    }
+
+    internal static string ValidateNormalGameArgs(string? args)
+    {
+        var value = args ?? "";
+        if (!NormalGameArgsPattern.IsMatch(value))
         {
             throw new InvalidOperationException("NormalGameArgs ต้องประกอบด้วยตัวเลขและช่องว่างไม่เกิน 32 ตัวอักษรเท่านั้น");
         }
+        return value;
     }
 
     public static string NormalizeHex(string? value)

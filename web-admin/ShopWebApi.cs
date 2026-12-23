@@ -697,6 +697,58 @@ public static class ShopWebApi
             return await HandleTmwCancelAsync(propId, r.IdPay, c.RequestAborted);
         }).RequireRateLimiting("write");
 
+        // v3.0.0 In-Game VIP, Craft, Missions, Office & Recovery APIs
+        app.MapGet("/api/ingame-shop/vip", async (HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            return Results.Ok(await db.GetVipState(propId, loginId));
+        }).RequireRateLimiting("read");
+
+        app.MapPost("/api/ingame-shop/vip/buy", async (VipBuyRequest r, HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            return Results.Ok(await db.BuyVipPackage(propId, loginId, r.PackageId));
+        }).RequireRateLimiting("write");
+
+        app.MapGet("/api/ingame-shop/craft/catalog", async () => Results.Ok(await db.GetCraftCatalog()))
+           .RequireRateLimiting("read");
+
+        app.MapPost("/api/ingame-shop/craft", async (CraftExecuteRequest r, HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            return Results.Ok(await db.ExecuteCraft(propId, loginId, r.RecipeId, r.CharPropId, r.UseWarehouseMaterials, ResolveClientIp(c)));
+        }).RequireRateLimiting("write");
+
+        app.MapGet("/api/ingame-shop/missions", async (HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            return Results.Ok(new { missions = await db.GetMissionsForMember(propId, loginId) });
+        }).RequireRateLimiting("read");
+
+        app.MapPost("/api/ingame-shop/missions/{missionId:int}/claim", async (int missionId, HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            return Results.Ok(await db.ClaimMission(propId, loginId, missionId));
+        }).RequireRateLimiting("write");
+
+        app.MapGet("/api/ingame-shop/office/{charPropId:int}", async (int charPropId, HttpContext c) =>
+        {
+            var (propId, _) = await VerifyShopToken(c);
+            return Results.Ok(await db.GetMemberOfficeWarehouse(propId, charPropId));
+        }).RequireRateLimiting("read");
+
+        app.MapGet("/api/ingame-shop/recover/candidates", async (int charPropId, HttpContext c) =>
+        {
+            var (propId, _) = await VerifyShopToken(c);
+            return Results.Ok(await db.GetRecoveryCandidates(propId, charPropId));
+        }).RequireRateLimiting("read");
+
+        app.MapPost("/api/ingame-shop/recover", async (RecoverySubmitRequest r, HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            return Results.Ok(await db.SubmitRecoveryRequest(propId, loginId, r));
+        }).RequireRateLimiting("write");
+
         // Real in-game item icon PNG endpoint (cached in memory + browser)
         app.MapGet("/api/item-icon/{itemId:int}", async (int itemId, HttpContext c) =>
         {
@@ -890,6 +942,49 @@ public static class ShopWebApi
         }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
           .AddEndpointFilter(PlayerCsrf).RequireRateLimiting("deliver");
 
+        // v3.0.0 Member VIP, Craft, Missions, Office & Recovery APIs
+        app.MapPost("/api/member/vip/{packageId:int}/buy", async (int packageId, HttpContext c) =>
+        {
+            var (memId, login) = CurrentPlayer(c);
+            return Results.Ok(await db.BuyVipPackage(memId, login, packageId));
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
+          .AddEndpointFilter(PlayerCsrf).RequireRateLimiting("write");
+
+        app.MapPost("/api/member/craft", async (CraftExecuteRequest r, HttpContext c) =>
+        {
+            var (memId, login) = CurrentPlayer(c);
+            return Results.Ok(await db.ExecuteCraft(memId, login, r.RecipeId, r.CharPropId, r.UseWarehouseMaterials, ResolveClientIp(c)));
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
+          .AddEndpointFilter(PlayerCsrf).RequireRateLimiting("write");
+
+        app.MapPost("/api/member/missions/{missionId:int}/claim", async (int missionId, HttpContext c) =>
+        {
+            var (memId, login) = CurrentPlayer(c);
+            return Results.Ok(await db.ClaimMission(memId, login, missionId));
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
+          .AddEndpointFilter(PlayerCsrf).RequireRateLimiting("write");
+
+        app.MapGet("/api/member/office/{charPropId:int}", async (int charPropId, HttpContext c) =>
+        {
+            var (memId, _) = CurrentPlayer(c);
+            return Results.Ok(await db.GetMemberOfficeWarehouse(memId, charPropId));
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
+          .RequireRateLimiting("read");
+
+        app.MapGet("/api/member/recover/candidates", async (int charPropId, HttpContext c) =>
+        {
+            var (memId, _) = CurrentPlayer(c);
+            return Results.Ok(await db.GetRecoveryCandidates(memId, charPropId));
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
+          .RequireRateLimiting("read");
+
+        app.MapPost("/api/member/recover", async (RecoverySubmitRequest r, HttpContext c) =>
+        {
+            var (memId, login) = CurrentPlayer(c);
+            return Results.Ok(await db.SubmitRecoveryRequest(memId, login, r));
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
+          .AddEndpointFilter(PlayerCsrf).RequireRateLimiting("write");
+
         // Admin Shop / Topup / Promotion Management
         app.MapGet("/api/admin/shop/overview", async (HttpContext c) =>
         {
@@ -979,5 +1074,34 @@ public static class ShopWebApi
             await db.DeleteBossSchedule(bossId, reason, WebApi.Current(c));
             return Results.Ok(new { message = "ลบตารางบอสแล้ว" });
         }).RequireAuthorization(p => p.RequireRole("owner")).AddEndpointFilter(CsrfAnyContent).RequireRateLimiting("write");
+
+        // v3.0.0 Admin VIP, Craft, Missions & Recovery APIs
+        app.MapPost("/api/admin/shop/vip/grant", async (AdminVipGrantRequest r, HttpContext c) =>
+            Results.Ok(await db.AdminGrantVip(r, WebApi.Current(c))))
+          .RequireAuthorization(p => p.RequireRole("owner")).AddEndpointFilter(WebApi.Csrf).RequireRateLimiting("write");
+
+        app.MapPost("/api/admin/shop/craft", async (CraftRecipeUpsert r, HttpContext c) =>
+            Results.Ok(new { recipeId = await db.SaveCraftRecipe(r, WebApi.Current(c)), message = "บันทึกสูตรคราฟต์แล้ว" }))
+          .RequireAuthorization(p => p.RequireRole("owner")).AddEndpointFilter(WebApi.Csrf).RequireRateLimiting("write");
+
+        app.MapDelete("/api/admin/shop/craft/{recipeId:int}", async (int recipeId, string reason, HttpContext c) =>
+        {
+            await db.DeleteCraftRecipe(recipeId, reason, WebApi.Current(c));
+            return Results.Ok(new { message = "ลบสูตรคราฟต์แล้ว" });
+        }).RequireAuthorization(p => p.RequireRole("owner")).AddEndpointFilter(CsrfAnyContent).RequireRateLimiting("write");
+
+        app.MapPost("/api/admin/shop/missions", async (MissionUpsert r, HttpContext c) =>
+            Results.Ok(new { missionId = await db.SaveMission(r, WebApi.Current(c)), message = "บันทึกภารกิจแล้ว" }))
+          .RequireAuthorization(p => p.RequireRole("owner")).AddEndpointFilter(WebApi.Csrf).RequireRateLimiting("write");
+
+        app.MapDelete("/api/admin/shop/missions/{missionId:int}", async (int missionId, string reason, HttpContext c) =>
+        {
+            await db.DeleteMission(missionId, reason, WebApi.Current(c));
+            return Results.Ok(new { message = "ลบภารกิจแล้ว" });
+        }).RequireAuthorization(p => p.RequireRole("owner")).AddEndpointFilter(CsrfAnyContent).RequireRateLimiting("write");
+
+        app.MapPost("/api/admin/shop/recovery/{requestId:long}/review", async (long requestId, RecoveryReviewRequest r, HttpContext c) =>
+            Results.Ok(await db.ReviewRecoveryRequest(requestId, r, WebApi.Current(c))))
+          .RequireAuthorization(p => p.RequireRole("owner")).AddEndpointFilter(WebApi.Csrf).RequireRateLimiting("write");
     }
 }

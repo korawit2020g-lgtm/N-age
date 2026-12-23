@@ -65,7 +65,30 @@ public sealed partial class Db(IDbSettings s)
         using var q = Cmd(c, "SELECT CONVERT(varchar(40),SERVERPROPERTY('ProductVersion'))");
         var v = Version.Parse((string)(await q.ExecuteScalarAsync())!);
         if (!s.Testing && (v.Major != 12 || v < new Version(12, 0, 6024, 0))) throw new Exception("SQL Server 2014 SP3 instance NAGE is required.");
-        foreach (var sql in new[] { $"SELECT TOP 0 {CharacterFields} FROM {G}CharInfo", $"SELECT TOP 0 {PackedColumns} FROM {G}CharInfo", $"SELECT TOP 0 BackupId FROM {W}PackedBackups", $"SELECT TOP 0 mindex,mpropid,mlogin_id FROM {G}manage", $"SELECT TOP 0 propid,id_loginid,id_passwd FROM {M}chr_log_info", $"SELECT TOP 0 propid FROM {M}LoginTable", $"SELECT TOP 0 Id FROM {W}AdminUsers", $"SELECT TOP 0 Id FROM {W}AdminAuditLog", $"SELECT TOP 0 Id,TmwEnabled,TmwConId FROM {W}ShopSettings", $"SELECT TOP 0 MemberPropId,SessionStamp FROM {W}PlayerWallets", $"SELECT TOP 0 MemberId FROM {W}PlayerAuthState", $"SELECT TOP 0 OrderId FROM {W}TopupOrders", $"SELECT TOP 0 IdPay FROM {W}TmwPaySessions", $"SELECT TOP 0 MallId FROM {W}MallItems" })
+        foreach (var sql in new[] {
+            $"SELECT TOP 0 {CharacterFields} FROM {G}CharInfo",
+            $"SELECT TOP 0 {PackedColumns} FROM {G}CharInfo",
+            $"SELECT TOP 0 BackupId FROM {W}PackedBackups",
+            $"SELECT TOP 0 mindex,mpropid,mlogin_id FROM {G}manage",
+            $"SELECT TOP 0 propid,id_loginid,id_passwd FROM {M}chr_log_info",
+            $"SELECT TOP 0 propid FROM {M}LoginTable",
+            $"SELECT TOP 0 Id FROM {W}AdminUsers",
+            $"SELECT TOP 0 Id FROM {W}AdminAuditLog",
+            $"SELECT TOP 0 Id,TmwEnabled,TmwConId FROM {W}ShopSettings",
+            $"SELECT TOP 0 MemberPropId,SessionStamp,EventPoints,VipTier,VipExpiresUtc,VipDiscountPct FROM {W}PlayerWallets",
+            $"SELECT TOP 0 MemberId FROM {W}PlayerAuthState",
+            $"SELECT TOP 0 OrderId FROM {W}TopupOrders",
+            $"SELECT TOP 0 IdPay FROM {W}TmwPaySessions",
+            $"SELECT TOP 0 MallId FROM {W}MallItems",
+            $"SELECT TOP 0 RecipeId FROM {W}CraftRecipes",
+            $"SELECT TOP 0 LogId FROM {W}CraftLogs",
+            $"SELECT TOP 0 MissionId FROM {W}Missions",
+            $"SELECT TOP 0 ClaimId FROM {W}MissionClaims",
+            $"SELECT TOP 0 PackageId FROM {W}VipPackages",
+            $"SELECT TOP 0 RequestId FROM {W}RecoveryRequests",
+            $"IF OBJECT_ID(N'{G}UpgradeInfo', N'U') IS NOT NULL SELECT TOP 0 ItemID FROM {G}UpgradeInfo",
+            $"IF OBJECT_ID(N'{G}UpgradeProb', N'U') IS NOT NULL SELECT TOP 0 upgrade FROM {G}UpgradeProb"
+        })
         { using var check = Cmd(c, sql); using var reader = await check.ExecuteReaderAsync(); }
     }
     public static void GameLogin(string name)

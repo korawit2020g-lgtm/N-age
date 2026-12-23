@@ -172,7 +172,7 @@ $webCfg | Add-Member -NotePropertyName 'PublicOrigin' -NotePropertyValue ("https
 $webCfg | Add-Member -NotePropertyName 'CertificateThumbprint' -NotePropertyValue $tlsCert.Thumbprint -Force
 $webCfg | Add-Member -NotePropertyName 'CertificateStoreName' -NotePropertyValue 'LocalMachine' -Force
 if (-not ($webCfg.PSObject.Properties.Name -contains 'AdminAllowedIps')) {
-    $webCfg | Add-Member -NotePropertyName 'AdminAllowedIps' -NotePropertyValue @('127.0.0.1','::1','192.168.0.0/16','10.0.0.0/8','172.16.0.0/12') -Force
+    $webCfg | Add-Member -NotePropertyName 'AdminAllowedIps' -NotePropertyValue @('127.0.0.1','::1') -Force
 }
 [IO.File]::WriteAllText($webSettingsPath, ($webCfg | ConvertTo-Json -Depth 5), $utf8NoBom)
 & icacls.exe $webSettingsPath /inheritance:r /grant 'SYSTEM:(F)' /grant 'Administrators:(F)' /grant 'NT SERVICE\Nage9WebAdmin:(R)' | Out-Null

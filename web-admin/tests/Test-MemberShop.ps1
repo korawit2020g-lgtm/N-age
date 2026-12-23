@@ -103,6 +103,29 @@ try {
         $body = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
         return [PSCustomObject]@{ Status = [int]$resp.StatusCode; Body = $body }
     }
+    function Send-ShopJson($client, [string]$method, [string]$path, [object]$obj, [string]$shopToken = '') {
+        $req = New-Object System.Net.Http.HttpRequestMessage((New-Object System.Net.Http.HttpMethod($method)), "$base$path")
+        if (-not [string]::IsNullOrEmpty($shopToken)) {
+            $req.Headers.Add('X-Shop-Token', $shopToken)
+        }
+        if ($null -ne $obj) {
+            $req.Content = New-Object System.Net.Http.StringContent(($obj | ConvertTo-Json -Depth 6 -Compress), [Text.Encoding]::UTF8, 'application/json')
+        }
+        $resp = $client.SendAsync($req).GetAwaiter().GetResult()
+        $body = $resp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+        return [PSCustomObject]@{ Status = [int]$resp.StatusCode; Body = $body }
+    }
+    function Invoke-QaSql([string]$sqlText) {
+        $sqlConn = New-Object System.Data.SqlClient.SqlConnection('Server=.\SQLEXPRESS;Database=master;Integrated Security=True;Connect Timeout=15')
+        $sqlConn.Open()
+        try {
+            $c = $sqlConn.CreateCommand()
+            $c.CommandText = $sqlText
+            return $c.ExecuteScalar()
+        } finally {
+            $sqlConn.Close()
+        }
+    }
 
     # 1. Check /member HTML serves cleanly
     $memHtml = $playerHttp.GetAsync("$base/member").GetAwaiter().GetResult()
@@ -260,6 +283,406 @@ try {
 
     $travResp = $playerHttp.GetAsync("$base/patch/files/..%2F..%2Fsettings.json").GetAwaiter().GetResult()
     Assert-QA 'GET /patch/files/ traversal is blocked (400/404)' ([int]$travResp.StatusCode -in @(400, 404)) ("status=$([int]$travResp.StatusCode)")
+
+    # =========================================================================
+    # v3.0.0 Acceptance & Regression Tests
+    # =========================================================================
+    $adminDb = $state.Databases.Admin
+    $pCsrf = Get-Csrf $playerHttp '/api/member/csrf'
+    $aCsrf = Get-Csrf $adminHttp '/api/csrf'
+    $ingameHttp = [QaHttpFactory]::Create()
+
+    function Get-PendingInboxCount([int]$targetItemId) {
+        $d = ($playerHttp.GetStringAsync("$base/api/member/dashboard").GetAwaiter().GetResult() | ConvertFrom-Json)
+        $sum = 0
+        foreach ($row in $d.inbox) {
+            if ($row.Status -eq 'pending') {
+                foreach ($it in $row.items) {
+                    if ([int]$it.ItemId -eq $targetItemId) { $sum += [int]$it.Count }
+                }
+            }
+        }
+        return $sum
+    }
+
+    # 11. Strict CSP & HTML Hygiene (Black-Box)
+    $anonCheckHttp = [QaHttpFactory]::Create()
+    $unauthAdminShop = $anonCheckHttp.GetAsync("$base/admin/shop").GetAwaiter().GetResult()
+    Assert-QA 'Unauthenticated GET /admin/shop is blocked (302/401)' ([int]$unauthAdminShop.StatusCode -in @(302, 401)) ("status=$([int]$unauthAdminShop.StatusCode)")
+
+    foreach ($cspRoute in @('/database', '/database/info', '/member', '/admin/shop')) {
+        $clientToUse = if ($cspRoute.StartsWith('/admin')) { $adminHttp } else { $playerHttp }
+        $rCsp = $clientToUse.GetAsync("$base$cspRoute").GetAwaiter().GetResult()
+        $cspHdr = ($rCsp.Headers.GetValues('Content-Security-Policy') -join '; ')
+        $htmlBody = $rCsp.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+        $hasStrictCsp = ($cspHdr -match "style-src\s+'self'") -and ($cspHdr -match "script-src\s+'self'") -and ($cspHdr -notmatch "'unsafe-inline'")
+        $hasInlineAttr = ($htmlBody -match '<[^>]+\sstyle\s*=') -or ($htmlBody -match '<[^>]+\son[a-z]+\s*=')
+        Assert-QA "Route $cspRoute enforces Strict CSP & 0 inline style=/on*=" ([int]$rCsp.StatusCode -eq 200 -and $hasStrictCsp -and -not $hasInlineAttr) "status=$([int]$rCsp.StatusCode) csp=$cspHdr inline=$hasInlineAttr"
+    }
+
+    # 12. Portal v3.0.0: /database/info, /api/database/info, /api/database/items/{id} upgradeTable, /api/database/ranking isVip
+    $dbInfoApi = $playerHttp.GetAsync("$base/api/database/info").GetAwaiter().GetResult()
+    $dbInfoBody = $dbInfoApi.Content.ReadAsStringAsync().GetAwaiter().GetResult()
+    $dbInfoObj = $dbInfoBody | ConvertFrom-Json
+    Assert-QA 'GET /api/database/info returns v3.0.0 server info, patch summary & Thai changelog' ([int]$dbInfoApi.StatusCode -eq 200 -and $dbInfoObj.serverName -match 'N-Station' -and $dbInfoObj.version -match '3\.0\.0' -and $dbInfoObj.patch.patchVersion -eq '2026.12.16.2245' -and [int]$dbInfoObj.patch.fileCount -eq 1 -and $dbInfoObj.changelog.Count -ge 1) $dbInfoBody
+
+    $upgItemId = [int](Invoke-QaSql "SELECT TOP 1 u.ItemID FROM [$gameDb].dbo.UpgradeInfo u JOIN [$gameDb].dbo.iteminfo i ON i.ItemID = u.ItemID ORDER BY u.ItemID")
+    Assert-QA 'QA NAGE database has seeded UpgradeInfo item' ($upgItemId -gt 0)
+    $itemDetail = ($playerHttp.GetStringAsync("$base/api/database/items/$upgItemId").GetAwaiter().GetResult() | ConvertFrom-Json)
+    $probs = @($itemDetail.upgradeTable.probs)
+    $stages = @($itemDetail.upgradeTable.stages)
+    $has1to9 = ($probs.Count -eq 9) -and ((@($probs | ForEach-Object { [int]$_.targetLevel }) -join ',') -eq '1,2,3,4,5,6,7,8,9')
+    $hasStages = ($stages.Count -ge 1) -and (@($stages[0].variants).Count -ge 1)
+    Assert-QA "GET /api/database/items/$upgItemId returns upgradeTable probs (+1..+9) & stages (+1..+7)" ($has1to9 -and $hasStages)
+
+    [void](Invoke-QaSql "UPDATE [$gameDb].dbo.CharInfo SET Lv=255 WHERE charPropID=900004")
+    $rankPre = ($playerHttp.GetStringAsync("$base/api/database/ranking").GetAwaiter().GetResult() | ConvertFrom-Json)
+    $rankIdsPre = @($rankPre.players | ForEach-Object { [int]$_.charPropId })
+    $rankUniquePre = @($rankIdsPre | Select-Object -Unique)
+    $webQaPre = $rankPre.players | Where-Object { [int]$_.charPropId -eq 900004 } | Select-Object -First 1
+    Assert-QA 'GET /api/database/ranking has no duplicate characters & WebQA isVip=false before VIP' ($rankIdsPre.Count -eq $rankUniquePre.Count -and $null -ne $webQaPre -and $webQaPre.isVip -eq $false)
+
+    # 13. EventPoints (EP): GM Adjust, Ledger, Event Mall Item, Redeem Bonus EP
+    $adjEp = Send-Json $adminHttp 'POST' '/api/admin/shop/wallets/adjust' @{ loginId = 'shopqa1'; deltaPoints = 0; addTopupBaht = 0; deltaOnlinePoints = 0; deltaEventPoints = 150; reason = 'QA add 150 EP' } $aCsrf
+    Assert-QA 'GM adjust wallet credits +150 EventPoints' ($adjEp.Status -eq 200) $adjEp.Body
+
+    $dashEp = ($playerHttp.GetStringAsync("$base/api/member/dashboard").GetAwaiter().GetResult() | ConvertFrom-Json)
+    $hasEpLedger = ($dashEp.ledger | Where-Object { $_.Kind -match 'ep' }).Count -ge 1
+    Assert-QA 'Dashboard exposes EventPoints=150 & EP PointLedger entry' ([int]$dashEp.wallet.EventPoints -eq 150 -and $hasEpLedger)
+
+    $evMallCreate = Send-Json $adminHttp 'POST' '/api/admin/shop/mall' @{
+        mallId = $null; category = 'utility'; currencyType = 'event'; title = 'QA Event Lucky Bag'
+        description = 'QA EP mall item'; badge = 'EVENT'; pricePoints = 50
+        items = @(@{ itemId = 43501; count = 1; label = 'Lucky Bag' })
+        stockLimit = $null; enabled = $true; sortOrder = 990; reason = 'QA event currency mall item'
+    } $aCsrf
+    Assert-QA 'Admin creates Mall item with currencyType=event' ($evMallCreate.Status -eq 200) $evMallCreate.Body
+    $evMallId = [int]($evMallCreate.Body | ConvertFrom-Json).mallId
+
+    $evBuy = Send-Json $playerHttp 'POST' "/api/member/mall/$evMallId/buy" @{ quantity = 1 } $pCsrf
+    Assert-QA 'Player buys Event Mall item (150 - 50 = 100 EP)' ($evBuy.Status -eq 200 -and (($evBuy.Body | ConvertFrom-Json).currencyType -eq 'event')) $evBuy.Body
+    $dashAfterEvBuy = ($playerHttp.GetStringAsync("$base/api/member/dashboard").GetAwaiter().GetResult() | ConvertFrom-Json)
+    Assert-QA 'Wallet EventPoints after Event Mall purchase is 100' ([int]$dashAfterEvBuy.wallet.EventPoints -eq 100)
+
+    $epCodeCreate = Send-Json $adminHttp 'POST' '/api/admin/shop/redeem-codes' @{
+        codeId = $null; code = 'QAV3EP2026'; title = 'QA EP Redeem'; bonusPoints = 0; bonusOnlinePoints = 0; bonusEventPoints = 40
+        items = @(@{ itemId = 43501; count = 2; label = 'Lucky Bag' }); maxUses = 5; expiresUtc = $null; enabled = $true; reason = 'QA EP redeem code'
+    } $aCsrf
+    Assert-QA 'Admin creates RedeemCode with bonusEventPoints=40' ($epCodeCreate.Status -eq 200) $epCodeCreate.Body
+    $epCodeId = [int]($epCodeCreate.Body | ConvertFrom-Json).codeId
+
+    $epRedeem = Send-Json $playerHttp 'POST' '/api/member/redeem' @{ code = 'QAV3EP2026' } $pCsrf
+    $dashAfterEpRedeem = ($playerHttp.GetStringAsync("$base/api/member/dashboard").GetAwaiter().GetResult() | ConvertFrom-Json)
+    Assert-QA 'Redeem QAV3EP2026 credits +40 EP (140 total) & inbox materials' ($epRedeem.Status -eq 200 -and [int]$dashAfterEpRedeem.wallet.EventPoints -eq 140) $epRedeem.Body
+
+    $delEvMall = Send-Json $adminHttp 'DELETE' "/api/admin/shop/mall/$evMallId`?reason=QA%20cleanup" $null $aCsrf
+    $delEpCode = Send-Json $adminHttp 'DELETE' "/api/admin/shop/redeem-codes/$epCodeId`?reason=QA%20cleanup" $null $aCsrf
+    Assert-QA 'Admin deletes temporary Event Mall item & Redeem code' ($delEvMall.Status -eq 200 -and $delEpCode.Status -eq 200)
+
+    # 14. VIP Membership: Purchase, /ranking [VIP], Daily Check-in Bonus, Online Pulse x2, Mall Discount, GM Grant/Revoke
+    $igLogin = Send-ShopJson $ingameHttp 'POST' '/api/ingame-shop/login' @{ login = 'shopqa1'; password = 'Player123!' }
+    Assert-QA 'In-game shop login returns X-Shop-Token' ($igLogin.Status -eq 200) $igLogin.Body
+    $shopToken = ($igLogin.Body | ConvertFrom-Json).token
+
+    $vipPreResp = Send-ShopJson $ingameHttp 'GET' '/api/ingame-shop/vip' $null $shopToken
+    Assert-QA 'GET /api/ingame-shop/vip returns 200 with seeded 7/30-day packages' ($vipPreResp.Status -eq 200) $vipPreResp.Body
+    $vipPreObj = $vipPreResp.Body | ConvertFrom-Json
+    $vipPkgs = if ($vipPreObj.PSObject.Properties['packages']) { @($vipPreObj.packages) } else { @($vipPreObj.vipPackages) }
+    $vip7 = $vipPkgs | Sort-Object DurationDays | Select-Object -First 1
+    Assert-QA 'Seeded VIP packages include 7-day & 30-day options' ($vipPkgs.Count -ge 2 -and [int]$vip7.durationDays -eq 7)
+
+    $ptsBeforeVip = [int](($playerHttp.GetStringAsync("$base/api/member/dashboard").GetAwaiter().GetResult() | ConvertFrom-Json).wallet.PointsBalance)
+    $vipBuy = Send-Json $playerHttp 'POST' "/api/member/vip/$($vip7.packageId)/buy" @{} $pCsrf
+    Assert-QA 'Player purchases 7-day VIP package' ($vipBuy.Status -eq 200) $vipBuy.Body
+
+    $vipPostObj = (Send-ShopJson $ingameHttp 'GET' '/api/ingame-shop/vip' $null $shopToken).Body | ConvertFrom-Json
+    $vipDiscPct = [int]$vipPostObj.vipDiscountPct
+    $vipMult = [int]$vipPostObj.vipOnlineMultiplier
+    $vipBonusOp = [int]$vipPostObj.vipCheckinBonusOp
+    $vipBonusEp = [int]$vipPostObj.vipCheckinBonusEp
+    Assert-QA 'VIP is now active with multiplier >= 2 & discount > 0' ($vipPostObj.isVip -eq $true -and $vipMult -ge 2 -and $vipDiscPct -gt 0 -and [int]$vipPostObj.vipDaysRemaining -ge 6)
+
+    $rankVip = ($playerHttp.GetStringAsync("$base/api/database/ranking").GetAwaiter().GetResult() | ConvertFrom-Json)
+    $rankIdsVip = @($rankVip.players | ForEach-Object { [int]$_.charPropId })
+    $webQaVip = $rankVip.players | Where-Object { [int]$_.charPropId -eq 900004 } | Select-Object -First 1
+    Assert-QA 'GET /api/database/ranking shows isVip=true for WebQA & no duplicate rows' ($rankIdsVip.Count -eq @($rankIdsVip | Select-Object -Unique).Count -and $null -ne $webQaVip -and $webQaVip.isVip -eq $true)
+
+    $dashBeforeChk = ($playerHttp.GetStringAsync("$base/api/member/dashboard").GetAwaiter().GetResult() | ConvertFrom-Json)
+    $baseDailyOp = [int]$dashBeforeChk.settings.DailyCheckinOnlinePoints
+    $basePulseOp = [int]$dashBeforeChk.settings.OnlinePointsPerPulse
+    $opBeforeChk = [int]$dashBeforeChk.wallet.OnlinePoints
+    $epBeforeChk = [int]$dashBeforeChk.wallet.EventPoints
+
+    $chkResp = Send-Json $playerHttp 'POST' '/api/member/daily-checkin' @{} $pCsrf
+    Assert-QA 'VIP daily check-in succeeds' ($chkResp.Status -eq 200) $chkResp.Body
+    $dashAfterChk = ($playerHttp.GetStringAsync("$base/api/member/dashboard").GetAwaiter().GetResult() | ConvertFrom-Json)
+    Assert-QA "VIP daily check-in awards base+bonus OP ($baseDailyOp+$vipBonusOp) & bonus EP ($vipBonusEp)" (([int]$dashAfterChk.wallet.OnlinePoints - $opBeforeChk -eq ($baseDailyOp + $vipBonusOp)) -and ([int]$dashAfterChk.wallet.EventPoints - $epBeforeChk -eq $vipBonusEp))
+
+    # Online Pulse x2 while online in LoginTable
+    [void](Invoke-QaSql "INSERT [$memDb].dbo.LoginTable(user_id,propid,type,kind) VALUES('shopqa1',$shopQaPropId,0,0)")
+    try {
+        $pulseResp = Send-ShopJson $ingameHttp 'POST' '/api/ingame-shop/online-pulse' $null $shopToken
+        $pulseObj = $pulseResp.Body | ConvertFrom-Json
+        Assert-QA "VIP online pulse awards x$vipMult OP ($($basePulseOp * $vipMult) OP)" ($pulseResp.Status -eq 200 -and $pulseObj.awarded -eq $true -and [int]$pulseObj.gained -eq ($basePulseOp * $vipMult)) $pulseResp.Body
+    } finally {
+        [void](Invoke-QaSql "DELETE FROM [$memDb].dbo.LoginTable WHERE propid=$shopQaPropId")
+    }
+
+    # VIP Mall points discount check
+    $dashPreDisc = ($playerHttp.GetStringAsync("$base/api/member/dashboard").GetAwaiter().GetResult() | ConvertFrom-Json)
+    $ptsPreDisc = [int]$dashPreDisc.wallet.PointsBalance
+    $expectedDiscPrice = [int][Math]::Max(1, [Math]::Floor($marine.PricePoints * (100 - $vipDiscPct) / 100.0))
+    $discBuy = Send-Json $playerHttp 'POST' "/api/member/mall/$($marine.MallId)/buy" @{ quantity = 1 } $pCsrf
+    $ptsPostDisc = [int]($discBuy.Body | ConvertFrom-Json).balanceAfter
+    Assert-QA "VIP mall discount ($vipDiscPct%) applies to points item ($($marine.PricePoints) -> $expectedDiscPrice)" ($discBuy.Status -eq 200 -and ($ptsPreDisc - $ptsPostDisc) -eq $expectedDiscPrice) $discBuy.Body
+
+    # GM VIP Revoke & Re-Grant
+    $vipRevoke = Send-Json $adminHttp 'POST' '/api/admin/shop/vip/grant' @{ loginId = 'shopqa1'; days = 0; packageId = $null; reason = 'QA revoke VIP' } $aCsrf
+    $vipAfterRevoke = (Send-ShopJson $ingameHttp 'GET' '/api/ingame-shop/vip' $null $shopToken).Body | ConvertFrom-Json
+    Assert-QA 'GM VIP revoke (days=0) sets isVip=false' ($vipRevoke.Status -eq 200 -and $vipAfterRevoke.isVip -eq $false)
+
+    $vipGrant = Send-Json $adminHttp 'POST' '/api/admin/shop/vip/grant' @{ loginId = 'shopqa1'; days = 7; packageId = $null; reason = 'QA grant VIP 7d' } $aCsrf
+    $vipAfterGrant = (Send-ShopJson $ingameHttp 'GET' '/api/ingame-shop/vip' $null $shopToken).Body | ConvertFrom-Json
+    Assert-QA 'GM VIP grant (days=7) restores isVip=true' ($vipGrant.Status -eq 200 -and $vipAfterGrant.isVip -eq $true)
+
+    # 15. Craft System: Admin CRUD, Success -> Inbox, Fail + KeepMaterialsOnFail=true/false
+    [void](Send-Json $adminHttp 'POST' '/api/admin/shop/wallets/adjust' @{ loginId = 'shopqa1'; deltaPoints = 2000; addTopupBaht = 0; deltaOnlinePoints = 100; deltaEventPoints = 100; reason = 'QA craft fees fund' } $aCsrf)
+    $craftMatCode = Send-Json $adminHttp 'POST' '/api/admin/shop/redeem-codes' @{
+        codeId = $null; code = 'QACRAFTMAT'; title = 'QA Craft Mats'; bonusPoints = 0; bonusOnlinePoints = 0; bonusEventPoints = 0
+        items = @(@{ itemId = 43501; count = 6; label = 'Lucky Bag' }); maxUses = 5; expiresUtc = $null; enabled = $true; reason = 'QA craft materials'
+    } $aCsrf
+    $craftMatCodeId = [int]($craftMatCode.Body | ConvertFrom-Json).codeId
+    [void](Send-Json $playerHttp 'POST' '/api/member/redeem' @{ code = 'QACRAFTMAT' } $pCsrf)
+    [void](Send-Json $adminHttp 'DELETE' "/api/admin/shop/redeem-codes/$craftMatCodeId`?reason=QA%20cleanup" $null $aCsrf)
+
+    $recSuccessResp = Send-Json $adminHttp 'POST' '/api/admin/shop/craft' @{
+        recipeId = $null; category = 'rare'; title = 'QA Guaranteed Gem'; description = '100% Craft Test'
+        resultItemId = 45516; resultCount = 1
+        materials = @(@{ itemId = 43501; count = 2; label = 'Lucky Bag' })
+        costPoints = 100; costOnlinePoints = 10; costEventPoints = 5; successRatePct = 100; keepMaterialsOnFail = $false; enabled = $true; sortOrder = 1; reason = 'QA craft recipe 100%'
+    } $aCsrf
+    Assert-QA 'Admin creates 100% Craft recipe' ($recSuccessResp.Status -eq 200) $recSuccessResp.Body
+    $rec1Id = [int]($recSuccessResp.Body | ConvertFrom-Json).recipeId
+
+    $recKeepResp = Send-Json $adminHttp 'POST' '/api/admin/shop/craft' @{
+        recipeId = $null; category = 'etc'; title = 'QA Fail Keep Mats'; description = '1% Keep Mats'
+        resultItemId = 45516; resultCount = 1
+        materials = @(@{ itemId = 43501; count = 1; label = 'Lucky Bag' })
+        costPoints = 50; costOnlinePoints = 5; costEventPoints = 2; successRatePct = 1; keepMaterialsOnFail = $true; enabled = $true; sortOrder = 2; reason = 'QA craft keep mats'
+    } $aCsrf
+    $recKeepId = [int]($recKeepResp.Body | ConvertFrom-Json).recipeId
+
+    $recBurnResp = Send-Json $adminHttp 'POST' '/api/admin/shop/craft' @{
+        recipeId = $null; category = 'etc'; title = 'QA Fail Burn Mats'; description = '1% Burn Mats'
+        resultItemId = 45516; resultCount = 1
+        materials = @(@{ itemId = 43501; count = 1; label = 'Lucky Bag' })
+        costPoints = 50; costOnlinePoints = 5; costEventPoints = 2; successRatePct = 1; keepMaterialsOnFail = $false; enabled = $true; sortOrder = 3; reason = 'QA craft burn mats'
+    } $aCsrf
+    $recBurnId = [int]($recBurnResp.Body | ConvertFrom-Json).recipeId
+
+    $recMissingResp = Send-Json $adminHttp 'POST' '/api/admin/shop/craft' @{
+        recipeId = $null; category = 'vehicle'; title = 'QA Missing Mats'; description = 'Missing mat guard'
+        resultItemId = 45516; resultCount = 1
+        materials = @(@{ itemId = 41006; count = 1; label = 'Missing Bike' })
+        costPoints = 10; costOnlinePoints = 0; costEventPoints = 0; successRatePct = 100; keepMaterialsOnFail = $false; enabled = $true; sortOrder = 4; reason = 'QA craft missing mat'
+    } $aCsrf
+    $recMissingId = [int]($recMissingResp.Body | ConvertFrom-Json).recipeId
+
+    $craftCatalog = (Send-ShopJson $ingameHttp 'GET' '/api/ingame-shop/craft/catalog' $null $shopToken).Body | ConvertFrom-Json
+    Assert-QA 'GET /api/ingame-shop/craft/catalog exposes created recipes' ($craftCatalog.recipes.Count -ge 4)
+
+    $matBefore = Get-PendingInboxCount 43501
+    $gemBefore = Get-PendingInboxCount 45516
+    $dashPreCraft = ($playerHttp.GetStringAsync("$base/api/member/dashboard").GetAwaiter().GetResult() | ConvertFrom-Json)
+    $craftOk = Send-Json $playerHttp 'POST' '/api/member/craft' @{ recipeId = $rec1Id; charPropId = 900004; useWarehouseMaterials = $false } $pCsrf
+    $craftOkObj = $craftOk.Body | ConvertFrom-Json
+    $matAfter = Get-PendingInboxCount 43501
+    $gemAfter = Get-PendingInboxCount 45516
+    Assert-QA 'Craft 100% succeeds -> inbox delivery, consumes 2x 43501, creates 45516, deducts Pt/OP/EP' (
+        $craftOk.Status -eq 200 -and $craftOkObj.succeeded -eq $true -and $craftOkObj.deliveryMode -eq 'inbox' -and
+        ($matBefore - $matAfter) -eq 2 -and ($gemAfter - $gemBefore) -eq 1 -and
+        ([int]$dashPreCraft.wallet.PointsBalance - [int]$craftOkObj.pointsBalance) -eq 100 -and
+        ([int]$dashPreCraft.wallet.OnlinePoints - [int]$craftOkObj.onlinePoints) -eq 10 -and
+        ([int]$dashPreCraft.wallet.EventPoints - [int]$craftOkObj.eventPoints) -eq 5
+    ) $craftOk.Body
+
+    # Craft failure with KeepMaterialsOnFail = true (1% success rate -> 99% fail per try)
+    $observedKeepFail = $false
+    for ($try = 0; $try -lt 5; $try++) {
+        $mBefore = Get-PendingInboxCount 43501
+        $dPre = ($playerHttp.GetStringAsync("$base/api/member/dashboard").GetAwaiter().GetResult() | ConvertFrom-Json)
+        $cf = Send-Json $playerHttp 'POST' '/api/member/craft' @{ recipeId = $recKeepId; charPropId = 900004; useWarehouseMaterials = $false } $pCsrf
+        $cfObj = $cf.Body | ConvertFrom-Json
+        if ($cf.Status -eq 200 -and $cfObj.succeeded -eq $false) {
+            $mAfter = Get-PendingInboxCount 43501
+            $observedKeepFail = ($cfObj.keptMaterials -eq $true) -and ($mAfter -eq $mBefore) -and
+                (([int]$dPre.wallet.PointsBalance - [int]$cfObj.pointsBalance) -eq 50) -and
+                (([int]$dPre.wallet.OnlinePoints - [int]$cfObj.onlinePoints) -eq 5) -and
+                (([int]$dPre.wallet.EventPoints - [int]$cfObj.eventPoints) -eq 2)
+            break
+        }
+    }
+    Assert-QA 'Craft failure with KeepMaterialsOnFail=true preserves materials while charging Pt/OP/EP fees' $observedKeepFail
+
+    # Craft failure with KeepMaterialsOnFail = false
+    $observedBurnFail = $false
+    for ($try = 0; $try -lt 5; $try++) {
+        $mBefore = Get-PendingInboxCount 43501
+        $dPre = ($playerHttp.GetStringAsync("$base/api/member/dashboard").GetAwaiter().GetResult() | ConvertFrom-Json)
+        $cf = Send-Json $playerHttp 'POST' '/api/member/craft' @{ recipeId = $recBurnId; charPropId = 900004; useWarehouseMaterials = $false } $pCsrf
+        $cfObj = $cf.Body | ConvertFrom-Json
+        if ($cf.Status -eq 200 -and $cfObj.succeeded -eq $false) {
+            $mAfter = Get-PendingInboxCount 43501
+            $observedBurnFail = ($cfObj.keptMaterials -eq $false) -and (($mBefore - $mAfter) -eq 1) -and
+                (([int]$dPre.wallet.PointsBalance - [int]$cfObj.pointsBalance) -eq 50)
+            break
+        }
+    }
+    Assert-QA 'Craft failure with KeepMaterialsOnFail=false consumes material & charges fees' $observedBurnFail
+
+    $delRecKeep = Send-Json $adminHttp 'DELETE' "/api/admin/shop/craft/$recKeepId`?reason=QA%20cleanup" $null $aCsrf
+    $delRecBurn = Send-Json $adminHttp 'DELETE' "/api/admin/shop/craft/$recBurnId`?reason=QA%20cleanup" $null $aCsrf
+    Assert-QA 'Admin deletes Craft recipes' ($delRecKeep.Status -eq 200 -and $delRecBurn.Status -eq 200)
+
+    # 16. Daily / Weekly Missions: online_minutes, checkin_streak, boss_kill (Thai UTC+7 window), claim, 409 dup, CRUD
+    $bossNpcId = [int](Invoke-QaSql "SELECT TOP 1 propid FROM [$gameDb].dbo.npcinfo ORDER BY propid")
+    [void](Invoke-QaSql "DECLARE @thaiNoon datetime = DATEADD(hour,12,CONVERT(datetime,CONVERT(varchar(10),DATEADD(hour,7,GETUTCDATE()),120))); INSERT [$gameDb].dbo.BossKill(charPropID,charName,kill_npcPropID,kill_Time,kill_map) VALUES(900004,'WebQA',$bossNpcId,@thaiNoon,1); INSERT [$gameDb].dbo.BossKill(charPropID,charName,kill_npcPropID,kill_Time,kill_map) VALUES(900004,'WebQA',$bossNpcId,DATEADD(day,-2,@thaiNoon),1);")
+
+    $mOnline = Send-Json $adminHttp 'POST' '/api/admin/shop/missions' @{
+        missionId = $null; periodType = 'daily'; missionType = 'online_minutes'; targetNpcPropId = $null; targetValue = 10
+        title = 'QA Online 10m'; description = 'Online mission'; rewardPoints = 0; rewardOnlinePoints = 10; rewardEventPoints = 20
+        items = @(); enabled = $true; sortOrder = 1; reason = 'QA online mission'
+    } $aCsrf
+    $mCheckin = Send-Json $adminHttp 'POST' '/api/admin/shop/missions' @{
+        missionId = $null; periodType = 'daily'; missionType = 'checkin_streak'; targetNpcPropId = $null; targetValue = 1
+        title = 'QA Checkin 1d'; description = 'Checkin mission'; rewardPoints = 0; rewardOnlinePoints = 0; rewardEventPoints = 15
+        items = @(); enabled = $true; sortOrder = 2; reason = 'QA checkin mission'
+    } $aCsrf
+    $mBoss1 = Send-Json $adminHttp 'POST' '/api/admin/shop/missions' @{
+        missionId = $null; periodType = 'daily'; missionType = 'boss_kill'; targetNpcPropId = $bossNpcId; targetValue = 1
+        title = 'QA Boss Kill 1'; description = 'Boss mission 1'; rewardPoints = 0; rewardOnlinePoints = 0; rewardEventPoints = 25
+        items = @(@{ itemId = 43501; count = 1; label = 'Lucky Bag' }); enabled = $true; sortOrder = 3; reason = 'QA boss mission 1'
+    } $aCsrf
+    $mBoss2 = Send-Json $adminHttp 'POST' '/api/admin/shop/missions' @{
+        missionId = $null; periodType = 'daily'; missionType = 'boss_kill'; targetNpcPropId = $bossNpcId; targetValue = 2
+        title = 'QA Boss Kill 2 (Window Check)'; description = 'Should not count 2-day-old kill'; rewardPoints = 0; rewardOnlinePoints = 0; rewardEventPoints = 99
+        items = @(); enabled = $true; sortOrder = 4; reason = 'QA boss window check'
+    } $aCsrf
+    Assert-QA 'Admin creates Daily Missions (online_minutes, checkin_streak, boss_kill)' ($mOnline.Status -eq 200 -and $mCheckin.Status -eq 200 -and $mBoss1.Status -eq 200 -and $mBoss2.Status -eq 200)
+
+    $mOnlineId = [int]($mOnline.Body | ConvertFrom-Json).missionId
+    $mCheckinId = [int]($mCheckin.Body | ConvertFrom-Json).missionId
+    $mBoss1Id = [int]($mBoss1.Body | ConvertFrom-Json).missionId
+    $mBoss2Id = [int]($mBoss2.Body | ConvertFrom-Json).missionId
+
+    $epBeforeMissions = [int](($playerHttp.GetStringAsync("$base/api/member/dashboard").GetAwaiter().GetResult() | ConvertFrom-Json).wallet.EventPoints)
+    $claimM1 = Send-Json $playerHttp 'POST' "/api/member/missions/$mOnlineId/claim" @{} $pCsrf
+    $claimM2 = Send-ShopJson $ingameHttp 'POST' "/api/ingame-shop/missions/$mCheckinId/claim" @{} $shopToken
+    $claimM3 = Send-Json $playerHttp 'POST' "/api/member/missions/$mBoss1Id/claim" @{} $pCsrf
+    $m3Obj = $claimM3.Body | ConvertFrom-Json
+    Assert-QA 'Claiming online_minutes, checkin_streak & boss_kill missions credits EP/OP & Inbox' ($claimM1.Status -eq 200 -and $claimM2.Status -eq 200 -and $claimM3.Status -eq 200 -and ([int]$m3Obj.eventPoints - $epBeforeMissions) -eq 60 -and [int64]$m3Obj.inboxId -gt 0)
+
+    $claimDup = Send-Json $playerHttp 'POST' "/api/member/missions/$mOnlineId/claim" @{} $pCsrf
+    Assert-QA 'Duplicate mission claim is rejected (409)' ($claimDup.Status -eq 409) $claimDup.Body
+
+    $claimWindow = Send-Json $playerHttp 'POST' "/api/member/missions/$mBoss2Id/claim" @{} $pCsrf
+    Assert-QA 'boss_kill mission ignores 2-day-old BossKill outside Thai UTC+7 window (409)' ($claimWindow.Status -eq 409) $claimWindow.Body
+
+    $delM2 = Send-Json $adminHttp 'DELETE' "/api/admin/shop/missions/$mBoss2Id`?reason=QA%20cleanup" $null $aCsrf
+    Assert-QA 'Admin deletes Mission via DELETE' ($delM2.Status -eq 200)
+
+    # 17. Remote Warehouse (OFFICE): Read-Only 12 slots + 403 for non-owned character
+    $titemHexBefore = [string](Invoke-QaSql "SELECT CONVERT(varchar(max), titem_, 2) FROM [$gameDb].dbo.CharInfo WHERE charPropID=900004")
+    $backupCntBefore = [int](Invoke-QaSql "SELECT COUNT(*) FROM [$adminDb].dbo.PackedBackups WHERE CharId=900004")
+
+    $officeMem = $playerHttp.GetAsync("$base/api/member/office/900004").GetAwaiter().GetResult()
+    $officeMemObj = $officeMem.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+    $officeSlots = @($officeMemObj.slots)
+    $officeItemIds = @($officeSlots | Where-Object { -not $_.empty } | ForEach-Object { [int]$_.itemId })
+    Assert-QA 'GET /api/member/office/900004 returns readOnly=true & 12 slots with Marine Fashion items' ([int]$officeMem.StatusCode -eq 200 -and $officeMemObj.readOnly -eq $true -and $officeSlots.Count -eq 12 -and ($officeItemIds -contains 33008) -and ($officeItemIds -contains 33009) -and ($officeItemIds -contains 36076))
+
+    $officeIg = Send-ShopJson $ingameHttp 'GET' '/api/ingame-shop/office/900004' $null $shopToken
+    Assert-QA 'GET /api/ingame-shop/office/900004 returns 200 (12 slots)' ($officeIg.Status -eq 200 -and @($officeIg.Body | ConvertFrom-Json).slots.Count -eq 12)
+
+    $titemHexAfter = [string](Invoke-QaSql "SELECT CONVERT(varchar(max), titem_, 2) FROM [$gameDb].dbo.CharInfo WHERE charPropID=900004")
+    $backupCntAfter = [int](Invoke-QaSql "SELECT COUNT(*) FROM [$adminDb].dbo.PackedBackups WHERE CharId=900004")
+    Assert-QA 'OFFICE is strictly read-only (titem_ & PackedBackups unchanged)' ($titemHexBefore -eq $titemHexAfter -and $backupCntBefore -eq $backupCntAfter)
+
+    $otherCharId = [int](Invoke-QaSql "SELECT TOP 1 charPropID FROM [$gameDb].dbo.CharInfo WHERE charPropID <> 900004 AND used=1 ORDER BY charPropID")
+    $office403Mem = $playerHttp.GetAsync("$base/api/member/office/$otherCharId").GetAwaiter().GetResult()
+    $office403Ig = Send-ShopJson $ingameHttp 'GET' "/api/ingame-shop/office/$otherCharId" $null $shopToken
+    Assert-QA "OFFICE returns 403 for non-owned character $otherCharId" ([int]$office403Mem.StatusCode -eq 403 -and $office403Ig.Status -eq 403)
+
+    # 18. Item Recovery (RECOVER ITEM): Candidates from PackedBackups, Submit, Admin 1-Click Approve -> PlayerInbox, Reject Flow
+    $dualInboxId = [int64]($dualBuy.Body | ConvertFrom-Json).inboxId
+    $deliv2 = Send-Json $playerHttp 'POST' "/api/member/inbox/$dualInboxId/deliver" @{ charPropId = 900004 } $pCsrf
+    Assert-QA 'Second offline warehouse delivery creates PackedBackups snapshot containing 33008/33009' ($deliv2.Status -eq 200) $deliv2.Body
+
+    $candResp = $playerHttp.GetAsync("$base/api/member/recover/candidates?charPropId=900004").GetAwaiter().GetResult()
+    $candObj = $candResp.Content.ReadAsStringAsync().GetAwaiter().GetResult() | ConvertFrom-Json
+    $cand33008 = $candObj.candidates | Where-Object { [int]$_.itemId -eq 33008 } | Select-Object -First 1
+    Assert-QA 'GET /api/member/recover/candidates returns PackedBackups candidates (33008)' ([int]$candResp.StatusCode -eq 200 -and $null -ne $cand33008)
+
+    $candIg = Send-ShopJson $ingameHttp 'GET' '/api/ingame-shop/recover/candidates?charPropId=900004' $null $shopToken
+    Assert-QA 'GET /api/ingame-shop/recover/candidates returns 200' ($candIg.Status -eq 200)
+
+    $recSub1 = Send-Json $playerHttp 'POST' '/api/member/recover' @{ charPropId = 900004; backupId = $cand33008.backupId; itemId = 33008; itemCount = 1; reason = 'QA accidental delete recovery' } $pCsrf
+    $recSub2 = Send-ShopJson $ingameHttp 'POST' '/api/ingame-shop/recover' @{ charPropId = 900004; backupId = $cand33008.backupId; itemId = 33009; itemCount = 1; reason = 'QA reject recovery test' } $shopToken
+    Assert-QA 'Player submits item recovery requests via /member & /ingame-shop' ($recSub1.Status -eq 200 -and $recSub2.Status -eq 200)
+    $req1Id = [int64]($recSub1.Body | ConvertFrom-Json).requestId
+    $req2Id = [int64]($recSub2.Body | ConvertFrom-Json).requestId
+
+    $recApprove = Send-Json $adminHttp 'POST' "/api/admin/shop/recovery/$req1Id/review" @{ approve = $true; reason = 'QA 1-click approve' } $aCsrf
+    $recApproveObj = $recApprove.Body | ConvertFrom-Json
+    $dashAfterRec = ($playerHttp.GetStringAsync("$base/api/member/dashboard").GetAwaiter().GetResult() | ConvertFrom-Json)
+    $recInbox = $dashAfterRec.inbox | Where-Object { $_.SourceKind -eq 'recover' -and $_.Status -eq 'pending' } | Select-Object -First 1
+    Assert-QA 'Admin 1-click approve recovery delivers item to PlayerInbox' ($recApprove.Status -eq 200 -and $recApproveObj.status -eq 'approved' -and $null -ne $recInbox) $recApprove.Body
+
+    $recDupReview = Send-Json $adminHttp 'POST' "/api/admin/shop/recovery/$req1Id/review" @{ approve = $true; reason = 'QA duplicate approve' } $aCsrf
+    Assert-QA 'Duplicate recovery review is blocked (409)' ($recDupReview.Status -eq 409)
+
+    $recReject = Send-Json $adminHttp 'POST' "/api/admin/shop/recovery/$req2Id/review" @{ approve = $false; reason = 'QA reject recovery' } $aCsrf
+    Assert-QA 'Admin reject recovery sets status=rejected' ($recReject.Status -eq 200 -and ($recReject.Body | ConvertFrom-Json).status -eq 'rejected') $recReject.Body
+
+    # 19. GameRunning() Mode: Craft Instant Item_to_Game Delivery & 409 Missing Inbox Materials Guard
+    while ((Get-PendingInboxCount 43501) -lt 2) {
+        $fillCode = Send-Json $adminHttp 'POST' '/api/admin/shop/redeem-codes' @{
+            codeId = $null; code = 'QARUNMAT2'; title = 'QA Online Craft Mats'; bonusPoints = 0; bonusOnlinePoints = 0; bonusEventPoints = 0
+            items = @(@{ itemId = 43501; count = 2; label = 'Lucky Bag' }); maxUses = 5; expiresUtc = $null; enabled = $true; reason = 'QA online craft mat'
+        } $aCsrf
+        $fillCodeId = [int]($fillCode.Body | ConvertFrom-Json).codeId
+        [void](Send-Json $playerHttp 'POST' '/api/member/redeem' @{ code = 'QARUNMAT2' } $pCsrf)
+        [void](Send-Json $adminHttp 'DELETE' "/api/admin/shop/redeem-codes/$fillCodeId`?reason=QA%20cleanup" $null $aCsrf)
+        break
+    }
+
+    if ($serverProc -and -not $serverProc.HasExited) {
+        $serverProc.Kill()
+        $serverProc.WaitForExit(5000) | Out-Null
+    }
+    $cfgRun = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
+    $cfgRun.TestGameState = 'running'
+    $cfgRun | ConvertTo-Json | Set-Content -LiteralPath $settingsPath -Encoding UTF8
+    $serverProc = [System.Diagnostics.Process]::Start($psi)
+    $readyRun = $false
+    for ($i = 0; $i -lt 30; $i++) {
+        try {
+            $r = $playerHttp.GetAsync("$base/health").GetAwaiter().GetResult()
+            if ($r.IsSuccessStatusCode) { $readyRun = $true; break }
+        } catch {}
+        Start-Sleep -Milliseconds 300
+    }
+    Assert-QA 'Nage9WebAdmin restarted cleanly in TestGameState=running mode' $readyRun
+
+    $pCsrf = Get-Csrf $playerHttp '/api/member/csrf'
+    $shopTokenRun = ((Send-ShopJson $ingameHttp 'POST' '/api/ingame-shop/login' @{ login = 'shopqa1'; password = 'Player123!' }).Body | ConvertFrom-Json).token
+    $craftOnline = Send-ShopJson $ingameHttp 'POST' '/api/ingame-shop/craft' @{ recipeId = $rec1Id; charPropId = 900004; useWarehouseMaterials = $false } $shopTokenRun
+    $craftOnlineObj = $craftOnline.Body | ConvertFrom-Json
+    $itgCount = [int](Invoke-QaSql "SELECT COUNT(*) FROM [$memDb].dbo.Item_to_Game WHERE recv_charid=900004 AND itemid=45516")
+    Assert-QA 'Craft while GameRunning() delivers result via Item_to_Game (deliveryMode=online_instant)' ($craftOnline.Status -eq 200 -and $craftOnlineObj.succeeded -eq $true -and $craftOnlineObj.deliveryMode -eq 'online_instant' -and $itgCount -ge 1) $craftOnline.Body
+
+    $craftMissingOnline = Send-Json $playerHttp 'POST' '/api/member/craft' @{ recipeId = $recMissingId; charPropId = 900004; useWarehouseMaterials = $true } $pCsrf
+    Assert-QA 'Craft rejects with 409 when GameRunning() and materials are missing from inbox' ($craftMissingOnline.Status -eq 409) $craftMissingOnline.Body
 
     Write-Output ("=== Member Portal & Warehouse Delivery E2E QA SUMMARY: {0}/{1} PASS ===" -f $passed, $total)
 } finally {

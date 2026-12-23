@@ -23,6 +23,12 @@ GRANT SELECT,INSERT ON dbo.RedeemCodeClaims TO [NageWebApp];
 GRANT SELECT,INSERT,UPDATE,DELETE ON dbo.LevelRewards TO [NageWebApp];
 GRANT SELECT,INSERT ON dbo.LevelRewardClaims TO [NageWebApp];
 GRANT SELECT,INSERT,UPDATE,DELETE ON dbo.BossSchedules TO [NageWebApp];
+GRANT SELECT,INSERT,UPDATE,DELETE ON dbo.CraftRecipes TO [NageWebApp];
+GRANT SELECT,INSERT ON dbo.CraftLogs TO [NageWebApp];
+GRANT SELECT,INSERT,UPDATE,DELETE ON dbo.Missions TO [NageWebApp];
+GRANT SELECT,INSERT ON dbo.MissionClaims TO [NageWebApp];
+GRANT SELECT,INSERT,UPDATE,DELETE ON dbo.VipPackages TO [NageWebApp];
+GRANT SELECT,INSERT,UPDATE ON dbo.RecoveryRequests TO [NageWebApp];
 USE [NageMember];
 IF USER_ID(N'NageWebApp') IS NULL CREATE USER [NageWebApp] FOR LOGIN [NT SERVICE\Nage9WebAdmin];
 GRANT CONNECT TO [NageWebApp];
@@ -81,3 +87,5 @@ IF OBJECT_ID(N'dbo.BossQuest', N'U') IS NOT NULL GRANT SELECT ON dbo.BossQuest T
 IF OBJECT_ID(N'dbo.BossKill', N'U') IS NOT NULL GRANT SELECT ON dbo.BossKill TO [NageWebApp];
 IF OBJECT_ID(N'dbo.RoundDrop', N'U') IS NOT NULL GRANT SELECT ON dbo.RoundDrop TO [NageWebApp];
 IF OBJECT_ID(N'dbo.StoreInfo', N'U') IS NOT NULL GRANT SELECT ON dbo.StoreInfo TO [NageWebApp];
+IF OBJECT_ID(N'dbo.UpgradeInfo', N'U') IS NOT NULL GRANT SELECT ON dbo.UpgradeInfo TO [NageWebApp];
+IF OBJECT_ID(N'dbo.UpgradeProb', N'U') IS NOT NULL GRANT SELECT ON dbo.UpgradeProb TO [NageWebApp];

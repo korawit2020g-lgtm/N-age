@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
  [ValidateSet('Setup','Start','Stop','Check','Console','ResetAdmin')][string]$Mode='Check',
- [string]$PublicIP='140.99.98.145',
+ [string]$PublicIP='140.99.98.179',
  [ValidateRange(1,65535)][int]$Port=8443,
  [string]$ServerRoot='C:\N-age\Nage9-WS2019-SQL2014\Nage9-WS2019-SQL2014\server-template',
  [switch]$PlanOnly,
@@ -122,7 +122,7 @@ switch($Mode){
    $config=$null
    if(Test-Path -LiteralPath $configPath){$config=Get-Content -LiteralPath $configPath -Raw | ConvertFrom-Json}
    if($null -eq $config){$config=New-Object psobject}
-   $defaults=[ordered]@{SqlServer='.\NAGE';GameDatabase='NAGE';MemberDatabase='NageMember';AdminDatabase='NageWebAdmin';ServerRoot=$ServerRoot;ListenUrl="https://0.0.0.0:$port";PublicOrigin="https://${publicIP}:$port";EncryptSql=$true;CertificateThumbprint='';CertificateStoreName='LocalMachine';Testing=$false;AdminAllowedIps=@('127.0.0.1','::1','192.168.0.0/16','10.0.0.0/8','172.16.0.0/12')}
+   $defaults=[ordered]@{SqlServer='.\NAGE';GameDatabase='NAGE';MemberDatabase='NageMember';AdminDatabase='NageWebAdmin';ServerRoot=$ServerRoot;ListenUrl="https://0.0.0.0:$port";PublicOrigin="https://${publicIP}:$port";EncryptSql=$true;CertificateThumbprint='';CertificateStoreName='LocalMachine';Testing=$false;AdminAllowedIps=@('127.0.0.1','::1')}
    foreach($k in $defaults.Keys){if(-not($config.PSObject.Properties.Name -contains $k)){$config|Add-Member -NotePropertyName $k -NotePropertyValue $defaults[$k]}}
    # Reuse the configured certificate only while it is in LocalMachine\My with its private key and valid for more than 30 days.
    $tlsCert=$null;$thumb=[string]$config.CertificateThumbprint

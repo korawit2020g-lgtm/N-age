@@ -100,7 +100,7 @@ public static class WebApi
         }).RequireAuthorization().AddEndpointFilter(Csrf);
         app.MapGet("/api/public/info",()=>Results.Ok(new{testing=s.Testing}));
         app.MapGet("/api/admin/me",(HttpContext c)=>Results.Ok(new{name=c.User.Identity!.Name,role=c.User.FindFirstValue(ClaimTypes.Role),testing=s.Testing})).RequireAuthorization();
-        app.MapGet("/api/admin/capabilities",()=>Results.Ok(new{version=3,inventory=true,itemGrant=true,skills=true,packedRestore=true,contentEditor=true,worldEditor=true,memberPortal=true,topup=true,webMall=true})).RequireAuthorization();
+        app.MapGet("/api/admin/capabilities",()=>Results.Ok(new{version=3,inventory=true,itemGrant=true,skills=true,packedRestore=true,contentEditor=true,worldEditor=true,memberPortal=true,topup=true,webMall=true,craft=true,missions=true,vip=true,office=true,recovery=true})).RequireAuthorization();
         app.MapGet("/api/admin/items",async(string? q)=>Results.Ok(await db.ItemCatalog(q??""))).RequireAuthorization();
         app.MapGet("/api/admin/items/batch",async(string? ids)=>Results.Ok(await db.ItemCatalogBatch(ids??""))).RequireAuthorization();
         app.MapGet("/api/admin/characters/{id:int}/inventory",async(int id)=>Results.Ok(await db.Inventory(id))).RequireAuthorization();

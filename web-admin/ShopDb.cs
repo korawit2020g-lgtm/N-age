@@ -26,7 +26,43 @@ public sealed record TmwCreateRequest(int AmountBaht);
 public sealed record TmwIdPayRequest(string IdPay);
 public sealed record TmwSessionRecord(string IdPay, int MemberPropId, string LoginId, int AmountBaht, decimal AmountExact, string Status, string? OrderId);
 public sealed record RenameCharacterRequest(string NewName, string EditToken, string Reason);
-public sealed record WalletAdjustRequest(string LoginId, int DeltaPoints, int AddTopupBaht, string Reason, int DeltaOnlinePoints = 0);
+public sealed record WalletAdjustRequest(string LoginId, int DeltaPoints, int AddTopupBaht, string Reason, int DeltaOnlinePoints = 0, int DeltaEventPoints = 0);
+public sealed record VipBuyRequest(int PackageId);
+public sealed record AdminVipGrantRequest(string LoginId, int Days, int? PackageId, string Reason);
+public sealed record CraftExecuteRequest(int RecipeId, int CharPropId, bool UseWarehouseMaterials = false);
+public sealed record CraftRecipeUpsert(
+    int? RecipeId,
+    string Category,
+    string Title,
+    string Description,
+    int ResultItemId,
+    int ResultCount,
+    List<BundleItem> Materials,
+    int CostPoints,
+    int CostOnlinePoints,
+    int CostEventPoints,
+    int SuccessRatePct,
+    bool KeepMaterialsOnFail,
+    bool Enabled,
+    int SortOrder,
+    string Reason);
+public sealed record MissionUpsert(
+    int? MissionId,
+    string PeriodType,
+    string MissionType,
+    int? TargetNpcPropId,
+    int TargetValue,
+    string Title,
+    string Description,
+    int RewardPoints,
+    int RewardOnlinePoints,
+    int RewardEventPoints,
+    List<BundleItem> Items,
+    bool Enabled,
+    int SortOrder,
+    string Reason);
+public sealed record RecoverySubmitRequest(int CharPropId, string? BackupId, int ItemId, int ItemCount, string Reason);
+public sealed record RecoveryReviewRequest(bool Approve, string Reason);
 public sealed record ShopSettingsUpdate(
     string PromptPayNumber,
     string PromptPayName,
@@ -88,7 +124,8 @@ public sealed record RedeemCodeUpsert(
     int? MaxUses,
     DateTime? ExpiresUtc,
     bool Enabled,
-    string Reason);
+    string Reason,
+    int BonusEventPoints = 0);
 public sealed record LevelRewardUpsert(
     int? RewardId,
     int RequiredLevel,
@@ -728,12 +765,18 @@ public sealed partial class Db
         using var c = await Open();
         await EnsureWallet(c, null, memberPropId, loginId);
 
-        using var wq = Cmd(c, $"SELECT MemberPropId,LoginId,PointsBalance,OnlinePoints,TotalTopupBaht,SeasonTopupBaht,LastDailyCheckinDate,DailyCheckinStreak,UpdatedUtc FROM {W}PlayerWallets WHERE MemberPropId=@id", null, P("@id", memberPropId, SqlDbType.Int));
+        using var wq = Cmd(c, $"SELECT MemberPropId,LoginId,PointsBalance,OnlinePoints,EventPoints,TotalTopupBaht,SeasonTopupBaht,LastDailyCheckinDate,DailyCheckinStreak,VipTier,VipExpiresUtc,VipPackageId,VipDiscountPct,VipOnlineMultiplier,VipCheckinBonusOp,VipCheckinBonusEp,DailyOnlineMinutes,DailyOnlineDate,WeeklyOnlineMinutes,WeeklyOnlineKey,UpdatedUtc FROM {W}PlayerWallets WHERE MemberPropId=@id", null, P("@id", memberPropId, SqlDbType.Int));
         var wallet = (await Rows(wq))[0];
         int seasonBaht = Convert.ToInt32(wallet["SeasonTopupBaht"]);
-        var thaiToday = DateTime.UtcNow.AddHours(7).Date;
+        var thaiNow = DateTime.UtcNow.AddHours(7);
+        var thaiToday = thaiNow.Date;
         DateTime? lastCheckin = wallet["LastDailyCheckinDate"] as DateTime?;
         wallet["CheckedInToday"] = lastCheckin.HasValue && lastCheckin.Value.Date == thaiToday;
+        var vip = BuildVipStateFromWalletRow(wallet);
+        wallet["IsVip"] = vip.IsVip;
+        wallet["VipDaysRemaining"] = vip.VipDaysRemaining;
+        wallet["EffectiveDiscountPct"] = vip.VipDiscountPct;
+        wallet["EffectiveOnlineMultiplier"] = vip.VipOnlineMultiplier;
 
         using var sq = Cmd(c, $"SELECT TOP 1 PromptPayNumber,PromptPayName,BankName,PointsPerBaht,MinTopupBaht,SlipVerifyMode,PromoSeasonName,TmwEnabled,TmwPromptPayType,TmwPromptPayNo,TmwPromptPayName,TmwDummyMode,DiscordUrl,OnlinePointsPerPulse,OnlinePulseMinutes,DailyCheckinOnlinePoints FROM {W}ShopSettings WHERE Id=1");
         var settings = (await Rows(sq))[0];
@@ -788,7 +831,13 @@ public sealed partial class Db
         using var ledq = Cmd(c, $"SELECT TOP 30 Id,DeltaPoints,BalanceAfter,Kind,RefId,Note,CreatedUtc FROM {W}PointLedger WHERE MemberPropId=@id ORDER BY Id DESC", null, P("@id", memberPropId, SqlDbType.Int));
         var ledger = await Rows(ledq);
 
-        return new { wallet, settings, accountOnline, gameRunning = s.GameRunning(), characters, tiers, mall, inbox, topups, ledger, levelRewards, bosses };
+        var vipPackages = await GetPublicVipPackagesInternal(c);
+        var craftRecipes = await GetCraftCatalogInternal(c);
+        var craftLogs = await GetMemberCraftLogsInternal(c, memberPropId);
+        var missions = await GetMissionsForMemberInternal(c, null, memberPropId);
+        var recoveryRequests = await GetMemberRecoveryRequestsInternal(c, memberPropId);
+
+        return new { wallet, settings, accountOnline, gameRunning = s.GameRunning(), characters, tiers, mall, inbox, topups, ledger, levelRewards, bosses, vip, vipPackages, craftRecipes, craftLogs, missions, recoveryRequests };
     }
 
     public async Task PrecheckTopupOrder(int memberPropId, int amountBaht, int minBaht, string? transferRef, string? slipSha256)
@@ -961,12 +1010,19 @@ public sealed partial class Db
         catch { try { tx.Rollback(); } catch { } throw; }
     }
 
+    static async Task<int> ScalarIntAsync(SqlConnection c, SqlTransaction? tx, string sql, params SqlParameter[] ps)
+    {
+        using var q = Cmd(c, sql, tx, ps);
+        var val = await q.ExecuteScalarAsync();
+        return val == null || val == DBNull.Value ? 0 : Convert.ToInt32(val);
+    }
+
     public async Task<object> AdminAdjustWallet(WalletAdjustRequest r, Actor actor)
     {
         Reason(r.Reason);
         GameLogin(r.LoginId);
-        if (r.DeltaPoints == 0 && r.AddTopupBaht == 0 && r.DeltaOnlinePoints == 0) throw new ApiError(400, "ต้องระบุจำนวนพอยต์ แต้มออนไลน์ หรือยอดสะสมที่ต้องการปรับ");
-        if (r.AddTopupBaht < 0 || r.AddTopupBaht > 200000 || r.DeltaPoints is < -10000000 or > 10000000 || r.DeltaOnlinePoints is < -10000000 or > 10000000) throw new ApiError(400, "จำนวนปรับยอดอยู่นอกช่วงที่อนุญาต");
+        if (r.DeltaPoints == 0 && r.AddTopupBaht == 0 && r.DeltaOnlinePoints == 0 && r.DeltaEventPoints == 0) throw new ApiError(400, "ต้องระบุจำนวนพอยต์ แต้มออนไลน์ EP หรือยอดสะสมที่ต้องการปรับ");
+        if (r.AddTopupBaht < 0 || r.AddTopupBaht > 200000 || r.DeltaPoints is < -10000000 or > 10000000 || r.DeltaOnlinePoints is < -10000000 or > 10000000 || r.DeltaEventPoints is < -10000000 or > 10000000) throw new ApiError(400, "จำนวนปรับยอดอยู่นอกช่วงที่อนุญาต");
         using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
         try
         {
@@ -975,19 +1031,20 @@ public sealed partial class Db
             if (mrows.Count != 1) throw new ApiError(404, "ไม่พบบัญชีผู้เล่นนี้");
             int memId = Convert.ToInt32(mrows[0]["propid"]);
             string loginId = mrows[0]["id_loginid"]!.ToString()!;
+            await EnsureWallet(c, tx, memId, loginId);
             string refId = "ADJ" + DateTime.UtcNow.ToString("yyyyMMddHHmmss");
-            int balance = await CreditWalletInternal(c, tx, memId, loginId, r.DeltaPoints, r.AddTopupBaht, "admin_adjust", refId, r.Reason.Trim());
-            int onlineBalance = 0;
-            if (r.DeltaOnlinePoints != 0)
-                onlineBalance = await CreditOnlinePointsInternal(c, tx, memId, loginId, r.DeltaOnlinePoints, "admin_adjust_op", refId, r.Reason.Trim());
-            else
-            {
-                using var oq = Cmd(c, $"SELECT OnlinePoints FROM {W}PlayerWallets WHERE MemberPropId=@id", tx, P("@id", memId, SqlDbType.Int));
-                onlineBalance = Convert.ToInt32(await oq.ExecuteScalarAsync() ?? 0);
-            }
-            await Audit(c, tx, actor, "wallet.adjust", loginId, r.Reason.Trim(), null, new { memId, r.DeltaPoints, r.DeltaOnlinePoints, r.AddTopupBaht, balance, onlineBalance });
+            int balance = (r.DeltaPoints != 0 || r.AddTopupBaht != 0)
+                ? await CreditWalletInternal(c, tx, memId, loginId, r.DeltaPoints, r.AddTopupBaht, "admin_adjust", refId, r.Reason.Trim())
+                : await ScalarIntAsync(c, tx, $"SELECT PointsBalance FROM {W}PlayerWallets WHERE MemberPropId=@id", P("@id", memId, SqlDbType.Int));
+            int onlineBalance = r.DeltaOnlinePoints != 0
+                ? await CreditOnlinePointsInternal(c, tx, memId, loginId, r.DeltaOnlinePoints, "admin_adjust_op", refId, r.Reason.Trim())
+                : await ScalarIntAsync(c, tx, $"SELECT OnlinePoints FROM {W}PlayerWallets WHERE MemberPropId=@id", P("@id", memId, SqlDbType.Int));
+            int eventBalance = r.DeltaEventPoints != 0
+                ? await CreditEventPointsInternal(c, tx, memId, loginId, r.DeltaEventPoints, "admin_adjust_ep", refId, r.Reason.Trim())
+                : await ScalarIntAsync(c, tx, $"SELECT EventPoints FROM {W}PlayerWallets WHERE MemberPropId=@id", P("@id", memId, SqlDbType.Int));
+            await Audit(c, tx, actor, "wallet.adjust", loginId, r.Reason.Trim(), null, new { memId, r.DeltaPoints, r.DeltaOnlinePoints, r.DeltaEventPoints, r.AddTopupBaht, balance, onlineBalance, eventBalance });
             tx.Commit();
-            return new { loginId, balance, onlineBalance, addedTopupBaht = r.AddTopupBaht };
+            return new { loginId, balance, onlineBalance, eventPoints = eventBalance, addedTopupBaht = r.AddTopupBaht };
         }
         catch { try { tx.Rollback(); } catch { } throw; }
     }
@@ -1054,14 +1111,21 @@ public sealed partial class Db
             string title = item["Title"]!.ToString()!;
             string currency = (item["CurrencyType"]?.ToString() ?? "points").Trim().ToLowerInvariant();
             bool useOnline = currency == "online";
+            bool useEvent = currency == "event";
             int price = Convert.ToInt32(item["PricePoints"]);
             int sold = Convert.ToInt32(item["SoldCount"]);
             int? stock = item["StockLimit"] == null ? null : Convert.ToInt32(item["StockLimit"]);
             if (stock != null && sold + quantity > stock.Value) throw new ApiError(409, "สินค้าหมดสต็อกแล้ว");
 
-            long totalCostLong = (long)price * quantity;
-            if (totalCostLong > int.MaxValue) throw new ApiError(400, "ยอดซื้อเกินขอบเขต");
-            int totalCost = (int)totalCostLong;
+            var vip = await GetActiveVipStatusInternal(c, tx, memberPropId);
+            int unitPrice = price;
+            int discountAppliedPct = 0;
+            if (!useOnline && !useEvent && vip.IsVip && vip.VipDiscountPct > 0)
+            {
+                discountAppliedPct = vip.VipDiscountPct;
+                unitPrice = Math.Max(1, (int)Math.Floor(price * (100 - discountAppliedPct) / 100.0));
+            }
+            int totalCost = checked(unitPrice * quantity);
 
             // Resolve gift recipient if specified
             int targetMemberId = memberPropId;
@@ -1104,20 +1168,28 @@ public sealed partial class Db
                 throw new ApiError(400, "จำนวนไอเทมรวมเกินขีดจำกัดที่ส่งเข้าตัวละครได้ต่อครั้ง (สูงสุด 36 ช่อง) กรุณาลดจำนวนซื้อต่อรายการ");
 
             string refId = $"MALL-{mallId}-{DateTime.UtcNow:yyyyMMddHHmmss}";
-            string ledgerNote = resolvedGiftChar != null ? $"ส่งของขวัญให้ {resolvedGiftChar}: {title} x{quantity}" : $"ซื้อสินค้า: {title} x{quantity}";
+            string discTag = discountAppliedPct > 0 ? $" (VIP -{discountAppliedPct}%)" : "";
+            string ledgerNote = resolvedGiftChar != null ? $"ส่งของขวัญให้ {resolvedGiftChar}: {title} x{quantity}{discTag}" : $"ซื้อสินค้า: {title} x{quantity}{discTag}";
             int balanceAfter;
             int onlineBalanceAfter;
+            int eventBalanceAfter;
             if (useOnline)
             {
                 onlineBalanceAfter = await CreditOnlinePointsInternal(c, tx, memberPropId, loginId, -totalCost, "mall_buy_op", refId, ledgerNote);
-                using var bq = Cmd(c, $"SELECT PointsBalance FROM {W}PlayerWallets WHERE MemberPropId=@id", tx, P("@id", memberPropId, SqlDbType.Int));
-                balanceAfter = Convert.ToInt32(await bq.ExecuteScalarAsync() ?? 0);
+                balanceAfter = await ScalarIntAsync(c, tx, $"SELECT PointsBalance FROM {W}PlayerWallets WHERE MemberPropId=@id", P("@id", memberPropId, SqlDbType.Int));
+                eventBalanceAfter = await ScalarIntAsync(c, tx, $"SELECT EventPoints FROM {W}PlayerWallets WHERE MemberPropId=@id", P("@id", memberPropId, SqlDbType.Int));
+            }
+            else if (useEvent)
+            {
+                eventBalanceAfter = await CreditEventPointsInternal(c, tx, memberPropId, loginId, -totalCost, "mall_buy_ep", refId, ledgerNote);
+                balanceAfter = await ScalarIntAsync(c, tx, $"SELECT PointsBalance FROM {W}PlayerWallets WHERE MemberPropId=@id", P("@id", memberPropId, SqlDbType.Int));
+                onlineBalanceAfter = await ScalarIntAsync(c, tx, $"SELECT OnlinePoints FROM {W}PlayerWallets WHERE MemberPropId=@id", P("@id", memberPropId, SqlDbType.Int));
             }
             else
             {
                 balanceAfter = await CreditWalletInternal(c, tx, memberPropId, loginId, -totalCost, 0, "mall_buy", refId, ledgerNote);
-                using var oq = Cmd(c, $"SELECT OnlinePoints FROM {W}PlayerWallets WHERE MemberPropId=@id", tx, P("@id", memberPropId, SqlDbType.Int));
-                onlineBalanceAfter = Convert.ToInt32(await oq.ExecuteScalarAsync() ?? 0);
+                onlineBalanceAfter = await ScalarIntAsync(c, tx, $"SELECT OnlinePoints FROM {W}PlayerWallets WHERE MemberPropId=@id", P("@id", memberPropId, SqlDbType.Int));
+                eventBalanceAfter = await ScalarIntAsync(c, tx, $"SELECT EventPoints FROM {W}PlayerWallets WHERE MemberPropId=@id", P("@id", memberPropId, SqlDbType.Int));
             }
 
             using (var suq = Cmd(c, $"UPDATE {W}MallItems SET SoldCount=SoldCount+@qty WHERE MallId=@id", tx, P("@qty", quantity, SqlDbType.Int), P("@id", mallId, SqlDbType.Int)))
@@ -1141,7 +1213,7 @@ public sealed partial class Db
             string msg = resolvedGiftChar != null
                 ? $"ส่งของขวัญให้ตัวละคร {resolvedGiftChar} เรียบร้อยแล้ว!"
                 : "ซื้อสำเร็จ! ไอเทมอยู่ในกล่องของขวัญแล้ว กดส่งเข้าคลังตัวละครได้เลย";
-            return new { inboxId, balanceAfter, onlineBalanceAfter, currencyType = currency, giftedTo = resolvedGiftChar, message = msg };
+            return new { inboxId, balanceAfter, onlineBalanceAfter, eventPointsBalanceAfter = eventBalanceAfter, unitPrice, totalCost, discountPct = discountAppliedPct, currencyType = currency, giftedTo = resolvedGiftChar, message = msg };
         }
         catch { try { tx.Rollback(); } catch { } throw; }
     }
@@ -1530,15 +1602,22 @@ public sealed partial class Db
         foreach (var m in mall) { m["CurrencyType"] = (m["CurrencyType"]?.ToString() ?? "points").Trim().ToLowerInvariant(); m["items"] = ParseAndValidateBundle(m["ItemsJson"]?.ToString() ?? "[]"); m.Remove("ItemsJson"); }
         var tiers = await Query($"SELECT TierId,SeasonName,Title,Description,ThresholdBaht,BonusPoints,ItemsJson,Enabled,SortOrder FROM {W}TopupTiers ORDER BY ThresholdBaht,SortOrder,TierId");
         foreach (var t in tiers) { t["items"] = ParseAndValidateBundle(t["ItemsJson"]?.ToString() ?? "[]"); t.Remove("ItemsJson"); }
-        var wallets = await Query($"SELECT TOP 50 MemberPropId,LoginId,PointsBalance,OnlinePoints,TotalTopupBaht,SeasonTopupBaht,UpdatedUtc FROM {W}PlayerWallets ORDER BY TotalTopupBaht DESC, PointsBalance DESC");
+        var wallets = await Query($"SELECT TOP 50 MemberPropId,LoginId,PointsBalance,OnlinePoints,EventPoints,VipTier,VipExpiresUtc,VipDiscountPct,VipOnlineMultiplier,TotalTopupBaht,SeasonTopupBaht,UpdatedUtc FROM {W}PlayerWallets ORDER BY TotalTopupBaht DESC, PointsBalance DESC");
         var tmwSessions = await Query($"SELECT TOP 50 IdPay,MemberPropId,LoginId,AmountBaht,AmountExact,PointsPreview,Channel,Status,OrderId,CreatedUtc,ConfirmedUtc FROM {W}TmwPaySessions ORDER BY CreatedUtc DESC");
-        var redeemCodes = await Query($"SELECT CodeId,Code,Title,BonusPoints,BonusOnlinePoints,ItemsJson,MaxUses,UsedCount,ExpiresUtc,Enabled,CreatedUtc FROM {W}RedeemCodes ORDER BY CodeId DESC");
+        var redeemCodes = await Query($"SELECT CodeId,Code,Title,BonusPoints,BonusOnlinePoints,BonusEventPoints,ItemsJson,MaxUses,UsedCount,ExpiresUtc,Enabled,CreatedUtc FROM {W}RedeemCodes ORDER BY CodeId DESC");
         foreach (var rc in redeemCodes) { rc["items"] = TryParseBundle(rc["ItemsJson"]?.ToString()); rc.Remove("ItemsJson"); }
         var levelRewards = await Query($"SELECT RewardId,RequiredLevel,Title,Description,BonusPoints,BonusOnlinePoints,ItemsJson,Enabled,SortOrder FROM {W}LevelRewards ORDER BY RequiredLevel,SortOrder,RewardId");
         foreach (var lr in levelRewards) { lr["items"] = TryParseBundle(lr["ItemsJson"]?.ToString()); lr.Remove("ItemsJson"); }
         var bosses = await Query($"SELECT BossId,BossName,MapName,SpawnTimesCsv,Note,Enabled,SortOrder FROM {W}BossSchedules ORDER BY SortOrder,BossId");
-        var stats = (await Query($"SELECT (SELECT COUNT(*) FROM {W}TopupOrders WHERE Status='pending') AS pendingOrders, ISNULL((SELECT SUM(AmountBaht) FROM {W}TopupOrders WHERE Status='approved'),0) AS approvedBaht, (SELECT COUNT(*) FROM {W}PlayerInbox WHERE Status='pending') AS pendingInbox, (SELECT COUNT(*) FROM {W}PlayerWallets) AS walletsCount"))[0];
-        return new { settings, stats, topups, mall, tiers, wallets, tmwSessions, redeemCodes, levelRewards, bosses };
+        var craftRecipes = await Query($"SELECT RecipeId,Category,Title,Description,ResultItemId,ResultCount,MaterialsJson,CostPoints,CostOnlinePoints,CostEventPoints,SuccessRatePct,KeepMaterialsOnFail,Enabled,SortOrder,CreatedUtc FROM {W}CraftRecipes ORDER BY SortOrder,RecipeId");
+        foreach (var cr in craftRecipes) { cr["materials"] = TryParseBundle(cr["MaterialsJson"]?.ToString()); cr.Remove("MaterialsJson"); }
+        var craftLogs = await Query($"SELECT TOP 50 LogId,MemberPropId,LoginId,CharPropId,CharName,RecipeId,Title,CostPoints,CostOnlinePoints,CostEventPoints,SuccessRatePct,Succeeded,KeptMaterials,DeliveryMode,CreatedUtc FROM {W}CraftLogs ORDER BY LogId DESC");
+        var missions = await Query($"SELECT MissionId,PeriodType,MissionType,TargetNpcPropId,TargetValue,Title,Description,RewardPoints,RewardOnlinePoints,RewardEventPoints,ItemsJson,Enabled,SortOrder,CreatedUtc FROM {W}Missions ORDER BY SortOrder,MissionId");
+        foreach (var ms in missions) { ms["items"] = TryParseBundle(ms["ItemsJson"]?.ToString()); ms.Remove("ItemsJson"); }
+        var vipPackages = await Query($"SELECT PackageId,Title,Description,DurationDays,PricePoints,MallDiscountPct,OnlineMultiplier,CheckinBonusOp,CheckinBonusEp,Enabled,SortOrder FROM {W}VipPackages ORDER BY SortOrder,PackageId");
+        var recoveryRequests = await Query($"SELECT TOP 100 RequestId,MemberPropId,LoginId,CharPropId,CharName,BackupId,ItemId,ItemCount,ItemName,Reason,Status,AdminNote,ReviewedBy,ReviewedUtc,InboxId,CreatedUtc FROM {W}RecoveryRequests ORDER BY CASE WHEN Status='pending' THEN 0 ELSE 1 END, RequestId DESC");
+        var stats = (await Query($"SELECT (SELECT COUNT(*) FROM {W}TopupOrders WHERE Status='pending') AS pendingOrders, ISNULL((SELECT SUM(AmountBaht) FROM {W}TopupOrders WHERE Status='approved'),0) AS approvedBaht, (SELECT COUNT(*) FROM {W}PlayerInbox WHERE Status='pending') AS pendingInbox, (SELECT COUNT(*) FROM {W}PlayerWallets) AS walletsCount, (SELECT COUNT(*) FROM {W}RecoveryRequests WHERE Status='pending') AS pendingRecoveries"))[0];
+        return new { settings, stats, topups, mall, tiers, wallets, tmwSessions, redeemCodes, levelRewards, bosses, craftRecipes, craftLogs, missions, vipPackages, recoveryRequests };
     }
 
     public async Task<int> SaveMallItem(MallItemUpsert r, Actor actor)
@@ -1547,7 +1626,7 @@ public sealed partial class Db
         if (r.Category is not ("fashion_set" or "fashion_head" or "vehicle" or "utility" or "rare" or "online_shop")) throw new ApiError(400, "หมวดสินค้าไม่ถูกต้อง");
         string currency = (r.CurrencyType ?? "points").Trim().ToLowerInvariant();
         if (r.Category == "online_shop" && string.IsNullOrWhiteSpace(r.CurrencyType)) currency = "online";
-        if (currency is not ("points" or "online")) throw new ApiError(400, "สกุลเงินสินค้าไม่ถูกต้อง (points หรือ online)");
+        if (currency is not ("points" or "online" or "event")) throw new ApiError(400, "สกุลเงินสินค้าไม่ถูกต้อง (points, online หรือ event)");
         if (string.IsNullOrWhiteSpace(r.Title) || r.Title.Length > 100) throw new ApiError(400, "ชื่อสินค้าต้องยาว 1–100 ตัวอักษร");
         if (r.PricePoints is < 1 or > 10000000) throw new ApiError(400, "ราคาพอยต์ไม่ถูกต้อง");
         ValidateBundleList(r.Items);
@@ -1704,15 +1783,16 @@ public sealed partial class Db
         try
         {
             await EnsureWallet(c, tx, memberPropId, loginId);
-            using var wq = Cmd(c, $"SELECT OnlinePoints, LastOnlineRewardUtc FROM {W}PlayerWallets WITH(UPDLOCK,HOLDLOCK) WHERE MemberPropId=@id", tx, P("@id", memberPropId, SqlDbType.Int));
+            using var wq = Cmd(c, $"SELECT OnlinePoints, LastOnlineRewardUtc, VipExpiresUtc, VipOnlineMultiplier, DailyOnlineMinutes, DailyOnlineDate, WeeklyOnlineMinutes, WeeklyOnlineKey FROM {W}PlayerWallets WITH(UPDLOCK,HOLDLOCK) WHERE MemberPropId=@id", tx, P("@id", memberPropId, SqlDbType.Int));
             var wRow = (await Rows(wq))[0];
             int currentOp = Convert.ToInt32(wRow["OnlinePoints"] ?? 0);
             DateTime? lastUtc = wRow["LastOnlineRewardUtc"] as DateTime?;
+            var vip = BuildVipStateFromWalletRow(wRow);
 
             if (!isOnline)
             {
                 tx.Commit();
-                return new { awarded = false, online = false, gained = 0, onlinePoints = currentOp, nextPulseSec = fullWaitSec };
+                return new { awarded = false, online = false, gained = 0, onlinePoints = currentOp, nextPulseSec = fullWaitSec, isVip = vip.IsVip };
             }
 
             if (lastUtc.HasValue)
@@ -1723,17 +1803,32 @@ public sealed partial class Db
                 {
                     tx.Commit();
                     int rem = Math.Max(15, (int)Math.Ceiling(fullWaitSec - elapsed.TotalSeconds));
-                    return new { awarded = false, online = true, gained = 0, onlinePoints = currentOp, nextPulseSec = rem };
+                    return new { awarded = false, online = true, gained = 0, onlinePoints = currentOp, nextPulseSec = rem, isVip = vip.IsVip };
                 }
             }
 
-            int newBal = await CreditOnlinePointsInternal(c, tx, memberPropId, loginId, perPulse, "online_pulse", $"OP-{DateTime.UtcNow:yyyyMMddHHmm}", $"โบนัสออนไลน์ครบ {pulseMin} นาที (+{perPulse} OP)");
-            using (var ts = Cmd(c, $"UPDATE {W}PlayerWallets SET LastOnlineRewardUtc=GETUTCDATE(),UpdatedUtc=GETUTCDATE() WHERE MemberPropId=@id", tx, P("@id", memberPropId, SqlDbType.Int)))
+            int mult = vip.IsVip ? Math.Max(1, vip.VipOnlineMultiplier) : 1;
+            int gainedOp = checked(perPulse * mult);
+            var thaiToday = DateTime.UtcNow.AddHours(7).Date;
+            string weeklyKey = GetThaiWeeklyKey(thaiToday);
+            int curDailyMin = (wRow["DailyOnlineDate"] is DateTime d && d.Date == thaiToday) ? Convert.ToInt32(wRow["DailyOnlineMinutes"] ?? 0) : 0;
+            int curWeeklyMin = string.Equals(wRow["WeeklyOnlineKey"]?.ToString(), weeklyKey, StringComparison.Ordinal) ? Convert.ToInt32(wRow["WeeklyOnlineMinutes"] ?? 0) : 0;
+            int nextDailyMin = curDailyMin + pulseMin;
+            int nextWeeklyMin = curWeeklyMin + pulseMin;
+
+            string note = mult > 1
+                ? $"โบนัสออนไลน์ครบ {pulseMin} นาที (VIP x{mult} = +{gainedOp} OP)"
+                : $"โบนัสออนไลน์ครบ {pulseMin} นาที (+{gainedOp} OP)";
+            int newBal = await CreditOnlinePointsInternal(c, tx, memberPropId, loginId, gainedOp, "online_pulse", $"OP-{DateTime.UtcNow:yyyyMMddHHmm}", note);
+            using (var ts = Cmd(c, $"UPDATE {W}PlayerWallets SET LastOnlineRewardUtc=GETUTCDATE(),DailyOnlineMinutes=@dm,DailyOnlineDate=@dd,WeeklyOnlineMinutes=@wm,WeeklyOnlineKey=@wk,UpdatedUtc=GETUTCDATE() WHERE MemberPropId=@id", tx,
+                P("@dm", nextDailyMin, SqlDbType.Int), P("@dd", thaiToday, SqlDbType.Date),
+                P("@wm", nextWeeklyMin, SqlDbType.Int), P("@wk", weeklyKey, SqlDbType.VarChar, 16),
+                P("@id", memberPropId, SqlDbType.Int)))
             {
                 await ts.ExecuteNonQueryAsync();
             }
             tx.Commit();
-            return new { awarded = true, online = true, gained = perPulse, onlinePoints = newBal, nextPulseSec = fullWaitSec, message = $"ได้รับ +{perPulse} แต้มออนไลน์! (คงเหลือ {newBal:N0} OP)" };
+            return new { awarded = true, online = true, gained = gainedOp, multiplier = mult, isVip = vip.IsVip, onlinePoints = newBal, dailyOnlineMinutes = nextDailyMin, weeklyOnlineMinutes = nextWeeklyMin, nextPulseSec = fullWaitSec, message = $"ได้รับ +{gainedOp} แต้มออนไลน์! (คงเหลือ {newBal:N0} OP)" };
         }
         catch { try { tx.Rollback(); } catch { } throw; }
     }
@@ -1749,17 +1844,25 @@ public sealed partial class Db
             using var sq = Cmd(c, $"SELECT TOP 1 DailyCheckinOnlinePoints FROM {W}ShopSettings WHERE Id=1", tx);
             int rewardOp = Math.Max(0, Convert.ToInt32(await sq.ExecuteScalarAsync() ?? 20));
 
-            using var wq = Cmd(c, $"SELECT OnlinePoints, LastDailyCheckinDate, DailyCheckinStreak FROM {W}PlayerWallets WITH(UPDLOCK,HOLDLOCK) WHERE MemberPropId=@id", tx, P("@id", memberPropId, SqlDbType.Int));
+            using var wq = Cmd(c, $"SELECT OnlinePoints, EventPoints, LastDailyCheckinDate, DailyCheckinStreak, VipExpiresUtc, VipCheckinBonusOp, VipCheckinBonusEp, VipOnlineMultiplier, VipDiscountPct FROM {W}PlayerWallets WITH(UPDLOCK,HOLDLOCK) WHERE MemberPropId=@id", tx, P("@id", memberPropId, SqlDbType.Int));
             var wr = (await Rows(wq))[0];
             DateTime? lastDate = wr["LastDailyCheckinDate"] as DateTime?;
             int prevStreak = Convert.ToInt32(wr["DailyCheckinStreak"] ?? 0);
             if (lastDate.HasValue && lastDate.Value.Date == thaiToday)
                 throw new ApiError(409, "วันนี้คุณเช็คอินรับรางวัลไปแล้ว กรุณากลับมารับใหม่พรุ่งนี้");
 
+            var vip = BuildVipStateFromWalletRow(wr);
+            int bonusOp = vip.IsVip ? Math.Max(0, vip.VipCheckinBonusOp) : 0;
+            int bonusEp = vip.IsVip ? Math.Max(0, vip.VipCheckinBonusEp) : 0;
+            int totalOp = checked(rewardOp + bonusOp);
+
             int nextStreak = (lastDate.HasValue && lastDate.Value.Date == thaiYesterday) ? prevStreak + 1 : 1;
-            int newBal = rewardOp > 0
-                ? await CreditOnlinePointsInternal(c, tx, memberPropId, loginId, rewardOp, "daily_checkin", $"CHK-{thaiToday:yyyyMMdd}", $"เช็คอินรายวัน (ต่อเนื่อง {nextStreak} วัน)")
+            int newBal = totalOp > 0
+                ? await CreditOnlinePointsInternal(c, tx, memberPropId, loginId, totalOp, "daily_checkin", $"CHK-{thaiToday:yyyyMMdd}", $"เช็คอินรายวัน (ต่อเนื่อง {nextStreak} วัน{(vip.IsVip && bonusOp > 0 ? $" • VIP +{bonusOp} OP" : "")})")
                 : Convert.ToInt32(wr["OnlinePoints"] ?? 0);
+            int newEp = bonusEp > 0
+                ? await CreditEventPointsInternal(c, tx, memberPropId, loginId, bonusEp, "checkin_vip_ep", $"CHK-{thaiToday:yyyyMMdd}", $"โบนัสเช็คอิน VIP (+{bonusEp} EP)")
+                : Convert.ToInt32(wr["EventPoints"] ?? 0);
 
             using (var upd = Cmd(c, $"UPDATE {W}PlayerWallets SET LastDailyCheckinDate=@dt, DailyCheckinStreak=@st, UpdatedUtc=GETUTCDATE() WHERE MemberPropId=@id", tx,
                 P("@dt", thaiToday, SqlDbType.Date), P("@st", nextStreak, SqlDbType.Int), P("@id", memberPropId, SqlDbType.Int)))
@@ -1767,7 +1870,10 @@ public sealed partial class Db
                 await upd.ExecuteNonQueryAsync();
             }
             tx.Commit();
-            return new { streak = nextStreak, gainedOnlinePoints = rewardOp, onlinePoints = newBal, checkedInToday = true, message = $"เช็คอินวันที่ {nextStreak} สำเร็จ! รับ +{rewardOp} แต้มออนไลน์" };
+            string msg = bonusEp > 0
+                ? $"เช็คอินวันที่ {nextStreak} สำเร็จ! รับ +{totalOp} แต้มออนไลน์ และ +{bonusEp} EP (VIP)"
+                : $"เช็คอินวันที่ {nextStreak} สำเร็จ! รับ +{totalOp} แต้มออนไลน์";
+            return new { streak = nextStreak, gainedOnlinePoints = totalOp, gainedEventPoints = bonusEp, isVip = vip.IsVip, onlinePoints = newBal, eventPoints = newEp, checkedInToday = true, message = msg };
         }
         catch { try { tx.Rollback(); } catch { } throw; }
     }
@@ -1782,7 +1888,7 @@ public sealed partial class Db
         try
         {
             await EnsureWallet(c, tx, memberPropId, loginId);
-            using var cq = Cmd(c, $"SELECT CodeId, Code, Title, BonusPoints, BonusOnlinePoints, ItemsJson, MaxUses, UsedCount, ExpiresUtc, Enabled FROM {W}RedeemCodes WITH(UPDLOCK,HOLDLOCK) WHERE Code=@code", tx, P("@code", code, SqlDbType.VarChar, 32));
+            using var cq = Cmd(c, $"SELECT CodeId, Code, Title, BonusPoints, BonusOnlinePoints, BonusEventPoints, ItemsJson, MaxUses, UsedCount, ExpiresUtc, Enabled FROM {W}RedeemCodes WITH(UPDLOCK,HOLDLOCK) WHERE Code=@code", tx, P("@code", code, SqlDbType.VarChar, 32));
             var rows = await Rows(cq);
             if (rows.Count != 1) throw new ApiError(404, "ไม่พบโค้ดนี้ในระบบ");
             var cr = rows[0];
@@ -1791,6 +1897,7 @@ public sealed partial class Db
             string title = cr["Title"]?.ToString() ?? code;
             int bonusPts = Convert.ToInt32(cr["BonusPoints"] ?? 0);
             int bonusOp = Convert.ToInt32(cr["BonusOnlinePoints"] ?? 0);
+            int bonusEp = Convert.ToInt32(cr["BonusEventPoints"] ?? 0);
             int? maxUses = cr["MaxUses"] == null ? null : Convert.ToInt32(cr["MaxUses"]);
             int usedCount = Convert.ToInt32(cr["UsedCount"] ?? 0);
             DateTime? expiresUtc = cr["ExpiresUtc"] as DateTime?;
@@ -1821,6 +1928,8 @@ public sealed partial class Db
                 await CreditWalletInternal(c, tx, memberPropId, loginId, bonusPts, 0, "redeem", $"CODE-{code}", $"แลกโค้ด {code}: {title}");
             if (bonusOp > 0)
                 await CreditOnlinePointsInternal(c, tx, memberPropId, loginId, bonusOp, "redeem_op", $"CODE-{code}", $"แลกโค้ด {code}: {title}");
+            if (bonusEp > 0)
+                await CreditEventPointsInternal(c, tx, memberPropId, loginId, bonusEp, "redeem_ep", $"CODE-{code}", $"แลกโค้ด {code}: {title}");
 
             long? inboxId = null;
             if (bundle.Count > 0)
@@ -1832,12 +1941,13 @@ public sealed partial class Db
                 inboxId = Convert.ToInt64(await inb.ExecuteScalarAsync());
             }
 
-            using var wq = Cmd(c, $"SELECT PointsBalance, OnlinePoints FROM {W}PlayerWallets WHERE MemberPropId=@mid", tx, P("@mid", memberPropId, SqlDbType.Int));
+            using var wq = Cmd(c, $"SELECT PointsBalance, OnlinePoints, EventPoints FROM {W}PlayerWallets WHERE MemberPropId=@mid", tx, P("@mid", memberPropId, SqlDbType.Int));
             var wr = (await Rows(wq))[0];
             tx.Commit();
             var parts = new List<string>();
             if (bonusPts > 0) parts.Add($"+{bonusPts:N0} พอยต์");
             if (bonusOp > 0) parts.Add($"+{bonusOp:N0} แต้มออนไลน์");
+            if (bonusEp > 0) parts.Add($"+{bonusEp:N0} EP");
             if (bundle.Count > 0) parts.Add($"ไอเทม {bundle.Count} รายการเข้ากล่องของขวัญ");
             return new
             {
@@ -1845,10 +1955,12 @@ public sealed partial class Db
                 title,
                 bonusPoints = bonusPts,
                 bonusOnlinePoints = bonusOp,
+                bonusEventPoints = bonusEp,
                 itemCount = bundle.Count,
                 inboxId,
                 pointsBalance = Convert.ToInt32(wr["PointsBalance"] ?? 0),
                 onlinePoints = Convert.ToInt32(wr["OnlinePoints"] ?? 0),
+                eventPoints = Convert.ToInt32(wr["EventPoints"] ?? 0),
                 message = $"ใช้โค้ด {code} สำเร็จ! ได้รับ " + (parts.Count > 0 ? string.Join(" • ", parts) : title)
             };
         }
@@ -1999,12 +2111,12 @@ public sealed partial class Db
         string code = (r.Code ?? "").Trim().ToUpperInvariant();
         if (!Regex.IsMatch(code, @"\A[A-Z0-9_-]{3,32}\z")) throw new ApiError(400, "โค้ดต้องเป็น A-Z, 0-9, _ หรือ - ยาว 3–32 ตัว");
         if (string.IsNullOrWhiteSpace(r.Title) || r.Title.Length > 100) throw new ApiError(400, "ชื่อโค้ดต้องยาว 1–100 ตัวอักษร");
-        if (r.BonusPoints is < 0 or > 10000000 || r.BonusOnlinePoints is < 0 or > 10000000) throw new ApiError(400, "จำนวนพอยต์โบนัสไม่ถูกต้อง");
+        if (r.BonusPoints is < 0 or > 10000000 || r.BonusOnlinePoints is < 0 or > 10000000 || r.BonusEventPoints is < 0 or > 10000000) throw new ApiError(400, "จำนวนพอยต์โบนัสไม่ถูกต้อง");
         if (r.MaxUses.HasValue && r.MaxUses.Value is < 1 or > 1000000) throw new ApiError(400, "จำนวนสิทธิ์สูงสุดไม่ถูกต้อง");
         var items = r.Items ?? [];
         if (items.Count > 0) ValidateBundleList(items);
-        if (items.Count == 0 && r.BonusPoints == 0 && r.BonusOnlinePoints == 0)
-            throw new ApiError(400, "ต้องกำหนดอย่างน้อยหนึ่งรางวัล (พอยต์ แต้มออนไลน์ หรือไอเทม)");
+        if (items.Count == 0 && r.BonusPoints == 0 && r.BonusOnlinePoints == 0 && r.BonusEventPoints == 0)
+            throw new ApiError(400, "ต้องกำหนดอย่างน้อยหนึ่งรางวัล (พอยต์ แต้มออนไลน์ EP หรือไอเทม)");
 
         string json = JsonSerializer.Serialize(items);
         using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
@@ -2014,9 +2126,9 @@ public sealed partial class Db
             int id;
             if (r.CodeId == null)
             {
-                using var ins = Cmd(c, $"INSERT {W}RedeemCodes(Code,Title,BonusPoints,BonusOnlinePoints,ItemsJson,MaxUses,ExpiresUtc,Enabled,CreatedUtc) VALUES(@code,@title,@bp,@bo,@json,@max,@exp,@en,GETUTCDATE()); SELECT CONVERT(int,SCOPE_IDENTITY());", tx,
+                using var ins = Cmd(c, $"INSERT {W}RedeemCodes(Code,Title,BonusPoints,BonusOnlinePoints,BonusEventPoints,ItemsJson,MaxUses,ExpiresUtc,Enabled,CreatedUtc) VALUES(@code,@title,@bp,@bo,@be,@json,@max,@exp,@en,GETUTCDATE()); SELECT CONVERT(int,SCOPE_IDENTITY());", tx,
                     P("@code", code, SqlDbType.VarChar, 32), P("@title", r.Title.Trim(), SqlDbType.NVarChar, 100),
-                    P("@bp", r.BonusPoints, SqlDbType.Int), P("@bo", r.BonusOnlinePoints, SqlDbType.Int),
+                    P("@bp", r.BonusPoints, SqlDbType.Int), P("@bo", r.BonusOnlinePoints, SqlDbType.Int), P("@be", r.BonusEventPoints, SqlDbType.Int),
                     P("@json", json, SqlDbType.NVarChar, -1), P("@max", r.MaxUses, SqlDbType.Int),
                     P("@exp", r.ExpiresUtc, SqlDbType.DateTime), P("@en", r.Enabled, SqlDbType.Bit));
                 id = Convert.ToInt32(await ins.ExecuteScalarAsync());
@@ -2024,9 +2136,9 @@ public sealed partial class Db
             else
             {
                 id = r.CodeId.Value;
-                using var upd = Cmd(c, $"UPDATE {W}RedeemCodes SET Code=@code,Title=@title,BonusPoints=@bp,BonusOnlinePoints=@bo,ItemsJson=@json,MaxUses=@max,ExpiresUtc=@exp,Enabled=@en WHERE CodeId=@id", tx,
+                using var upd = Cmd(c, $"UPDATE {W}RedeemCodes SET Code=@code,Title=@title,BonusPoints=@bp,BonusOnlinePoints=@bo,BonusEventPoints=@be,ItemsJson=@json,MaxUses=@max,ExpiresUtc=@exp,Enabled=@en WHERE CodeId=@id", tx,
                     P("@id", id, SqlDbType.Int), P("@code", code, SqlDbType.VarChar, 32), P("@title", r.Title.Trim(), SqlDbType.NVarChar, 100),
-                    P("@bp", r.BonusPoints, SqlDbType.Int), P("@bo", r.BonusOnlinePoints, SqlDbType.Int),
+                    P("@bp", r.BonusPoints, SqlDbType.Int), P("@bo", r.BonusOnlinePoints, SqlDbType.Int), P("@be", r.BonusEventPoints, SqlDbType.Int),
                     P("@json", json, SqlDbType.NVarChar, -1), P("@max", r.MaxUses, SqlDbType.Int),
                     P("@exp", r.ExpiresUtc, SqlDbType.DateTime), P("@en", r.Enabled, SqlDbType.Bit));
                 if (await upd.ExecuteNonQueryAsync() != 1) throw new ApiError(404, "ไม่พบโค้ดนี้");
@@ -2218,15 +2330,17 @@ public sealed partial class Db
             await EnsureWallet(c, tx, memberPropId, loginId);
             tx.Commit();
         }
-        using var wq = Cmd(c, $"SELECT PointsBalance,OnlinePoints,TotalTopupBaht,SeasonTopupBaht,LastDailyCheckinDate,DailyCheckinStreak FROM {W}PlayerWallets WHERE MemberPropId=@id", null, P("@id", memberPropId, SqlDbType.Int));
+        using var wq = Cmd(c, $"SELECT PointsBalance,OnlinePoints,EventPoints,TotalTopupBaht,SeasonTopupBaht,LastDailyCheckinDate,DailyCheckinStreak,VipTier,VipExpiresUtc,VipPackageId,VipDiscountPct,VipOnlineMultiplier,VipCheckinBonusOp,VipCheckinBonusEp,DailyOnlineMinutes,DailyOnlineDate,WeeklyOnlineMinutes,WeeklyOnlineKey FROM {W}PlayerWallets WHERE MemberPropId=@id", null, P("@id", memberPropId, SqlDbType.Int));
         var wRows = await Rows(wq);
         int pointsBalance = wRows.Count == 1 ? Convert.ToInt32(wRows[0]["PointsBalance"]) : 0;
         int onlinePoints = wRows.Count == 1 ? Convert.ToInt32(wRows[0]["OnlinePoints"] ?? 0) : 0;
+        int eventPoints = wRows.Count == 1 ? Convert.ToInt32(wRows[0]["EventPoints"] ?? 0) : 0;
         int totalTopupBaht = wRows.Count == 1 ? Convert.ToInt32(wRows[0]["TotalTopupBaht"]) : 0;
         int seasonTopupBaht = wRows.Count == 1 ? Convert.ToInt32(wRows[0]["SeasonTopupBaht"]) : 0;
         int dailyCheckinStreak = wRows.Count == 1 ? Convert.ToInt32(wRows[0]["DailyCheckinStreak"] ?? 0) : 0;
         DateTime? lastCheckin = wRows.Count == 1 ? wRows[0]["LastDailyCheckinDate"] as DateTime? : null;
         bool checkedInToday = lastCheckin.HasValue && lastCheckin.Value.Date == DateTime.UtcNow.AddHours(7).Date;
+        var vip = wRows.Count == 1 ? BuildVipStateFromWalletRow(wRows[0]) : new VipState(false, 0, null, 0, 0, 0, 1, 0, 0);
 
         using var sq = Cmd(c, $"SELECT TOP 1 PointsPerBaht,MinTopupBaht,TmwEnabled,TmwDummyMode,TmwPromptPayName,TmwPromptPayNo,PromptPayName,PromptPayNumber,DiscordUrl,OnlinePointsPerPulse,OnlinePulseMinutes,DailyCheckinOnlinePoints FROM {W}ShopSettings WHERE Id=1");
         var sRows = await Rows(sq);
@@ -2292,6 +2406,9 @@ public sealed partial class Db
         }).ToList();
 
         var bosses = await GetPublicBossSchedulesInternal(c);
+        var vipPackages = await GetPublicVipPackagesInternal(c);
+        var craftRecipes = await GetCraftCatalogInternal(c);
+        var missions = await GetMissionsForMemberInternal(c, null, memberPropId);
 
         return new
         {
@@ -2299,6 +2416,15 @@ public sealed partial class Db
             loginId,
             pointsBalance,
             onlinePoints,
+            eventPoints,
+            isVip = vip.IsVip,
+            vipTier = vip.VipTier,
+            vipExpiresUtc = vip.VipExpiresUtc,
+            vipDaysRemaining = vip.VipDaysRemaining,
+            vipDiscountPct = vip.VipDiscountPct,
+            vipOnlineMultiplier = vip.VipOnlineMultiplier,
+            vipCheckinBonusOp = vip.VipCheckinBonusOp,
+            vipCheckinBonusEp = vip.VipCheckinBonusEp,
             totalTopupBaht,
             seasonTopupBaht,
             dailyCheckinStreak,
@@ -2317,7 +2443,1158 @@ public sealed partial class Db
             inbox,
             levelRewards,
             tiers,
-            bosses
+            bosses,
+            vipPackages,
+            craftRecipes,
+            missions
         };
+    }
+
+    // =========================================================================
+    // v3.0.0: EventPoints (EP), VIP Membership, Craft, Missions, Office & Recover
+    // =========================================================================
+
+    public sealed record VipState(
+        bool IsVip,
+        int VipTier,
+        DateTime? VipExpiresUtc,
+        int VipDaysRemaining,
+        int VipPackageId,
+        int VipDiscountPct,
+        int VipOnlineMultiplier,
+        int VipCheckinBonusOp,
+        int VipCheckinBonusEp);
+
+    static string GetThaiWeeklyKey(DateTime thaiToday)
+        => $"{ISOWeek.GetYear(thaiToday)}-W{ISOWeek.GetWeekOfYear(thaiToday):D2}";
+
+    static VipState BuildVipStateFromWalletRow(Dictionary<string, object?> row)
+    {
+        DateTime? exp = row.TryGetValue("VipExpiresUtc", out var ev) && ev is DateTime dt
+            ? DateTime.SpecifyKind(dt, DateTimeKind.Utc)
+            : null;
+        bool active = exp.HasValue && exp.Value > DateTime.UtcNow;
+        if (!active)
+        {
+            return new VipState(false, 0, exp, 0, 0, 0, 1, 0, 0);
+        }
+        int daysRem = Math.Max(1, (int)Math.Ceiling((exp!.Value - DateTime.UtcNow).TotalDays));
+        int tier = row.TryGetValue("VipTier", out var tv) && tv != null ? Convert.ToInt32(tv) : 1;
+        int pkgId = row.TryGetValue("VipPackageId", out var pv) && pv != null ? Convert.ToInt32(pv) : 0;
+        int disc = row.TryGetValue("VipDiscountPct", out var dv) && dv != null ? Math.Clamp(Convert.ToInt32(dv), 0, 80) : 0;
+        int mult = row.TryGetValue("VipOnlineMultiplier", out var mv) && mv != null ? Math.Clamp(Convert.ToInt32(mv), 1, 10) : 1;
+        int bonOp = row.TryGetValue("VipCheckinBonusOp", out var bov) && bov != null ? Math.Max(0, Convert.ToInt32(bov)) : 0;
+        int bonEp = row.TryGetValue("VipCheckinBonusEp", out var bev) && bev != null ? Math.Max(0, Convert.ToInt32(bev)) : 0;
+        return new VipState(true, Math.Max(1, tier), exp, daysRem, pkgId, disc, mult, bonOp, bonEp);
+    }
+
+    async Task<VipState> GetActiveVipStatusInternal(SqlConnection c, SqlTransaction? tx, int memberPropId)
+    {
+        using var q = Cmd(c,
+            $"SELECT VipTier,VipExpiresUtc,VipPackageId,VipDiscountPct,VipOnlineMultiplier,VipCheckinBonusOp,VipCheckinBonusEp FROM {W}PlayerWallets " +
+            (tx != null ? "WITH(UPDLOCK,HOLDLOCK) " : "") + "WHERE MemberPropId=@id",
+            tx, P("@id", memberPropId, SqlDbType.Int));
+        var rows = await Rows(q);
+        return rows.Count == 1 ? BuildVipStateFromWalletRow(rows[0]) : new VipState(false, 0, null, 0, 0, 0, 1, 0, 0);
+    }
+
+    async Task<int> CreditEventPointsInternal(SqlConnection c, SqlTransaction tx, int memberPropId, string loginId, int deltaEventPoints, string kind, string refId, string note)
+    {
+        await EnsureWallet(c, tx, memberPropId, loginId);
+        using var wq = Cmd(c, $"SELECT EventPoints FROM {W}PlayerWallets WITH(UPDLOCK,HOLDLOCK) WHERE MemberPropId=@id", tx, P("@id", memberPropId, SqlDbType.Int));
+        int current = Convert.ToInt32(await wq.ExecuteScalarAsync() ?? 0);
+        long next = (long)current + deltaEventPoints;
+        if (next < 0 || next > int.MaxValue) throw new ApiError(409, "แต้มกิจกรรม (EP) ไม่เพียงพอหรือเกินขอบเขต");
+        int balance = (int)next;
+        using (var uq = Cmd(c, $"UPDATE {W}PlayerWallets SET EventPoints=@bal,UpdatedUtc=GETUTCDATE() WHERE MemberPropId=@id", tx,
+            P("@bal", balance, SqlDbType.Int), P("@id", memberPropId, SqlDbType.Int)))
+        {
+            await uq.ExecuteNonQueryAsync();
+        }
+        using (var lq = Cmd(c, $"INSERT {W}PointLedger(MemberPropId,LoginId,DeltaPoints,BalanceAfter,Kind,RefId,Note,CreatedUtc) VALUES(@mid,@lid,@delta,@bal,@kind,@ref,@note,GETUTCDATE())", tx,
+            P("@mid", memberPropId, SqlDbType.Int), P("@lid", loginId, SqlDbType.VarChar, 16),
+            P("@delta", deltaEventPoints, SqlDbType.Int), P("@bal", balance, SqlDbType.Int),
+            P("@kind", kind, SqlDbType.VarChar, 32), P("@ref", refId, SqlDbType.VarChar, 64),
+            P("@note", note[..Math.Min(250, note.Length)], SqlDbType.NVarChar, 250)))
+        {
+            await lq.ExecuteNonQueryAsync();
+        }
+        return balance;
+    }
+
+    async Task<List<object>> GetPublicVipPackagesInternal(SqlConnection c)
+    {
+        var rows = await Rows(Cmd(c, $"SELECT PackageId,Title,Description,DurationDays,PricePoints,MallDiscountPct,OnlineMultiplier,CheckinBonusOp,CheckinBonusEp,SortOrder FROM {W}VipPackages WHERE Enabled=1 ORDER BY SortOrder,PackageId"));
+        return rows.Select(r => (object)new
+        {
+            packageId = Convert.ToInt32(r["PackageId"]),
+            title = r["Title"]?.ToString() ?? "",
+            description = r["Description"]?.ToString() ?? "",
+            durationDays = Convert.ToInt32(r["DurationDays"]),
+            pricePoints = Convert.ToInt32(r["PricePoints"]),
+            mallDiscountPct = Convert.ToInt32(r["MallDiscountPct"] ?? 0),
+            onlineMultiplier = Convert.ToInt32(r["OnlineMultiplier"] ?? 2),
+            checkinBonusOp = Convert.ToInt32(r["CheckinBonusOp"] ?? 0),
+            checkinBonusEp = Convert.ToInt32(r["CheckinBonusEp"] ?? 0)
+        }).ToList();
+    }
+
+    public async Task<object> GetVipState(int memberPropId, string loginId)
+    {
+        using var c = await Open();
+        await EnsureWallet(c, null, memberPropId, loginId);
+        var vip = await GetActiveVipStatusInternal(c, null, memberPropId);
+        var vipPackages = await GetPublicVipPackagesInternal(c);
+        return new
+        {
+            isVip = vip.IsVip,
+            vipTier = vip.VipTier,
+            vipExpiresUtc = vip.VipExpiresUtc,
+            vipDaysRemaining = vip.VipDaysRemaining,
+            vipPackageId = vip.VipPackageId,
+            vipDiscountPct = vip.VipDiscountPct,
+            vipOnlineMultiplier = vip.VipOnlineMultiplier,
+            vipCheckinBonusOp = vip.VipCheckinBonusOp,
+            vipCheckinBonusEp = vip.VipCheckinBonusEp,
+            vipPackages
+        };
+    }
+
+    public async Task<object> BuyVipPackage(int memberPropId, string loginId, int packageId)
+    {
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            await EnsureWallet(c, tx, memberPropId, loginId);
+            using var pq = Cmd(c, $"SELECT PackageId,Title,DurationDays,PricePoints,MallDiscountPct,OnlineMultiplier,CheckinBonusOp,CheckinBonusEp,Enabled FROM {W}VipPackages WITH(HOLDLOCK) WHERE PackageId=@pid", tx, P("@pid", packageId, SqlDbType.Int));
+            var pRows = await Rows(pq);
+            if (pRows.Count != 1 || !Convert.ToBoolean(pRows[0]["Enabled"]))
+                throw new ApiError(404, "ไม่พบแพ็กเกจ VIP นี้หรือปิดขายชั่วคราว");
+            var pkg = pRows[0];
+            string title = pkg["Title"]?.ToString() ?? $"VIP #{packageId}";
+            int days = Convert.ToInt32(pkg["DurationDays"]);
+            int price = Convert.ToInt32(pkg["PricePoints"]);
+            int disc = Convert.ToInt32(pkg["MallDiscountPct"] ?? 0);
+            int mult = Convert.ToInt32(pkg["OnlineMultiplier"] ?? 2);
+            int bonOp = Convert.ToInt32(pkg["CheckinBonusOp"] ?? 0);
+            int bonEp = Convert.ToInt32(pkg["CheckinBonusEp"] ?? 0);
+
+            string refId = $"VIP-{packageId}-{DateTime.UtcNow:yyyyMMddHHmmss}";
+            int balanceAfter = await CreditWalletInternal(c, tx, memberPropId, loginId, -price, 0, "vip_buy", refId, $"ซื้อแพ็กเกจ {title} ({days} วัน)");
+
+            using (var upd = Cmd(c,
+                $"UPDATE {W}PlayerWallets SET VipTier=1,VipPackageId=@pid,VipDiscountPct=@disc,VipOnlineMultiplier=@mult,VipCheckinBonusOp=@bop,VipCheckinBonusEp=@bep," +
+                $"VipExpiresUtc=DATEADD(day,@days,CASE WHEN VipExpiresUtc IS NOT NULL AND VipExpiresUtc>GETUTCDATE() THEN VipExpiresUtc ELSE GETUTCDATE() END),UpdatedUtc=GETUTCDATE() WHERE MemberPropId=@mid",
+                tx,
+                P("@pid", packageId, SqlDbType.Int), P("@disc", disc, SqlDbType.Int), P("@mult", mult, SqlDbType.Int),
+                P("@bop", bonOp, SqlDbType.Int), P("@bep", bonEp, SqlDbType.Int),
+                P("@days", days, SqlDbType.Int), P("@mid", memberPropId, SqlDbType.Int)))
+            {
+                await upd.ExecuteNonQueryAsync();
+            }
+
+            var vip = await GetActiveVipStatusInternal(c, tx, memberPropId);
+            tx.Commit();
+            return new
+            {
+                packageId,
+                title,
+                durationDays = days,
+                pricePoints = price,
+                pointsBalance = balanceAfter,
+                isVip = vip.IsVip,
+                vipExpiresUtc = vip.VipExpiresUtc,
+                vipDaysRemaining = vip.VipDaysRemaining,
+                vipDiscountPct = vip.VipDiscountPct,
+                vipOnlineMultiplier = vip.VipOnlineMultiplier,
+                vipCheckinBonusOp = vip.VipCheckinBonusOp,
+                vipCheckinBonusEp = vip.VipCheckinBonusEp,
+                message = $"เปิดใช้งาน {title} สำเร็จ! (เหลืออายุ VIP {vip.VipDaysRemaining} วัน)"
+            };
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task<object> AdminGrantVip(AdminVipGrantRequest r, Actor actor)
+    {
+        Reason(r.Reason);
+        GameLogin(r.LoginId);
+        if (r.Days < 0 || r.Days > 3650) throw new ApiError(400, "จำนวนวัน VIP ต้องอยู่ระหว่าง 0–3650 (0 = ยกเลิก VIP)");
+
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            using var mq = Cmd(c, $"SELECT propid,id_loginid FROM {M}chr_log_info WHERE id_loginid=@login", tx, P("@login", r.LoginId, SqlDbType.VarChar, 16));
+            var mrows = await Rows(mq);
+            if (mrows.Count != 1) throw new ApiError(404, "ไม่พบบัญชีผู้เล่นนี้");
+            int memId = Convert.ToInt32(mrows[0]["propid"]);
+            string loginId = mrows[0]["id_loginid"]!.ToString()!;
+            await EnsureWallet(c, tx, memId, loginId);
+
+            if (r.Days == 0)
+            {
+                using var rev = Cmd(c,
+                    $"UPDATE {W}PlayerWallets SET VipTier=0,VipExpiresUtc=NULL,VipPackageId=NULL,VipDiscountPct=0,VipOnlineMultiplier=1,VipCheckinBonusOp=0,VipCheckinBonusEp=0,UpdatedUtc=GETUTCDATE() WHERE MemberPropId=@mid",
+                    tx, P("@mid", memId, SqlDbType.Int));
+                await rev.ExecuteNonQueryAsync();
+                await Audit(c, tx, actor, "vip.revoke", loginId, r.Reason.Trim(), null, new { memId, days = 0 });
+                tx.Commit();
+                return new { loginId, isVip = false, vipDaysRemaining = 0, message = $"ยกเลิกสิทธิ์ VIP ของ {loginId} แล้ว" };
+            }
+
+            int disc = 10, mult = 2, bonOp = 20, bonEp = 5;
+            int? pkgId = r.PackageId;
+            if (pkgId.HasValue && pkgId.Value > 0)
+            {
+                using var pq = Cmd(c, $"SELECT PackageId,MallDiscountPct,OnlineMultiplier,CheckinBonusOp,CheckinBonusEp FROM {W}VipPackages WHERE PackageId=@pid", tx, P("@pid", pkgId.Value, SqlDbType.Int));
+                var prows = await Rows(pq);
+                if (prows.Count != 1) throw new ApiError(404, "ไม่พบแพ็กเกจ VIP ที่ระบุ");
+                disc = Convert.ToInt32(prows[0]["MallDiscountPct"] ?? 10);
+                mult = Convert.ToInt32(prows[0]["OnlineMultiplier"] ?? 2);
+                bonOp = Convert.ToInt32(prows[0]["CheckinBonusOp"] ?? 20);
+                bonEp = Convert.ToInt32(prows[0]["CheckinBonusEp"] ?? 5);
+            }
+
+            using (var upd = Cmd(c,
+                $"UPDATE {W}PlayerWallets SET VipTier=1,VipPackageId=@pid,VipDiscountPct=@disc,VipOnlineMultiplier=@mult,VipCheckinBonusOp=@bop,VipCheckinBonusEp=@bep," +
+                $"VipExpiresUtc=DATEADD(day,@days,CASE WHEN VipExpiresUtc IS NOT NULL AND VipExpiresUtc>GETUTCDATE() THEN VipExpiresUtc ELSE GETUTCDATE() END),UpdatedUtc=GETUTCDATE() WHERE MemberPropId=@mid",
+                tx,
+                P("@pid", pkgId, SqlDbType.Int), P("@disc", disc, SqlDbType.Int), P("@mult", mult, SqlDbType.Int),
+                P("@bop", bonOp, SqlDbType.Int), P("@bep", bonEp, SqlDbType.Int),
+                P("@days", r.Days, SqlDbType.Int), P("@mid", memId, SqlDbType.Int)))
+            {
+                await upd.ExecuteNonQueryAsync();
+            }
+
+            var vip = await GetActiveVipStatusInternal(c, tx, memId);
+            await Audit(c, tx, actor, "vip.grant", loginId, r.Reason.Trim(), null, new { memId, r.Days, pkgId, vip.VipExpiresUtc });
+            tx.Commit();
+            return new { loginId, isVip = vip.IsVip, vipExpiresUtc = vip.VipExpiresUtc, vipDaysRemaining = vip.VipDaysRemaining, message = $"มอบสิทธิ์ VIP ให้ {loginId} จำนวน {r.Days} วันแล้ว" };
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    async Task<List<object>> GetCraftCatalogInternal(SqlConnection c)
+    {
+        var rows = await Rows(Cmd(c, $"SELECT RecipeId,Category,Title,Description,ResultItemId,ResultCount,MaterialsJson,CostPoints,CostOnlinePoints,CostEventPoints,SuccessRatePct,KeepMaterialsOnFail,SortOrder FROM {W}CraftRecipes WHERE Enabled=1 ORDER BY SortOrder,RecipeId"));
+        var allItemIds = new HashSet<int>();
+        foreach (var r in rows)
+        {
+            allItemIds.Add(Convert.ToInt32(r["ResultItemId"]));
+            foreach (var m in TryParseBundle(r["MaterialsJson"]?.ToString())) allItemIds.Add(m.ItemId);
+        }
+        var names = await ResolveItemNamesBatch(c, null, allItemIds);
+        return rows.Select(r =>
+        {
+            int resId = Convert.ToInt32(r["ResultItemId"]);
+            var mats = TryParseBundle(r["MaterialsJson"]?.ToString());
+            return (object)new
+            {
+                recipeId = Convert.ToInt32(r["RecipeId"]),
+                category = r["Category"]?.ToString() ?? "etc",
+                title = r["Title"]?.ToString() ?? "",
+                description = r["Description"]?.ToString() ?? "",
+                resultItemId = resId,
+                resultItemName = names.GetValueOrDefault(resId, $"Item #{resId}"),
+                resultCount = Convert.ToInt32(r["ResultCount"] ?? 1),
+                materials = mats.Select(m => new { itemId = m.ItemId, count = m.Count, label = string.IsNullOrWhiteSpace(m.Label) ? names.GetValueOrDefault(m.ItemId, $"Item #{m.ItemId}") : m.Label }),
+                costPoints = Convert.ToInt32(r["CostPoints"] ?? 0),
+                costOnlinePoints = Convert.ToInt32(r["CostOnlinePoints"] ?? 0),
+                costEventPoints = Convert.ToInt32(r["CostEventPoints"] ?? 0),
+                successRatePct = Convert.ToInt32(r["SuccessRatePct"] ?? 100),
+                keepMaterialsOnFail = Convert.ToBoolean(r["KeepMaterialsOnFail"])
+            };
+        }).ToList();
+    }
+
+    async Task<Dictionary<int, string>> ResolveItemNamesBatch(SqlConnection c, SqlTransaction? tx, IEnumerable<int> ids)
+    {
+        var distinct = ids.Where(id => id > 0).Distinct().ToList();
+        var map = new Dictionary<int, string>();
+        if (distinct.Count == 0) return map;
+        foreach (var chunk in distinct.Chunk(100))
+        {
+            var ps = chunk.Select((id, idx) => P($"@nm{idx}", id, SqlDbType.Int)).ToArray();
+            using var q = Cmd(c, $"SELECT ItemID, RTRIM(ItemName) AS ItemName FROM {G}iteminfo WHERE ItemID IN ({string.Join(",", ps.Select(p => p.ParameterName))})", tx, ps);
+            foreach (var r in await Rows(q))
+            {
+                map.TryAdd(Convert.ToInt32(r["ItemID"]), (r["ItemName"]?.ToString() ?? "").Trim());
+            }
+        }
+        return map;
+    }
+
+    async Task<List<Dictionary<string, object?>>> GetMemberCraftLogsInternal(SqlConnection c, int memberPropId)
+    {
+        using var q = Cmd(c, $"SELECT TOP 25 LogId,CharPropId,CharName,RecipeId,Title,CostPoints,CostOnlinePoints,CostEventPoints,SuccessRatePct,Succeeded,KeptMaterials,DeliveryMode,CreatedUtc FROM {W}CraftLogs WHERE MemberPropId=@mid ORDER BY LogId DESC", null, P("@mid", memberPropId, SqlDbType.Int));
+        return await Rows(q);
+    }
+
+    public async Task<object> GetCraftCatalog()
+    {
+        using var c = await Open();
+        return new { recipes = await GetCraftCatalogInternal(c) };
+    }
+
+    public async Task<object> ExecuteCraft(int memberPropId, string loginId, int recipeId, int charPropId, bool useWarehouseMaterials, string clientIp)
+    {
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            await EnsureWallet(c, tx, memberPropId, loginId);
+            using var rq = Cmd(c, $"SELECT RecipeId,Title,ResultItemId,ResultCount,MaterialsJson,CostPoints,CostOnlinePoints,CostEventPoints,SuccessRatePct,KeepMaterialsOnFail,Enabled FROM {W}CraftRecipes WITH(HOLDLOCK) WHERE RecipeId=@rid", tx, P("@rid", recipeId, SqlDbType.Int));
+            var rRows = await Rows(rq);
+            if (rRows.Count != 1 || !Convert.ToBoolean(rRows[0]["Enabled"]))
+                throw new ApiError(404, "ไม่พบสูตรคราฟต์นี้หรือปิดใช้งานแล้ว");
+            var rec = rRows[0];
+            string title = rec["Title"]?.ToString() ?? $"Craft #{recipeId}";
+            int resItemId = Convert.ToInt32(rec["ResultItemId"]);
+            int resCount = Convert.ToInt32(rec["ResultCount"]);
+            int costPt = Convert.ToInt32(rec["CostPoints"] ?? 0);
+            int costOp = Convert.ToInt32(rec["CostOnlinePoints"] ?? 0);
+            int costEp = Convert.ToInt32(rec["CostEventPoints"] ?? 0);
+            int successRate = Math.Clamp(Convert.ToInt32(rec["SuccessRatePct"] ?? 100), 1, 100);
+            bool keepMaterialsOnFail = Convert.ToBoolean(rec["KeepMaterialsOnFail"]);
+            var materials = ParseAndValidateBundle(rec["MaterialsJson"]?.ToString() ?? "[]");
+            var resDef = await ItemDefinition(resItemId, c, tx);
+            string resItemName = (resDef["ItemName"]?.ToString() ?? $"#{resItemId}").Trim();
+            int resMaxCount = Math.Clamp(Convert.ToInt32(resDef["maxcount"]), 1, 255);
+            if ((resMaxCount == 1 && resCount > 36) || ((resCount + resMaxCount - 1) / resMaxCount > 36))
+                throw new ApiError(409, "จำนวนไอเทมผลลัพธ์เกินขีดจำกัดการส่งเข้าตัวละคร (สูงสุด 36 รายการ)");
+
+            using var cq = Cmd(c, $"SELECT TOP 1 c.charPropID, RTRIM(c.charName) AS charName, c.used FROM {M}charname_1 m JOIN {G}CharInfo c ON c.charPropID=m.charpropid WHERE m.propid=@mid AND c.charPropID=@cid", tx,
+                P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int));
+            var cRows = await Rows(cq);
+            if (cRows.Count != 1) throw new ApiError(403, "ตัวละครนี้ไม่ได้อยู่ในบัญชีของคุณ");
+            if (Convert.ToInt32(cRows[0]["used"]) != 1) throw new ApiError(409, "ตัวละครนี้ไม่ได้อยู่ในสถานะใช้งาน");
+            string charName = (cRows[0]["charName"]?.ToString() ?? "").Trim();
+
+            using var wq = Cmd(c, $"SELECT PointsBalance,OnlinePoints,EventPoints FROM {W}PlayerWallets WITH(UPDLOCK,HOLDLOCK) WHERE MemberPropId=@mid", tx, P("@mid", memberPropId, SqlDbType.Int));
+            var wRow = (await Rows(wq))[0];
+            if (Convert.ToInt32(wRow["PointsBalance"] ?? 0) < costPt) throw new ApiError(409, $"พอยต์ (Pt) ไม่พอ ต้องใช้ {costPt:N0} Pt");
+            if (Convert.ToInt32(wRow["OnlinePoints"] ?? 0) < costOp) throw new ApiError(409, $"แต้มออนไลน์ (OP) ไม่พอ ต้องใช้ {costOp:N0} OP");
+            if (Convert.ToInt32(wRow["EventPoints"] ?? 0) < costEp) throw new ApiError(409, $"แต้มกิจกรรม (EP) ไม่พอ ต้องใช้ {costEp:N0} EP");
+
+            // Required material counts aggregated by ItemId
+            var requiredMap = new Dictionary<int, int>();
+            foreach (var m in materials)
+            {
+                requiredMap[m.ItemId] = requiredMap.GetValueOrDefault(m.ItemId) + m.Count;
+            }
+
+            // Lock pending PlayerInbox rows and check aggregate material coverage
+            using var iq = Cmd(c, $"SELECT InboxId,Title,ItemsJson FROM {W}PlayerInbox WITH(UPDLOCK,HOLDLOCK) WHERE MemberPropId=@mid AND Status='pending' ORDER BY InboxId ASC", tx, P("@mid", memberPropId, SqlDbType.Int));
+            var pendingInboxRows = await Rows(iq);
+            var inboxHave = new Dictionary<int, int>();
+            var parsedInbox = new List<(long InboxId, string OrigTitle, List<BundleItem> Items)>();
+            foreach (var ir in pendingInboxRows)
+            {
+                var itemsList = TryParseBundle(ir["ItemsJson"]?.ToString());
+                foreach (var it in itemsList) inboxHave[it.ItemId] = inboxHave.GetValueOrDefault(it.ItemId) + it.Count;
+                parsedInbox.Add((Convert.ToInt64(ir["InboxId"]), ir["Title"]?.ToString() ?? "", itemsList));
+            }
+            bool inboxCovers = requiredMap.All(kv => inboxHave.GetValueOrDefault(kv.Key) >= kv.Value);
+
+            string sourceMode;
+            PackedRow? packedRow = null;
+            if (!useWarehouseMaterials && inboxCovers)
+            {
+                sourceMode = "inbox";
+            }
+            else
+            {
+                if (s.GameRunning())
+                    throw new ApiError(409, "เซิร์ฟเวอร์เกมกำลังเปิดอยู่ ไม่สามารถหักวัตถุดิบจากคลังในเกมโดยตรงได้ กรุณามีวัตถุดิบในกล่องของขวัญเว็บ (Inbox)");
+                await ExclusivePacked(c, tx);
+                packedRow = await ReadPacked(charPropId, c, tx);
+                if (packedRow.Used != 1) throw new ApiError(409, "ตัวละครนี้ไม่ได้อยู่ในสถานะใช้งาน");
+                var whData = packedRow.Fields["titem_"];
+                var whHave = new Dictionary<int, int>();
+                for (int sl = 0; sl < 12; sl++)
+                {
+                    int iid = PackedCodec.Word(whData, sl * 60);
+                    int cnt = PackedCodec.Word(whData, sl * 60 + 56);
+                    if (iid > 0 && cnt > 0) whHave[iid] = whHave.GetValueOrDefault(iid) + cnt;
+                }
+                bool whCovers = requiredMap.All(kv => whHave.GetValueOrDefault(kv.Key) >= kv.Value);
+                if (!whCovers)
+                    throw new ApiError(409, useWarehouseMaterials
+                        ? "วัตถุดิบในคลังส่วนตัว (Warehouse) ไม่เพียงพอสำหรับสูตรคราฟต์นี้"
+                        : "วัตถุดิบในกล่องของขวัญเว็บ (Inbox) และคลังส่วนตัวไม่เพียงพอสำหรับสูตรคราฟต์นี้");
+                sourceMode = "warehouse";
+            }
+
+            // Roll RNG BEFORE mutating materials
+            bool succeeded = RandomNumberGenerator.GetInt32(100) < successRate;
+
+            // Always deduct currency fees
+            string refId = $"CRAFT-{recipeId}-{DateTime.UtcNow:yyyyMMddHHmmss}";
+            if (costPt > 0) await CreditWalletInternal(c, tx, memberPropId, loginId, -costPt, 0, "craft", refId, $"ค่าคราฟต์: {title}");
+            if (costOp > 0) await CreditOnlinePointsInternal(c, tx, memberPropId, loginId, -costOp, "craft_op", refId, $"ค่าคราฟต์: {title}");
+            if (costEp > 0) await CreditEventPointsInternal(c, tx, memberPropId, loginId, -costEp, "craft_ep", refId, $"ค่าคราฟต์: {title}");
+
+            bool keptMaterials = !succeeded && keepMaterialsOnFail;
+            if (!keptMaterials)
+            {
+                if (sourceMode == "inbox")
+                {
+                    var remainingNeed = new Dictionary<int, int>(requiredMap);
+                    foreach (var rowTuple in parsedInbox)
+                    {
+                        bool touched = false;
+                        var nextItems = new List<BundleItem>();
+                        foreach (var it in rowTuple.Items)
+                        {
+                            int need = remainingNeed.GetValueOrDefault(it.ItemId);
+                            if (need > 0)
+                            {
+                                touched = true;
+                                int take = Math.Min(need, it.Count);
+                                remainingNeed[it.ItemId] = need - take;
+                                int left = it.Count - take;
+                                if (left > 0) nextItems.Add(it with { Count = left });
+                            }
+                            else
+                            {
+                                nextItems.Add(it);
+                            }
+                        }
+                        if (!touched) continue;
+                        if (nextItems.Count == 0)
+                        {
+                            string sum = $"ใช้เป็นวัตถุดิบคราฟต์: {title}";
+                            if (sum.Length > 390) sum = sum[..390];
+                            using var mark = Cmd(c, $"UPDATE {W}PlayerInbox SET Status='delivered',TargetCharId=@cid,TargetCharName=@cname,DeliverySummary=@sum,DeliveredUtc=GETUTCDATE() WHERE InboxId=@id AND Status='pending'", tx,
+                                P("@cid", charPropId, SqlDbType.Int), P("@cname", charName, SqlDbType.NVarChar, 32),
+                                P("@sum", sum, SqlDbType.NVarChar, 400), P("@id", rowTuple.InboxId, SqlDbType.BigInt));
+                            await mark.ExecuteNonQueryAsync();
+                        }
+                        else
+                        {
+                            using var updInb = Cmd(c, $"UPDATE {W}PlayerInbox SET ItemsJson=@json WHERE InboxId=@id AND Status='pending'", tx,
+                                P("@json", JsonSerializer.Serialize(nextItems), SqlDbType.NVarChar, -1), P("@id", rowTuple.InboxId, SqlDbType.BigInt));
+                            await updInb.ExecuteNonQueryAsync();
+                        }
+                    }
+                }
+                else if (packedRow != null)
+                {
+                    if (s.GameRunning(bypassCache: true))
+                        throw new ApiError(409, "เซิร์ฟเวอร์เกมเริ่มทำงานระหว่างคราฟต์ จึงยกเลิกรายการ");
+                    var before = packedRow.Scope("inventory").ToDictionary(x => x.Key, x => x.Value.ToArray());
+                    var whData = packedRow.Fields["titem_"];
+                    var remainingNeed = new Dictionary<int, int>(requiredMap);
+                    for (int sl = 0; sl < 12; sl++)
+                    {
+                        int off = sl * 60;
+                        int iid = PackedCodec.Word(whData, off);
+                        if (iid == 0) continue;
+                        int need = remainingNeed.GetValueOrDefault(iid);
+                        if (need <= 0) continue;
+                        int cnt = PackedCodec.Word(whData, off + 56);
+                        int take = Math.Min(need, cnt);
+                        remainingNeed[iid] = need - take;
+                        int left = cnt - take;
+                        if (left <= 0) Array.Clear(whData, off, 60);
+                        else PackedCodec.Word(whData, off + 56, left);
+                    }
+                    await SavePacked(c, tx, packedRow, "inventory", before,
+                        new Actor(0, ("p:" + loginId)[..Math.Min(32, ("p:" + loginId).Length)], "player", clientIp),
+                        "craft.consume", $"Craft #{recipeId}: {title}");
+                }
+            }
+
+            string deliveryMode = "none";
+            long? resultInboxId = null;
+            if (succeeded)
+            {
+                if (s.GameRunning() && await HasItemToGameTable(c, tx))
+                {
+                    int servGroup = await ResolveMileageServGroup(c, tx);
+                    bool hasGiftBox42502 = false;
+                    try
+                    {
+                        using var bq = Cmd(c, $"SELECT COUNT(*) FROM {G}iteminfo WHERE ItemID=42502", tx);
+                        hasGiftBox42502 = Convert.ToInt32(await bq.ExecuteScalarAsync()) > 0;
+                    }
+                    catch { hasGiftBox42502 = false; }
+
+                    int max = Math.Clamp(Convert.ToInt32(resDef["maxcount"]), 1, 255);
+                    var toInsert = new List<(int ItemId, int InItemId, int InItemCnt)>();
+                    if (resCount == 1) toInsert.Add((resItemId, 0, 0));
+                    else if (resCount > 10 && hasGiftBox42502 && max >= 2)
+                    {
+                        int left = resCount;
+                        while (left > 0)
+                        {
+                            int chunk = Math.Min(left, max);
+                            left -= chunk;
+                            toInsert.Add((42502, resItemId, chunk));
+                        }
+                    }
+                    else
+                    {
+                        for (int k = 0; k < resCount; k++) toInsert.Add((resItemId, 0, 0));
+                    }
+                    if (toInsert.Count > 36)
+                        throw new ApiError(409, "จำนวนไอเทมผลลัพธ์เกินขีดจำกัดการส่งขณะเซิร์ฟเวอร์เปิด (สูงสุด 36 รายการ)");
+
+                    bool idxIsIdentity = true;
+                    try
+                    {
+                        using var idChk = Cmd(c, $"SELECT TOP 1 CONVERT(int, c.is_identity) FROM [{s.MemberDatabase}].sys.columns c WHERE c.object_id = OBJECT_ID(N'{M}Item_to_Game') AND c.name = N'idx'", tx);
+                        var idObj = await idChk.ExecuteScalarAsync();
+                        if (idObj != null && idObj != DBNull.Value) idxIsIdentity = Convert.ToInt32(idObj) == 1;
+                    }
+                    catch { idxIsIdentity = true; }
+
+                    int nextManualIdx = 0;
+                    if (!idxIsIdentity)
+                    {
+                        using var mxq = Cmd(c, $"SELECT ISNULL(MAX(idx), 0) FROM {M}Item_to_Game WITH(TABLOCKX,HOLDLOCK)", tx);
+                        nextManualIdx = Convert.ToInt32(await mxq.ExecuteScalarAsync());
+                    }
+
+                    string safeCharName = charName.Length <= 16 ? charName : charName[..16];
+                    string safeLogin = loginId.Length <= 16 ? loginId : loginId[..16];
+                    foreach (var entry in toInsert)
+                    {
+                        if (idxIsIdentity)
+                        {
+                            using var ins = Cmd(c,
+                                $"INSERT INTO {M}Item_to_Game(recv_charid,recv_name,recv_serv,recv_loginid,itemid,in_itemid,in_itemcnt,send_charid,send_name,send_serv,send_loginid,period) " +
+                                "VALUES(@rcid,@rname,@rserv,@rlid,@iid,@inid,@incnt,0,'CRAFT',@rserv,'CRAFT',0)",
+                                tx,
+                                P("@rcid", charPropId, SqlDbType.Int), P("@rname", safeCharName, SqlDbType.VarChar, 16),
+                                P("@rserv", servGroup, SqlDbType.Int), P("@rlid", safeLogin, SqlDbType.VarChar, 16),
+                                P("@iid", entry.ItemId, SqlDbType.Int), P("@inid", entry.InItemId, SqlDbType.Int),
+                                P("@incnt", entry.InItemCnt, SqlDbType.Int));
+                            await ins.ExecuteNonQueryAsync();
+                        }
+                        else
+                        {
+                            nextManualIdx++;
+                            using var ins = Cmd(c,
+                                $"INSERT INTO {M}Item_to_Game(idx,recv_charid,recv_name,recv_serv,recv_loginid,itemid,in_itemid,in_itemcnt,send_charid,send_name,send_serv,send_loginid,period) " +
+                                "VALUES(@idx,@rcid,@rname,@rserv,@rlid,@iid,@inid,@incnt,0,'CRAFT',@rserv,'CRAFT',0)",
+                                tx,
+                                P("@idx", nextManualIdx, SqlDbType.Int),
+                                P("@rcid", charPropId, SqlDbType.Int), P("@rname", safeCharName, SqlDbType.VarChar, 16),
+                                P("@rserv", servGroup, SqlDbType.Int), P("@rlid", safeLogin, SqlDbType.VarChar, 16),
+                                P("@iid", entry.ItemId, SqlDbType.Int), P("@inid", entry.InItemId, SqlDbType.Int),
+                                P("@incnt", entry.InItemCnt, SqlDbType.Int));
+                            await ins.ExecuteNonQueryAsync();
+                        }
+                    }
+                    deliveryMode = "online_instant";
+                }
+                else
+                {
+                    var resultBundle = new List<BundleItem> { new(resItemId, resCount, resItemName) };
+                    string inbTitle = $"[คราฟต์] {resItemName} x{resCount}";
+                    if (inbTitle.Length > 120) inbTitle = inbTitle[..120];
+                    using var inb = Cmd(c, $"INSERT {W}PlayerInbox(MemberPropId,LoginId,SourceKind,SourceRef,Title,ItemsJson,Status,CreatedUtc) VALUES(@mid,@lid,'craft',@ref,@title,@json,'pending',GETUTCDATE()); SELECT CONVERT(bigint,SCOPE_IDENTITY());", tx,
+                        P("@mid", memberPropId, SqlDbType.Int), P("@lid", loginId, SqlDbType.VarChar, 16),
+                        P("@ref", refId, SqlDbType.VarChar, 64), P("@title", inbTitle, SqlDbType.NVarChar, 120),
+                        P("@json", JsonSerializer.Serialize(resultBundle), SqlDbType.NVarChar, -1));
+                    resultInboxId = Convert.ToInt64(await inb.ExecuteScalarAsync());
+                    deliveryMode = "inbox";
+                }
+            }
+
+            using (var log = Cmd(c,
+                $"INSERT {W}CraftLogs(MemberPropId,LoginId,CharPropId,CharName,RecipeId,Title,CostPoints,CostOnlinePoints,CostEventPoints,SuccessRatePct,Succeeded,KeptMaterials,DeliveryMode,CreatedUtc) " +
+                "VALUES(@mid,@lid,@cid,@cname,@rid,@title,@cp,@co,@ce,@rate,@suc,@kept,@mode,GETUTCDATE())",
+                tx,
+                P("@mid", memberPropId, SqlDbType.Int), P("@lid", loginId, SqlDbType.VarChar, 16),
+                P("@cid", charPropId, SqlDbType.Int), P("@cname", charName, SqlDbType.NVarChar, 32),
+                P("@rid", recipeId, SqlDbType.Int), P("@title", title[..Math.Min(100, title.Length)], SqlDbType.NVarChar, 100),
+                P("@cp", costPt, SqlDbType.Int), P("@co", costOp, SqlDbType.Int), P("@ce", costEp, SqlDbType.Int),
+                P("@rate", successRate, SqlDbType.Int), P("@suc", succeeded, SqlDbType.Bit),
+                P("@kept", keptMaterials, SqlDbType.Bit), P("@mode", deliveryMode, SqlDbType.VarChar, 24)))
+            {
+                await log.ExecuteNonQueryAsync();
+            }
+
+            using var bwq = Cmd(c, $"SELECT PointsBalance,OnlinePoints,EventPoints FROM {W}PlayerWallets WHERE MemberPropId=@mid", tx, P("@mid", memberPropId, SqlDbType.Int));
+            var bwr = (await Rows(bwq))[0];
+            tx.Commit();
+
+            string msg = succeeded
+                ? (deliveryMode == "online_instant"
+                    ? $"คราฟต์ {resItemName} x{resCount} สำเร็จ! ส่งเข้าตัวละคร {charName} ออนไลน์ทันทีแล้ว"
+                    : $"คราฟต์ {resItemName} x{resCount} สำเร็จ! ส่งเข้ากล่องของขวัญ (Inbox) แล้ว")
+                : (keptMaterials
+                    ? $"คราฟต์ไม่สำเร็จ ({successRate}%) — วัตถุดิบคงอยู่ครบ (หักเฉพาะค่าธรรมเนียม)"
+                    : $"คราฟต์ไม่สำเร็จ ({successRate}%) — วัตถุดิบและค่าธรรมเนียมถูกใช้ไปแล้ว");
+
+            return new
+            {
+                succeeded,
+                keptMaterials,
+                deliveryMode,
+                inboxId = resultInboxId,
+                recipeId,
+                resultItemId = resItemId,
+                resultItemName = resItemName,
+                resultCount = resCount,
+                pointsBalance = Convert.ToInt32(bwr["PointsBalance"] ?? 0),
+                onlinePoints = Convert.ToInt32(bwr["OnlinePoints"] ?? 0),
+                eventPoints = Convert.ToInt32(bwr["EventPoints"] ?? 0),
+                message = msg
+            };
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task<int> SaveCraftRecipe(CraftRecipeUpsert r, Actor actor)
+    {
+        Reason(r.Reason);
+        string cat = (r.Category ?? "").Trim().ToLowerInvariant();
+        if (cat is not ("weapon" or "costume" or "vehicle" or "rare" or "etc"))
+            throw new ApiError(400, "หมวดหมู่คราฟต์ไม่ถูกต้อง (weapon, costume, vehicle, rare, etc)");
+        if (string.IsNullOrWhiteSpace(r.Title) || r.Title.Length > 100) throw new ApiError(400, "ชื่อสูตรคราฟต์ต้องยาว 1–100 ตัวอักษร");
+        if (r.ResultCount is < 1 or > 255) throw new ApiError(400, "จำนวนผลลัพธ์ต้องอยู่ระหว่าง 1–255");
+        if (r.CostPoints is < 0 or > 10000000 || r.CostOnlinePoints is < 0 or > 10000000 || r.CostEventPoints is < 0 or > 10000000)
+            throw new ApiError(400, "ค่าธรรมเนียมคราฟต์ไม่ถูกต้อง");
+        if (r.SuccessRatePct is < 1 or > 100) throw new ApiError(400, "อัตราสำเร็จต้องอยู่ระหว่าง 1–100%");
+        ValidateBundleList(r.Materials);
+        string desc = (r.Description ?? "").Trim();
+        if (desc.Length > 300) desc = desc[..300];
+        string matJson = JsonSerializer.Serialize(r.Materials);
+
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            var resDef = await ItemDefinition(r.ResultItemId, c, tx);
+            int resMax = Math.Clamp(Convert.ToInt32(resDef["maxcount"]), 1, 255);
+            if (resMax == 1 && r.ResultCount > 12)
+                throw new ApiError(400, "ไอเทมที่ไม่ซ้อนกัน (maxcount = 1) คราฟต์ได้ไม่เกิน 12 ชิ้นต่อสูตร");
+            if ((r.ResultCount + resMax - 1) / resMax > 36)
+                throw new ApiError(400, "จำนวนผลลัพธ์เกินขีดจำกัดการส่งเข้าตัวละคร (สูงสุด 36 รายการ)");
+            foreach (var m in r.Materials) await ItemDefinition(m.ItemId, c, tx);
+            int id;
+            if (r.RecipeId == null)
+            {
+                using var ins = Cmd(c,
+                    $"INSERT {W}CraftRecipes(Category,Title,Description,ResultItemId,ResultCount,MaterialsJson,CostPoints,CostOnlinePoints,CostEventPoints,SuccessRatePct,KeepMaterialsOnFail,Enabled,SortOrder,CreatedUtc) " +
+                    "VALUES(@cat,@title,@desc,@rid,@rcnt,@mat,@cp,@co,@ce,@rate,@keep,@en,@sort,GETUTCDATE()); SELECT CONVERT(int,SCOPE_IDENTITY());", tx,
+                    P("@cat", cat, SqlDbType.VarChar, 24), P("@title", r.Title.Trim(), SqlDbType.NVarChar, 100),
+                    P("@desc", desc, SqlDbType.NVarChar, 300), P("@rid", r.ResultItemId, SqlDbType.Int),
+                    P("@rcnt", r.ResultCount, SqlDbType.Int), P("@mat", matJson, SqlDbType.NVarChar, -1),
+                    P("@cp", r.CostPoints, SqlDbType.Int), P("@co", r.CostOnlinePoints, SqlDbType.Int),
+                    P("@ce", r.CostEventPoints, SqlDbType.Int), P("@rate", r.SuccessRatePct, SqlDbType.Int),
+                    P("@keep", r.KeepMaterialsOnFail, SqlDbType.Bit), P("@en", r.Enabled, SqlDbType.Bit),
+                    P("@sort", r.SortOrder, SqlDbType.Int));
+                id = Convert.ToInt32(await ins.ExecuteScalarAsync());
+            }
+            else
+            {
+                id = r.RecipeId.Value;
+                using var upd = Cmd(c,
+                    $"UPDATE {W}CraftRecipes SET Category=@cat,Title=@title,Description=@desc,ResultItemId=@rid,ResultCount=@rcnt,MaterialsJson=@mat,CostPoints=@cp,CostOnlinePoints=@co,CostEventPoints=@ce,SuccessRatePct=@rate,KeepMaterialsOnFail=@keep,Enabled=@en,SortOrder=@sort WHERE RecipeId=@id", tx,
+                    P("@id", id, SqlDbType.Int), P("@cat", cat, SqlDbType.VarChar, 24), P("@title", r.Title.Trim(), SqlDbType.NVarChar, 100),
+                    P("@desc", desc, SqlDbType.NVarChar, 300), P("@rid", r.ResultItemId, SqlDbType.Int),
+                    P("@rcnt", r.ResultCount, SqlDbType.Int), P("@mat", matJson, SqlDbType.NVarChar, -1),
+                    P("@cp", r.CostPoints, SqlDbType.Int), P("@co", r.CostOnlinePoints, SqlDbType.Int),
+                    P("@ce", r.CostEventPoints, SqlDbType.Int), P("@rate", r.SuccessRatePct, SqlDbType.Int),
+                    P("@keep", r.KeepMaterialsOnFail, SqlDbType.Bit), P("@en", r.Enabled, SqlDbType.Bit),
+                    P("@sort", r.SortOrder, SqlDbType.Int));
+                if (await upd.ExecuteNonQueryAsync() != 1) throw new ApiError(404, "ไม่พบสูตรคราฟต์นี้");
+            }
+            await Audit(c, tx, actor, r.RecipeId == null ? "craft.create" : "craft.update", id.ToString(), r.Reason.Trim(), null, r);
+            tx.Commit();
+            return id;
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task DeleteCraftRecipe(int recipeId, string reason, Actor actor)
+    {
+        Reason(reason);
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            using var del = Cmd(c, $"DELETE FROM {W}CraftRecipes WHERE RecipeId=@id", tx, P("@id", recipeId, SqlDbType.Int));
+            if (await del.ExecuteNonQueryAsync() != 1) throw new ApiError(404, "ไม่พบสูตรคราฟต์นี้");
+            await Audit(c, tx, actor, "craft.delete", recipeId.ToString(), reason.Trim(), null, null);
+            tx.Commit();
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task<object> GetMissionsForMember(int memberPropId, string loginId)
+    {
+        using var c = await Open();
+        await EnsureWallet(c, null, memberPropId, loginId);
+        return await GetMissionsForMemberInternal(c, null, memberPropId);
+    }
+
+    async Task<List<object>> GetMissionsForMemberInternal(SqlConnection c, SqlTransaction? tx, int memberPropId)
+    {
+        var thaiNow = DateTime.UtcNow.AddHours(7);
+        var thaiToday = thaiNow.Date;
+        string dailyKey = thaiToday.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        int isoYear = ISOWeek.GetYear(thaiToday);
+        int isoWeek = ISOWeek.GetWeekOfYear(thaiToday);
+        string weeklyKey = $"{isoYear}-W{isoWeek:D2}";
+        DateTime dailyStartLocal = thaiToday;
+        DateTime dailyEndLocal = thaiToday.AddDays(1);
+        DateTime weeklyStartLocal = ISOWeek.ToDateTime(isoYear, isoWeek, DayOfWeek.Monday);
+        DateTime weeklyEndLocal = weeklyStartLocal.AddDays(7);
+        DateTime minStart = dailyStartLocal < weeklyStartLocal ? dailyStartLocal : weeklyStartLocal;
+        DateTime maxEnd = dailyEndLocal > weeklyEndLocal ? dailyEndLocal : weeklyEndLocal;
+
+        using var mq = Cmd(c, $"SELECT MissionId,PeriodType,MissionType,TargetNpcPropId,TargetValue,Title,Description,RewardPoints,RewardOnlinePoints,RewardEventPoints,ItemsJson,SortOrder FROM {W}Missions WHERE Enabled=1 ORDER BY SortOrder,MissionId", tx);
+        var mRows = await Rows(mq);
+
+        using var wq = Cmd(c, $"SELECT DailyOnlineMinutes,DailyOnlineDate,WeeklyOnlineMinutes,WeeklyOnlineKey,DailyCheckinStreak FROM {W}PlayerWallets WHERE MemberPropId=@mid", tx, P("@mid", memberPropId, SqlDbType.Int));
+        var wRows = await Rows(wq);
+        int dailyOnline = 0, weeklyOnline = 0, streak = 0;
+        if (wRows.Count == 1)
+        {
+            var wr = wRows[0];
+            if (wr["DailyOnlineDate"] is DateTime dd && dd.Date == thaiToday)
+                dailyOnline = Convert.ToInt32(wr["DailyOnlineMinutes"] ?? 0);
+            if (string.Equals(wr["WeeklyOnlineKey"]?.ToString(), weeklyKey, StringComparison.Ordinal))
+                weeklyOnline = Convert.ToInt32(wr["WeeklyOnlineMinutes"] ?? 0);
+            streak = Convert.ToInt32(wr["DailyCheckinStreak"] ?? 0);
+        }
+
+        var bossKills = new List<(int NpcPropId, DateTime KillTime)>();
+        try
+        {
+            using var bkq = Cmd(c,
+                $"SELECT bk.kill_npcPropID, bk.kill_Time " +
+                $"FROM {G}BossKill bk JOIN {M}charname_1 cm ON cm.charpropid = bk.charPropID " +
+                $"WHERE cm.propid = @mid AND bk.kill_Time >= @start AND bk.kill_Time < @end",
+                tx,
+                P("@mid", memberPropId, SqlDbType.Int),
+                P("@start", minStart, SqlDbType.DateTime),
+                P("@end", maxEnd, SqlDbType.DateTime));
+            foreach (var r in await Rows(bkq))
+            {
+                if (r["kill_Time"] is DateTime kt)
+                    bossKills.Add((Convert.ToInt32(r["kill_npcPropID"] ?? 0), kt));
+            }
+        }
+        catch (SqlException ex) when (ex.Number is 208 or 229) { }
+
+        using var clq = Cmd(c, $"SELECT MissionId,PeriodKey FROM {W}MissionClaims WHERE MemberPropId=@mid AND PeriodKey IN (@dk,@wk)", tx,
+            P("@mid", memberPropId, SqlDbType.Int), P("@dk", dailyKey, SqlDbType.VarChar, 16), P("@wk", weeklyKey, SqlDbType.VarChar, 16));
+        var claimedSet = (await Rows(clq)).Select(x => $"{Convert.ToInt32(x["MissionId"])}:{x["PeriodKey"]}").ToHashSet(StringComparer.Ordinal);
+
+        var result = new List<object>(mRows.Count);
+        foreach (var r in mRows)
+        {
+            int mid = Convert.ToInt32(r["MissionId"]);
+            string periodType = (r["PeriodType"]?.ToString() ?? "daily").Trim().ToLowerInvariant();
+            string missionType = (r["MissionType"]?.ToString() ?? "online_minutes").Trim().ToLowerInvariant();
+            int? targetNpc = r["TargetNpcPropId"] == null ? null : Convert.ToInt32(r["TargetNpcPropId"]);
+            int targetVal = Math.Max(1, Convert.ToInt32(r["TargetValue"] ?? 1));
+            string periodKey = periodType == "weekly" ? weeklyKey : dailyKey;
+            DateTime pStart = periodType == "weekly" ? weeklyStartLocal : dailyStartLocal;
+            DateTime pEnd = periodType == "weekly" ? weeklyEndLocal : dailyEndLocal;
+
+            int progress = missionType switch
+            {
+                "online_minutes" => periodType == "weekly" ? weeklyOnline : dailyOnline,
+                "checkin_streak" => streak,
+                "boss_kill" => bossKills.Count(k => k.KillTime >= pStart && k.KillTime < pEnd && (!targetNpc.HasValue || targetNpc.Value <= 0 || k.NpcPropId == targetNpc.Value)),
+                _ => 0
+            };
+
+            bool claimed = claimedSet.Contains($"{mid}:{periodKey}");
+            bool completed = progress >= targetVal;
+            bool eligible = !claimed && completed;
+            var bundle = TryParseBundle(r["ItemsJson"]?.ToString());
+
+            result.Add(new
+            {
+                missionId = mid,
+                periodType,
+                periodKey,
+                missionType,
+                targetNpcPropId = targetNpc,
+                targetValue = targetVal,
+                progress,
+                completed,
+                claimed,
+                eligible,
+                title = r["Title"]?.ToString() ?? "",
+                description = r["Description"]?.ToString() ?? "",
+                rewardPoints = Convert.ToInt32(r["RewardPoints"] ?? 0),
+                rewardOnlinePoints = Convert.ToInt32(r["RewardOnlinePoints"] ?? 0),
+                rewardEventPoints = Convert.ToInt32(r["RewardEventPoints"] ?? 0),
+                items = bundle.Select(b => new { itemId = b.ItemId, count = b.Count, label = b.Label ?? "" })
+            });
+        }
+        return result;
+    }
+
+    public async Task<object> ClaimMission(int memberPropId, string loginId, int missionId)
+    {
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            await EnsureWallet(c, tx, memberPropId, loginId);
+            using var mq = Cmd(c, $"SELECT MissionId,PeriodType,MissionType,TargetNpcPropId,TargetValue,Title,RewardPoints,RewardOnlinePoints,RewardEventPoints,ItemsJson,Enabled FROM {W}Missions WITH(HOLDLOCK) WHERE MissionId=@id", tx, P("@id", missionId, SqlDbType.Int));
+            var rows = await Rows(mq);
+            if (rows.Count != 1 || !Convert.ToBoolean(rows[0]["Enabled"]))
+                throw new ApiError(404, "ไม่พบภารกิจนี้หรือปิดใช้งานแล้ว");
+            var mr = rows[0];
+            string title = mr["Title"]?.ToString() ?? $"Mission #{missionId}";
+            int rewardPt = Convert.ToInt32(mr["RewardPoints"] ?? 0);
+            int rewardOp = Convert.ToInt32(mr["RewardOnlinePoints"] ?? 0);
+            int rewardEp = Convert.ToInt32(mr["RewardEventPoints"] ?? 0);
+            var bundle = TryParseBundle(mr["ItemsJson"]?.ToString());
+
+            var evaluated = await GetMissionsForMemberInternal(c, tx, memberPropId);
+            dynamic? match = null;
+            foreach (dynamic m in evaluated)
+            {
+                if ((int)m.missionId == missionId) { match = m; break; }
+            }
+            if (match == null) throw new ApiError(404, "ไม่พบภารกิจนี้");
+            string periodKey = (string)match.periodKey;
+            if ((bool)match.claimed) throw new ApiError(409, "คุณรับรางวัลภารกิจในรอบนี้ไปแล้ว");
+            if (!(bool)match.completed) throw new ApiError(409, $"ความคืบหน้ายังไม่ครบ ({(int)match.progress}/{(int)match.targetValue})");
+
+            using var chk = Cmd(c, $"SELECT COUNT(*) FROM {W}MissionClaims WITH(UPDLOCK,HOLDLOCK) WHERE MemberPropId=@mid AND MissionId=@id AND PeriodKey=@pk", tx,
+                P("@mid", memberPropId, SqlDbType.Int), P("@id", missionId, SqlDbType.Int), P("@pk", periodKey, SqlDbType.VarChar, 16));
+            if (Convert.ToInt32(await chk.ExecuteScalarAsync()) > 0)
+                throw new ApiError(409, "คุณรับรางวัลภารกิจในรอบนี้ไปแล้ว");
+
+            string refId = $"MSN-{missionId}-{periodKey}";
+            if (rewardPt > 0) await CreditWalletInternal(c, tx, memberPropId, loginId, rewardPt, 0, "mission", refId, $"ภารกิจ: {title}");
+            if (rewardOp > 0) await CreditOnlinePointsInternal(c, tx, memberPropId, loginId, rewardOp, "mission_op", refId, $"ภารกิจ: {title}");
+            if (rewardEp > 0) await CreditEventPointsInternal(c, tx, memberPropId, loginId, rewardEp, "mission_ep", refId, $"ภารกิจ: {title}");
+
+            long? inboxId = null;
+            if (bundle.Count > 0)
+            {
+                string inbTitle = $"[ภารกิจ] {title}";
+                if (inbTitle.Length > 120) inbTitle = inbTitle[..120];
+                using var inb = Cmd(c, $"INSERT {W}PlayerInbox(MemberPropId,LoginId,SourceKind,SourceRef,Title,ItemsJson,Status,CreatedUtc) VALUES(@mid,@lid,'mission',@ref,@title,@json,'pending',GETUTCDATE()); SELECT CONVERT(bigint,SCOPE_IDENTITY());", tx,
+                    P("@mid", memberPropId, SqlDbType.Int), P("@lid", loginId, SqlDbType.VarChar, 16),
+                    P("@ref", refId, SqlDbType.VarChar, 64), P("@title", inbTitle, SqlDbType.NVarChar, 120),
+                    P("@json", JsonSerializer.Serialize(bundle), SqlDbType.NVarChar, -1));
+                inboxId = Convert.ToInt64(await inb.ExecuteScalarAsync());
+            }
+
+            using (var ins = Cmd(c,
+                $"INSERT {W}MissionClaims(MemberPropId,LoginId,MissionId,PeriodKey,RewardPoints,RewardOnlinePoints,RewardEventPoints,InboxId,ClaimedUtc) " +
+                "VALUES(@mid,@lid,@id,@pk,@rp,@ro,@re,@inb,GETUTCDATE())", tx,
+                P("@mid", memberPropId, SqlDbType.Int), P("@lid", loginId, SqlDbType.VarChar, 16),
+                P("@id", missionId, SqlDbType.Int), P("@pk", periodKey, SqlDbType.VarChar, 16),
+                P("@rp", rewardPt, SqlDbType.Int), P("@ro", rewardOp, SqlDbType.Int),
+                P("@re", rewardEp, SqlDbType.Int), P("@inb", inboxId, SqlDbType.BigInt)))
+            {
+                await ins.ExecuteNonQueryAsync();
+            }
+
+            using var bwq = Cmd(c, $"SELECT PointsBalance,OnlinePoints,EventPoints FROM {W}PlayerWallets WHERE MemberPropId=@mid", tx, P("@mid", memberPropId, SqlDbType.Int));
+            var bwr = (await Rows(bwq))[0];
+            tx.Commit();
+
+            return new
+            {
+                missionId,
+                periodKey,
+                rewardPoints = rewardPt,
+                rewardOnlinePoints = rewardOp,
+                rewardEventPoints = rewardEp,
+                inboxId,
+                pointsBalance = Convert.ToInt32(bwr["PointsBalance"] ?? 0),
+                onlinePoints = Convert.ToInt32(bwr["OnlinePoints"] ?? 0),
+                eventPoints = Convert.ToInt32(bwr["EventPoints"] ?? 0),
+                message = $"รับรางวัลภารกิจ \"{title}\" สำเร็จ!"
+            };
+        }
+        catch (SqlException ex) when (ex.Number is 2601 or 2627)
+        {
+            try { tx.Rollback(); } catch { }
+            throw new ApiError(409, "คุณรับรางวัลภารกิจในรอบนี้ไปแล้ว");
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task<int> SaveMission(MissionUpsert r, Actor actor)
+    {
+        Reason(r.Reason);
+        string pt = (r.PeriodType ?? "").Trim().ToLowerInvariant();
+        string mt = (r.MissionType ?? "").Trim().ToLowerInvariant();
+        if (pt is not ("daily" or "weekly")) throw new ApiError(400, "รอบภารกิจต้องเป็น daily หรือ weekly");
+        if (mt is not ("online_minutes" or "checkin_streak" or "boss_kill")) throw new ApiError(400, "ประเภทภารกิจไม่ถูกต้อง");
+        if (r.TargetValue is < 1 or > 1000000) throw new ApiError(400, "ค่าเป้าหมายภารกิจไม่ถูกต้อง");
+        if (string.IsNullOrWhiteSpace(r.Title) || r.Title.Length > 100) throw new ApiError(400, "ชื่อภารกิจต้องยาว 1–100 ตัวอักษร");
+        if (r.RewardPoints is < 0 or > 10000000 || r.RewardOnlinePoints is < 0 or > 10000000 || r.RewardEventPoints is < 0 or > 10000000)
+            throw new ApiError(400, "จำนวนรางวัลภารกิจไม่ถูกต้อง");
+        var items = r.Items ?? [];
+        if (items.Count > 0) ValidateBundleList(items);
+        string desc = (r.Description ?? "").Trim();
+        if (desc.Length > 300) desc = desc[..300];
+        string json = JsonSerializer.Serialize(items);
+        int? npcId = r.TargetNpcPropId.HasValue && r.TargetNpcPropId.Value > 0 ? r.TargetNpcPropId.Value : null;
+
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            foreach (var it in items) await ItemDefinition(it.ItemId, c, tx);
+            int id;
+            if (r.MissionId == null)
+            {
+                using var ins = Cmd(c,
+                    $"INSERT {W}Missions(PeriodType,MissionType,TargetNpcPropId,TargetValue,Title,Description,RewardPoints,RewardOnlinePoints,RewardEventPoints,ItemsJson,Enabled,SortOrder,CreatedUtc) " +
+                    "VALUES(@pt,@mt,@npc,@tv,@title,@desc,@rp,@ro,@re,@json,@en,@sort,GETUTCDATE()); SELECT CONVERT(int,SCOPE_IDENTITY());", tx,
+                    P("@pt", pt, SqlDbType.VarChar, 16), P("@mt", mt, SqlDbType.VarChar, 24),
+                    P("@npc", npcId, SqlDbType.Int), P("@tv", r.TargetValue, SqlDbType.Int),
+                    P("@title", r.Title.Trim(), SqlDbType.NVarChar, 100), P("@desc", desc, SqlDbType.NVarChar, 300),
+                    P("@rp", r.RewardPoints, SqlDbType.Int), P("@ro", r.RewardOnlinePoints, SqlDbType.Int),
+                    P("@re", r.RewardEventPoints, SqlDbType.Int), P("@json", json, SqlDbType.NVarChar, -1),
+                    P("@en", r.Enabled, SqlDbType.Bit), P("@sort", r.SortOrder, SqlDbType.Int));
+                id = Convert.ToInt32(await ins.ExecuteScalarAsync());
+            }
+            else
+            {
+                id = r.MissionId.Value;
+                using var upd = Cmd(c,
+                    $"UPDATE {W}Missions SET PeriodType=@pt,MissionType=@mt,TargetNpcPropId=@npc,TargetValue=@tv,Title=@title,Description=@desc,RewardPoints=@rp,RewardOnlinePoints=@ro,RewardEventPoints=@re,ItemsJson=@json,Enabled=@en,SortOrder=@sort WHERE MissionId=@id", tx,
+                    P("@id", id, SqlDbType.Int), P("@pt", pt, SqlDbType.VarChar, 16), P("@mt", mt, SqlDbType.VarChar, 24),
+                    P("@npc", npcId, SqlDbType.Int), P("@tv", r.TargetValue, SqlDbType.Int),
+                    P("@title", r.Title.Trim(), SqlDbType.NVarChar, 100), P("@desc", desc, SqlDbType.NVarChar, 300),
+                    P("@rp", r.RewardPoints, SqlDbType.Int), P("@ro", r.RewardOnlinePoints, SqlDbType.Int),
+                    P("@re", r.RewardEventPoints, SqlDbType.Int), P("@json", json, SqlDbType.NVarChar, -1),
+                    P("@en", r.Enabled, SqlDbType.Bit), P("@sort", r.SortOrder, SqlDbType.Int));
+                if (await upd.ExecuteNonQueryAsync() != 1) throw new ApiError(404, "ไม่พบภารกิจนี้");
+            }
+            await Audit(c, tx, actor, r.MissionId == null ? "mission.create" : "mission.update", id.ToString(), r.Reason.Trim(), null, r);
+            tx.Commit();
+            return id;
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task DeleteMission(int missionId, string reason, Actor actor)
+    {
+        Reason(reason);
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            using var del = Cmd(c, $"DELETE FROM {W}Missions WHERE MissionId=@id", tx, P("@id", missionId, SqlDbType.Int));
+            if (await del.ExecuteNonQueryAsync() != 1) throw new ApiError(404, "ไม่พบภารกิจนี้");
+            await Audit(c, tx, actor, "mission.delete", missionId.ToString(), reason.Trim(), null, null);
+            tx.Commit();
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task<object> GetMemberOfficeWarehouse(int memberPropId, int charPropId)
+    {
+        using var c = await Open();
+        using var own = Cmd(c, $"SELECT COUNT(*) FROM {M}charname_1 WHERE propid=@mid AND charpropid=@cid", null, P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int));
+        if (Convert.ToInt32(await own.ExecuteScalarAsync()) != 1)
+            throw new ApiError(403, "ตัวละครนี้ไม่ได้อยู่ในบัญชีของคุณ");
+
+        var row = await ReadPacked(charPropId, c);
+        var data = row.Fields["titem_"];
+        var itemIds = new HashSet<int>();
+        for (int i = 0; i < 12; i++)
+        {
+            int iid = PackedCodec.Word(data, i * 60);
+            if (iid > 0) itemIds.Add(iid);
+        }
+        var names = await ResolveItemNamesBatch(c, null, itemIds);
+        var slots = new List<object>(12);
+        for (int i = 0; i < 12; i++)
+        {
+            int o = i * 60;
+            int iid = PackedCodec.Word(data, o);
+            slots.Add(new
+            {
+                slot = i,
+                itemId = iid,
+                name = iid == 0 ? "" : names.GetValueOrDefault(iid, $"Item #{iid}"),
+                serial = PackedCodec.Dword(data, o + 2).ToString(CultureInfo.InvariantCulture),
+                durability = PackedCodec.Word(data, o + 8),
+                count = PackedCodec.Word(data, o + 56),
+                maxCount = PackedCodec.Word(data, o + 58),
+                empty = iid == 0
+            });
+        }
+        return new { charPropId = row.Id, charName = row.Name, readOnly = true, gameRunning = s.GameRunning(), slots };
+    }
+
+    async Task<List<Dictionary<string, object?>>> GetMemberRecoveryRequestsInternal(SqlConnection c, int memberPropId)
+    {
+        using var q = Cmd(c, $"SELECT TOP 30 RequestId,CharPropId,CharName,BackupId,ItemId,ItemCount,ItemName,Reason,Status,AdminNote,ReviewedBy,ReviewedUtc,InboxId,CreatedUtc FROM {W}RecoveryRequests WHERE MemberPropId=@mid ORDER BY RequestId DESC", null, P("@mid", memberPropId, SqlDbType.Int));
+        return await Rows(q);
+    }
+
+    public async Task<object> GetRecoveryCandidates(int memberPropId, int charPropId)
+    {
+        using var c = await Open();
+        using var own = Cmd(c, $"SELECT COUNT(*) FROM {M}charname_1 WHERE propid=@mid AND charpropid=@cid", null, P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int));
+        if (Convert.ToInt32(await own.ExecuteScalarAsync()) != 1)
+            throw new ApiError(403, "ตัวละครนี้ไม่ได้อยู่ในบัญชีของคุณ");
+
+        using var bq = Cmd(c, $"SELECT TOP 15 BackupId,Reason,BeforeJson,CreatedUtc FROM {W}PackedBackups WHERE CharId=@cid AND Scope='inventory' ORDER BY CreatedUtc DESC,BackupId", null, P("@cid", charPropId, SqlDbType.Int));
+        var bRows = await Rows(bq);
+
+        var rawItems = new List<(string BackupId, DateTime? CreatedUtc, string Reason, string Area, int Slot, int ItemId, int Count)>();
+        var ids = new HashSet<int>();
+        foreach (var br in bRows)
+        {
+            string bId = br["BackupId"]?.ToString() ?? "";
+            DateTime? created = br["CreatedUtc"] as DateTime?;
+            string reason = br["Reason"]?.ToString() ?? "";
+            if (br["BeforeJson"] is not string beforeJson) continue;
+            try
+            {
+                var snap = PackedCodec.ReadSnapshot(beforeJson);
+                foreach (var areaCol in new[] { "titem_", "iitem_" })
+                {
+                    if (!snap.TryGetValue(areaCol, out var bytes)) continue;
+                    int slotCount = bytes.Length / 60;
+                    for (int i = 0; i < slotCount; i++)
+                    {
+                        int iid = PackedCodec.Word(bytes, i * 60);
+                        int cnt = Math.Max(1, (int)PackedCodec.Word(bytes, i * 60 + 56));
+                        if (iid > 0)
+                        {
+                            ids.Add(iid);
+                            rawItems.Add((bId, created, reason, areaCol == "titem_" ? "warehouse" : "inventory", i, iid, cnt));
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+        var names = await ResolveItemNamesBatch(c, null, ids);
+        var candidates = rawItems.Select(x => new
+        {
+            backupId = x.BackupId,
+            createdUtc = x.CreatedUtc,
+            reason = x.Reason,
+            area = x.Area,
+            slot = x.Slot,
+            itemId = x.ItemId,
+            count = x.Count,
+            itemName = names.GetValueOrDefault(x.ItemId, $"Item #{x.ItemId}")
+        }).ToList();
+        var requests = await GetMemberRecoveryRequestsInternal(c, memberPropId);
+        return new { charPropId, candidates, requests };
+    }
+
+    public async Task<object> SubmitRecoveryRequest(int memberPropId, string loginId, RecoverySubmitRequest r)
+    {
+        Reason(r.Reason);
+        if (r.ItemId is < 1 or > 65535) throw new ApiError(400, "รหัสไอเทมไม่ถูกต้อง");
+        if (r.ItemCount is < 1 or > 255) throw new ApiError(400, "จำนวนไอเทมต้องอยู่ระหว่าง 1–255");
+        string? backupId = string.IsNullOrWhiteSpace(r.BackupId) ? null : r.BackupId.Trim();
+        if (backupId != null && !Regex.IsMatch(backupId, @"\A[A-Za-z0-9]{8,32}\z"))
+            throw new ApiError(400, "รหัส BackupId ไม่ถูกต้อง");
+
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            using var cq = Cmd(c, $"SELECT TOP 1 c.charPropID, RTRIM(c.charName) AS charName, c.used FROM {M}charname_1 m JOIN {G}CharInfo c ON c.charPropID=m.charpropid WHERE m.propid=@mid AND c.charPropID=@cid", tx,
+                P("@mid", memberPropId, SqlDbType.Int), P("@cid", r.CharPropId, SqlDbType.Int));
+            var cRows = await Rows(cq);
+            if (cRows.Count != 1) throw new ApiError(403, "ตัวละครนี้ไม่ได้อยู่ในบัญชีของคุณ");
+            if (Convert.ToInt32(cRows[0]["used"]) != 1) throw new ApiError(409, "ตัวละครนี้ไม่ได้อยู่ในสถานะใช้งาน");
+            string charName = (cRows[0]["charName"]?.ToString() ?? "").Trim();
+
+            var def = await ItemDefinition(r.ItemId, c, tx);
+            int max = Math.Clamp(Convert.ToInt32(def["maxcount"]), 1, 255);
+            if (r.ItemCount > max) throw new ApiError(400, $"จำนวนไอเทมเกินค่าซ้อนสูงสุด ({max})");
+            string itemName = (def["ItemName"]?.ToString() ?? $"Item #{r.ItemId}").Trim();
+            if (itemName.Length > 64) itemName = itemName[..64];
+
+            if (backupId != null)
+            {
+                using var bq = Cmd(c, $"SELECT COUNT(*) FROM {W}PackedBackups WHERE BackupId=@bid AND CharId=@cid", tx,
+                    P("@bid", backupId, SqlDbType.VarChar, 32), P("@cid", r.CharPropId, SqlDbType.Int));
+                if (Convert.ToInt32(await bq.ExecuteScalarAsync()) != 1)
+                    throw new ApiError(404, "ไม่พบ Snapshot สำรองของตัวละครนี้");
+            }
+
+            using var pend = Cmd(c, $"SELECT COUNT(*) FROM {W}RecoveryRequests WITH(UPDLOCK,HOLDLOCK) WHERE MemberPropId=@mid AND Status='pending'", tx, P("@mid", memberPropId, SqlDbType.Int));
+            if (Convert.ToInt32(await pend.ExecuteScalarAsync()) >= 5)
+                throw new ApiError(409, "คุณมีคำขอกู้คืนไอเทมรออนุมัติครบ 5 รายการแล้ว กรุณารอ GM ตรวจสอบ");
+
+            using var ins = Cmd(c,
+                $"INSERT {W}RecoveryRequests(MemberPropId,LoginId,CharPropId,CharName,BackupId,ItemId,ItemCount,ItemName,Reason,Status,CreatedUtc) " +
+                "VALUES(@mid,@lid,@cid,@cname,@bid,@iid,@cnt,@iname,@reason,'pending',GETUTCDATE()); SELECT CONVERT(bigint,SCOPE_IDENTITY());", tx,
+                P("@mid", memberPropId, SqlDbType.Int), P("@lid", loginId, SqlDbType.VarChar, 16),
+                P("@cid", r.CharPropId, SqlDbType.Int), P("@cname", charName, SqlDbType.NVarChar, 32),
+                P("@bid", backupId, SqlDbType.VarChar, 32), P("@iid", r.ItemId, SqlDbType.Int),
+                P("@cnt", r.ItemCount, SqlDbType.Int), P("@iname", itemName, SqlDbType.NVarChar, 64),
+                P("@reason", r.Reason.Trim(), SqlDbType.NVarChar, 250));
+            long requestId = Convert.ToInt64(await ins.ExecuteScalarAsync());
+            tx.Commit();
+            return new { requestId, status = "pending", itemId = r.ItemId, itemCount = r.ItemCount, itemName, message = $"ส่งคำขอกู้คืน \"{itemName} x{r.ItemCount}\" เรียบร้อยแล้ว รอ GM อนุมัติ" };
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task<object> ReviewRecoveryRequest(long requestId, RecoveryReviewRequest r, Actor actor)
+    {
+        if (!string.Equals(actor.Role, "owner", StringComparison.Ordinal))
+            throw new ApiError(403, "เฉพาะ owner เท่านั้นที่สามารถอนุมัติหรือปฏิเสธคำขอกู้คืนไอเทมได้");
+        Reason(r.Reason);
+
+        using var c = await Open(); using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            using var rq = Cmd(c, $"SELECT RequestId,MemberPropId,LoginId,CharPropId,CharName,ItemId,ItemCount,ItemName,Status FROM {W}RecoveryRequests WITH(UPDLOCK,HOLDLOCK) WHERE RequestId=@id", tx, P("@id", requestId, SqlDbType.BigInt));
+            var rows = await Rows(rq);
+            if (rows.Count != 1) throw new ApiError(404, "ไม่พบคำขอกู้คืนไอเทมนี้");
+            var row = rows[0];
+            if ((string)row["Status"]! != "pending") throw new ApiError(409, "คำขอนี้ถูกตรวจสอบไปแล้ว");
+
+            int memId = Convert.ToInt32(row["MemberPropId"]);
+            string loginId = row["LoginId"]!.ToString()!;
+            int itemId = Convert.ToInt32(row["ItemId"]);
+            int itemCount = Convert.ToInt32(row["ItemCount"]);
+            string itemName = row["ItemName"]?.ToString() ?? $"Item #{itemId}";
+            string nextStatus = r.Approve ? "approved" : "rejected";
+
+            long? inboxId = null;
+            if (r.Approve)
+            {
+                var bundle = new List<BundleItem> { new(itemId, itemCount, itemName) };
+                string inbTitle = $"[กู้คืนไอเทม] {itemName} x{itemCount}";
+                if (inbTitle.Length > 120) inbTitle = inbTitle[..120];
+                using var inb = Cmd(c,
+                    $"INSERT {W}PlayerInbox(MemberPropId,LoginId,SourceKind,SourceRef,Title,ItemsJson,Status,CreatedUtc) VALUES(@mid,@lid,'recover',@ref,@title,@json,'pending',GETUTCDATE()); SELECT CONVERT(bigint,SCOPE_IDENTITY());", tx,
+                    P("@mid", memId, SqlDbType.Int), P("@lid", loginId, SqlDbType.VarChar, 16),
+                    P("@ref", $"REC-{requestId}", SqlDbType.VarChar, 64), P("@title", inbTitle, SqlDbType.NVarChar, 120),
+                    P("@json", JsonSerializer.Serialize(bundle), SqlDbType.NVarChar, -1));
+                inboxId = Convert.ToInt64(await inb.ExecuteScalarAsync());
+            }
+
+            using (var upd = Cmd(c,
+                $"UPDATE {W}RecoveryRequests SET Status=@st,AdminNote=@note,ReviewedBy=@rev,ReviewedUtc=GETUTCDATE(),InboxId=@inb WHERE RequestId=@id AND Status='pending'", tx,
+                P("@st", nextStatus, SqlDbType.VarChar, 20), P("@note", r.Reason.Trim(), SqlDbType.NVarChar, 250),
+                P("@rev", actor.Name, SqlDbType.VarChar, 32), P("@inb", inboxId, SqlDbType.BigInt),
+                P("@id", requestId, SqlDbType.BigInt)))
+            {
+                if (await upd.ExecuteNonQueryAsync() != 1) throw new ApiError(409, "คำขอนี้ถูกตรวจสอบไปแล้ว");
+            }
+
+            await Audit(c, tx, actor, r.Approve ? "recovery.approve" : "recovery.reject", requestId.ToString(), r.Reason.Trim(), row, new { status = nextStatus, inboxId });
+            tx.Commit();
+            return new
+            {
+                requestId,
+                status = nextStatus,
+                inboxId,
+                message = r.Approve
+                    ? $"อนุมัติคำขอ #{requestId} และส่ง \"{itemName} x{itemCount}\" เข้ากล่องของขวัญผู้เล่นแล้ว"
+                    : $"ปฏิเสธคำขอ #{requestId} แล้ว"
+            };
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
     }
 }
