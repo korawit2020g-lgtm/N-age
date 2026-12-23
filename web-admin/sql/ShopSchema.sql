@@ -273,9 +273,9 @@ IF COL_LENGTH('dbo.ShopSettings','OnlinePulseMinutes') IS NULL
 IF COL_LENGTH('dbo.ShopSettings','DailyCheckinOnlinePoints') IS NULL
  ALTER TABLE dbo.ShopSettings ADD DailyCheckinOnlinePoints int NOT NULL CONSTRAINT DF_ShopSettings_DailyCheckinOnlinePoints DEFAULT(20);
 
--- 3. MallItems CurrencyType ('points' | 'online') + 'online_shop' Category
+-- 3. MallItems CurrencyType ('points' | 'online' | 'event') + 'online_shop' Category
 IF COL_LENGTH('dbo.MallItems','CurrencyType') IS NULL
- ALTER TABLE dbo.MallItems ADD CurrencyType varchar(16) NOT NULL CONSTRAINT DF_MallItems_CurrencyType DEFAULT('points') CHECK(CurrencyType IN('points','online'));
+ ALTER TABLE dbo.MallItems ADD CurrencyType varchar(16) NOT NULL CONSTRAINT DF_MallItems_CurrencyType DEFAULT('points') CONSTRAINT CK_MallItems_CurrencyType CHECK(CurrencyType IN('points','online','event'));
 
 DECLARE @catChk sysname;
 SELECT TOP 1 @catChk = cc.name
@@ -287,17 +287,17 @@ IF @catChk IS NOT NULL
 IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID(N'dbo.MallItems') AND name = N'CK_MallItems_Category')
  ALTER TABLE dbo.MallItems ADD CONSTRAINT CK_MallItems_Category CHECK(Category IN('fashion_set','fashion_head','vehicle','utility','rare','online_shop'));
 
-IF NOT EXISTS(SELECT 1 FROM dbo.MallItems WHERE CurrencyType='online')
+EXEC(N'IF NOT EXISTS(SELECT 1 FROM dbo.MallItems WHERE CurrencyType=''online'')
 BEGIN
  INSERT dbo.MallItems(Category,CurrencyType,Title,Description,Badge,PricePoints,ItemsJson,StockLimit,Enabled,SortOrder)
- VALUES('online_shop','online',N'การ์ดคูณ EXP x2 (แต้มออนไลน์)',N'แลกได้ฟรีด้วยแต้มออนไลน์ที่ได้จากการอยู่ในเกม',N'FREE',50,N'[{"itemId":43520,"count":1,"label":"การ์ดคูณ EXP x2"}]',NULL,1,200);
+ VALUES(''online_shop'',''online'',N''การ์ดคูณ EXP x2 (แต้มออนไลน์)'',N''แลกได้ฟรีด้วยแต้มออนไลน์ที่ได้จากการอยู่ในเกม'',N''FREE'',50,N''[{"itemId":43520,"count":1,"label":"การ์ดคูณ EXP x2"}]'',NULL,1,200);
  INSERT dbo.MallItems(Category,CurrencyType,Title,Description,Badge,PricePoints,ItemsJson,StockLimit,Enabled,SortOrder)
- VALUES('online_shop','online',N'การ์ดเปลี่ยนทรงผม (แต้มออนไลน์)',N'เปลี่ยนสไตล์ทรงผมหรือใบหน้าตัวละครได้ทันที',N'ONLINE',40,N'[{"itemId":43521,"count":1,"label":"การ์ดเปลี่ยนทรงผม"}]',NULL,1,210);
+ VALUES(''online_shop'',''online'',N''การ์ดเปลี่ยนทรงผม (แต้มออนไลน์)'',N''เปลี่ยนสไตล์ทรงผมหรือใบหน้าตัวละครได้ทันที'',N''ONLINE'',40,N''[{"itemId":43521,"count":1,"label":"การ์ดเปลี่ยนทรงผม"}]'',NULL,1,210);
  INSERT dbo.MallItems(Category,CurrencyType,Title,Description,Badge,PricePoints,ItemsJson,StockLimit,Enabled,SortOrder)
- VALUES('online_shop','online',N'ถุงโชคดี x2 (แต้มออนไลน์)',N'สุ่มรับไอเทมและของรางวัลภายในเกม 2 ถุง',N'HOT',30,N'[{"itemId":43501,"count":2,"label":"ถุงโชคดี"}]',NULL,1,220);
+ VALUES(''online_shop'',''online'',N''ถุงโชคดี x2 (แต้มออนไลน์)'',N''สุ่มรับไอเทมและของรางวัลภายในเกม 2 ถุง'',N''HOT'',30,N''[{"itemId":43501,"count":2,"label":"ถุงโชคดี"}]'',NULL,1,220);
  INSERT dbo.MallItems(Category,CurrencyType,Title,Description,Badge,PricePoints,ItemsJson,StockLimit,Enabled,SortOrder)
- VALUES('online_shop','online',N'โทรโข่ง x2 (แต้มออนไลน์)',N'ประกาศข้อความทั้งเซิร์ฟเวอร์ 2 ชิ้น',N'ONLINE',25,N'[{"itemId":43525,"count":2,"label":"โทรโข่ง"}]',NULL,1,230);
-END;
+ VALUES(''online_shop'',''online'',N''โทรโข่ง x2 (แต้มออนไลน์)'',N''ประกาศข้อความทั้งเซิร์ฟเวอร์ 2 ชิ้น'',N''ONLINE'',25,N''[{"itemId":43525,"count":2,"label":"โทรโข่ง"}]'',NULL,1,230);
+END;');
 
 -- 4. Redeem Codes
 IF OBJECT_ID('dbo.RedeemCodes','U') IS NULL
@@ -454,7 +454,7 @@ WHERE cc.parent_object_id = OBJECT_ID(N'dbo.MallItems') AND col.name = 'Currency
 IF @curChk IS NOT NULL
  EXEC(N'ALTER TABLE dbo.MallItems DROP CONSTRAINT [' + @curChk + N']');
 IF NOT EXISTS(SELECT 1 FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID(N'dbo.MallItems') AND name = N'CK_MallItems_CurrencyType')
- ALTER TABLE dbo.MallItems ADD CONSTRAINT CK_MallItems_CurrencyType CHECK(CurrencyType IN('points','online','event'));
+ EXEC(N'ALTER TABLE dbo.MallItems ADD CONSTRAINT CK_MallItems_CurrencyType CHECK(CurrencyType IN(''points'',''online'',''event''));');
 
 -- 3. Craft System (CraftRecipes & CraftLogs)
 IF OBJECT_ID('dbo.CraftRecipes','U') IS NULL
