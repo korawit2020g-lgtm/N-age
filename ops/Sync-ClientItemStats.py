@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""
+Sync embedded CItemInfo stat arrays inside N-Age-Play*.exe from live SQL NAGE.dbo.iteminfo
+and upgrade the 4 exact CItemInfo+0xA6 (attack) code sites from uint8 to uint16 so values
+above 255 (e.g. 300 on 104LevelGun+4 / AK47+4) do not wrap modulo 256.
+
+Usage:
+  python ops/Sync-ClientItemStats.py --csv <sql_iteminfo_full.csv> [--verify-only] <exe1> [exe2 ...]
+
+Only touches the approved stat/requirement/sp_skill arrays and the 4 +0xA6 instruction sites.
+NEVER modifies catag, item_part, ItemName, New_File_Name, Item_Sheet, Inven_X/Y, Put_on,
+durability, bAttSpeed, bRun, repair, sell_store, hero_flag, upgrade_flag, or bCreate_Upgrade.
+"""
+import argparse
+import csv
+import os
+import struct
+import sys
+
+IMG_BASE = 0x00400000
+COUNT_VA = 0x006F3D64
+IDS_VA = 0x006F3D6C
+NAMES_VA = 0x006FCF9C
+
+# (sql_column, array_va, struct_fmt, stride, lo, hi)
+FIELDS = [
+    ("need_dex",    0x008981BC, "<H", 2, 0, 65535),
+    ("need_str",    0x008A13EC, "<H", 2, 0, 65535),
+    ("need_esp",    0x00A2EB04, "<H", 2, 0, 65535),
+    ("need_spt",    0x00A37D34, "<H", 2, 0, 65535),
+    ("need_int",    0x026A8344, "<B", 1, 0, 255),
+    ("need_bra",    0x008BCA78, "<B", 1, 0, 255),
+    ("need_mat",    0x008C1390, "<B", 1, 0, 255),
+    ("need_chakra", 0x00A533C4, "<B", 1, 0, 255),
+    ("need_prana",  0x00A57CDC, "<B", 1, 0, 255),
+    ("defence",     0x008E5C4C, "<h", 2, -32768, 32767),
+    ("attack",      0x008EEE7C, "<H", 2, 0, 65535),
+    ("add_Str",     0x00925B9C, "<h", 2, -32768, 32767),
+    ("add_Dex",     0x0092EDCC, "<h", 2, -32768, 32767),
+    ("add_esp",     0x00A40F64, "<h", 2, -32768, 32767),
+    ("add_spt",     0x00A4A194, "<h", 2, -32768, 32767),
+    ("add_INT",     0x00937FFC, "<h", 2, -32768, 32767),
+    ("add_chakra",  0x026E397C, "<h", 2, -32768, 32767),
+    ("add_prana",   0x026ECBAC, "<h", 2, -32768, 32767),
+    ("bAddMartial", 0x0095368C, "<B", 1, 0, 255),
+    ("bAddBrandish",0x00957FA4, "<B", 1, 0, 255),
+    ("bAddDodge",   0x0095C8BC, "<B", 1, 0, 255),
+    ("bAddTactic",  0x009611D4, "<B", 1, 0, 255),
+    ("wAddHp",      0x00965AEC, "<h", 2, -32768, 32767),
+    ("bAddAp",      0x0096ED1C, "<h", 2, -32768, 32767),
+    ("bAddDp",      0x00977F4C, "<h", 2, -32768, 32767),
+    ("wAddSp",      0x0098117C, "<h", 2, -32768, 32767),
+    ("bAddSt",      0x0098A3AC, "<h", 2, -32768, 32767),
+    ("bAddHitPer",  0x0099C80C, "<B", 1, 0, 255),
+    ("bAddDefPer",  0x009A1124, "<B", 1, 0, 255),
+    ("bAddApPer",   0x009A5A3C, "<B", 1, 0, 255),
+    ("sp_skill1",   0x026ACC5C, "<B", 1, 0, 255),
+    ("sp_skill2",   0x026B5E8C, "<B", 1, 0, 255),
+]
+for _k in range(3, 11):
+    FIELDS.append((f"sp_skill{_k}", 0x009C10CC + (_k - 3) * 0x4918, "<B", 1, 0, 255))
+for _k in range(11, 30):
+    FIELDS.append((f"sp_skill{_k}", 0x026F5DDC + (_k - 11) * 0x9230, "<B", 1, 0, 255))
+
+# 4 exact CItemInfo+0xA6 (attack) code patches: uint8 -> uint16
+CODE_PATCHES = [
+    (
+        "loader_0x005110D9",
+        0x005110D9,
+        bytes.fromhex("8B 8D 94 FE FF FF 8B 95 90 FE FF FF 8A 04 55 7C EE 8E 00 88 81 A6 00 00 00"),
+        bytes.fromhex("66 8B 04 55 7C EE 8E 00 66 89 81 A6 00 00 00 90 90 90 90 90 90 90 90 90 90"),
+    ),
+    (
+        "stat_pct_0x004B94E1",
+        0x004B94E1,
+        bytes.fromhex("33 D2 8A 94 01 A6 00 00 00"),
+        bytes.fromhex("0F B7 94 01 A6 00 00 00 90"),
+    ),
+    (
+        "stat_flat_0x004B9550",
+        0x004B9550,
+        bytes.fromhex("33 DB 8A 9C 10 A6 00 00 00"),
+        bytes.fromhex("0F B7 9C 10 A6 00 00 00 90"),
+    ),
+    (
+        "tooltip_0x004E88B6",
+        0x004E88B6,
+        bytes.fromhex("33 C9 8A 8C 10 A6 00 00 00"),
+        bytes.fromhex("0F B7 8C 10 A6 00 00 00 90"),
+    ),
+]
+
+SAMPLE_IDS = [14061, 13731, 14032, 22517]
+
+
+def load_sql_csv(csv_path):
+    sql_rows = {}
+    with open(csv_path, newline="", encoding="ascii") as f:
+        for r in csv.DictReader(f):
+            iid = int(r["ItemID"])
+            row = {}
+            for col, _va, _fmt, _sc, lo, hi in FIELDS:
+                val = int(r[col])
+                if val < lo or val > hi:
+                    raise ValueError(f"Out of range: ItemID={iid} {col}={val} not in [{lo}, {hi}]")
+                row[col] = val
+            sql_rows[iid] = row
+    return sql_rows
+
+
+def process_exe(exe_path, sql_rows, verify_only=False):
+    print(f"\n=== {'VERIFY' if verify_only else 'PATCH'}: {exe_path} ===")
+    if not os.path.isfile(exe_path):
+        raise FileNotFoundError(exe_path)
+
+    with open(exe_path, "rb") as f:
+        buf = bytearray(f.read())
+
+    count = struct.unpack_from("<I", buf, COUNT_VA - IMG_BASE)[0]
+    if count != 18710:
+        raise RuntimeError(f"Unexpected client item count {count} (expected 18710)")
+
+    # Sanity-check code patches before modifying anything
+    code_changed = 0
+    for name, va, old_b, new_b in CODE_PATCHES:
+        assert len(old_b) == len(new_b)
+        off = va - IMG_BASE
+        cur = bytes(buf[off : off + len(old_b)])
+        if cur == old_b:
+            if verify_only:
+                print(f"  [UNPATCHED CODE] {name} @ 0x{va:08X}")
+                code_changed += 1
+            else:
+                buf[off : off + len(new_b)] = new_b
+                code_changed += 1
+                print(f"  [CODE PATCHED]   {name} @ 0x{va:08X}")
+        elif cur == new_b:
+            print(f"  [CODE OK]        {name} @ 0x{va:08X} (already patched)")
+        else:
+            raise RuntimeError(
+                f"Unexpected bytes at {name} @ 0x{va:08X}:\n"
+                f"  got: {cur.hex(' ')}\n"
+                f"  old: {old_b.hex(' ')}\n"
+                f"  new: {new_b.hex(' ')}"
+            )
+
+    id_to_i = {}
+    for i in range(count):
+        iid = struct.unpack_from("<H", buf, (IDS_VA - IMG_BASE) + i * 2)[0]
+        id_to_i[iid] = i
+
+    sql_only = sorted(set(sql_rows.keys()) - set(id_to_i.keys()))
+    cli_only = sorted(set(id_to_i.keys()) - set(sql_rows.keys()))
+    print(f"  Items: client={count}, sql={len(sql_rows)}, sql_only={sql_only}, cli_only={cli_only}")
+
+    total_cells_changed = 0
+    items_changed = set()
+    for col, va, fmt, sc, _lo, _hi in FIELDS:
+        base_off = va - IMG_BASE
+        col_changed = 0
+        for iid, sr in sql_rows.items():
+            i = id_to_i.get(iid)
+            if i is None:
+                continue
+            off = base_off + i * sc
+            cv = struct.unpack_from(fmt, buf, off)[0]
+            sv = sr[col]
+            if cv != sv:
+                col_changed += 1
+                items_changed.add(iid)
+                if not verify_only:
+                    struct.pack_into(fmt, buf, off, sv)
+        total_cells_changed += col_changed
+
+    print(
+        f"  Stat cells {'differing' if verify_only else 'updated'}: "
+        f"{total_cells_changed} across {len(items_changed)} items"
+    )
+
+    if not verify_only and (code_changed > 0 or total_cells_changed > 0):
+        with open(exe_path, "wb") as f:
+            f.write(buf)
+        print(f"  Wrote patched binary ({len(buf):,} bytes)")
+
+    # Print sample items from the (updated) buffer
+    print("  Sample item stats in binary:")
+    for sid in SAMPLE_IDS:
+        i = id_to_i[sid]
+        nm_off = (NAMES_VA - IMG_BASE) + i * 31
+        nm = bytes(buf[nm_off : nm_off + 31]).split(b"\0")[0].decode("latin1", "replace")
+        vals = {}
+        for col, va, fmt, sc, _lo, _hi in FIELDS:
+            v = struct.unpack_from(fmt, buf, (va - IMG_BASE) + i * sc)[0]
+            if v != 0:
+                vals[col] = v
+        print(f"    {sid} ({nm}): {vals}")
+
+    return code_changed, total_cells_changed
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--csv", required=True, help="Path to exported sql_iteminfo_full.csv")
+    ap.add_argument("--verify-only", action="store_true", help="Only verify, do not write")
+    ap.add_argument("exes", nargs="+", help="Target N-Age-Play*.exe files")
+    args = ap.parse_args()
+
+    sql_rows = load_sql_csv(args.csv)
+    print(f"Loaded {len(sql_rows)} SQL rows across {len(FIELDS)} stat/skill columns.")
+
+    any_diff = False
+    for exe in args.exes:
+        cc, tc = process_exe(exe, sql_rows, verify_only=args.verify_only)
+        if args.verify_only and (cc > 0 or tc > 0):
+            any_diff = True
+
+    if args.verify_only and any_diff:
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()
