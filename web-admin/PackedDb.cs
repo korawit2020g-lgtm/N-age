@@ -24,7 +24,25 @@ public sealed partial class Db
         var row=new PackedRow(id,((string)r["charName"]).TrimEnd(),Convert.ToInt32(r["used"]),Convert.ToInt32(r["Lv"]),Convert.ToInt32(r["baseskill"]),fields);
         if(await r.ReadAsync())throw new ApiError(409,"รหัสตัวละครซ้ำ");return row;
     }
-    public Task<List<Dictionary<string,object?>>> ItemCatalog(string q)=>Query($"SELECT TOP 100 ItemID,ItemName,durability,maxcount,item_part,catag FROM {G}iteminfo WHERE ItemName LIKE @q ESCAPE '~' OR CONVERT(varchar(16),ItemID)=@id ORDER BY ItemID",P("@q",Like(q[..Math.Min(64,q.Length)]),SqlDbType.NVarChar,150),P("@id",q[..Math.Min(64,q.Length)],SqlDbType.VarChar,64));
+    public async Task<List<Dictionary<string,object?>>> ItemCatalog(string q)
+    {
+        var raw = (q ?? "").Trim();
+        var clip = raw[..Math.Min(64, raw.Length)];
+        List<Dictionary<string,object?>> rows;
+        if (System.Text.RegularExpressions.Regex.IsMatch(clip, @"[\u0E00-\u0E7F]"))
+        {
+            var ids = ThaiItemNames.SearchIds(clip, 100);
+            if (ids.Length == 0) return [];
+            var ps = ids.Select((id, n) => P("@ti" + n, id, SqlDbType.Int)).ToArray();
+            rows = await Query($"SELECT TOP 100 ItemID,ItemName,durability,maxcount,item_part,catag FROM {G}iteminfo WHERE ItemID IN (" + string.Join(',', ps.Select(p => p.ParameterName)) + ") ORDER BY ItemID", ps);
+        }
+        else
+        {
+            rows = await Query($"SELECT TOP 100 ItemID,ItemName,durability,maxcount,item_part,catag FROM {G}iteminfo WHERE ItemName LIKE @q ESCAPE '~' OR CONVERT(varchar(16),ItemID)=@id ORDER BY ItemID", P("@q", Like(clip), SqlDbType.NVarChar, 150), P("@id", clip, SqlDbType.VarChar, 64));
+        }
+        foreach (var r in rows) r["ItemName"] = ThaiItemNames.Resolve(Convert.ToInt32(r["ItemID"]), r["ItemName"]?.ToString());
+        return rows;
+    }
     public async Task<List<Dictionary<string,object?>>> ItemCatalogBatch(string text)
     {
         var ids=new List<int>();
@@ -57,7 +75,11 @@ public sealed partial class Db
         {
             var ps=ids.Select((id,n)=>P("@i"+n,id,SqlDbType.Int)).ToArray();
             using var q=Cmd(c,$"SELECT ItemID,ItemName FROM {G}iteminfo WHERE ItemID IN ("+string.Join(',',ps.Select(p=>p.ParameterName))+")",null,ps);
-            foreach(var r in await Rows(q))names.TryAdd(Convert.ToInt32(r["ItemID"]),r["ItemName"]?.ToString()??"");
+            foreach(var r in await Rows(q))
+            {
+                int iid = Convert.ToInt32(r["ItemID"]);
+                names.TryAdd(iid, ThaiItemNames.Resolve(iid, r["ItemName"]?.ToString()));
+            }
         }
         var areas=new List<object>();
         foreach(var (key,a) in PackedCodec.Areas)

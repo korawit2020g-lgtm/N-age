@@ -1679,6 +1679,8 @@ public sealed partial class Db
             upgradeBreakLogs = await Rows(uq);
             foreach (var br in upgradeBreakLogs)
             {
+                int iid = Convert.ToInt32(br["ItemId"] ?? 0);
+                br["ItemName"] = ThaiItemNames.Resolve(iid, br["ItemName"]?.ToString());
                 if (string.Equals(br["Status"]?.ToString(), "available", StringComparison.OrdinalIgnoreCase))
                 {
                     int g = Convert.ToInt32(br["UpgradeGrade"] ?? 0);
@@ -2795,7 +2797,8 @@ public sealed partial class Db
             using var q = Cmd(c, $"SELECT ItemID, RTRIM(ItemName) AS ItemName FROM {G}iteminfo WHERE ItemID IN ({string.Join(",", ps.Select(p => p.ParameterName))})", tx, ps);
             foreach (var r in await Rows(q))
             {
-                map.TryAdd(Convert.ToInt32(r["ItemID"]), (r["ItemName"]?.ToString() ?? "").Trim());
+                int iid = Convert.ToInt32(r["ItemID"]);
+                map.TryAdd(iid, ThaiItemNames.Resolve(iid, r["ItemName"]?.ToString()));
             }
         }
         return map;
@@ -2834,7 +2837,7 @@ public sealed partial class Db
             bool keepMaterialsOnFail = Convert.ToBoolean(rec["KeepMaterialsOnFail"]);
             var materials = ParseAndValidateBundle(rec["MaterialsJson"]?.ToString() ?? "[]");
             var resDef = await ItemDefinition(resItemId, c, tx);
-            string resItemName = (resDef["ItemName"]?.ToString() ?? $"#{resItemId}").Trim();
+            string resItemName = ThaiItemNames.Resolve(resItemId, resDef["ItemName"]?.ToString());
             int resMaxCount = Math.Clamp(Convert.ToInt32(resDef["maxcount"]), 1, 255);
             if ((resMaxCount == 1 && resCount > 36) || ((resCount + resMaxCount - 1) / resMaxCount > 36))
                 throw new ApiError(409, "จำนวนไอเทมผลลัพธ์เกินขีดจำกัดการส่งเข้าตัวละคร (สูงสุด 36 รายการ)");
@@ -3585,7 +3588,7 @@ public sealed partial class Db
             var def = await ItemDefinition(r.ItemId, c, tx);
             int max = Math.Clamp(Convert.ToInt32(def["maxcount"]), 1, 255);
             if (r.ItemCount > max) throw new ApiError(400, $"จำนวนไอเทมเกินค่าซ้อนสูงสุด ({max})");
-            string itemName = (def["ItemName"]?.ToString() ?? $"Item #{r.ItemId}").Trim();
+            string itemName = ThaiItemNames.Resolve(r.ItemId, def["ItemName"]?.ToString());
             if (itemName.Length > 64) itemName = itemName[..64];
 
             if (backupId != null)
@@ -3634,7 +3637,7 @@ public sealed partial class Db
             string loginId = row["LoginId"]!.ToString()!;
             int itemId = Convert.ToInt32(row["ItemId"]);
             int itemCount = Convert.ToInt32(row["ItemCount"]);
-            string itemName = row["ItemName"]?.ToString() ?? $"Item #{itemId}";
+            string itemName = ThaiItemNames.Resolve(itemId, row["ItemName"]?.ToString());
             string nextStatus = r.Approve ? "approved" : "rejected";
 
             long? inboxId = null;
@@ -3814,6 +3817,25 @@ public sealed partial class Db
                 expiredCount = await expCmd.ExecuteNonQueryAsync(ct);
             }
 
+            // Backfill legacy garbled (????) or non-Thai item names in UpgradeBreakLogs using ThaiItemNames
+            using (var bfq = Cmd(c, $"SELECT BreakId,ItemId,ItemName FROM {W}UpgradeBreakLogs WHERE ItemName LIKE N'%??%' OR ItemName COLLATE Latin1_General_BIN LIKE N'%[^ -~]%'"))
+            {
+                foreach (var bf in await Rows(bfq))
+                {
+                    long bid = Convert.ToInt64(bf["BreakId"]);
+                    int biid = Convert.ToInt32(bf["ItemId"]);
+                    string oldName = bf["ItemName"]?.ToString() ?? "";
+                    string thName = ThaiItemNames.Resolve(biid, oldName);
+                    if (thName.Length > 80) thName = thName[..80];
+                    if (!string.Equals(thName, oldName, StringComparison.Ordinal))
+                    {
+                        using var bfu = Cmd(c, $"UPDATE {W}UpgradeBreakLogs SET ItemName=@nm WHERE BreakId=@id", null,
+                            P("@nm", thName, SqlDbType.NVarChar, 80), P("@id", bid, SqlDbType.BigInt));
+                        await bfu.ExecuteNonQueryAsync(ct);
+                    }
+                }
+            }
+
             // Detect SQL Server local timezone offset (AFK-98-179 = +420 min = UTC+7)
             DateTime localNow;
             int offsetMin;
@@ -3886,7 +3908,7 @@ public sealed partial class Db
                     if (charName.Length > 32) charName = charName[..32];
                     int itemId = Convert.ToInt32(br["itemid"]);
                     string rawItemName = (br["ItemName"]?.ToString() ?? "").Trim();
-                    string itemName = string.IsNullOrWhiteSpace(rawItemName) ? $"Item #{itemId}" : rawItemName;
+                    string itemName = ThaiItemNames.Resolve(itemId, rawItemName);
                     if (itemName.Length > 80) itemName = itemName[..80];
                     int grade = ParseUpgradeGrade(itemName);
                     long prodId = br["prodid"] == null ? 0 : Convert.ToInt64(br["prodid"]);
@@ -3967,7 +3989,7 @@ public sealed partial class Db
                 charPropId = Convert.ToInt32(r["CharPropId"] ?? 0),
                 charName = r["CharName"]?.ToString() ?? "",
                 itemId = Convert.ToInt32(r["ItemId"] ?? 0),
-                itemName = r["ItemName"]?.ToString() ?? "",
+                itemName = ThaiItemNames.Resolve(Convert.ToInt32(r["ItemId"] ?? 0), r["ItemName"]?.ToString()),
                 upgradeGrade = grade,
                 brokenUtc = brokenUtc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
                 expiresUtc = expiresUtc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
@@ -4034,7 +4056,7 @@ public sealed partial class Db
                 throw new ApiError(400, $"ระบบเปิดให้กู้คืนเฉพาะไอเทมระดับ +{cfg.MinGrade} ขึ้นไปเท่านั้น");
 
             int itemId = Convert.ToInt32(row["ItemId"]);
-            string itemName = (row["ItemName"]?.ToString() ?? $"Item #{itemId}").Trim();
+            string itemName = ThaiItemNames.Resolve(itemId, row["ItemName"]?.ToString());
             int origCharId = Convert.ToInt32(row["CharPropId"]);
 
             // Validate item still exists in NAGE.dbo.iteminfo
@@ -4252,7 +4274,7 @@ public sealed partial class Db
             string loginId = (row["LoginId"]?.ToString() ?? "").Trim();
             int origCharId = Convert.ToInt32(row["CharPropId"]);
             int itemId = Convert.ToInt32(row["ItemId"]);
-            string itemName = (row["ItemName"]?.ToString() ?? $"Item #{itemId}").Trim();
+            string itemName = ThaiItemNames.Resolve(itemId, row["ItemName"]?.ToString());
             await ItemDefinition(itemId, c, tx);
 
             using var ocq = Cmd(c,

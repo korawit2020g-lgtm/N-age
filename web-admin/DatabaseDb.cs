@@ -2,6 +2,7 @@ using System.Data;
 using System.Data.SqlClient;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace NageWeb;
 
@@ -353,7 +354,7 @@ public sealed partial class Db
                     drops.Add(new
                     {
                         itemId = iid,
-                        itemName = isMoney ? "เงิน (Money)" : ((dr["itemName"]?.ToString() ?? "").Trim() is { Length: > 0 } nm ? nm : $"Item #{iid}"),
+                        itemName = isMoney ? "เงิน (Money)" : ThaiItemNames.Resolve(iid, dr["itemName"]?.ToString()),
                         isMoney,
                         probRaw = prob,
                         probPercent = Math.Round(prob / 100000.0, 3),
@@ -383,7 +384,7 @@ public sealed partial class Db
                     bossDrops.Add(new
                     {
                         itemId = iid,
-                        itemName = isMoney ? "เงิน (Money)" : ((dr["itemName"]?.ToString() ?? "").Trim() is { Length: > 0 } nm ? nm : $"Item #{iid}"),
+                        itemName = isMoney ? "เงิน (Money)" : ThaiItemNames.Resolve(iid, dr["itemName"]?.ToString()),
                         isMoney,
                         maxTerm = Convert.ToInt32(dr["maxTerm"] ?? 0),
                         minMoney = Convert.ToInt32(dr["minMoney"] ?? 0),
@@ -472,30 +473,56 @@ public sealed partial class Db
             _ => ""
         };
 
-        string where = $"WHERE (@q = N'' OR ItemName LIKE @like ESCAPE '~' OR (@hasId = 1 AND ItemID = @id)) {catClause} {clsClause}";
-        int total = Convert.ToInt32((await Query(
-            $"SELECT COUNT(*) AS cnt FROM {G}iteminfo {where}",
+        bool hasThai = Regex.IsMatch(term, @"[\u0E00-\u0E7F]");
+        int[] thaiIds = hasThai ? ThaiItemNames.SearchIds(term, 200) : [];
+        var extraParams = new List<SqlParameter>();
+        string thaiClause = "";
+        if (thaiIds.Length > 0)
+        {
+            var tnames = new List<string>(thaiIds.Length);
+            for (int ti = 0; ti < thaiIds.Length; ti++)
+            {
+                string pn = $"@th{ti}";
+                tnames.Add(pn);
+                extraParams.Add(P(pn, thaiIds[ti], SqlDbType.Int));
+            }
+            thaiClause = $" OR ItemID IN ({string.Join(",", tnames)})";
+        }
+
+        string where = $"WHERE (@q = N'' OR ItemName LIKE @like ESCAPE '~' OR (@hasId = 1 AND ItemID = @id){thaiClause}) {catClause} {clsClause}";
+        var countParams = new List<SqlParameter>
+        {
             P("@q", term, SqlDbType.NVarChar, 64),
             P("@like", Like(term), SqlDbType.NVarChar, 150),
             P("@hasId", hasId ? 1 : 0, SqlDbType.Int),
-            P("@id", hasId ? idSearch : -1, SqlDbType.Int)))[0]["cnt"] ?? 0);
+            P("@id", hasId ? idSearch : -1, SqlDbType.Int)
+        };
+        countParams.AddRange(extraParams.Select(p => new SqlParameter(p.ParameterName, p.SqlDbType) { Value = p.Value }));
+        int total = Convert.ToInt32((await Query(
+            $"SELECT COUNT(*) AS cnt FROM {G}iteminfo {where}",
+            countParams.ToArray()))[0]["cnt"] ?? 0);
 
-        var rows = await Query(
-            $"SELECT ItemID, RTRIM(ItemName) AS ItemName, catag, item_part, attack, defence, durability, maxcount, Buy_Price, repair, " +
-            $"need_str, need_dex, need_esp, need_spt, need_int, need_mat, need_bra, need_chakra, need_prana " +
-            $"FROM {G}iteminfo {where} " +
-            $"ORDER BY ItemID OFFSET @off ROWS FETCH NEXT @take ROWS ONLY",
+        var listParams = new List<SqlParameter>
+        {
             P("@q", term, SqlDbType.NVarChar, 64),
             P("@like", Like(term), SqlDbType.NVarChar, 150),
             P("@hasId", hasId ? 1 : 0, SqlDbType.Int),
             P("@id", hasId ? idSearch : -1, SqlDbType.Int),
             P("@off", offset, SqlDbType.Int),
-            P("@take", pageSize, SqlDbType.Int));
+            P("@take", pageSize, SqlDbType.Int)
+        };
+        listParams.AddRange(extraParams.Select(p => new SqlParameter(p.ParameterName, p.SqlDbType) { Value = p.Value }));
+        var rows = await Query(
+            $"SELECT ItemID, RTRIM(ItemName) AS ItemName, catag, item_part, attack, defence, durability, maxcount, Buy_Price, repair, " +
+            $"need_str, need_dex, need_esp, need_spt, need_int, need_mat, need_bra, need_chakra, need_prana " +
+            $"FROM {G}iteminfo {where} " +
+            $"ORDER BY ItemID OFFSET @off ROWS FETCH NEXT @take ROWS ONLY",
+            listParams.ToArray());
 
         var items = rows.Select(r => new
         {
             itemId = Convert.ToInt32(r["ItemID"]),
-            name = (r["ItemName"]?.ToString() ?? "").Trim(),
+            name = ThaiItemNames.Resolve(Convert.ToInt32(r["ItemID"]), r["ItemName"]?.ToString()),
             catag = Convert.ToInt32(Math.Round(Convert.ToDouble(r["catag"] ?? 0))),
             itemPart = Convert.ToInt32(Math.Round(Convert.ToDouble(r["item_part"] ?? 0))),
             attack = Convert.ToInt32(Math.Round(Convert.ToDouble(r["attack"] ?? 0))),
@@ -682,7 +709,7 @@ public sealed partial class Db
                         variantMap[vid] = new
                         {
                             itemId = vid,
-                            name = (vr["ItemName"]?.ToString() ?? "").Trim(),
+                            name = ThaiItemNames.Resolve(vid, vr["ItemName"]?.ToString()),
                             attack = I(vr["attack"]),
                             defence = I(vr["defence"]),
                             addStr = I(vr["add_Str"]),
@@ -722,7 +749,7 @@ public sealed partial class Db
             item = new
             {
                 itemId = I(r["ItemID"]),
-                name = (r["ItemName"]?.ToString() ?? "").Trim(),
+                name = ThaiItemNames.Resolve(I(r["ItemID"]), r["ItemName"]?.ToString()),
                 catag = I(r["catag"]),
                 itemPart = I(r["item_part"]),
                 buyPrice = Convert.ToInt64(Math.Round(Convert.ToDouble(r["Buy_Price"] ?? 0))),

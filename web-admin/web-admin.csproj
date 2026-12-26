@@ -24,5 +24,8 @@
     <Content Include="sql\ShopSchema.sql" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="pages\*.html" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\gm-tool\localization\ThaiItems.json" LogicalName="NageWeb.ThaiItems.json" />
+  </ItemGroup>
 
 </Project>
