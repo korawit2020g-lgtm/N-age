@@ -37,12 +37,12 @@ namespace {
 
 constexpr UINT WM_SHOP_DATA_READY = WM_APP + 0x61;
 
-constexpr int SHOP_W = 668;
-constexpr int SHOP_H = 564;
+constexpr int SHOP_W = 720;
+constexpr int SHOP_H = 596;
 constexpr int RAIL_X = 12;
-constexpr int RAIL_W = 126;
-constexpr int SIDEBAR_W = 64;
-constexpr int SIDEBAR_H_OPEN = 300;
+constexpr int RAIL_W = 140;
+constexpr int SIDEBAR_W = 68;
+constexpr int SIDEBAR_H_OPEN = 304;
 constexpr int SIDEBAR_H_CLOSED = 26;
 constexpr int INV_TAB_W  = 24;
 
@@ -1072,8 +1072,9 @@ const char* kCraftCatKeys[6] = {
 const int kTopupPresets[9] = { 50, 100, 150, 300, 500, 1000, 3000, 4000, 6000 };
 
 RECT GetTabRect(int idx) {
-    int y = 72 + idx * 30;
-    return { RAIL_X + 4, y, RAIL_X + RAIL_W - 4, y + 27 };
+    int gap = (idx >= 12) ? 20 : ((idx >= 7) ? 10 : 0);
+    int y = 74 + idx * 29 + gap;
+    return { RAIL_X + 4, y, RAIL_X + RAIL_W - 4, y + 26 };
 }
 
 RECT GetContentArea() {
@@ -1081,7 +1082,7 @@ RECT GetContentArea() {
 }
 
 RECT GetSidebarItemRect(int idx) {
-    // idx 0 = collapse toggle, 1..8 = AUTO..WIKI
+    // idx 0 = collapse toggle, 1..8 = AUTO..RECOVER
     if (idx == 0) return { 4, 4, SIDEBAR_W - 4, 22 };
     int y = 26 + (idx - 1) * 34;
     return { 4, y, SIDEBAR_W - 4, y + 31 };
@@ -1094,37 +1095,37 @@ RECT GetCloseBtnRect()      { return { SHOP_W - 36, 9, SHOP_W - 14, 27 }; }
 
 RECT GetInboxPullBtnRect() {
     RECT area = GetContentArea();
-    return { area.right - 154, area.top + 6, area.right - 8, area.top + 34 };
+    return { area.right - 162, area.top + 6, area.right - 16, area.top + 34 };
 }
 RECT GetRewardsCheckinBtnRect() {
     RECT area = GetContentArea();
-    return { area.right - 166, area.top + 50, area.right - 16, area.top + 82 };
+    return { area.right - 174, area.top + 50, area.right - 24, area.top + 82 };
 }
 
-// Topup QR rects relative to ContentArea (144..654, 70..530)
+// Topup QR rects relative to ContentArea (548px wide)
 RECT GetTopupPresetRect(int idx) {
     RECT area = GetContentArea();
     int col = idx % 3;
     int row = idx / 3;
-    int x = area.left + 16 + col * 78;
+    int x = area.left + 16 + col * 82;
     int y = area.top + 78 + row * 40;
-    return { x, y, x + 72, y + 34 };
+    return { x, y, x + 76, y + 34 };
 }
 RECT GetTopupCreateBtnRect() {
     RECT area = GetContentArea();
-    return { area.left + 16, area.top + 264, area.left + 244, area.top + 298 };
+    return { area.left + 16, area.top + 264, area.left + 256, area.top + 298 };
 }
 RECT GetTopupRefreshBtnRect() {
     RECT area = GetContentArea();
-    return { area.left + 16, area.top + 304, area.left + 244, area.top + 330 };
+    return { area.left + 16, area.top + 304, area.left + 256, area.top + 330 };
 }
 RECT GetTopupConfirmBtnRect() {
     RECT area = GetContentArea();
-    return { area.left + 268, area.top + 304, area.right - 18, area.top + 338 };
+    return { area.left + 286, area.top + 304, area.right - 18, area.top + 338 };
 }
 RECT GetTopupCancelBtnRect() {
     RECT area = GetContentArea();
-    return { area.left + 268, area.top + 344, area.right - 18, area.top + 370 };
+    return { area.left + 286, area.top + 344, area.right - 18, area.top + 370 };
 }
 RECT GetTopupLoginBtnRect() {
     RECT area = GetContentArea();
@@ -1623,7 +1624,7 @@ void ShopUI::UpdateShopBtnPosition() {
 
     int sbH = sidebarCollapsed_ ? SIDEBAR_H_CLOSED : SIDEBAR_H_OPEN;
     int ox = btnHasCustomOffset_ ? btnOffsetX_ : (cliW - SIDEBAR_W - 6);
-    int oy = btnHasCustomOffset_ ? btnOffsetY_ : std::max(56, (cliH - sbH) / 2 - 40);
+    int oy = btnHasCustomOffset_ ? btnOffsetY_ : std::max(180, (cliH - sbH) / 2);
     if (ox < 0) ox = 0;
     if (oy < 0) oy = 0;
     if (ox > cliW - SIDEBAR_W) ox = cliW - SIDEBAR_W;
@@ -1658,99 +1659,97 @@ void ShopUI::UpdateInvTabPosition() {
     InvalidateRect(invTabHwnd_, nullptr, FALSE);
 }
 
-void ShopUI::PaintShopBtn(HDC hdc, const RECT& rc) {
-    // Dark Modern Right-Edge Quick-Button Sidebar (v3.0.0)
+void ShopUI::PaintShopBtn(HDC hdcScreen, const RECT& rc) {
+    HDC hdc = CreateCompatibleDC(hdcScreen);
+    HBITMAP bmp = CreateCompatibleBitmap(hdcScreen, rc.right, rc.bottom);
+    HBITMAP oldBmp = static_cast<HBITMAP>(SelectObject(hdc, bmp));
+
+    // Cohesive Dark Modern Right-Edge Quick-Button Sidebar (v3.1)
     FillVertGrad(hdc, rc, COL_FRAME_TOP, COL_FRAME_BOT);
     DrawBorderRect(hdc, rc, COL_FRAME_OUTER);
 
     RECT togRc = GetSidebarItemRect(0);
     DrawButton(hdc, togRc, sidebarCollapsed_ ? L"« เปิด" : L"» ย่อ", fontSmall_,
-        sidebarHoverIdx_ == 0 ? RGB(30, 58, 95) : COL_HDR_TOP,
-        sidebarHoverIdx_ == 0 ? RGB(20, 40, 68) : COL_HDR_BOT,
+        sidebarHoverIdx_ == 0 ? RGB(33, 46, 66) : COL_HDR_TOP,
+        sidebarHoverIdx_ == 0 ? RGB(22, 32, 48) : COL_HDR_BOT,
         COL_BORDER_DIM, COL_TEXT_CYAN);
 
-    if (sidebarCollapsed_) return;
+    if (!sidebarCollapsed_) {
+        bool botOn = GetBotEngine().IsRunning();
+        int pendingCnt = 0;
+        int availBreakCnt = 0;
+        {
+            std::lock_guard<std::mutex> lk(g_shop.mtx);
+            for (const auto& ie : g_shop.inbox) {
+                if (ie.status == "pending") ++pendingCnt;
+            }
+            for (const auto& ub : g_shop.upgradeBreaks) {
+                if (ub.canRecover) ++availBreakCnt;
+            }
+        }
 
-    bool botOn = GetBotEngine().IsRunning();
-    int pendingCnt = 0;
-    {
-        std::lock_guard<std::mutex> lk(g_shop.mtx);
-        for (const auto& ie : g_shop.inbox) {
-            if (ie.status == "pending") ++pendingCnt;
+        const wchar_t* labels[8] = { L"AUTO", L"MAIL", L"SHOP", L"CRAFT", L"REWARD", L"REDEEM", L"BOSS", L"กู้ของ" };
+        const COLORREF stripes[8] = {
+            botOn ? COL_TEXT_OK : COL_TEXT_ERR, // AUTO
+            COL_BORDER_GOLD,                    // MAIL
+            COL_FRAME_HI,                       // SHOP
+            RGB(167, 139, 250),                 // CRAFT
+            COL_TEXT_OK,                        // REWARD
+            COL_BORDER_GOLD,                    // REDEEM
+            COL_TEXT_ERR,                       // BOSS
+            RGB(251, 191, 36)                   // กู้ของ
+        };
+        for (int i = 0; i < 8; ++i) {
+            RECT r = GetSidebarItemRect(i + 1);
+            bool hov = (sidebarHoverIdx_ == i + 1);
+            bool active = false;
+            if (i == 0) active = botOn;
+            else if (i == 1) active = (visible_ && activeCat_ == TAB_INBOX);
+            else if (i == 2) active = (visible_ && activeCat_ <= TAB_ONLINE_SHOP);
+            else if (i == 3) active = (visible_ && activeCat_ == TAB_CRAFT);
+            else if (i == 4) active = (visible_ && activeCat_ == TAB_REWARDS);
+            else if (i == 5) active = (visible_ && redeemOverlayOpen_);
+            else if (i == 6) active = (visible_ && activeCat_ == TAB_BOSS);
+            else active = (visible_ && activeCat_ == TAB_OFFICE && officeSubTab_ == 1);
+
+            COLORREF ct = active ? RGB(33, 46, 66) : (hov ? COL_BG_CARD_HI : COL_BG_CARD);
+            COLORREF cb = active ? RGB(22, 32, 48) : COL_BG_DEEP;
+            COLORREF rim = active ? stripes[i] : (hov ? COL_FRAME_HI : COL_BORDER_DIM);
+            DrawButton(hdc, r, labels[i], active ? fontBold_ : fontSmall_, ct, cb, rim, active ? RGB(255, 255, 255) : COL_TEXT_MAIN, active);
+
+            RECT stripeRc = { r.left + 1, r.top + 2, r.left + 4, r.bottom - 2 };
+            HBRUSH sb = CreateSolidBrush(stripes[i]);
+            FillRect(hdc, &stripeRc, sb);
+            DeleteObject(sb);
+
+            int badge = (i == 1) ? pendingCnt : ((i == 7) ? availBreakCnt : 0);
+            if (badge > 0) {
+                RECT bRc = { r.right - 16, r.top + 1, r.right - 1, r.top + 14 };
+                HBRUSH bBr = CreateSolidBrush(i == 1 ? COL_BTN_RED_T : COL_BTN_GOLD_T);
+                FillRect(hdc, &bRc, bBr);
+                DeleteObject(bBr);
+                SetBkMode(hdc, TRANSPARENT);
+                SetTextColor(hdc, RGB(255, 255, 255));
+                HFONT oldF = static_cast<HFONT>(SelectObject(hdc, fontSmall_));
+                wchar_t btxt[8];
+                std::swprintf(btxt, 8, L"%d", badge > 99 ? 99 : badge);
+                DrawTextW(hdc, btxt, -1, &bRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                SelectObject(hdc, oldF);
+            }
         }
     }
 
-    const wchar_t* labels[8] = { L"AUTO", L"MAIL", L"SHOP", L"CRAFT", L"REWARD", L"REDEEM", L"BOSS", L"WIKI" };
-    for (int i = 0; i < 8; ++i) {
-        RECT r = GetSidebarItemRect(i + 1);
-        bool hov = (sidebarHoverIdx_ == i + 1);
-        bool active = false;
-        COLORREF ct = COL_BTN_OLIVE_T, cb = COL_BTN_OLIVE_B, rim = COL_BORDER_DIM, fg = COL_TEXT_MAIN;
-        if (i == 0) { // AUTO
-            active = botOn;
-            ct = botOn ? COL_BTN_GREEN_T : (hov ? RGB(150, 48, 66) : RGB(84, 30, 42));
-            cb = botOn ? COL_BTN_GREEN_B : (hov ? RGB(104, 24, 42) : RGB(54, 18, 28));
-            rim = botOn ? COL_TEXT_OK : COL_BORDER_DIM;
-        } else if (i == 1) { // MAIL
-            active = (visible_ && activeCat_ == TAB_INBOX);
-            ct = (hov || active) ? COL_BTN_GOLD_T : COL_BTN_OLIVE_T;
-            cb = (hov || active) ? COL_BTN_GOLD_B : COL_BTN_OLIVE_B;
-            rim = active ? COL_FRAME_HI : COL_BORDER_DIM;
-        } else if (i == 2) { // SHOP
-            active = (visible_ && activeCat_ <= TAB_ONLINE_SHOP);
-            ct = (hov || active) ? COL_BTN_CYAN_T : COL_BTN_OLIVE_T;
-            cb = (hov || active) ? COL_BTN_CYAN_B : COL_BTN_OLIVE_B;
-            rim = active ? COL_FRAME_HI : COL_BORDER_GOLD;
-        } else if (i == 3) { // CRAFT
-            active = (visible_ && activeCat_ == TAB_CRAFT);
-            ct = (hov || active) ? RGB(139, 92, 246) : COL_BTN_OLIVE_T;
-            cb = (hov || active) ? RGB(109, 40, 217) : COL_BTN_OLIVE_B;
-            rim = active ? COL_FRAME_HI : RGB(139, 92, 246);
-        } else if (i == 4) { // REWARD
-            active = (visible_ && activeCat_ == TAB_REWARDS);
-            ct = (hov || active) ? COL_BTN_GREEN_T : COL_BTN_OLIVE_T;
-            cb = (hov || active) ? COL_BTN_GREEN_B : COL_BTN_OLIVE_B;
-            rim = active ? COL_FRAME_HI : COL_BORDER_DIM;
-        } else if (i == 5) { // REDEEM
-            active = (visible_ && redeemOverlayOpen_);
-            ct = (hov || active) ? COL_BTN_GOLD_T : COL_BTN_OLIVE_T;
-            cb = (hov || active) ? COL_BTN_GOLD_B : COL_BTN_OLIVE_B;
-            rim = active ? COL_FRAME_HI : COL_BORDER_GOLD;
-        } else if (i == 6) { // BOSS
-            active = (visible_ && activeCat_ == TAB_BOSS);
-            ct = (hov || active) ? COL_BTN_RED_T : COL_BTN_OLIVE_T;
-            cb = (hov || active) ? COL_BTN_RED_B : COL_BTN_OLIVE_B;
-            rim = active ? COL_FRAME_HI : COL_BORDER_DIM;
-        } else { // WIKI
-            ct = hov ? COL_BTN_CYAN_T : COL_BTN_OLIVE_T;
-            cb = hov ? COL_BTN_CYAN_B : COL_BTN_OLIVE_B;
-            rim = COL_FRAME_HI;
-        }
-        DrawButton(hdc, r, labels[i], fontSmall_, ct, cb, rim, fg, active);
-
-        if (i == 0) {
-            HBRUSH led = CreateSolidBrush(botOn ? COL_TEXT_OK : COL_TEXT_ERR);
-            RECT lr = { r.left + 4, r.top + 4, r.left + 10, r.top + 10 };
-            FillRect(hdc, &lr, led);
-            DeleteObject(led);
-        }
-        if (i == 1 && pendingCnt > 0) {
-            RECT bRc = { r.right - 16, r.top + 1, r.right - 1, r.top + 14 };
-            HBRUSH redBr = CreateSolidBrush(COL_BTN_RED_T);
-            FillRect(hdc, &bRc, redBr);
-            DeleteObject(redBr);
-            SetBkMode(hdc, TRANSPARENT);
-            SetTextColor(hdc, RGB(255, 255, 255));
-            HFONT oldF = static_cast<HFONT>(SelectObject(hdc, fontSmall_));
-            wchar_t btxt[8];
-            std::swprintf(btxt, 8, L"%d", pendingCnt > 99 ? 99 : pendingCnt);
-            DrawTextW(hdc, btxt, -1, &bRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-            SelectObject(hdc, oldF);
-        }
-    }
+    BitBlt(hdcScreen, 0, 0, rc.right, rc.bottom, hdc, 0, 0, SRCCOPY);
+    SelectObject(hdc, oldBmp);
+    DeleteObject(bmp);
+    DeleteDC(hdc);
 }
 
-void ShopUI::PaintInvTab(HDC hdc, const RECT& rc) {
+void ShopUI::PaintInvTab(HDC hdcScreen, const RECT& rc) {
+    HDC hdc = CreateCompatibleDC(hdcScreen);
+    HBITMAP bmp = CreateCompatibleBitmap(hdcScreen, rc.right, rc.bottom);
+    HBITMAP oldBmp = static_cast<HBITMAP>(SelectObject(hdc, bmp));
+
     bool active = (visible_ && activeCat_ == TAB_INBOX);
     COLORREF tCol = (invTabHover_ || active) ? COL_BTN_CYAN_T : COL_BTN_GOLD_T;
     COLORREF bCol = (invTabHover_ || active) ? COL_BTN_CYAN_B : COL_BTN_GOLD_B;
@@ -1799,6 +1798,11 @@ void ShopUI::PaintInvTab(HDC hdc, const RECT& rc) {
     TextOutW(hdc, tx, ty, label, static_cast<int>(wcslen(label)));
     SelectObject(hdc, oldF);
     DeleteObject(vFont);
+
+    BitBlt(hdcScreen, 0, 0, rc.right, rc.bottom, hdc, 0, 0, SRCCOPY);
+    SelectObject(hdc, oldBmp);
+    DeleteObject(bmp);
+    DeleteDC(hdc);
 }
 
 LRESULT CALLBACK ShopUI::ShopBtnWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -1885,8 +1889,8 @@ LRESULT CALLBACK ShopUI::ShopBtnWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
             self->OpenRedeemOverlay();
         } else if (hit == 7) { // BOSS
             self->OpenTab(TAB_BOSS);
-        } else if (hit == 8) { // WIKI
-            self->OpenDiscordOrWiki();
+        } else if (hit == 8) { // กู้ของตีแตก
+            self->OpenUpgradeRecoveryTab();
         }
         InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
@@ -1972,30 +1976,30 @@ void ShopUI::CreateLoginControls() {
         cx - 80, 238, 210, 24, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_EDT_LOGIN)), hi, nullptr);
     edtPass_ = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_PASSWORD | ES_AUTOHSCROLL,
         cx - 80, 282, 210, 24, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_EDT_PASS)), hi, nullptr);
-    btnDoLogin_ = CreateWindowExW(0, L"BUTTON", L"เข้าสู่ระบบร้านค้า", WS_CHILD | BS_PUSHBUTTON,
+    btnDoLogin_ = CreateWindowExW(0, L"BUTTON", L"เข้าสู่ระบบร้านค้า", WS_CHILD | BS_OWNERDRAW,
         cx - 80, 320, 126, 28, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_BTN_LOGIN)), hi, nullptr);
-    btnCancelLogin_ = CreateWindowExW(0, L"BUTTON", L"ยกเลิก", WS_CHILD | BS_PUSHBUTTON,
+    btnCancelLogin_ = CreateWindowExW(0, L"BUTTON", L"ยกเลิก", WS_CHILD | BS_OWNERDRAW,
         cx + 54, 320, 76, 28, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_BTN_CANCEL)), hi, nullptr);
 
     edtRedeem_ = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL | ES_UPPERCASE,
         cx - 126, 266, 252, 26, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_EDT_REDEEM)), hi, nullptr);
-    btnDoRedeem_ = CreateWindowExW(0, L"BUTTON", L"รับของรางวัล", WS_CHILD | BS_PUSHBUTTON,
+    btnDoRedeem_ = CreateWindowExW(0, L"BUTTON", L"รับของรางวัล", WS_CHILD | BS_OWNERDRAW,
         cx - 126, 306, 134, 30, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_BTN_REDEEM)), hi, nullptr);
-    btnCancelRedeem_ = CreateWindowExW(0, L"BUTTON", L"ปิด", WS_CHILD | BS_PUSHBUTTON,
+    btnCancelRedeem_ = CreateWindowExW(0, L"BUTTON", L"ปิด", WS_CHILD | BS_OWNERDRAW,
         cx + 20, 306, 106, 30, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_BTN_RCANCEL)), hi, nullptr);
 
     edtGiftChar_ = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL,
         cx - 126, 272, 252, 26, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_EDT_GIFT)), hi, nullptr);
-    btnDoGift_ = CreateWindowExW(0, L"BUTTON", L"ยืนยันส่งของขวัญ", WS_CHILD | BS_PUSHBUTTON,
+    btnDoGift_ = CreateWindowExW(0, L"BUTTON", L"ยืนยันส่งของขวัญ", WS_CHILD | BS_OWNERDRAW,
         cx - 126, 312, 138, 30, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_BTN_GIFT)), hi, nullptr);
-    btnCancelGift_ = CreateWindowExW(0, L"BUTTON", L"ยกเลิก", WS_CHILD | BS_PUSHBUTTON,
+    btnCancelGift_ = CreateWindowExW(0, L"BUTTON", L"ยกเลิก", WS_CHILD | BS_OWNERDRAW,
         cx + 22, 312, 104, 30, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_BTN_GCANCEL)), hi, nullptr);
 
     edtRecoverReason_ = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL,
         cx - 126, 272, 252, 26, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_EDT_RECOVER)), hi, nullptr);
-    btnDoRecover_ = CreateWindowExW(0, L"BUTTON", L"ส่งคำขอกู้คืน", WS_CHILD | BS_PUSHBUTTON,
+    btnDoRecover_ = CreateWindowExW(0, L"BUTTON", L"ส่งคำขอกู้คืน", WS_CHILD | BS_OWNERDRAW,
         cx - 126, 312, 138, 30, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_BTN_RECOVER)), hi, nullptr);
-    btnCancelRecover_ = CreateWindowExW(0, L"BUTTON", L"ยกเลิก", WS_CHILD | BS_PUSHBUTTON,
+    btnCancelRecover_ = CreateWindowExW(0, L"BUTTON", L"ยกเลิก", WS_CHILD | BS_OWNERDRAW,
         cx + 22, 312, 104, 30, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_BTN_RECCANC)), hi, nullptr);
 
     RECT area = GetContentArea();
@@ -2208,6 +2212,11 @@ void ShopUI::Toggle() {
 
 void ShopUI::OpenInboxTab() {
     OpenTab(TAB_INBOX);
+}
+
+void ShopUI::OpenUpgradeRecoveryTab() {
+    officeSubTab_ = 1;
+    OpenTab(TAB_OFFICE);
 }
 
 void ShopUI::OpenTab(int tabIdx) {
@@ -3836,7 +3845,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
     SetTextColor(mem, COL_TEXT_CYAN);
     HFONT oldF = static_cast<HFONT>(SelectObject(mem, fontTitle_));
     RECT titleRc = { 20, 6, rc.right - 46, 30 };
-    DrawTextW(mem, L"N-STATION  •  N-AGE 9.0 SHOP & SYSTEMS v3.0", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextW(mem, L"N-STATION  •  N-AGE 9.0 SHOP & SYSTEMS v3.1", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(mem, oldF);
 
     RECT closeRc = GetCloseBtnRect();
@@ -3964,10 +3973,29 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
         isLoggedIn ? COL_BTN_OLIVE_B : COL_BTN_CYAN_B,
         COL_FRAME_HI, COL_TEXT_MAIN);
 
-    // 4. Left Category Rail (x=12..138, y=70..530)
+    // 4. Left Category Rail (x=12..152, y=70..562)
     RECT railBox = { RAIL_X, 70, RAIL_X + RAIL_W, SHOP_H - 34 };
     FillVertGrad(mem, railBox, COL_HDR_TOP, COL_BG_DEEP);
     DrawBorderRect(mem, railBox, COL_BORDER_DIM);
+
+    int pendingInboxRail = 0;
+    int availBreaksRail = 0;
+    for (const auto& ie : inboxCopy) {
+        if (ie.status == "pending") ++pendingInboxRail;
+    }
+    for (const auto& ub : upgBreaksCopy) {
+        if (ub.canRecover) ++availBreaksRail;
+    }
+
+    // Subtle divider lines between grouped rail sections
+    HPEN railDiv = CreatePen(PS_SOLID, 1, COL_BORDER_DIM);
+    HPEN oldRailPen = static_cast<HPEN>(SelectObject(mem, railDiv));
+    MoveToEx(mem, RAIL_X + 10, 74 + 7 * 29 + 3, nullptr);
+    LineTo(mem, RAIL_X + RAIL_W - 10, 74 + 7 * 29 + 3);
+    MoveToEx(mem, RAIL_X + 10, 74 + 12 * 29 + 13, nullptr);
+    LineTo(mem, RAIL_X + RAIL_W - 10, 74 + 12 * 29 + 13);
+    SelectObject(mem, oldRailPen);
+    DeleteObject(railDiv);
 
     for (int i = 0; i < TAB_COUNT; ++i) {
         RECT tr = GetTabRect(i);
@@ -3984,6 +4012,19 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
             FillRect(mem, &bar, b);
             DeleteObject(b);
         }
+        int rBadge = (i == TAB_INBOX) ? pendingInboxRail : ((i == TAB_OFFICE) ? availBreaksRail : 0);
+        if (rBadge > 0) {
+            RECT br = { tr.right - 22, tr.top + 4, tr.right - 4, tr.bottom - 4 };
+            HBRUSH bb = CreateSolidBrush(i == TAB_INBOX ? COL_BTN_RED_T : COL_BTN_GOLD_T);
+            FillRect(mem, &br, bb);
+            DeleteObject(bb);
+            HFONT pf = static_cast<HFONT>(SelectObject(mem, fontSmall_));
+            SetTextColor(mem, RGB(255, 255, 255));
+            wchar_t btxt[8];
+            std::swprintf(btxt, 8, L"%d", rBadge > 99 ? 99 : rBadge);
+            DrawTextW(mem, btxt, -1, &br, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            SelectObject(mem, pf);
+        }
     }
 
     // 5. Recessed Content Well
@@ -3992,6 +4033,10 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
     FillRect(mem, &area, wellBr);
     DeleteObject(wellBr);
     DrawBorderRect(mem, area, COL_BORDER_DIM);
+
+    int maxScrollDraw = GetMaxScroll();
+    if (scrollY_ > maxScrollDraw) scrollY_ = maxScrollDraw;
+    if (scrollY_ < 0) scrollY_ = 0;
 
     int ocx = SHOP_W / 2;
     if (loginOverlayOpen_) {
@@ -4122,7 +4167,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 DrawTextW(mem, tmwDummyCopy ? L"DUMMY TEST" : L"PromptPay QR", -1, &badgeRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 SelectObject(mem, oldF);
 
-                RECT leftCard = { area.left + 8, area.top + 44, area.left + 252, area.bottom - 8 };
+                RECT leftCard = { area.left + 8, area.top + 44, area.left + 266, area.bottom - 8 };
                 FillVertGrad(mem, leftCard, COL_BG_CARD, COL_BG_DEEP);
                 DrawBorderRect(mem, leftCard, COL_BORDER_DIM);
 
@@ -4188,7 +4233,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 DrawTextW(mem, L"* ช่วง 00:00-02:00 ธนาคารปรับปรุงระบบ\n* หลังโอนเสร็จกด แจ้งการโอนเงิน ด้านขวา", -1, &noteRc, DT_LEFT | DT_WORDBREAK);
                 SelectObject(mem, oldF);
 
-                RECT rightCard = { area.left + 258, area.top + 44, area.right - 8, area.bottom - 8 };
+                RECT rightCard = { area.left + 274, area.top + 44, area.right - 8, area.bottom - 8 };
                 FillVertGrad(mem, rightCard, COL_BG_CARD, COL_BG_DEEP);
                 DrawBorderRect(mem, rightCard, COL_BORDER_DIM);
 
@@ -4288,7 +4333,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
             DrawTextW(mem, L"ตัวละคร:", -1, &chLbl, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             SelectObject(mem, oldF);
 
-            RECT srcBtn = { area.right - 224, area.top + 7, area.right - 8, area.top + 31 };
+            RECT srcBtn = { area.right - 232, area.top + 7, area.right - 16, area.top + 31 };
             DrawButton(mem, srcBtn,
                 craftUseWarehouse_ ? L"วัตถุดิบ: คลังเกม (ต้องออฟไลน์)" : L"วัตถุดิบ: กล่องเว็บ (Inbox)",
                 fontSmall_,
@@ -4297,7 +4342,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 COL_BORDER_DIM, COL_TEXT_MAIN);
 
             for (int f = 0; f < 6; ++f) {
-                int fw = (area.right - area.left - 16 - 5 * 4) / 6;
+                int fw = (area.right - area.left - 24 - 5 * 4) / 6;
                 RECT fr = { area.left + 8 + f * (fw + 4), area.top + 38, area.left + 8 + f * (fw + 4) + fw, area.top + 60 };
                 bool act = (craftCatFilter_ == f);
                 DrawButton(mem, fr, kCraftCatLabels[f], act ? fontBold_ : fontSmall_,
@@ -4317,7 +4362,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     const auto& cr = craftCopy[i];
                     int y = area.top + 68 + static_cast<int>(i) * 82 - scrollY_;
                     if (y + 76 < area.top + 64 || y > area.bottom) continue;
-                    RECT card = { area.left + 8, y, area.right - 8, y + 76 };
+                    RECT card = { area.left + 8, y, area.right - 16, y + 76 };
                     FillVertGrad(mem, card, COL_BG_CARD, COL_BG_DEEP);
                     DrawBorderRect(mem, card, pendingCraftRecipeId_ == cr.recipeId ? COL_FRAME_HI : COL_BORDER_DIM);
 
@@ -4379,7 +4424,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
         } else if (activeCat_ == TAB_VIP) {
             // VIP Membership Tab
             int y = area.top + 8 - scrollY_;
-            RECT statusCard = { area.left + 8, y, area.right - 8, y + 68 };
+            RECT statusCard = { area.left + 8, y, area.right - 16, y + 68 };
             FillVertGrad(mem, statusCard, COL_BG_CARD_HI, COL_BG_DEEP);
             DrawBorderRect(mem, statusCard, isVipCopy ? COL_BORDER_GOLD : COL_BORDER_DIM);
             oldF = static_cast<HFONT>(SelectObject(mem, fontTitle_));
@@ -4411,7 +4456,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 for (size_t i = 0; i < vipCopy.size(); ++i) {
                     const auto& vp = vipCopy[i];
                     if (y + 70 >= area.top && y <= area.bottom) {
-                        RECT card = { area.left + 8, y, area.right - 8, y + 70 };
+                        RECT card = { area.left + 8, y, area.right - 16, y + 70 };
                         FillVertGrad(mem, card, COL_BG_CARD, COL_BG_DEEP);
                         DrawBorderRect(mem, card, pendingVipPkgId_ == vp.packageId ? COL_FRAME_HI : COL_BORDER_GOLD);
 
@@ -4464,7 +4509,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     const auto& ms = missionsCopy[i];
                     int y = area.top + 10 + static_cast<int>(i) * 70 - scrollY_;
                     if (y + 64 < area.top || y > area.bottom) continue;
-                    RECT card = { area.left + 8, y, area.right - 8, y + 64 };
+                    RECT card = { area.left + 8, y, area.right - 16, y + 64 };
                     FillVertGrad(mem, card, ms.eligible ? COL_BG_CARD_HI : COL_BG_CARD, COL_BG_DEEP);
                     DrawBorderRect(mem, card, ms.eligible ? COL_BORDER_GOLD : COL_BORDER_DIM);
 
@@ -4505,9 +4550,9 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
             DrawTextW(mem, L"ตัวละคร:", -1, &chLbl, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             SelectObject(mem, oldF);
 
-            RECT sub0 = { area.left + 234, area.top + 7, area.left + 328, area.top + 31 };
-            RECT sub1 = { area.left + 332, area.top + 7, area.left + 430, area.top + 31 };
-            RECT subR = { area.left + 434, area.top + 7, area.right - 8, area.top + 31 };
+            RECT sub0 = { area.left + 234, area.top + 7, area.left + 334, area.top + 31 };
+            RECT sub1 = { area.left + 338, area.top + 7, area.left + 444, area.top + 31 };
+            RECT subR = { area.left + 448, area.top + 7, area.right - 16, area.top + 31 };
             DrawButton(mem, sub0, L"คลัง OFFICE", fontSmall_,
                 officeSubTab_ == 0 ? COL_BTN_CYAN_T : (hoverOfficeSub_ == 0 ? COL_BG_CARD_HI : COL_BTN_OLIVE_T),
                 officeSubTab_ == 0 ? COL_BTN_CYAN_B : COL_BTN_OLIVE_B,
@@ -4542,7 +4587,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     DrawTextW(mem, L"กด 'โหลดข้อมูล' เพื่อดูไอเทมในคลัง (titem_)", -1, &em, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                     SelectObject(mem, oldF);
                 } else {
-                    const int colW = 242;
+                    const int colW = 258;
                     for (size_t i = 0; i < officeSlotsCopy.size(); ++i) {
                         const auto& sl = officeSlotsCopy[i];
                         int col = static_cast<int>(i % 2);
@@ -4607,7 +4652,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     for (size_t i = 0; i < upgBreaksCopy.size(); ++i) {
                         const auto& ub = upgBreaksCopy[i];
                         if (y + 54 >= area.top + 36 && y <= area.bottom) {
-                            RECT card = { area.left + 8, y, area.right - 8, y + 54 };
+                            RECT card = { area.left + 8, y, area.right - 16, y + 54 };
                             FillVertGrad(mem, card, ub.canRecover ? COL_BG_CARD : COL_BG_EDIT, COL_BG_DEEP);
                             DrawBorderRect(mem, card, ub.canRecover ? COL_BORDER_GOLD : COL_BORDER_DIM);
 
@@ -4678,7 +4723,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     for (size_t i = 0; i < recReqCopy.size(); ++i) {
                         const auto& rr = recReqCopy[i];
                         if (y + 42 >= area.top + 36 && y <= area.bottom) {
-                            RECT card = { area.left + 8, y, area.right - 8, y + 42 };
+                            RECT card = { area.left + 8, y, area.right - 16, y + 42 };
                             FillVertGrad(mem, card, COL_BG_EDIT, COL_BG_DEEP);
                             DrawBorderRect(mem, card, COL_BORDER_DIM);
 
@@ -4712,7 +4757,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
             SelectObject(mem, oldF);
 
             int y = area.top + 42 - scrollY_;
-            RECT chkCard = { area.left + 8, y, area.right - 8, y + 48 };
+            RECT chkCard = { area.left + 8, y, area.right - 16, y + 48 };
             FillVertGrad(mem, chkCard, COL_BG_CARD, COL_BG_DEEP);
             DrawBorderRect(mem, chkCard, COL_BORDER_GOLD);
             oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
@@ -4762,7 +4807,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 for (size_t i = 0; i < levelRewardsCopy.size(); ++i) {
                     const auto& lr = levelRewardsCopy[i];
                     if (y + 50 >= area.top && y <= area.bottom) {
-                        RECT card = { area.left + 8, y, area.right - 8, y + 48 };
+                        RECT card = { area.left + 8, y, area.right - 16, y + 48 };
                         FillVertGrad(mem, card, lr.eligible ? COL_BG_CARD_HI : COL_BG_CARD, COL_BG_DEEP);
                         DrawBorderRect(mem, card, lr.eligible ? COL_BORDER_GOLD : COL_BORDER_DIM);
                         oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
@@ -4795,7 +4840,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 for (size_t i = 0; i < tiersCopy.size(); ++i) {
                     const auto& tr = tiersCopy[i];
                     if (y + 50 >= area.top && y <= area.bottom) {
-                        RECT card = { area.left + 8, y, area.right - 8, y + 48 };
+                        RECT card = { area.left + 8, y, area.right - 16, y + 48 };
                         FillVertGrad(mem, card, tr.eligible ? COL_BG_CARD_HI : COL_BG_CARD, COL_BG_DEEP);
                         DrawBorderRect(mem, card, tr.eligible ? COL_BORDER_GOLD : COL_BORDER_DIM);
                         oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
@@ -4828,7 +4873,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     const auto& b = bossesCopy[i];
                     int y = area.top + 10 + static_cast<int>(i) * 62 - scrollY_;
                     if (y + 56 < area.top || y > area.bottom) continue;
-                    RECT card = { area.left + 8, y, area.right - 8, y + 56 };
+                    RECT card = { area.left + 8, y, area.right - 16, y + 56 };
                     FillVertGrad(mem, card, COL_BG_CARD, COL_BG_DEEP);
                     DrawBorderRect(mem, card, COL_BORDER_DIM);
                     oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
@@ -4883,7 +4928,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     const auto& ie = inboxCopy[i];
                     int y = area.top + 42 + static_cast<int>(i) * 58 - scrollY_;
                     if (y + 52 < area.top || y > area.bottom) continue;
-                    RECT card = { area.left + 8, y, area.right - 8, y + 52 };
+                    RECT card = { area.left + 8, y, area.right - 16, y + 52 };
                     FillVertGrad(mem, card, COL_BG_CARD, COL_BG_DEEP);
                     DrawBorderRect(mem, card, COL_BORDER_DIM);
 
@@ -4931,7 +4976,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 DrawTextW(mem, L"ยังไม่มีสินค้าในหมวดหมู่นี้", -1, &em, DT_CENTER | DT_VCENTER | DT_WORDBREAK);
                 SelectObject(mem, oldF);
             } else {
-                const int colW = 242;
+                const int colW = 258;
                 const int cardH = 100;
                 const int gapX = 8;
                 const int gapY = 8;
@@ -5041,6 +5086,26 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
         }
         SelectClipRgn(mem, nullptr);
         DeleteObject(clip);
+
+        // Slim visual scrollbar (when content exceeds visible area)
+        if (maxScrollDraw > 0) {
+            int trackTop = area.top + 6;
+            int trackBot = area.bottom - 6;
+            int trackH = trackBot - trackTop;
+            int viewH = area.bottom - area.top;
+            int totalH = viewH + maxScrollDraw;
+            int thumbH = std::max(28, trackH * viewH / std::max(1, totalH));
+            int thumbMaxTravel = std::max(1, trackH - thumbH);
+            int thumbY = trackTop + (scrollY_ * thumbMaxTravel / maxScrollDraw);
+            RECT trackRc = { area.right - 9, trackTop, area.right - 4, trackBot };
+            HBRUSH trBr = CreateSolidBrush(COL_BG_EDIT);
+            FillRect(mem, &trackRc, trBr);
+            DeleteObject(trBr);
+            RECT thumbRc = { area.right - 9, thumbY, area.right - 4, thumbY + thumbH };
+            HBRUSH thBr = CreateSolidBrush(COL_FRAME_HI);
+            FillRect(mem, &thumbRc, thBr);
+            DeleteObject(thBr);
+        }
     }
 
     // 6. Footer Status Strip
@@ -5110,10 +5175,10 @@ void ShopUI::HandleMouseMove(int x, int y) {
                 }
             }
         } else if (activeCat_ == TAB_CRAFT) {
-            RECT srcBtn = { area.right - 224, area.top + 7, area.right - 8, area.top + 31 };
+            RECT srcBtn = { area.right - 232, area.top + 7, area.right - 16, area.top + 31 };
             if (PtInRect(&srcBtn, pt)) newCraftSub = 10;
             for (int f = 0; f < 6 && newCraftSub < 0; ++f) {
-                int fw = (area.right - area.left - 16 - 5 * 4) / 6;
+                int fw = (area.right - area.left - 24 - 5 * 4) / 6;
                 RECT fr = { area.left + 8 + f * (fw + 4), area.top + 38, area.left + 8 + f * (fw + 4) + fw, area.top + 60 };
                 if (PtInRect(&fr, pt)) newCraftSub = f;
             }
@@ -5124,7 +5189,7 @@ void ShopUI::HandleMouseMove(int x, int y) {
                     if (craftCatFilter_ != 0 && cr.category != wantCraft) continue;
                     int cy = area.top + 68 + idx * 82 - scrollY_;
                     if (cy + 76 >= area.top + 64 && cy <= area.bottom) {
-                        RECT bRc = { area.right - 116, cy + 20, area.right - 18, cy + 54 };
+                        RECT bRc = { area.right - 124, cy + 20, area.right - 26, cy + 54 };
                         if (PtInRect(&bRc, pt)) { newCraftSub = 100 + idx; break; }
                     }
                     ++idx;
@@ -5133,20 +5198,20 @@ void ShopUI::HandleMouseMove(int x, int y) {
         } else if (activeCat_ == TAB_VIP) {
             int y = area.top + 8 - scrollY_ + 78;
             for (size_t i = 0; i < g_shop.vipPackages.size(); ++i) {
-                RECT bRc = { area.right - 126, y + 18, area.right - 20, y + 52 };
+                RECT bRc = { area.right - 134, y + 18, area.right - 28, y + 52 };
                 if (PtInRect(&bRc, pt)) { newVipIdx = static_cast<int>(i); break; }
                 y += 78;
             }
         } else if (activeCat_ == TAB_MISSIONS) {
             for (size_t i = 0; i < g_shop.missions.size(); ++i) {
                 int cy = area.top + 10 + static_cast<int>(i) * 70 - scrollY_;
-                RECT bRc = { area.right - 120, cy + 16, area.right - 18, cy + 48 };
+                RECT bRc = { area.right - 128, cy + 16, area.right - 26, cy + 48 };
                 if (g_shop.missions[i].eligible && PtInRect(&bRc, pt)) { newMissionIdx = static_cast<int>(i); break; }
             }
         } else if (activeCat_ == TAB_OFFICE) {
-            RECT sub0 = { area.left + 234, area.top + 7, area.left + 328, area.top + 31 };
-            RECT sub1 = { area.left + 332, area.top + 7, area.left + 430, area.top + 31 };
-            RECT subR = { area.left + 434, area.top + 7, area.right - 8, area.top + 31 };
+            RECT sub0 = { area.left + 234, area.top + 7, area.left + 334, area.top + 31 };
+            RECT sub1 = { area.left + 338, area.top + 7, area.left + 444, area.top + 31 };
+            RECT subR = { area.left + 448, area.top + 7, area.right - 16, area.top + 31 };
             if (PtInRect(&sub0, pt)) newOfficeSub = 0;
             else if (PtInRect(&sub1, pt)) newOfficeSub = 1;
             else if (PtInRect(&subR, pt)) newOfficeSub = 2;
@@ -5154,7 +5219,7 @@ void ShopUI::HandleMouseMove(int x, int y) {
                 int y = area.top + 40 - scrollY_ + 26;
                 for (size_t i = 0; i < g_shop.upgradeBreaks.size(); ++i) {
                     if (g_shop.upgradeBreaks[i].canRecover && y + 54 >= area.top + 36 && y <= area.bottom) {
-                        RECT bRc = { area.right - 134, y + 11, area.right - 16, y + 43 };
+                        RECT bRc = { area.right - 142, y + 11, area.right - 24, y + 43 };
                         if (PtInRect(&bRc, pt)) { newOfficeSub = static_cast<int>(200 + i); break; }
                     }
                     y += 60;
@@ -5167,14 +5232,14 @@ void ShopUI::HandleMouseMove(int x, int y) {
             if (!g_shop.sessionToken.empty() && !g_shop.checkedInToday && PtInRect(&chkBtn, pt)) newCheckin = true;
             y += 58 + 24;
             for (size_t i = 0; i < g_shop.levelRewards.size(); ++i) {
-                RECT bRc = { area.right - 118, y + 9, area.right - 18, y + 39 };
+                RECT bRc = { area.right - 126, y + 9, area.right - 26, y + 39 };
                 if (g_shop.levelRewards[i].eligible && PtInRect(&bRc, pt)) { newRewardIdx = static_cast<int>(i); break; }
                 y += 54;
             }
             if (newRewardIdx < 0) {
                 y += 8 + 24;
                 for (size_t i = 0; i < g_shop.tiers.size(); ++i) {
-                    RECT bRc = { area.right - 118, y + 9, area.right - 18, y + 39 };
+                    RECT bRc = { area.right - 126, y + 9, area.right - 26, y + 39 };
                     if (g_shop.tiers[i].eligible && PtInRect(&bRc, pt)) { newRewardIdx = static_cast<int>(1000 + i); break; }
                     y += 54;
                 }
@@ -5186,7 +5251,7 @@ void ShopUI::HandleMouseMove(int x, int y) {
             } else {
                 for (size_t i = 0; i < g_shop.inbox.size(); ++i) {
                     int cy = area.top + 42 + static_cast<int>(i) * 58 - scrollY_;
-                    RECT btnRc = { area.right - 118, cy + 11, area.right - 18, cy + 41 };
+                    RECT btnRc = { area.right - 126, cy + 11, area.right - 26, cy + 41 };
                     if (PtInRect(&btnRc, pt)) { newBtn = static_cast<int>(i); break; }
                 }
             }
@@ -5196,10 +5261,10 @@ void ShopUI::HandleMouseMove(int x, int y) {
             for (const auto& m : g_shop.catalog) {
                 if (activeCat_ != 0 && m.category != want) continue;
                 int col = idx % 2, row = idx / 2;
-                int cx = area.left + 9 + col * 250;
+                int cx = area.left + 9 + col * 266;
                 int cy = area.top + 8 + row * 108 - scrollY_;
-                RECT giftRc = { cx + 242 - 98, cy + 64, cx + 242 - 66, cy + 91 };
-                RECT card = { cx, cy, cx + 242, cy + 100 };
+                RECT giftRc = { cx + 258 - 98, cy + 64, cx + 258 - 66, cy + 91 };
+                RECT card = { cx, cy, cx + 258, cy + 100 };
                 if (PtInRect(&giftRc, pt)) { newGiftBtn = idx; newBtn = idx; break; }
                 if (PtInRect(&card, pt)) { newBtn = idx; break; }
                 ++idx;
@@ -5330,14 +5395,14 @@ void ShopUI::HandleClick(int x, int y) {
     }
 
     if (activeCat_ == TAB_CRAFT) {
-        RECT srcBtn = { area.right - 224, area.top + 7, area.right - 8, area.top + 31 };
+        RECT srcBtn = { area.right - 232, area.top + 7, area.right - 16, area.top + 31 };
         if (PtInRect(&srcBtn, pt)) {
             craftUseWarehouse_ = !craftUseWarehouse_;
             InvalidateRect(shopHwnd_, nullptr, FALSE);
             return;
         }
         for (int f = 0; f < 6; ++f) {
-            int fw = (area.right - area.left - 16 - 5 * 4) / 6;
+            int fw = (area.right - area.left - 24 - 5 * 4) / 6;
             RECT fr = { area.left + 8 + f * (fw + 4), area.top + 38, area.left + 8 + f * (fw + 4) + fw, area.top + 60 };
             if (PtInRect(&fr, pt)) {
                 craftCatFilter_ = f;
@@ -5359,7 +5424,7 @@ void ShopUI::HandleClick(int x, int y) {
                 if (craftCatFilter_ != 0 && cr.category != wantCraft) continue;
                 int cy = area.top + 68 + idx * 82 - scrollY_;
                 if (cy + 76 >= area.top + 64 && cy <= area.bottom) {
-                    RECT bRc = { area.right - 116, cy + 20, area.right - 18, cy + 54 };
+                    RECT bRc = { area.right - 124, cy + 20, area.right - 26, cy + 54 };
                     if (PtInRect(&bRc, pt)) {
                         clickedRecipeId = cr.recipeId;
                         recipeTitle = cr.title;
@@ -5403,7 +5468,7 @@ void ShopUI::HandleClick(int x, int y) {
             loggedIn = !g_shop.sessionToken.empty();
             int y = area.top + 8 - scrollY_ + 78;
             for (size_t i = 0; i < g_shop.vipPackages.size(); ++i) {
-                RECT bRc = { area.right - 126, y + 18, area.right - 20, y + 52 };
+                RECT bRc = { area.right - 134, y + 18, area.right - 28, y + 52 };
                 if (PtInRect(&bRc, pt)) {
                     clickedPkgId = g_shop.vipPackages[i].packageId;
                     pkgTitle = g_shop.vipPackages[i].title;
@@ -5437,7 +5502,7 @@ void ShopUI::HandleClick(int x, int y) {
             loggedIn = !g_shop.sessionToken.empty();
             for (size_t i = 0; i < g_shop.missions.size(); ++i) {
                 int cy = area.top + 10 + static_cast<int>(i) * 70 - scrollY_;
-                RECT bRc = { area.right - 120, cy + 16, area.right - 18, cy + 48 };
+                RECT bRc = { area.right - 128, cy + 16, area.right - 26, cy + 48 };
                 if (g_shop.missions[i].eligible && PtInRect(&bRc, pt)) {
                     clickedMissionId = g_shop.missions[i].missionId;
                     break;
@@ -5450,9 +5515,9 @@ void ShopUI::HandleClick(int x, int y) {
     }
 
     if (activeCat_ == TAB_OFFICE) {
-        RECT sub0 = { area.left + 234, area.top + 7, area.left + 328, area.top + 31 };
-        RECT sub1 = { area.left + 332, area.top + 7, area.left + 430, area.top + 31 };
-        RECT subR = { area.left + 434, area.top + 7, area.right - 8, area.top + 31 };
+        RECT sub0 = { area.left + 234, area.top + 7, area.left + 334, area.top + 31 };
+        RECT sub1 = { area.left + 338, area.top + 7, area.left + 444, area.top + 31 };
+        RECT subR = { area.left + 448, area.top + 7, area.right - 16, area.top + 31 };
         int cid = GetSelectedCharPropId();
         if (PtInRect(&sub0, pt)) {
             officeSubTab_ = 0;
@@ -5488,7 +5553,7 @@ void ShopUI::HandleClick(int x, int y) {
                 int y = area.top + 40 - scrollY_ + 26;
                 for (size_t i = 0; i < g_shop.upgradeBreaks.size(); ++i) {
                     if (g_shop.upgradeBreaks[i].canRecover && y + 54 >= area.top + 36 && y <= area.bottom) {
-                        RECT bRc = { area.right - 134, y + 11, area.right - 16, y + 43 };
+                        RECT bRc = { area.right - 142, y + 11, area.right - 24, y + 43 };
                         if (PtInRect(&bRc, pt)) {
                             chosen = g_shop.upgradeBreaks[i];
                             found = true;
@@ -5525,7 +5590,7 @@ void ShopUI::HandleClick(int x, int y) {
             }
             y += 58 + 24;
             for (size_t i = 0; i < g_shop.levelRewards.size(); ++i) {
-                RECT bRc = { area.right - 118, y + 9, area.right - 18, y + 39 };
+                RECT bRc = { area.right - 126, y + 9, area.right - 26, y + 39 };
                 if (g_shop.levelRewards[i].eligible && PtInRect(&bRc, pt)) {
                     clickedRewardId = g_shop.levelRewards[i].rewardId;
                     break;
@@ -5535,7 +5600,7 @@ void ShopUI::HandleClick(int x, int y) {
             if (clickedRewardId == 0) {
                 y += 8 + 24;
                 for (size_t i = 0; i < g_shop.tiers.size(); ++i) {
-                    RECT bRc = { area.right - 118, y + 9, area.right - 18, y + 39 };
+                    RECT bRc = { area.right - 126, y + 9, area.right - 26, y + 39 };
                     if (g_shop.tiers[i].eligible && PtInRect(&bRc, pt)) {
                         clickedTierId = g_shop.tiers[i].tierId;
                         break;
@@ -5567,7 +5632,7 @@ void ShopUI::HandleClick(int x, int y) {
             for (size_t i = 0; i < g_shop.inbox.size(); ++i) {
                 if (g_shop.inbox[i].status != "pending") continue;
                 int cy = area.top + 42 + static_cast<int>(i) * 58 - scrollY_;
-                RECT btnRc = { area.right - 118, cy + 11, area.right - 18, cy + 41 };
+                RECT btnRc = { area.right - 126, cy + 11, area.right - 26, cy + 41 };
                 if (PtInRect(&btnRc, pt)) {
                     deliverInboxId = g_shop.inbox[i].inboxId;
                     break;
@@ -5604,10 +5669,10 @@ void ShopUI::HandleClick(int x, int y) {
         for (const auto& m : g_shop.catalog) {
             if (activeCat_ != 0 && m.category != want) continue;
             int col = idx % 2, row = idx / 2;
-            int cx = area.left + 9 + col * 250;
+            int cx = area.left + 9 + col * 266;
             int cy = area.top + 8 + row * 108 - scrollY_;
-            RECT giftRc = { cx + 242 - 98, cy + 64, cx + 242 - 66, cy + 91 };
-            RECT buyRc  = { cx + 242 - 63, cy + 64, cx + 242 - 7,  cy + 91 };
+            RECT giftRc = { cx + 258 - 98, cy + 64, cx + 258 - 66, cy + 91 };
+            RECT buyRc  = { cx + 258 - 63, cy + 64, cx + 258 - 7,  cy + 91 };
             if (PtInRect(&giftRc, pt)) {
                 clickedMallId = m.mallId;
                 clickedGift = true;
@@ -5691,12 +5756,50 @@ LRESULT CALLBACK ShopUI::ShopWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     case WM_ERASEBKGND:
         return 1;
 
-    case WM_CTLCOLOREDIT: {
+    case WM_CTLCOLOREDIT:
+    case WM_CTLCOLORLISTBOX: {
         HDC hdc = reinterpret_cast<HDC>(wp);
         SetTextColor(hdc, COL_TEXT_MAIN);
         SetBkColor(hdc, COL_BG_EDIT);
         return reinterpret_cast<LRESULT>(self->brushEdit_);
     }
+
+    case WM_DRAWITEM: {
+        auto* dis = reinterpret_cast<DRAWITEMSTRUCT*>(lp);
+        bool pressed = (dis->itemState & ODS_SELECTED) != 0;
+        wchar_t txt[64] = {};
+        GetWindowTextW(dis->hwndItem, txt, 63);
+        if (dis->CtlID == ID_SHOP_BTN_LOGIN || dis->CtlID == ID_SHOP_BTN_GIFT) {
+            DrawButton(dis->hDC, dis->rcItem, txt, self->fontBold_, COL_BTN_CYAN_T, COL_BTN_CYAN_B, COL_FRAME_HI, COL_TEXT_MAIN, pressed);
+            return TRUE;
+        }
+        if (dis->CtlID == ID_SHOP_BTN_REDEEM || dis->CtlID == ID_SHOP_BTN_RECOVER) {
+            bool isConfirm = (dis->CtlID == ID_SHOP_BTN_RECOVER && self->breakConfirmOpen_);
+            DrawButton(dis->hDC, dis->rcItem, txt, self->fontBold_,
+                isConfirm ? COL_BTN_GREEN_T : COL_BTN_GOLD_T,
+                isConfirm ? COL_BTN_GREEN_B : COL_BTN_GOLD_B,
+                COL_FRAME_HI, COL_TEXT_MAIN, pressed);
+            return TRUE;
+        }
+        if (dis->CtlID == ID_SHOP_BTN_CANCEL || dis->CtlID == ID_SHOP_BTN_RCANCEL ||
+            dis->CtlID == ID_SHOP_BTN_GCANCEL || dis->CtlID == ID_SHOP_BTN_RECCANC) {
+            DrawButton(dis->hDC, dis->rcItem, txt, self->fontMain_, COL_BTN_OLIVE_T, COL_BTN_OLIVE_B, COL_BORDER_DIM, COL_TEXT_MAIN, pressed);
+            return TRUE;
+        }
+        break;
+    }
+
+    case WM_KEYDOWN:
+        if (wp == VK_ESCAPE) {
+            if (self->loginOverlayOpen_) self->ShowLoginOverlay(false);
+            else if (self->redeemOverlayOpen_) self->ShowRedeemOverlay(false);
+            else if (self->giftOverlayOpen_) self->ShowGiftOverlay(false);
+            else if (self->breakConfirmOpen_) self->ShowBreakConfirmOverlay(false);
+            else if (self->recoverOverlayOpen_) self->ShowRecoverOverlay(false);
+            else self->SetVisible(false);
+            return 0;
+        }
+        break;
 
     case WM_SETCURSOR: {
         HCURSOR cur = self->dragging_

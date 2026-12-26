@@ -52,8 +52,8 @@ constexpr COLORREF COL_STM_BAR      = RGB(16, 185, 129);   // STM emerald
 
 constexpr int HUD_W   = 152;
 constexpr int HUD_H   = 32;
-constexpr int INFO_HUD_W = 296;
-constexpr int INFO_HUD_H = 24;
+constexpr int INFO_HUD_W = 336;
+constexpr int INFO_HUD_H = 26;
 constexpr int PANEL_W = 414;
 constexpr int PANEL_H = 616;
 
@@ -302,7 +302,7 @@ void BotUI::CreatePanelWindow() {
     panelHwnd_ = CreateWindowExW(
         WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
         wc.lpszClassName,
-        L"N-Age 9.0 Auto-Bot v2.5",
+        L"N-STATION • AUTO-BOT v3.1",
         WS_POPUP,
         0, 0, PANEL_W, PANEL_H,
         gameHwnd_,
@@ -432,7 +432,7 @@ void BotUI::BuildPanelControls() {
     chkAntiKs_     = makeCtrl(L"BUTTON", L"Anti-KS: ไม่แย่งมอนสเตอร์ที่มีผู้เล่นอื่นตีอยู่ใกล้ๆ", BS_AUTOCHECKBOX, 20, ty + 60, 364, 20, ID_CHK_BASE + 51);
     chkPvpAlert_   = makeCtrl(L"BUTTON", L"แจ้งเตือนเสียงเมื่อโดน PvP หรือ HP ลดฮวบกะทันหัน", BS_AUTOCHECKBOX, 20, ty + 86, 364, 20, ID_CHK_BASE + 52);
     chkPvpStop_    = makeCtrl(L"BUTTON", L"หยุดบอทฉุกเฉินทันทีเมื่อโดน PvP / ดาเมจหนัก", BS_AUTOCHECKBOX, 20, ty + 112, 364, 20, ID_CHK_BASE + 53);
-    chkBlockWar_   = makeCtrl(L"BUTTON", L"ล็อกบอทอัตโนมัติในแผนที่สงคราม (Union Battle — บังคับเปิด)", BS_AUTOCHECKBOX, 20, ty + 138, 364, 20, ID_CHK_BASE + 54);
+    chkBlockWar_   = makeCtrl(L"BUTTON", L"ล็อกบอทอัตโนมัติในแมพสงคราม (Union Battle)", BS_AUTOCHECKBOX, 20, ty + 138, 364, 20, ID_CHK_BASE + 54);
     EnableWindow(chkBlockWar_, FALSE);
 
     lblStatsCard_  = makeCtrl(L"STATIC", L"เวลาทำงาน: 00:00:00", SS_LEFT, 26, ty + 194, 354, 72, 0);
@@ -820,8 +820,13 @@ void BotUI::UpdateInfoHudPosition() {
     int ox = cfg.infoHudOffsetX;
     int oy = cfg.infoHudOffsetY;
     if (ox < 0 || oy < 0 || ox > cliW - INFO_HUD_W || oy > cliH - INFO_HUD_H) {
-        ox = std::max(0, (cliW - INFO_HUD_W) / 2);
-        oy = 6;
+        if (cliW >= 960) {
+            ox = std::max(0, cliW - INFO_HUD_W - 186);
+            oy = 6;
+        } else {
+            ox = std::max(0, (cliW - INFO_HUD_W) / 2);
+            oy = 50;
+        }
     }
     int x = tl.x + ox;
     int y = tl.y + oy;
@@ -969,15 +974,15 @@ void BotUI::DrawBevelButton(HDC hdc, const RECT& rc, const wchar_t* text,
     RECT inner = { rc.left + 1, rc.top + 1, rc.right - 1, rc.bottom - 1 };
     FillVertGrad(hdc, inner, pressed ? botCol : topCol, pressed ? topCol : botCol);
 
-    // Classic N-Age 3D inner highlight + dark outer outline
+    // Clean Dark Modern highlight + dark outline (no muddy washout)
     COLORREF hiCol = RGB(
-        std::min(255, GetRValue(topCol) + 52),
-        std::min(255, GetGValue(topCol) + 48),
-        std::min(255, GetBValue(topCol) + 38));
+        std::min(255, GetRValue(topCol) + 22),
+        std::min(255, GetGValue(topCol) + 24),
+        std::min(255, GetBValue(topCol) + 28));
     COLORREF shCol = RGB(
-        std::max(0, GetRValue(botCol) - 36),
-        std::max(0, GetGValue(botCol) - 34),
-        std::max(0, GetBValue(botCol) - 28));
+        std::max(0, GetRValue(botCol) - 20),
+        std::max(0, GetGValue(botCol) - 20),
+        std::max(0, GetBValue(botCol) - 20));
     Draw3DBevelFrame(hdc, inner, pressed ? shCol : hiCol, pressed ? hiCol : shCol);
     DrawBorderRect(hdc, rc, COL_BORDER_DARK);
 
@@ -996,54 +1001,56 @@ void BotUI::DrawBevelButton(HDC hdc, const RECT& rc, const wchar_t* text,
 }
 
 void BotUI::PaintHud(HDC hdc, const RECT& rc) {
+    HDC mem = CreateCompatibleDC(hdc);
+    HBITMAP bmp = CreateCompatibleBitmap(hdc, rc.right, rc.bottom);
+    HBITMAP oldBmp = static_cast<HBITMAP>(SelectObject(mem, bmp));
+
     const auto& eng = GetBotEngine();
     bool on = eng.stats.running;
     bool paused = eng.stats.paused || eng.stats.resting || eng.stats.warMapLocked;
 
-    // Outer N-Age brushed khaki-olive metallic plate with rivets
-    FillVertGrad(hdc, rc, COL_FRAME_TOP, COL_FRAME_BOT);
-    RECT bevel = { 1, 1, rc.right - 1, rc.bottom - 1 };
-    Draw3DBevelFrame(hdc, bevel, COL_FRAME_HI, COL_FRAME_SHAD);
-    DrawBorderRect(hdc, rc, eng.stats.pvpAlertActive ? COL_LED_ALERT : COL_FRAME_OUTER);
-
-    DrawBrassRivet(hdc, 4, 4);
-    DrawBrassRivet(hdc, rc.right - 5, 4);
-    DrawBrassRivet(hdc, 4, rc.bottom - 5);
-    DrawBrassRivet(hdc, rc.right - 5, rc.bottom - 5);
+    // Outer Dark Modern slate plate
+    FillVertGrad(mem, rc, COL_FRAME_TOP, COL_FRAME_BOT);
+    DrawBorderRect(mem, rc, eng.stats.pvpAlertActive ? COL_LED_ALERT : COL_FRAME_OUTER);
 
     // Recessed left status area (BOT ON / BOT OFF)
-    RECT leftRc = { 8, 4, 92, rc.bottom - 4 };
-    FillVertGrad(hdc, leftRc,
-        hudHoverPart_ == 1 ? RGB(58, 58, 42) : COL_HDR_TOP,
-        hudHoverPart_ == 1 ? RGB(38, 38, 28) : COL_BG_EDIT);
-    Draw3DBevelFrame(hdc, leftRc, COL_BORDER_DARK, COL_BORDER_DIM);
+    RECT leftRc = { 6, 4, 92, rc.bottom - 4 };
+    FillVertGrad(mem, leftRc,
+        hudHoverPart_ == 1 ? RGB(33, 42, 58) : COL_HDR_TOP,
+        hudHoverPart_ == 1 ? RGB(22, 30, 44) : COL_BG_EDIT);
+    DrawBorderRect(mem, leftRc, hudHoverPart_ == 1 ? COL_FRAME_HI : COL_BORDER_DIM);
 
     COLORREF ledCol = eng.stats.pvpAlertActive ? COL_LED_ALERT
                     : (on ? (paused ? COL_LED_PAUSE : COL_LED_ON) : COL_LED_OFF);
     HBRUSH ledBr = CreateSolidBrush(ledCol);
-    HPEN ledPen = CreatePen(PS_SOLID, 1, RGB(240, 236, 200));
-    HBRUSH oldBr = static_cast<HBRUSH>(SelectObject(hdc, ledBr));
-    HPEN oldPen = static_cast<HPEN>(SelectObject(hdc, ledPen));
-    Ellipse(hdc, 13, 11, 23, 21);
-    SelectObject(hdc, oldBr);
-    SelectObject(hdc, oldPen);
+    HPEN ledPen = CreatePen(PS_SOLID, 1, COL_BORDER_DARK);
+    HBRUSH oldBr = static_cast<HBRUSH>(SelectObject(mem, ledBr));
+    HPEN oldPen = static_cast<HPEN>(SelectObject(mem, ledPen));
+    Ellipse(mem, 12, 11, 22, 21);
+    SelectObject(mem, oldBr);
+    SelectObject(mem, oldPen);
     DeleteObject(ledBr);
     DeleteObject(ledPen);
 
-    SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, on ? COL_LED_ON : COL_TEXT_MAIN);
-    HFONT oldF = static_cast<HFONT>(SelectObject(hdc, fontBold_));
+    SetBkMode(mem, TRANSPARENT);
+    SetTextColor(mem, on ? COL_LED_ON : COL_TEXT_MAIN);
+    HFONT oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
     RECT lblRc = { 26, 4, 90, rc.bottom - 4 };
-    DrawTextW(hdc, on ? L"BOT ON" : L"BOT OFF", -1, &lblRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-    SelectObject(hdc, oldF);
+    DrawTextW(mem, on ? L"BOT ON" : L"BOT OFF", -1, &lblRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    SelectObject(mem, oldF);
 
     // Right modern slate button ("ตั้งค่า")
-    RECT rightRc = { 96, 4, rc.right - 8, rc.bottom - 4 };
-    DrawBevelButton(hdc, rightRc, L"ตั้งค่า",
+    RECT rightRc = { 96, 4, rc.right - 6, rc.bottom - 4 };
+    DrawBevelButton(mem, rightRc, L"ตั้งค่า",
         (hudHoverPart_ == 2 || panelOpen_) ? RGB(30, 58, 95) : COL_BTN_OLIVE_T,
         (hudHoverPart_ == 2 || panelOpen_) ? RGB(20, 40, 68) : COL_BTN_OLIVE_B,
-        (hudHoverPart_ == 2 || panelOpen_) ? COL_FRAME_HI    : COL_BORDER_GOLD,
+        (hudHoverPart_ == 2 || panelOpen_) ? COL_FRAME_HI    : COL_BORDER_DIM,
         COL_TEXT_MAIN, panelOpen_);
+
+    BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, oldBmp);
+    DeleteObject(bmp);
+    DeleteDC(mem);
 }
 
 void BotUI::PaintInfoHud(HDC hdc, const RECT& rc) {
@@ -1061,22 +1068,57 @@ void BotUI::PaintInfoHud(HDC hdc, const RECT& rc) {
     PlayerState ps = ReadPlayerState();
     int fps = ReadNativeFps();
     std::wstring mapName = GetMapDisplayName(ps.mapId);
-    if (mapName.size() > 22) mapName = mapName.substr(0, 21) + L"…";
+    if (mapName.size() > 28) mapName = mapName.substr(0, 27) + L"…";
 
-    wchar_t buf[160];
+    wchar_t coordBuf[64], fpsBuf[32];
+    _snwprintf_s(coordBuf, _countof(coordBuf), _TRUNCATE, L"X:%.0f Z:%.0f", ps.x, ps.z);
     if (fps > 0) {
-        _snwprintf_s(buf, _countof(buf), _TRUNCATE, L"%s  •  X:%.0f Z:%.0f  •  FPS:%d",
-            mapName.c_str(), ps.x, ps.z, fps);
+        _snwprintf_s(fpsBuf, _countof(fpsBuf), _TRUNCATE, L"FPS:%d", fps);
     } else {
-        _snwprintf_s(buf, _countof(buf), _TRUNCATE, L"%s  •  X:%.0f Z:%.0f  •  FPS:--",
-            mapName.c_str(), ps.x, ps.z);
+        _snwprintf_s(fpsBuf, _countof(fpsBuf), _TRUNCATE, L"FPS:--");
     }
+    COLORREF fpsCol = (fps >= 45) ? COL_LED_ON : (fps >= 25 ? COL_LED_PAUSE : (fps > 0 ? COL_LED_ALERT : COL_TEXT_MUTED));
 
     SetBkMode(mem, TRANSPARENT);
-    SetTextColor(mem, COL_TEXT_MAIN);
+    int curX = 10;
+    const int rightLimit = rc.right - 8;
+
+    // Reserve right widths for FPS + coord segments so map name truncates cleanly without overlap
     HFONT oldF = static_cast<HFONT>(SelectObject(mem, fontSmall_));
-    RECT tr = { 9, 0, rc.right - 8, rc.bottom };
-    DrawTextW(mem, buf, -1, &tr, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    SIZE szFps = {}, szCoord = {}, szSep = {};
+    const wchar_t* sep = L"  •  ";
+    GetTextExtentPoint32W(mem, fpsBuf, static_cast<int>(wcslen(fpsBuf)), &szFps);
+    GetTextExtentPoint32W(mem, coordBuf, static_cast<int>(wcslen(coordBuf)), &szCoord);
+    GetTextExtentPoint32W(mem, sep, static_cast<int>(wcslen(sep)), &szSep);
+
+    int maxMapW = std::max<int>(60, static_cast<int>(rightLimit - curX - szFps.cx - szCoord.cx - szSep.cx * 2));
+    SelectObject(mem, fontBold_);
+    SetTextColor(mem, COL_TEXT_MAIN);
+    RECT mapRc = { curX, 0, curX + maxMapW, rc.bottom };
+    DrawTextW(mem, mapName.c_str(), -1, &mapRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+    SIZE szMap = {};
+    GetTextExtentPoint32W(mem, mapName.c_str(), static_cast<int>(mapName.size()), &szMap);
+    curX += std::min(maxMapW, static_cast<int>(szMap.cx));
+
+    SelectObject(mem, fontSmall_);
+    SetTextColor(mem, COL_TEXT_MUTED);
+    RECT s1 = { curX, 0, curX + szSep.cx, rc.bottom };
+    DrawTextW(mem, sep, -1, &s1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    curX += szSep.cx;
+
+    SetTextColor(mem, COL_FRAME_HI);
+    RECT cRc = { curX, 0, curX + szCoord.cx + 2, rc.bottom };
+    DrawTextW(mem, coordBuf, -1, &cRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    curX += szCoord.cx;
+
+    SetTextColor(mem, COL_TEXT_MUTED);
+    RECT s2 = { curX, 0, curX + szSep.cx, rc.bottom };
+    DrawTextW(mem, sep, -1, &s2, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    curX += szSep.cx;
+
+    SetTextColor(mem, fpsCol);
+    RECT fRc = { curX, 0, rightLimit, rc.bottom };
+    DrawTextW(mem, fpsBuf, -1, &fRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(mem, oldF);
 
     BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
@@ -1118,8 +1160,13 @@ LRESULT CALLBACK BotUI::InfoHudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
         int ox = cfg.infoHudOffsetX;
         int oy = cfg.infoHudOffsetY;
         if (ox < 0 || oy < 0 || ox > cliW - INFO_HUD_W || oy > cliH - INFO_HUD_H) {
-            ox = std::max(0, (cliW - INFO_HUD_W) / 2);
-            oy = 6;
+            if (cliW >= 960) {
+                ox = std::max(0, cliW - INFO_HUD_W - 186);
+                oy = 6;
+            } else {
+                ox = std::max(0, (cliW - INFO_HUD_W) / 2);
+                oy = 50;
+            }
         }
         self->infoHudDragging_ = true;
         self->infoHudDragStartOffX_ = ox;
@@ -1179,77 +1226,69 @@ LRESULT CALLBACK BotUI::InfoHudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
+void BotUI::PaintPanel(HDC hdcScreen, const RECT& rc) {
+    HDC hdc = CreateCompatibleDC(hdcScreen);
+    HBITMAP bmp = CreateCompatibleBitmap(hdcScreen, rc.right, rc.bottom);
+    HBITMAP oldBmp = static_cast<HBITMAP>(SelectObject(hdc, bmp));
+
     const auto& eng = GetBotEngine();
     const auto& ps = eng.stats.lastPlayer;
 
-    // 1. Authentic N-Age 9.0 Brushed Khaki-Olive Outer Metallic Frame (inven_panel.ntt / ogame.ntt)
+    // 1. Clean Dark Modern Slate Outer Frame (no legacy olive/rivets)
     FillVertGrad(hdc, rc, COL_FRAME_TOP, COL_FRAME_BOT);
     RECT outerBevel = { 1, 1, rc.right - 1, rc.bottom - 1 };
-    Draw3DBevelFrame(hdc, outerBevel, COL_FRAME_HI, COL_FRAME_SHAD);
-    RECT innerBevel = { 2, 2, rc.right - 2, rc.bottom - 2 };
-    Draw3DBevelFrame(hdc, innerBevel, RGB(178, 160, 104), COL_FRAME_SHAD);
+    Draw3DBevelFrame(hdc, outerBevel, COL_BORDER_DIM, COL_FRAME_SHAD);
     DrawBorderRect(hdc, rc, COL_FRAME_OUTER);
 
-    // 6 Brass Corner & Mid-Side Rivets
-    DrawBrassRivet(hdc, 5, 5);
-    DrawBrassRivet(hdc, rc.right - 6, 5);
-    DrawBrassRivet(hdc, 5, rc.bottom / 2);
-    DrawBrassRivet(hdc, rc.right - 6, rc.bottom / 2);
-    DrawBrassRivet(hdc, 5, rc.bottom - 6);
-    DrawBrassRivet(hdc, rc.right - 6, rc.bottom - 6);
-
-    // 2. Dark Olive-Slate Recessed Title Strip (6..30, matching ogame.ntt section headers)
+    // 2. Dark Slate Title Strip (6..30) with subtle cyan left accent
     RECT hdr = { 12, 6, rc.right - 12, 30 };
     FillVertGrad(hdc, hdr, COL_HDR_TOP, COL_HDR_BOT);
-    DrawBorderRect(hdc, hdr, COL_BORDER_DARK);
-    RECT hdrHi = { hdr.left + 1, hdr.top + 1, hdr.right - 1, hdr.bottom - 1 };
-    Draw3DBevelFrame(hdc, hdrHi, RGB(88, 98, 76), COL_BORDER_DARK);
+    DrawBorderRect(hdc, hdr, COL_BORDER_DIM);
+    RECT hdrAccent = { hdr.left + 1, hdr.top + 1, hdr.left + 4, hdr.bottom - 1 };
+    HBRUSH hAccBr = CreateSolidBrush(COL_FRAME_HI);
+    FillRect(hdc, &hdrAccent, hAccBr);
+    DeleteObject(hAccBr);
 
     COLORREF ledCol = eng.stats.pvpAlertActive ? COL_LED_ALERT
                     : (eng.stats.running ? (eng.stats.paused || eng.stats.resting ? COL_LED_PAUSE : COL_LED_ON) : COL_LED_OFF);
     HBRUSH ledBr = CreateSolidBrush(ledCol);
-    HPEN ledPen = CreatePen(PS_SOLID, 1, RGB(238, 228, 184));
+    HPEN ledPen = CreatePen(PS_SOLID, 1, COL_BORDER_DARK);
     HBRUSH oldBr = static_cast<HBRUSH>(SelectObject(hdc, ledBr));
     HPEN oldPen = static_cast<HPEN>(SelectObject(hdc, ledPen));
-    Ellipse(hdc, 19, 13, 29, 23);
+    Ellipse(hdc, 21, 13, 31, 23);
     SelectObject(hdc, oldBr);
     SelectObject(hdc, oldPen);
     DeleteObject(ledBr);
     DeleteObject(ledPen);
 
     SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, COL_TEXT_GOLD);
+    SetTextColor(hdc, COL_FRAME_HI);
     HFONT oldF = static_cast<HFONT>(SelectObject(hdc, fontTitle_));
-    RECT titleRc = { 35, 6, rc.right - 44, 30 };
-    DrawTextW(hdc, L"N-STATION  •  N-AGE 9.0 AUTO-BOT v3.0", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    RECT titleRc = { 37, 6, rc.right - 44, 30 };
+    DrawTextW(hdc, L"N-STATION  •  AUTO-BOT v3.1", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     SelectObject(hdc, oldF);
 
     // Close [X] button inside right side of title bar
     RECT closeRc = { rc.right - 36, 9, rc.right - 16, 27 };
-    DrawBevelButton(hdc, closeRc, L"X", COL_BTN_STOP_T, COL_BTN_STOP_B, COL_BORDER_GOLD, RGB(255, 244, 236), false);
+    DrawBevelButton(hdc, closeRc, L"X", COL_BTN_OLIVE_T, COL_BTN_OLIVE_B, COL_BORDER_DIM, COL_TEXT_MAIN, false);
 
-    // 3. Recessed Dark Espresso-Olive Interior Cavity (8..W-8, 34..H-8)
+    // 3. Recessed Interior Cavity (8..W-8, 34..H-8)
     RECT cavity = { 8, 34, rc.right - 8, rc.bottom - 8 };
     FillRect(hdc, &cavity, brushBg_);
-    Draw3DBevelFrame(hdc, cavity, COL_BORDER_DARK, COL_FRAME_HI);
-    RECT cavityIn = { cavity.left + 1, cavity.top + 1, cavity.right - 1, cavity.bottom - 1 };
-    DrawBorderRect(hdc, cavityIn, COL_FRAME_SHAD);
+    DrawBorderRect(hdc, cavity, COL_BORDER_DIM);
 
     // 4. Telemetry Card (38..126)
     RECT card = { 14, 38, rc.right - 14, 126 };
     FillRect(hdc, &card, brushCard_);
-    DrawBorderRect(hdc, card, COL_BORDER_DARK);
-    RECT cardIn = { card.left + 1, card.top + 1, card.right - 1, card.bottom - 1 };
-    DrawBorderRect(hdc, cardIn, COL_BORDER_DIM);
+    DrawBorderRect(hdc, card, COL_BORDER_DIM);
 
     std::wstring charW = ps.name.empty() ? L"-" : AnsiToWideCP874(ps.name);
     wchar_t infoLine[128];
     _snwprintf_s(infoLine, _countof(infoLine), _TRUNCATE, L"%s  Lv.%d  |  X:%.0f  Z:%.0f", charW.c_str(), ps.level, ps.x, ps.z);
     oldF = static_cast<HFONT>(SelectObject(hdc, fontBold_));
     SetTextColor(hdc, COL_TEXT_GOLD);
-    RECT infoRc = { 22, 42, rc.right - 114, 58 };
-    DrawTextW(hdc, infoLine, -1, &infoRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    RECT infoRc = { 22, 42, rc.right - 118, 58 };
+    DrawTextW(hdc, infoLine, -1, &infoRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
     // Durability Badge (top-right inside telemetry card)
     wchar_t durBadge[48];
@@ -1266,7 +1305,7 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
     RECT durRc = { rc.right - 116, 42, rc.right - 22, 58 };
     DrawTextW(hdc, durBadge, -1, &durRc, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
 
-    // HP / SP / STM mini bars (native N-Age red/blue/green)
+    // HP / SP / STM mini bars
     wchar_t hpTxt[48], spTxt[48], stmTxt[48];
     _snwprintf_s(hpTxt, _countof(hpTxt), _TRUNCATE, L"HP %d/%d", ps.hp, ps.maxHp);
     _snwprintf_s(spTxt, _countof(spTxt), _TRUNCATE, L"SP %d/%d", ps.sp, ps.maxSp);
@@ -1283,7 +1322,7 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
     SetTextColor(hdc, stCol);
     RECT stRc = { 22, 83, rc.right - 22, 99 };
     std::wstring stLine = L"สถานะ: " + eng.stats.statusText;
-    DrawTextW(hdc, stLine.c_str(), -1, &stRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextW(hdc, stLine.c_str(), -1, &stRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
     SetTextColor(hdc, COL_TEXT_MAIN);
     std::wstring mShort = FormatNumber(eng.stats.moneyGained);
@@ -1292,7 +1331,7 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
     _snwprintf_s(cntLine, _countof(cntLine), _TRUNCATE, L"ฆ่า: %d  |  เก็บ: %d  |  เงิน+: %s  |  EXP+: %s",
         eng.stats.kills, eng.stats.lootCount, mShort.c_str(), eShort.c_str());
     RECT cntRc = { 22, 102, rc.right - 22, 118 };
-    DrawTextW(hdc, cntLine, -1, &cntRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextW(hdc, cntLine, -1, &cntRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
     // 5. 5-Tab Bar (132..158) - Classic N-Age khaki-olive tabs (proportional widths so Tab 5 has clean padding)
     const wchar_t* tabLabels[5] = { L"ล่ามอน", L"ปั๊มยา", L"บัพ/ตี้", L"เก็บของ", L"ป้องกัน/สถิติ" };
@@ -1412,6 +1451,11 @@ void BotUI::PaintPanel(HDC hdc, const RECT& rc) {
     RECT hint = { 14, PANEL_H - 28, rc.right - 14, PANEL_H - 11 };
     DrawTextW(hdc, L"F9: เปิด/ปิดบอท  |  Home: ซ่อน/แสดง  |  ลากแถบหัวเพื่อย้ายหน้าต่างอิสระ", -1, &hint, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     SelectObject(hdc, oldF);
+
+    BitBlt(hdcScreen, 0, 0, rc.right, rc.bottom, hdc, 0, 0, SRCCOPY);
+    SelectObject(hdc, oldBmp);
+    DeleteObject(bmp);
+    DeleteDC(hdc);
 }
 
 LRESULT CALLBACK BotUI::HudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -1625,7 +1669,8 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             GetWindowTextW(dis->hwndItem, txt, 63);
             COLORREF top = (dis->CtlID == ID_BTN_PRESET_FULL) ? COL_BTN_GREEN_T : COL_BTN_OLIVE_T;
             COLORREF bot = (dis->CtlID == ID_BTN_PRESET_FULL) ? COL_BTN_GREEN_B : COL_BTN_OLIVE_B;
-            self->DrawBevelButton(dis->hDC, dis->rcItem, txt, top, bot, COL_BORDER_GOLD, COL_TEXT_MAIN, pressed);
+            COLORREF rim = (dis->CtlID == ID_BTN_PRESET_FULL) ? COL_LED_ON : COL_BORDER_DIM;
+            self->DrawBevelButton(dis->hDC, dis->rcItem, txt, top, bot, rim, COL_TEXT_MAIN, pressed);
             return TRUE;
         }
         break;

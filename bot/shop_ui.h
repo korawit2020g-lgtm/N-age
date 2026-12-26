@@ -20,6 +20,7 @@ public:
     void Toggle();
     void SetVisible(bool show);
     void OpenInboxTab();
+    void OpenUpgradeRecoveryTab();
     void OpenTab(int tabIdx);
     void OpenRedeemOverlay();
     void OpenDiscordOrWiki();
