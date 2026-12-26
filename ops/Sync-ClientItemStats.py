@@ -54,6 +54,12 @@ FIELDS = [
     ("bAddHitPer",  0x0099C80C, "<B", 1, 0, 255),
     ("bAddDefPer",  0x009A1124, "<B", 1, 0, 255),
     ("bAddApPer",   0x009A5A3C, "<B", 1, 0, 255),
+    ("att_spec_flag",    0x009F7DEC, "<B", 1, 0, 255),
+    ("att_spec_ratio",   0x009FC704, "<B", 1, 0, 255),
+    ("need_spact_no",    0x00A0101C, "<B", 1, 0, 255),
+    ("need_spact_point", 0x00A05934, "<B", 1, 0, 255),
+    ("HP",               0x0091373C, "<H", 2, 0, 65535),
+    ("SP",               0x0090A50C, "<H", 2, 0, 65535),
     ("sp_skill1",   0x026ACC5C, "<B", 1, 0, 255),
     ("sp_skill2",   0x026B5E8C, "<B", 1, 0, 255),
 ]
@@ -88,9 +94,18 @@ CODE_PATCHES = [
         bytes.fromhex("33 C9 8A 8C 10 A6 00 00 00"),
         bytes.fromhex("0F B7 8C 10 A6 00 00 00 90"),
     ),
+    # 8 hardcoded stack-limit (<= 9) checks on slot.count (+0xFC) -> NOP so stacks up to 255 decrement & render cleanly
+    ("stack_dec_0x00405E45",  0x00405E45, bytes.fromhex("7F 3B"),             bytes.fromhex("90 90")),
+    ("stack_dec_0x00475087",  0x00475087, bytes.fromhex("7F 35"),             bytes.fromhex("90 90")),
+    ("stack_dec_0x004C3EB8",  0x004C3EB8, bytes.fromhex("7F 35"),             bytes.fromhex("90 90")),
+    ("stack_dec_0x004C4A77",  0x004C4A77, bytes.fromhex("7F 35"),             bytes.fromhex("90 90")),
+    ("stack_dec_0x004C79BF",  0x004C79BF, bytes.fromhex("7F 41"),             bytes.fromhex("90 90")),
+    ("stack_dec_0x004C7C02",  0x004C7C02, bytes.fromhex("7F 41"),             bytes.fromhex("90 90")),
+    ("stack_dec_0x004D1796",  0x004D1796, bytes.fromhex("7F 47"),             bytes.fromhex("90 90")),
+    ("stack_draw_0x004D26B4", 0x004D26B4, bytes.fromhex("0F 8F CF 01 00 00"), bytes.fromhex("90 90 90 90 90 90")),
 ]
 
-SAMPLE_IDS = [14061, 13731, 14032, 22517]
+SAMPLE_IDS = [14061, 13731, 14032, 22517, 60846, 60826]
 
 
 def load_sql_csv(csv_path):
