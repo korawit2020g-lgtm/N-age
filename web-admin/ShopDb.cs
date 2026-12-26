@@ -1222,12 +1222,19 @@ public sealed partial class Db
     {
         try
         {
+            using var q = Cmd(c, $"IF OBJECT_ID(N'{G}ServInfo', N'U') IS NOT NULL SELECT TOP 1 servGroup FROM {G}ServInfo WHERE servName='system' ELSE SELECT NULL", tx);
+            var val = await q.ExecuteScalarAsync();
+            if (val != null && val != DBNull.Value) return Convert.ToInt32(val);
+        }
+        catch { /* try legacy NageManager fallback */ }
+        try
+        {
             using var q = Cmd(c, "IF DB_ID(N'NageManager') IS NOT NULL AND OBJECT_ID(N'[NageManager].dbo.ServInfo', N'U') IS NOT NULL SELECT TOP 1 servGroup FROM [NageManager].dbo.ServInfo WHERE servname='system' ELSE SELECT NULL", tx);
             var val = await q.ExecuteScalarAsync();
             if (val != null && val != DBNull.Value) return Convert.ToInt32(val);
         }
-        catch { /* fallback to server group 1 */ }
-        return 1;
+        catch { /* fallback to N-Age 9.0 system servGroup 11 */ }
+        return 11;
     }
 
     async Task<bool> HasItemToGameTable(SqlConnection c, SqlTransaction? tx)

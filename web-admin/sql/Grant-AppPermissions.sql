@@ -54,6 +54,7 @@ GRANT SELECT ON dbo.manage(mindex,mpropid,mlogin_id,ip,port,ac_1,ac_2,ac_3,ac_4,
 GRANT INSERT,DELETE ON dbo.manage TO [NageWebApp];
 GRANT UPDATE ON dbo.manage(mlogin_id,mlogin_pw) TO [NageWebApp];
 GRANT SELECT ON dbo.mapprop(mid,mapname,city,px,pz,logx,logz) TO [NageWebApp];
+IF OBJECT_ID(N'dbo.ServInfo', N'U') IS NOT NULL GRANT SELECT ON dbo.ServInfo(servGroup,servName) TO [NageWebApp];
 GRANT SELECT ON dbo.CharInfo(baseskill,hitem_,eitem_,iitem_,titem_,cskill,pskill) TO [NageWebApp];
 GRANT UPDATE ON dbo.CharInfo(iitem_,titem_,cskill,pskill) TO [NageWebApp];
 GRANT SELECT ON dbo.iteminfo(ItemID,ItemName,durability,maxcount,item_part,catag) TO [NageWebApp];
