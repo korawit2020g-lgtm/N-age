@@ -75,6 +75,7 @@ public static class Bootstrap
         var patches=Path.Combine(Path.GetDirectoryName(path)!,"patches");Directory.CreateDirectory(Path.Combine(patches,"files"));
         bld.Services.AddSingleton(new PatchStorage(patches));
         bld.Services.AddSingleton(_ => new ItemIconService(Path.Combine(root,"wwwroot","assets","item-sheets")));
+        if (!s.Testing) bld.Services.AddHostedService<UpgradeBreakSyncService>();
         bld.Services.AddDataProtection().SetApplicationName("Nage9WebAdmin").PersistKeysToFileSystem(new DirectoryInfo(keys)).ProtectKeysWithDpapi(true);
         bool useSecureCookies=s.ListenUrl.StartsWith("https://",StringComparison.OrdinalIgnoreCase)||s.PublicOrigin.StartsWith("https://",StringComparison.OrdinalIgnoreCase);
         var cookieSecure=useSecureCookies?CookieSecurePolicy.Always:CookieSecurePolicy.SameAsRequest;

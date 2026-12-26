@@ -8,6 +8,7 @@ public interface IDbSettings
     string GameDatabase { get; }
     string MemberDatabase { get; }
     string AdminDatabase { get; }
+    string BoardDatabase => "";
     string ConnectionString { get; }
     bool Testing { get; }
     string TestSqlLogin { get; }
@@ -20,6 +21,7 @@ public sealed class WebSettings : IDbSettings
     public string GameDatabase { get; set; } = "NAGE";
     public string MemberDatabase { get; set; } = "NageMember";
     public string AdminDatabase { get; set; } = "NageWebAdmin";
+    public string BoardDatabase { get; set; } = "NageBoard";
     public string ServerRoot { get; set; } = @"C:\N-age\Server\GameServer";
     public string ListenUrl { get; set; } = "http://127.0.0.1:8090";
     public string PublicOrigin { get; set; } = "http://127.0.0.1:8090";
@@ -41,6 +43,7 @@ public sealed class WebSettings : IDbSettings
     {
         foreach (var id in new[] { GameDatabase, MemberDatabase, AdminDatabase })
             if (id == null || !Regex.IsMatch(id, @"\A[A-Za-z][A-Za-z0-9_]{0,100}\z")) throw new Exception("Invalid database identifier.");
+        if (!string.IsNullOrEmpty(BoardDatabase) && !Regex.IsMatch(BoardDatabase, @"\A[A-Za-z][A-Za-z0-9_]{0,100}\z")) throw new Exception("Invalid board database identifier.");
         bool listenLoopback = ListenIsLoopback(ListenUrl, out var listen);
         if (listen.Scheme != "https" && !(listen.Scheme == "http" && listenLoopback))
             throw new Exception("HTTP is permitted only on loopback. Use HTTPS for player access.");

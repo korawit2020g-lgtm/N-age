@@ -16,6 +16,7 @@ public sealed partial class Db(IDbSettings s)
     public string G => "[" + s.GameDatabase + "].dbo.";
     public string M => "[" + s.MemberDatabase + "].dbo.";
     public string W => "[" + s.AdminDatabase + "].dbo.";
+    public string B => string.IsNullOrWhiteSpace(s.BoardDatabase) ? "" : "[" + s.BoardDatabase + "].dbo.";
     public static SqlParameter P(string key, object? value, SqlDbType type = SqlDbType.NVarChar, int size = 0)
     { var p = new SqlParameter(key, type) { Value = value ?? DBNull.Value }; if (size != 0) p.Size = size; return p; }
     public async Task<SqlConnection> Open()
@@ -86,6 +87,8 @@ public sealed partial class Db(IDbSettings s)
             $"SELECT TOP 0 ClaimId FROM {W}MissionClaims",
             $"SELECT TOP 0 PackageId FROM {W}VipPackages",
             $"SELECT TOP 0 RequestId FROM {W}RecoveryRequests",
+            $"SELECT TOP 0 Id FROM {W}UpgradeRecoverySettings",
+            $"SELECT TOP 0 BreakId FROM {W}UpgradeBreakLogs",
             $"IF OBJECT_ID(N'{G}UpgradeInfo', N'U') IS NOT NULL SELECT TOP 0 ItemID FROM {G}UpgradeInfo",
             $"IF OBJECT_ID(N'{G}UpgradeProb', N'U') IS NOT NULL SELECT TOP 0 upgrade FROM {G}UpgradeProb"
         })

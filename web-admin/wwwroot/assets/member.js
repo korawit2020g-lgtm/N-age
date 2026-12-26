@@ -610,6 +610,7 @@
   function renderOffice() {
     const chars = dash.characters || [];
     populateCharSelect($('#office-char-select'), chars);
+    loadUpgradeBreaks();
 
     const tb = $('#recover-requests-table tbody');
     if (tb) {
@@ -658,6 +659,73 @@
       });
     } catch (e) {
       grid.replaceChildren(el('div', 'm-muted', e.message));
+    }
+  }
+
+  async function loadUpgradeBreaks() {
+    const list = $('#upgrade-breaks-list');
+    const meta = $('#upgrade-breaks-meta');
+    if (!list) return;
+    list.replaceChildren(el('div', 'm-muted', 'กำลังโหลดรายการไอเทมตีแตก...'));
+    const curLabel = (cur) => cur === 'online' ? 'OP' : (cur === 'event' ? 'EP' : 'Pt');
+    try {
+      const d = await api('/api/member/upgrade-recovery');
+      if (meta) {
+        meta.textContent = d.enabled
+          ? `เก็บประวัติย้อนหลัง ${d.retentionDays} วัน • ระดับขั้นต่ำ +${d.minGrade} • ใช้ ${curLabel(d.currencyType)} ในการกู้คืน (ส่งเข้าเมลเกมทันที)`
+          : 'ระบบกู้คืนของตีแตกปิดใช้งานชั่วคราว';
+      }
+      list.replaceChildren();
+      const items = d.breaks || [];
+      if (!items.length) {
+        list.appendChild(el('div', 'm-muted', 'ยังไม่มีรายการไอเทมตีแตกของบัญชีนี้ในช่วงเวลาที่กำหนด'));
+        return;
+      }
+      items.forEach((b) => {
+        const row = el('div', 'm-picker-row');
+        const img = document.createElement('img');
+        img.className = 'm-icon-sm';
+        img.src = `/api/item-icon/${b.itemId}`;
+        img.alt = '';
+        const info = el('div', 'm-flex-1');
+        const titleLine = el('div', '', `${b.itemName} (+${b.upgradeGrade})`);
+        const subText = b.status === 'recovered'
+          ? `ตัวละคร: ${b.charName} • กู้คืนแล้ว (${b.deliveryMode === 'online_mail' ? 'ส่งเข้าเมลแล้ว' : 'เข้ากล่องของขวัญ'})`
+          : b.status === 'expired'
+            ? `ตัวละคร: ${b.charName} • หมดอายุแล้ว`
+            : `ตัวละคร: ${b.charName} • เหลือ ${b.remainingHours} ชม. • ค่ากู้ ${fmt(b.feeAmount)} ${curLabel(b.feeCurrency)}`;
+        info.append(titleLine, el('div', 'm-muted', subText));
+        row.append(img, info);
+
+        if (b.canRecover) {
+          const btn = el('button', 'm-btn-primary m-btn-xs', `กู้คืน (${fmt(b.feeAmount)} ${curLabel(b.feeCurrency)})`);
+          btn.type = 'button';
+          btn.addEventListener('click', async () => {
+            const cid = Number($('#office-char-select')?.value || 0) || b.charPropId || null;
+            if (!confirm(`ยืนยันกู้คืน "${b.itemName}" (+${b.upgradeGrade}) โดยใช้ ${fmt(b.feeAmount)} ${curLabel(b.feeCurrency)}?`)) return;
+            btn.disabled = true;
+            try {
+              const res = await api(`/api/member/upgrade-recovery/${b.breakId}/recover`, {
+                method: 'POST',
+                json: { charPropId: cid }
+              });
+              toast(res.message);
+              await loadDashboard();
+            } catch (e) {
+              toast(e.message, true);
+              btn.disabled = false;
+            }
+          });
+          row.appendChild(btn);
+        } else {
+          const cls = b.status === 'recovered' ? 'm-pill ok' : 'm-pill err';
+          const lbl = b.status === 'recovered' ? 'กู้คืนแล้ว' : (b.status === 'expired' ? 'หมดอายุ' : 'ไม่เข้าเงื่อนไข');
+          row.appendChild(el('span', cls, lbl));
+        }
+        list.appendChild(row);
+      });
+    } catch (e) {
+      list.replaceChildren(el('div', 'm-muted', e.message));
     }
   }
 
@@ -823,6 +891,7 @@
   });
 
   $('#btn-office-load')?.addEventListener('click', loadOfficeWarehouse);
+  $('#btn-upgrade-breaks-load')?.addEventListener('click', loadUpgradeBreaks);
   $('#btn-recover-load')?.addEventListener('click', loadRecoverCandidates);
 
   $('#recover-form')?.addEventListener('submit', async (e) => {

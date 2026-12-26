@@ -30,6 +30,7 @@
       <div class="m-stat"><span>ของรอรับเข้าคลัง</span><strong id="kpi-inbox">0</strong><small>ชิ้น</small></div>
       <div class="m-stat"><span>สมาชิกที่มีกระเป๋า</span><strong id="kpi-wallets">0</strong><small>บัญชี</small></div>
       <div class="m-stat"><span>กู้คืนรออนุมัติ</span><strong id="kpi-recoveries" class="m-accent-gold">0</strong><small>คำขอ</small></div>
+      <div class="m-stat"><span>ของตีแตกพร้อมกู้</span><strong id="kpi-upgrade-breaks" class="m-accent-blue">0</strong><small>รายการ</small></div>
     </div>
 
     <nav class="m-tabs" id="admin-tabs">
@@ -454,8 +455,54 @@
       </div>
     </section>
 
-    <!-- Tab: Item Recovery (1-Click Approve) -->
+    <!-- Tab: Item Recovery (Upgrade-Break Auto-Recovery + 1-Click Approve) -->
     <section id="atab-recovery" class="m-tab-panel" hidden>
+      <div class="m-card m-mb">
+        <div class="m-head-row m-mb-sm">
+          <h3 class="m-mt-0 m-mb-0">ตั้งค่าระบบกู้ของตีแตกอัตโนมัติ (NageBoard Auto-Sync)</h3>
+          <button type="button" id="btn-sync-upgrade-breaks" class="m-btn-secondary">ซิงก์รายการตีแตกตอนนี้</button>
+        </div>
+        <form id="upgrade-recovery-settings-form">
+          <label class="m-field m-check-field"><input type="checkbox" name="enabled" checked><span>เปิดใช้งานระบบกู้ของตีแตกอัตโนมัติ (ผู้เล่นกดกู้เองใน F10 SHOP / เว็บ)</span></label>
+          <div class="m-two-col">
+            <label class="m-field"><span>ระยะเวลาเก็บประวัติ (1–30 วัน)</span><input name="retentionDays" type="number" min="1" max="30" required value="7"></label>
+            <label class="m-field"><span>ระดับบวกขั้นต่ำที่กู้ได้ (+0 ถึง +10)</span><input name="minGrade" type="number" min="0" max="10" required value="1"></label>
+            <label class="m-field"><span>สกุลเงินค่ากู้คืน</span>
+              <select name="currencyType">
+                <option value="points">พอยต์เติมเงิน (Pt)</option>
+                <option value="online">แต้มออนไลน์ (OP)</option>
+                <option value="event">แต้มกิจกรรม (EP)</option>
+              </select>
+            </label>
+            <label class="m-field"><span>เหตุผลการบันทึก</span><input name="reason" required minlength="5" maxlength="250" value="ปรับตั้งค่าระบบกู้ของตีแตก"></label>
+          </div>
+          <div class="m-two-col">
+            <label class="m-field"><span>ค่ากู้ +0</span><input name="feeGrade0" type="number" min="0" max="1000000" required value="50"></label>
+            <label class="m-field"><span>ค่ากู้ +1</span><input name="feeGrade1" type="number" min="0" max="1000000" required value="50"></label>
+            <label class="m-field"><span>ค่ากู้ +2</span><input name="feeGrade2" type="number" min="0" max="1000000" required value="100"></label>
+            <label class="m-field"><span>ค่ากู้ +3</span><input name="feeGrade3" type="number" min="0" max="1000000" required value="150"></label>
+            <label class="m-field"><span>ค่ากู้ +4</span><input name="feeGrade4" type="number" min="0" max="1000000" required value="200"></label>
+            <label class="m-field"><span>ค่ากู้ +5</span><input name="feeGrade5" type="number" min="0" max="1000000" required value="500"></label>
+            <label class="m-field"><span>ค่ากู้ +6</span><input name="feeGrade6" type="number" min="0" max="1000000" required value="1000"></label>
+            <label class="m-field"><span>ค่ากู้ +7</span><input name="feeGrade7" type="number" min="0" max="1000000" required value="2000"></label>
+            <label class="m-field"><span>ค่ากู้ +8</span><input name="feeGrade8" type="number" min="0" max="1000000" required value="3500"></label>
+            <label class="m-field"><span>ค่ากู้ +9</span><input name="feeGrade9" type="number" min="0" max="1000000" required value="5000"></label>
+            <label class="m-field"><span>ค่ากู้ +10</span><input name="feeGrade10" type="number" min="0" max="1000000" required value="8000"></label>
+          </div>
+          <button type="submit" class="m-btn-primary">บันทึกตั้งค่ากู้ของตีแตก</button>
+        </form>
+      </div>
+
+      <div class="m-card m-mb">
+        <h3>ประวัติไอเทมตีแตกอัตโนมัติ (NageBoard Log)</h3>
+        <div class="m-table-wrap">
+          <table class="m-table" id="admin-upgrade-breaks-table">
+            <thead><tr><th>#</th><th>เวลาตีแตก</th><th>บัญชี / ตัวละคร</th><th>ไอเทม (+ระดับ)</th><th>ค่ากู้</th><th>สถานะ</th><th>จัดการ GM</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+
       <div class="m-card">
         <h3>คำขอกู้คืนไอเทม (1-Click Approve เข้ากล่องของขวัญ)</h3>
         <div class="m-table-wrap">

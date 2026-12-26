@@ -44,6 +44,7 @@ private:
     void ShowRedeemOverlay(bool show);
     void ShowGiftOverlay(bool show, int mallId = 0, const std::wstring& title = L"", int price = 0, const std::string& currencyType = "points");
     void ShowRecoverOverlay(bool show, int charPropId = 0, const std::string& backupId = "", int itemId = 0, int itemCount = 1, const std::wstring& itemName = L"");
+    void ShowBreakConfirmOverlay(bool show, long long breakId = 0, int charPropId = 0, int itemId = 0, const std::wstring& itemName = L"", int upgradeGrade = 0, int feeAmount = 0, const std::string& feeCurrency = "points");
     void LayoutControls();
     void PaintShop(HDC hdc, const RECT& rc);
     void PaintShopBtn(HDC hdc, const RECT& rc);
@@ -63,6 +64,8 @@ private:
     void StartFetchMissions();
     void StartFetchOffice(int charPropId);
     void StartFetchRecover(int charPropId);
+    void StartFetchUpgradeBreaks();
+    void StartRecoverUpgradeBreak(long long breakId, int charPropId);
     void StartLogin(const std::wstring& loginId, const std::wstring& password);
     void StartBuy(int mallId, int quantity, const std::wstring& giftCharName = L"");
     void StartCraft(int recipeId, int charPropId, bool useWarehouse);
@@ -113,6 +116,14 @@ private:
     bool redeemOverlayOpen_ = false;
     bool giftOverlayOpen_ = false;
     bool recoverOverlayOpen_ = false;
+    bool breakConfirmOpen_ = false;
+    long long breakConfirmId_ = 0;
+    int breakConfirmCharId_ = 0;
+    int breakConfirmItemId_ = 0;
+    std::wstring breakConfirmItemName_;
+    int breakConfirmGrade_ = 0;
+    int breakConfirmFee_ = 0;
+    std::string breakConfirmCurrency_ = "points";
     int giftMallId_ = 0;
     std::wstring giftItemTitle_;
     int giftItemPrice_ = 0;

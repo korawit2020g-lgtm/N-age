@@ -63,6 +63,50 @@ public sealed record MissionUpsert(
     string Reason);
 public sealed record RecoverySubmitRequest(int CharPropId, string? BackupId, int ItemId, int ItemCount, string Reason);
 public sealed record RecoveryReviewRequest(bool Approve, string Reason);
+public sealed record UpgradeRecoverySettingsUpdate(
+    bool Enabled,
+    int RetentionDays,
+    int MinGrade,
+    string CurrencyType,
+    int FeeGrade0,
+    int FeeGrade1,
+    int FeeGrade2,
+    int FeeGrade3,
+    int FeeGrade4,
+    int FeeGrade5,
+    int FeeGrade6,
+    int FeeGrade7,
+    int FeeGrade8,
+    int FeeGrade9,
+    int FeeGrade10,
+    string Reason);
+public sealed record UpgradeBreakRecoverRequest(int? CharPropId = null);
+public sealed record AdminReasonRequest(string Reason);
+public sealed record UpgradeBreakSyncResult(int SyncedTables, int InsertedCount, int ExpiredCount);
+sealed record UpgradeRecoveryConfig(bool Enabled, int RetentionDays, int MinGrade, string CurrencyType, int[] Fees, DateTime? UpdatedUtc)
+{
+    public int FeeForGrade(int grade) => Fees[Math.Clamp(grade, 0, 10)];
+    public object ToDto() => new
+    {
+        enabled = Enabled,
+        retentionDays = RetentionDays,
+        minGrade = MinGrade,
+        currencyType = CurrencyType,
+        feeGrade0 = Fees[0],
+        feeGrade1 = Fees[1],
+        feeGrade2 = Fees[2],
+        feeGrade3 = Fees[3],
+        feeGrade4 = Fees[4],
+        feeGrade5 = Fees[5],
+        feeGrade6 = Fees[6],
+        feeGrade7 = Fees[7],
+        feeGrade8 = Fees[8],
+        feeGrade9 = Fees[9],
+        feeGrade10 = Fees[10],
+        fees = Fees,
+        updatedUtc = UpdatedUtc
+    };
+}
 public sealed record ShopSettingsUpdate(
     string PromptPayNumber,
     string PromptPayName,
@@ -1623,8 +1667,34 @@ public sealed partial class Db
         foreach (var ms in missions) { ms["items"] = TryParseBundle(ms["ItemsJson"]?.ToString()); ms.Remove("ItemsJson"); }
         var vipPackages = await Query($"SELECT PackageId,Title,Description,DurationDays,PricePoints,MallDiscountPct,OnlineMultiplier,CheckinBonusOp,CheckinBonusEp,Enabled,SortOrder FROM {W}VipPackages ORDER BY SortOrder,PackageId");
         var recoveryRequests = await Query($"SELECT TOP 100 RequestId,MemberPropId,LoginId,CharPropId,CharName,BackupId,ItemId,ItemCount,ItemName,Reason,Status,AdminNote,ReviewedBy,ReviewedUtc,InboxId,CreatedUtc FROM {W}RecoveryRequests ORDER BY CASE WHEN Status='pending' THEN 0 ELSE 1 END, RequestId DESC");
-        var stats = (await Query($"SELECT (SELECT COUNT(*) FROM {W}TopupOrders WHERE Status='pending') AS pendingOrders, ISNULL((SELECT SUM(AmountBaht) FROM {W}TopupOrders WHERE Status='approved'),0) AS approvedBaht, (SELECT COUNT(*) FROM {W}PlayerInbox WHERE Status='pending') AS pendingInbox, (SELECT COUNT(*) FROM {W}PlayerWallets) AS walletsCount, (SELECT COUNT(*) FROM {W}RecoveryRequests WHERE Status='pending') AS pendingRecoveries"))[0];
-        return new { settings, stats, topups, mall, tiers, wallets, tmwSessions, redeemCodes, levelRewards, bosses, craftRecipes, craftLogs, missions, vipPackages, recoveryRequests };
+        object upgradeRecoverySettings;
+        List<Dictionary<string, object?>> upgradeBreakLogs;
+        int availableUpgradeBreaks = 0;
+        try
+        {
+            using var uconn = await Open();
+            var ucfg = await GetUpgradeRecoverySettingsInternal(uconn, null);
+            upgradeRecoverySettings = ucfg.ToDto();
+            using var uq = Cmd(uconn, $"SELECT TOP 100 BreakId,EventKey,SourceTable,MemberPropId,LoginId,CharPropId,CharName,ItemId,ItemName,UpgradeGrade,ProdId,MapId,BrokenUtc,ExpiresUtc,Status,FeeCurrency,FeeAmount,DeliveryMode,TargetCharId,TargetCharName,MailIdx,InboxId,RecoveredBy,RecoveredUtc,Note FROM {W}UpgradeBreakLogs ORDER BY CASE WHEN Status='available' THEN 0 ELSE 1 END, BreakId DESC");
+            upgradeBreakLogs = await Rows(uq);
+            foreach (var br in upgradeBreakLogs)
+            {
+                if (string.Equals(br["Status"]?.ToString(), "available", StringComparison.OrdinalIgnoreCase))
+                {
+                    int g = Convert.ToInt32(br["UpgradeGrade"] ?? 0);
+                    br["CurrentFeeAmount"] = ucfg.FeeForGrade(g);
+                    br["CurrentFeeCurrency"] = ucfg.CurrencyType;
+                    availableUpgradeBreaks++;
+                }
+            }
+        }
+        catch
+        {
+            upgradeRecoverySettings = new UpgradeRecoveryConfig(true, 7, 1, "points", new[] { 50, 50, 100, 150, 200, 500, 1000, 2000, 3500, 5000, 8000 }, null).ToDto();
+            upgradeBreakLogs = new List<Dictionary<string, object?>>();
+        }
+        var stats = (await Query($"SELECT (SELECT COUNT(*) FROM {W}TopupOrders WHERE Status='pending') AS pendingOrders, ISNULL((SELECT SUM(AmountBaht) FROM {W}TopupOrders WHERE Status='approved'),0) AS approvedBaht, (SELECT COUNT(*) FROM {W}PlayerInbox WHERE Status='pending') AS pendingInbox, (SELECT COUNT(*) FROM {W}PlayerWallets) AS walletsCount, (SELECT COUNT(*) FROM {W}RecoveryRequests WHERE Status='pending') AS pendingRecoveries, (SELECT COUNT(*) FROM {W}UpgradeBreakLogs WHERE Status='available' AND ExpiresUtc>GETUTCDATE()) AS availableUpgradeBreaks"))[0];
+        return new { settings, stats, topups, mall, tiers, wallets, tmwSessions, redeemCodes, levelRewards, bosses, craftRecipes, craftLogs, missions, vipPackages, recoveryRequests, upgradeRecoverySettings, upgradeBreakLogs };
     }
 
     public async Task<int> SaveMallItem(MallItemUpsert r, Actor actor)
@@ -3601,6 +3671,683 @@ public sealed partial class Db
                     ? $"อนุมัติคำขอ #{requestId} และส่ง \"{itemName} x{itemCount}\" เข้ากล่องของขวัญผู้เล่นแล้ว"
                     : $"ปฏิเสธคำขอ #{requestId} แล้ว"
             };
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    // =========================================================================
+    // v3.1.0 Upgrade-Break Auto-Recovery System (NageBoard itemtradeYYMMDD)
+    // =========================================================================
+
+    static readonly SemaphoreSlim UpgradeSyncGate = new(1, 1);
+    static readonly Regex UpgradeGradeSuffixRx = new(@"\+(\d{1,2})\s*$", RegexOptions.Compiled);
+    static readonly Regex SafeTradeTableRx = new(@"\Aitemtrade\d{6}\z", RegexOptions.Compiled);
+    static DateTime _lastUpgradeSyncUtc = DateTime.MinValue;
+
+    static int ParseUpgradeGrade(string? itemName)
+    {
+        if (string.IsNullOrWhiteSpace(itemName)) return 0;
+        var m = UpgradeGradeSuffixRx.Match(itemName.Trim());
+        if (!m.Success) return 0;
+        return int.TryParse(m.Groups[1].Value, out int g) ? Math.Clamp(g, 0, 10) : 0;
+    }
+
+    static string CurrencyLabelTh(string currency) => currency switch
+    {
+        "online" => "OP",
+        "event" => "EP",
+        _ => "Pt"
+    };
+
+    async Task<UpgradeRecoveryConfig> GetUpgradeRecoverySettingsInternal(SqlConnection c, SqlTransaction? tx)
+    {
+        using var q = Cmd(c,
+            $"SELECT TOP 1 Enabled,RetentionDays,MinGrade,CurrencyType," +
+            $"FeeGrade0,FeeGrade1,FeeGrade2,FeeGrade3,FeeGrade4,FeeGrade5," +
+            $"FeeGrade6,FeeGrade7,FeeGrade8,FeeGrade9,FeeGrade10,UpdatedUtc " +
+            $"FROM {W}UpgradeRecoverySettings WHERE Id=1", tx);
+        var rows = await Rows(q);
+        if (rows.Count == 0)
+        {
+            return new UpgradeRecoveryConfig(true, 7, 1, "points", new[] { 50, 50, 100, 150, 200, 500, 1000, 2000, 3500, 5000, 8000 }, null);
+        }
+        var r = rows[0];
+        var fees = new int[11];
+        for (int i = 0; i <= 10; i++)
+            fees[i] = Math.Max(0, Convert.ToInt32(r[$"FeeGrade{i}"] ?? 0));
+        string cur = (r["CurrencyType"]?.ToString() ?? "points").Trim().ToLowerInvariant();
+        if (cur is not ("points" or "online" or "event")) cur = "points";
+        return new UpgradeRecoveryConfig(
+            Convert.ToBoolean(r["Enabled"]),
+            Math.Clamp(Convert.ToInt32(r["RetentionDays"] ?? 7), 1, 30),
+            Math.Clamp(Convert.ToInt32(r["MinGrade"] ?? 1), 0, 10),
+            cur,
+            fees,
+            r["UpdatedUtc"] as DateTime?);
+    }
+
+    async Task<int> InsertSingleItemToGameAsync(SqlConnection c, SqlTransaction tx, int charPropId, string charName, string loginId, int itemId, string senderTag)
+    {
+        int servGroup = await ResolveMileageServGroup(c, tx);
+        bool idxIsIdentity = true;
+        try
+        {
+            using var idChk = Cmd(c, $"SELECT TOP 1 CONVERT(int, c.is_identity) FROM [{s.MemberDatabase}].sys.columns c WHERE c.object_id = OBJECT_ID(N'{M}Item_to_Game') AND c.name = N'idx'", tx);
+            var idObj = await idChk.ExecuteScalarAsync();
+            if (idObj != null && idObj != DBNull.Value) idxIsIdentity = Convert.ToInt32(idObj) == 1;
+        }
+        catch { idxIsIdentity = true; }
+
+        string safeCharName = charName.Length <= 16 ? charName : charName[..16];
+        string safeLogin = loginId.Length <= 16 ? loginId : loginId[..16];
+        string safeSender = senderTag.Length <= 16 ? senderTag : senderTag[..16];
+
+        if (idxIsIdentity)
+        {
+            using var ins = Cmd(c,
+                $"INSERT INTO {M}Item_to_Game(recv_charid,recv_name,recv_serv,recv_loginid,itemid,in_itemid,in_itemcnt,send_charid,send_name,send_serv,send_loginid,period) " +
+                "VALUES(@rcid,@rname,@rserv,@rlid,@iid,0,0,0,@sname,@rserv,@sname,0); SELECT CONVERT(int, SCOPE_IDENTITY());",
+                tx,
+                P("@rcid", charPropId, SqlDbType.Int),
+                P("@rname", safeCharName, SqlDbType.VarChar, 16),
+                P("@rserv", servGroup, SqlDbType.Int),
+                P("@rlid", safeLogin, SqlDbType.VarChar, 16),
+                P("@iid", itemId, SqlDbType.Int),
+                P("@sname", safeSender, SqlDbType.VarChar, 16));
+            var scObj = await ins.ExecuteScalarAsync();
+            if (scObj == null || scObj == DBNull.Value)
+            {
+                using var fb = Cmd(c, $"SELECT ISNULL(MAX(idx), 0) FROM {M}Item_to_Game WHERE recv_charid=@rcid AND recv_serv=@rserv", tx,
+                    P("@rcid", charPropId, SqlDbType.Int), P("@rserv", servGroup, SqlDbType.Int));
+                return Convert.ToInt32(await fb.ExecuteScalarAsync());
+            }
+            return Convert.ToInt32(scObj);
+        }
+        else
+        {
+            using var mxq = Cmd(c, $"SELECT ISNULL(MAX(idx), 0) + 1 FROM {M}Item_to_Game WITH(TABLOCKX,HOLDLOCK)", tx);
+            int nextIdx = Convert.ToInt32(await mxq.ExecuteScalarAsync());
+            using var ins = Cmd(c,
+                $"INSERT INTO {M}Item_to_Game(idx,recv_charid,recv_name,recv_serv,recv_loginid,itemid,in_itemid,in_itemcnt,send_charid,send_name,send_serv,send_loginid,period) " +
+                "VALUES(@idx,@rcid,@rname,@rserv,@rlid,@iid,0,0,0,@sname,@rserv,@sname,0)",
+                tx,
+                P("@idx", nextIdx, SqlDbType.Int),
+                P("@rcid", charPropId, SqlDbType.Int),
+                P("@rname", safeCharName, SqlDbType.VarChar, 16),
+                P("@rserv", servGroup, SqlDbType.Int),
+                P("@rlid", safeLogin, SqlDbType.VarChar, 16),
+                P("@iid", itemId, SqlDbType.Int),
+                P("@sname", safeSender, SqlDbType.VarChar, 16));
+            await ins.ExecuteNonQueryAsync();
+            return nextIdx;
+        }
+    }
+
+    public async Task<UpgradeBreakSyncResult> SyncUpgradeBreaksAsync(bool force = false, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(s.BoardDatabase))
+            return new UpgradeBreakSyncResult(0, 0, 0);
+
+        if (!force && (DateTime.UtcNow - _lastUpgradeSyncUtc) < TimeSpan.FromSeconds(5))
+            return new UpgradeBreakSyncResult(0, 0, 0);
+
+        if (!await UpgradeSyncGate.WaitAsync(TimeSpan.FromSeconds(10), ct))
+            return new UpgradeBreakSyncResult(0, 0, 0);
+
+        try
+        {
+            if (!force && (DateTime.UtcNow - _lastUpgradeSyncUtc) < TimeSpan.FromSeconds(5))
+                return new UpgradeBreakSyncResult(0, 0, 0);
+
+            using var c = await Open();
+            using var dbChk = Cmd(c, "SELECT DB_ID(@dbn)", null, P("@dbn", s.BoardDatabase, SqlDbType.NVarChar, 128));
+            var dbIdObj = await dbChk.ExecuteScalarAsync(ct);
+            if (dbIdObj == null || dbIdObj == DBNull.Value)
+                return new UpgradeBreakSyncResult(0, 0, 0);
+
+            var cfg = await GetUpgradeRecoverySettingsInternal(c, null);
+
+            // Mark expired entries first
+            int expiredCount;
+            using (var expCmd = Cmd(c, $"UPDATE {W}UpgradeBreakLogs SET Status='expired' WHERE Status='available' AND ExpiresUtc <= GETUTCDATE()"))
+            {
+                expiredCount = await expCmd.ExecuteNonQueryAsync(ct);
+            }
+
+            // Detect SQL Server local timezone offset (AFK-98-179 = +420 min = UTC+7)
+            DateTime localNow;
+            int offsetMin;
+            using (var tzCmd = Cmd(c, "SELECT GETDATE() AS LocalNow, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()) AS OffsetMin"))
+            {
+                var tzRows = await Rows(tzCmd);
+                localNow = tzRows.Count == 1 && tzRows[0]["LocalNow"] is DateTime dt ? dt : DateTime.UtcNow.AddHours(7);
+                offsetMin = tzRows.Count == 1 ? Convert.ToInt32(tzRows[0]["OffsetMin"] ?? 420) : 420;
+            }
+
+            var candidateTables = new List<string>(cfg.RetentionDays + 1);
+            for (int d = 0; d <= cfg.RetentionDays; d++)
+            {
+                string tbl = "itemtrade" + localNow.Date.AddDays(-d).ToString("yyMMdd", CultureInfo.InvariantCulture);
+                if (SafeTradeTableRx.IsMatch(tbl)) candidateTables.Add(tbl);
+            }
+            if (candidateTables.Count == 0)
+            {
+                _lastUpgradeSyncUtc = DateTime.UtcNow;
+                return new UpgradeBreakSyncResult(0, 0, expiredCount);
+            }
+
+            var tblParams = candidateTables.Select((t, i) => P($"@tb{i}", t, SqlDbType.NVarChar, 64)).ToArray();
+            var existingTables = new List<string>();
+            using (var tq = Cmd(c,
+                $"SELECT TABLE_NAME FROM [{s.BoardDatabase}].INFORMATION_SCHEMA.TABLES " +
+                $"WHERE TABLE_SCHEMA='dbo' AND TABLE_NAME IN ({string.Join(",", tblParams.Select(p => p.ParameterName))}) " +
+                "ORDER BY TABLE_NAME ASC", null, tblParams))
+            {
+                foreach (var r in await Rows(tq))
+                {
+                    string tn = r["TABLE_NAME"]?.ToString() ?? "";
+                    if (SafeTradeTableRx.IsMatch(tn)) existingTables.Add(tn);
+                }
+            }
+
+            int insertedCount = 0;
+            DateTime nowUtc = DateTime.UtcNow;
+
+            foreach (var tbl in existingTables)
+            {
+                ct.ThrowIfCancellationRequested();
+                // Double-check strict whitelist regex before dynamic table identifier interpolation
+                if (!SafeTradeTableRx.IsMatch(tbl)) continue;
+
+                using var rq = Cmd(c,
+                    $"SELECT t.ii, t.logTime, t.propCharID, RTRIM(t.nameChar) AS nameChar, t.itemid, t.prodid, t.map, " +
+                    $"m.propid AS MemberPropId, RTRIM(l.id_loginid) AS LoginId, RTRIM(ISNULL(i.ItemName,'')) AS ItemName " +
+                    $"FROM {B}[{tbl}] t " +
+                    $"JOIN {M}charname_1 m ON m.charpropid = t.propCharID " +
+                    $"JOIN {M}chr_log_info l ON l.propid = m.propid " +
+                    $"LEFT JOIN {G}iteminfo i ON i.ItemID = t.itemid " +
+                    $"WHERE t.logCode = 17 AND t.recvCharID = 0 AND t.itemid > 0 AND t.propCharID > 0 " +
+                    $"ORDER BY t.ii ASC");
+                var breakRows = await Rows(rq);
+
+                foreach (var br in breakRows)
+                {
+                    int ii = Convert.ToInt32(br["ii"]);
+                    string eventKey = $"{tbl}:{ii}";
+                    DateTime logLocal = br["logTime"] is DateTime ldt ? ldt : localNow;
+                    DateTime brokenUtc = DateTime.SpecifyKind(logLocal.AddMinutes(-offsetMin), DateTimeKind.Utc);
+                    DateTime expiresUtc = brokenUtc.AddDays(cfg.RetentionDays);
+                    string initialStatus = expiresUtc <= nowUtc ? "expired" : "available";
+                    int memberPropId = Convert.ToInt32(br["MemberPropId"]);
+                    string loginId = (br["LoginId"]?.ToString() ?? "").Trim();
+                    if (loginId.Length > 16) loginId = loginId[..16];
+                    int charPropId = Convert.ToInt32(br["propCharID"]);
+                    string charName = (br["nameChar"]?.ToString() ?? "").Trim();
+                    if (charName.Length > 32) charName = charName[..32];
+                    int itemId = Convert.ToInt32(br["itemid"]);
+                    string rawItemName = (br["ItemName"]?.ToString() ?? "").Trim();
+                    string itemName = string.IsNullOrWhiteSpace(rawItemName) ? $"Item #{itemId}" : rawItemName;
+                    if (itemName.Length > 80) itemName = itemName[..80];
+                    int grade = ParseUpgradeGrade(itemName);
+                    long prodId = br["prodid"] == null ? 0 : Convert.ToInt64(br["prodid"]);
+                    int mapId = br["map"] == null ? 0 : Convert.ToInt32(br["map"]);
+
+                    using var ins = Cmd(c,
+                        $"IF NOT EXISTS (SELECT 1 FROM {W}UpgradeBreakLogs WHERE EventKey=@ek) " +
+                        $"INSERT INTO {W}UpgradeBreakLogs(" +
+                        "EventKey,SourceTable,SourceRowId,MemberPropId,LoginId,CharPropId,CharName," +
+                        "ItemId,ItemName,UpgradeGrade,ProdId,MapId,BrokenUtc,ExpiresUtc,Status,CreatedUtc) " +
+                        "VALUES(@ek,@tbl,@srid,@mid,@lid,@cid,@cname,@iid,@iname,@grade,@prod,@map,@butc,@eutc,@st,GETUTCDATE())",
+                        null,
+                        P("@ek", eventKey, SqlDbType.VarChar, 64),
+                        P("@tbl", tbl, SqlDbType.VarChar, 32),
+                        P("@srid", ii, SqlDbType.Int),
+                        P("@mid", memberPropId, SqlDbType.Int),
+                        P("@lid", loginId, SqlDbType.VarChar, 16),
+                        P("@cid", charPropId, SqlDbType.Int),
+                        P("@cname", charName, SqlDbType.NVarChar, 32),
+                        P("@iid", itemId, SqlDbType.Int),
+                        P("@iname", itemName, SqlDbType.NVarChar, 80),
+                        P("@grade", (byte)grade, SqlDbType.TinyInt),
+                        P("@prod", prodId, SqlDbType.BigInt),
+                        P("@map", mapId, SqlDbType.Int),
+                        P("@butc", brokenUtc, SqlDbType.DateTime),
+                        P("@eutc", expiresUtc, SqlDbType.DateTime),
+                        P("@st", initialStatus, SqlDbType.VarChar, 20));
+                    int aff = await ins.ExecuteNonQueryAsync(ct);
+                    if (aff > 0) insertedCount++;
+                }
+            }
+
+            _lastUpgradeSyncUtc = DateTime.UtcNow;
+            return new UpgradeBreakSyncResult(existingTables.Count, insertedCount, expiredCount);
+        }
+        finally
+        {
+            UpgradeSyncGate.Release();
+        }
+    }
+
+    public async Task<object> GetMemberUpgradeBreaks(int memberPropId)
+    {
+        try { await SyncUpgradeBreaksAsync(force: false); } catch { }
+
+        using var c = await Open();
+        var cfg = await GetUpgradeRecoverySettingsInternal(c, null);
+
+        using var wq = Cmd(c, $"SELECT PointsBalance,OnlinePoints,EventPoints FROM {W}PlayerWallets WHERE MemberPropId=@mid", null, P("@mid", memberPropId, SqlDbType.Int));
+        var wRows = await Rows(wq);
+        int pt = wRows.Count == 1 ? Convert.ToInt32(wRows[0]["PointsBalance"] ?? 0) : 0;
+        int op = wRows.Count == 1 ? Convert.ToInt32(wRows[0]["OnlinePoints"] ?? 0) : 0;
+        int ep = wRows.Count == 1 ? Convert.ToInt32(wRows[0]["EventPoints"] ?? 0) : 0;
+
+        using var bq = Cmd(c,
+            $"SELECT TOP 50 BreakId,CharPropId,CharName,ItemId,ItemName,UpgradeGrade,ProdId,MapId," +
+            $"BrokenUtc,ExpiresUtc,Status,FeeCurrency,FeeAmount,DeliveryMode,TargetCharName,MailIdx,InboxId,RecoveredUtc " +
+            $"FROM {W}UpgradeBreakLogs WHERE MemberPropId=@mid " +
+            $"ORDER BY CASE WHEN Status='available' THEN 0 ELSE 1 END, BreakId DESC",
+            null, P("@mid", memberPropId, SqlDbType.Int));
+        var rows = await Rows(bq);
+        var nowUtc = DateTime.UtcNow;
+
+        var breaks = rows.Select(r =>
+        {
+            int grade = Convert.ToInt32(r["UpgradeGrade"] ?? 0);
+            string status = (r["Status"]?.ToString() ?? "expired").Trim().ToLowerInvariant();
+            DateTime brokenUtc = r["BrokenUtc"] is DateTime bd ? DateTime.SpecifyKind(bd, DateTimeKind.Utc) : nowUtc;
+            DateTime expiresUtc = r["ExpiresUtc"] is DateTime ed ? DateTime.SpecifyKind(ed, DateTimeKind.Utc) : nowUtc;
+            if (status == "available" && expiresUtc <= nowUtc) status = "expired";
+            int remainingMinutes = status == "available" ? Math.Max(0, (int)(expiresUtc - nowUtc).TotalMinutes) : 0;
+            int feeAmount = status == "recovered" && r["FeeAmount"] != null ? Convert.ToInt32(r["FeeAmount"]) : cfg.FeeForGrade(grade);
+            string feeCurrency = status == "recovered" && r["FeeCurrency"] != null ? r["FeeCurrency"]!.ToString()! : cfg.CurrencyType;
+            bool canRecover = cfg.Enabled && status == "available" && grade >= cfg.MinGrade && expiresUtc > nowUtc;
+            return new
+            {
+                breakId = r["BreakId"],
+                charPropId = Convert.ToInt32(r["CharPropId"] ?? 0),
+                charName = r["CharName"]?.ToString() ?? "",
+                itemId = Convert.ToInt32(r["ItemId"] ?? 0),
+                itemName = r["ItemName"]?.ToString() ?? "",
+                upgradeGrade = grade,
+                brokenUtc = brokenUtc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                expiresUtc = expiresUtc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                remainingMinutes,
+                remainingHours = (remainingMinutes + 59) / 60,
+                status,
+                feeAmount,
+                feeCurrency,
+                canRecover,
+                deliveryMode = r["DeliveryMode"]?.ToString() ?? "",
+                targetCharName = r["TargetCharName"]?.ToString() ?? "",
+                mailIdx = r["MailIdx"],
+                inboxId = r["InboxId"]
+            };
+        }).ToList();
+
+        return new
+        {
+            enabled = cfg.Enabled,
+            retentionDays = cfg.RetentionDays,
+            minGrade = cfg.MinGrade,
+            currencyType = cfg.CurrencyType,
+            fees = cfg.Fees,
+            wallet = new { pointsBalance = pt, onlinePoints = op, eventPoints = ep },
+            breaks
+        };
+    }
+
+    public async Task<object> RecoverUpgradeBreak(int memberPropId, string loginId, long breakId, int? targetCharPropId, string clientIp)
+    {
+        using var c = await Open();
+        using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            var cfg = await GetUpgradeRecoverySettingsInternal(c, tx);
+            if (!cfg.Enabled)
+                throw new ApiError(409, "ระบบกู้คืนของตีแตกปิดใช้งานชั่วคราว");
+
+            using var bq = Cmd(c,
+                $"SELECT BreakId,MemberPropId,LoginId,CharPropId,CharName,ItemId,ItemName,UpgradeGrade,BrokenUtc,ExpiresUtc,Status " +
+                $"FROM {W}UpgradeBreakLogs WITH(UPDLOCK,HOLDLOCK) WHERE BreakId=@id",
+                tx, P("@id", breakId, SqlDbType.BigInt));
+            var rows = await Rows(bq);
+            if (rows.Count != 1) throw new ApiError(404, "ไม่พบรายการไอเทมตีแตกนี้");
+            var row = rows[0];
+            if (Convert.ToInt32(row["MemberPropId"]) != memberPropId)
+                throw new ApiError(403, "รายการไอเทมนี้ไม่ได้อยู่ในบัญชีของคุณ");
+
+            string status = (row["Status"]?.ToString() ?? "").Trim().ToLowerInvariant();
+            if (status == "recovered") throw new ApiError(409, "ไอเทมนี้ถูกกู้คืนไปแล้ว");
+            if (status != "available") throw new ApiError(409, "รายการนี้หมดอายุหรือถูกยกเลิกแล้ว");
+
+            DateTime expiresUtc = row["ExpiresUtc"] is DateTime ed ? DateTime.SpecifyKind(ed, DateTimeKind.Utc) : DateTime.MinValue;
+            if (expiresUtc <= DateTime.UtcNow)
+            {
+                using var markExp = Cmd(c, $"UPDATE {W}UpgradeBreakLogs SET Status='expired' WHERE BreakId=@id AND Status='available'", tx, P("@id", breakId, SqlDbType.BigInt));
+                await markExp.ExecuteNonQueryAsync();
+                tx.Commit();
+                throw new ApiError(409, "รายการนี้หมดเวลากู้คืนแล้ว");
+            }
+
+            int grade = Convert.ToInt32(row["UpgradeGrade"] ?? 0);
+            if (grade < cfg.MinGrade)
+                throw new ApiError(400, $"ระบบเปิดให้กู้คืนเฉพาะไอเทมระดับ +{cfg.MinGrade} ขึ้นไปเท่านั้น");
+
+            int itemId = Convert.ToInt32(row["ItemId"]);
+            string itemName = (row["ItemName"]?.ToString() ?? $"Item #{itemId}").Trim();
+            int origCharId = Convert.ToInt32(row["CharPropId"]);
+
+            // Validate item still exists in NAGE.dbo.iteminfo
+            await ItemDefinition(itemId, c, tx);
+
+            // Resolve delivery character (preferred target -> original char -> first active char of account)
+            int deliverCharId = 0;
+            string deliverCharName = "";
+            if (targetCharPropId is > 0)
+            {
+                using var tcq = Cmd(c,
+                    $"SELECT TOP 1 c.charPropID, RTRIM(c.charName) AS charName, c.used FROM {M}charname_1 m JOIN {G}CharInfo c ON c.charPropID=m.charpropid WHERE m.propid=@mid AND c.charPropID=@cid",
+                    tx, P("@mid", memberPropId, SqlDbType.Int), P("@cid", targetCharPropId.Value, SqlDbType.Int));
+                var tRows = await Rows(tcq);
+                if (tRows.Count != 1) throw new ApiError(403, "ตัวละครที่เลือกไม่ได้อยู่ในบัญชีของคุณ");
+                if (Convert.ToInt32(tRows[0]["used"]) != 1) throw new ApiError(409, "ตัวละครที่เลือกไม่ได้อยู่ในสถานะใช้งาน");
+                deliverCharId = Convert.ToInt32(tRows[0]["charPropID"]);
+                deliverCharName = (tRows[0]["charName"]?.ToString() ?? "").Trim();
+            }
+            else
+            {
+                using var ocq = Cmd(c,
+                    $"SELECT TOP 1 c.charPropID, RTRIM(c.charName) AS charName FROM {M}charname_1 m JOIN {G}CharInfo c ON c.charPropID=m.charpropid WHERE m.propid=@mid AND c.used=1 ORDER BY CASE WHEN c.charPropID=@orig THEN 0 ELSE 1 END, c.Lv DESC",
+                    tx, P("@mid", memberPropId, SqlDbType.Int), P("@orig", origCharId, SqlDbType.Int));
+                var oRows = await Rows(ocq);
+                if (oRows.Count != 1) throw new ApiError(409, "ไม่พบตัวละครที่ใช้งานได้สำหรับรับไอเทมในบัญชีนี้");
+                deliverCharId = Convert.ToInt32(oRows[0]["charPropID"]);
+                deliverCharName = (oRows[0]["charName"]?.ToString() ?? "").Trim();
+            }
+
+            await EnsureWallet(c, tx, memberPropId, loginId);
+            int fee = cfg.FeeForGrade(grade);
+            string currency = cfg.CurrencyType;
+            string refId = $"UBRK-{breakId}";
+            string ledgerNote = $"กู้คืนของตีแตก: {itemName} (+{grade})";
+
+            int balanceAfter;
+            int onlineBalanceAfter;
+            int eventBalanceAfter;
+            if (fee > 0)
+            {
+                if (currency == "online")
+                {
+                    onlineBalanceAfter = await CreditOnlinePointsInternal(c, tx, memberPropId, loginId, -fee, "upgrade_recover_op", refId, ledgerNote);
+                    balanceAfter = await ScalarIntAsync(c, tx, $"SELECT PointsBalance FROM {W}PlayerWallets WHERE MemberPropId=@id", P("@id", memberPropId, SqlDbType.Int));
+                    eventBalanceAfter = await ScalarIntAsync(c, tx, $"SELECT EventPoints FROM {W}PlayerWallets WHERE MemberPropId=@id", P("@id", memberPropId, SqlDbType.Int));
+                }
+                else if (currency == "event")
+                {
+                    eventBalanceAfter = await CreditEventPointsInternal(c, tx, memberPropId, loginId, -fee, "upgrade_recover_ep", refId, ledgerNote);
+                    balanceAfter = await ScalarIntAsync(c, tx, $"SELECT PointsBalance FROM {W}PlayerWallets WHERE MemberPropId=@id", P("@id", memberPropId, SqlDbType.Int));
+                    onlineBalanceAfter = await ScalarIntAsync(c, tx, $"SELECT OnlinePoints FROM {W}PlayerWallets WHERE MemberPropId=@id", P("@id", memberPropId, SqlDbType.Int));
+                }
+                else
+                {
+                    balanceAfter = await CreditWalletInternal(c, tx, memberPropId, loginId, -fee, 0, "upgrade_recover", refId, ledgerNote);
+                    onlineBalanceAfter = await ScalarIntAsync(c, tx, $"SELECT OnlinePoints FROM {W}PlayerWallets WHERE MemberPropId=@id", P("@id", memberPropId, SqlDbType.Int));
+                    eventBalanceAfter = await ScalarIntAsync(c, tx, $"SELECT EventPoints FROM {W}PlayerWallets WHERE MemberPropId=@id", P("@id", memberPropId, SqlDbType.Int));
+                }
+            }
+            else
+            {
+                balanceAfter = await ScalarIntAsync(c, tx, $"SELECT PointsBalance FROM {W}PlayerWallets WHERE MemberPropId=@id", P("@id", memberPropId, SqlDbType.Int));
+                onlineBalanceAfter = await ScalarIntAsync(c, tx, $"SELECT OnlinePoints FROM {W}PlayerWallets WHERE MemberPropId=@id", P("@id", memberPropId, SqlDbType.Int));
+                eventBalanceAfter = await ScalarIntAsync(c, tx, $"SELECT EventPoints FROM {W}PlayerWallets WHERE MemberPropId=@id", P("@id", memberPropId, SqlDbType.Int));
+            }
+
+            string deliveryMode;
+            int? mailIdx = null;
+            long? inboxId = null;
+            if (s.GameRunning() && await HasItemToGameTable(c, tx))
+            {
+                mailIdx = await InsertSingleItemToGameAsync(c, tx, deliverCharId, deliverCharName, loginId, itemId, "RECOVER");
+                deliveryMode = "online_mail";
+            }
+            else
+            {
+                var bundle = new List<BundleItem> { new(itemId, 1, itemName) };
+                string inbTitle = $"[กู้ของตีแตก] {itemName}";
+                if (inbTitle.Length > 120) inbTitle = inbTitle[..120];
+                using var inb = Cmd(c,
+                    $"INSERT {W}PlayerInbox(MemberPropId,LoginId,SourceKind,SourceRef,Title,ItemsJson,Status,CreatedUtc) VALUES(@mid,@lid,'upgrade_recover',@ref,@title,@json,'pending',GETUTCDATE()); SELECT CONVERT(bigint,SCOPE_IDENTITY());",
+                    tx,
+                    P("@mid", memberPropId, SqlDbType.Int),
+                    P("@lid", loginId, SqlDbType.VarChar, 16),
+                    P("@ref", refId, SqlDbType.VarChar, 64),
+                    P("@title", inbTitle, SqlDbType.NVarChar, 120),
+                    P("@json", JsonSerializer.Serialize(bundle), SqlDbType.NVarChar, -1));
+                inboxId = Convert.ToInt64(await inb.ExecuteScalarAsync());
+                deliveryMode = "inbox";
+            }
+
+            string recoveredBy = ("p:" + loginId);
+            if (recoveredBy.Length > 32) recoveredBy = recoveredBy[..32];
+
+            using (var upd = Cmd(c,
+                $"UPDATE {W}UpgradeBreakLogs SET Status='recovered',FeeCurrency=@cur,FeeAmount=@fee,DeliveryMode=@dmode,TargetCharId=@cid,TargetCharName=@cname,MailIdx=@midx,InboxId=@inb,RecoveredBy=@by,RecoveredUtc=GETUTCDATE() " +
+                $"WHERE BreakId=@id AND Status='available'",
+                tx,
+                P("@cur", currency, SqlDbType.VarChar, 16),
+                P("@fee", fee, SqlDbType.Int),
+                P("@dmode", deliveryMode, SqlDbType.VarChar, 24),
+                P("@cid", deliverCharId, SqlDbType.Int),
+                P("@cname", deliverCharName, SqlDbType.NVarChar, 32),
+                P("@midx", mailIdx, SqlDbType.Int),
+                P("@inb", inboxId, SqlDbType.BigInt),
+                P("@by", recoveredBy, SqlDbType.VarChar, 32),
+                P("@id", breakId, SqlDbType.BigInt)))
+            {
+                if (await upd.ExecuteNonQueryAsync() != 1)
+                    throw new ApiError(409, "รายการนี้ถูกกู้คืนไปแล้ว");
+            }
+
+            await Audit(c, tx, new Actor(0, recoveredBy, "player", clientIp), "upgrade_recovery.recover", breakId.ToString(),
+                $"กู้ของตีแตก {itemName} (ใช้ {fee} {CurrencyLabelTh(currency)})", row,
+                new { itemId, grade, fee, currency, deliveryMode, deliverCharId, deliverCharName, mailIdx, inboxId });
+
+            tx.Commit();
+            string destMsg = deliveryMode == "online_mail"
+                ? $"ส่งเข้าเมลตัวละคร {deliverCharName} แล้ว (รับในเกมได้ทันที!)"
+                : "ส่งเข้ากล่องของขวัญ (MAIL) แล้ว";
+            return new
+            {
+                breakId,
+                itemId,
+                itemName,
+                upgradeGrade = grade,
+                feeAmount = fee,
+                feeCurrency = currency,
+                deliveryMode,
+                mailIdx,
+                inboxId,
+                targetCharName = deliverCharName,
+                balanceAfter,
+                onlineBalanceAfter,
+                eventPointsBalanceAfter = eventBalanceAfter,
+                message = $"กู้คืน \"{itemName}\" สำเร็จ (ใช้ {fee:N0} {CurrencyLabelTh(currency)}) — {destMsg}"
+            };
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task<object> SaveUpgradeRecoverySettings(UpgradeRecoverySettingsUpdate r, Actor actor)
+    {
+        if (!string.Equals(actor.Role, "owner", StringComparison.Ordinal))
+            throw new ApiError(403, "เฉพาะ owner เท่านั้นที่สามารถแก้ไขตั้งค่ากู้ของตีแตกได้");
+        Reason(r.Reason);
+        if (r.RetentionDays is < 1 or > 30) throw new ApiError(400, "จำนวนวันเก็บประวัติต้องอยู่ระหว่าง 1–30 วัน");
+        if (r.MinGrade is < 0 or > 10) throw new ApiError(400, "ระดับบวกขั้นต่ำต้องอยู่ระหว่าง 0–10");
+        string currency = (r.CurrencyType ?? "points").Trim().ToLowerInvariant();
+        if (currency is not ("points" or "online" or "event"))
+            throw new ApiError(400, "สกุลเงินต้องเป็น points, online หรือ event");
+        int[] fees = new[]
+        {
+            r.FeeGrade0, r.FeeGrade1, r.FeeGrade2, r.FeeGrade3, r.FeeGrade4, r.FeeGrade5,
+            r.FeeGrade6, r.FeeGrade7, r.FeeGrade8, r.FeeGrade9, r.FeeGrade10
+        };
+        for (int i = 0; i <= 10; i++)
+        {
+            if (fees[i] is < 0 or > 1000000)
+                throw new ApiError(400, $"ค่ากู้คืนสำหรับ +{i} ต้องอยู่ระหว่าง 0–1,000,000");
+        }
+
+        using var c = await Open();
+        using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            var before = await GetUpgradeRecoverySettingsInternal(c, tx);
+            using var upd = Cmd(c,
+                $"IF EXISTS(SELECT 1 FROM {W}UpgradeRecoverySettings WHERE Id=1) " +
+                $"UPDATE {W}UpgradeRecoverySettings SET Enabled=@en,RetentionDays=@days,MinGrade=@mg,CurrencyType=@cur," +
+                $"FeeGrade0=@f0,FeeGrade1=@f1,FeeGrade2=@f2,FeeGrade3=@f3,FeeGrade4=@f4,FeeGrade5=@f5," +
+                $"FeeGrade6=@f6,FeeGrade7=@f7,FeeGrade8=@f8,FeeGrade9=@f9,FeeGrade10=@f10,UpdatedUtc=GETUTCDATE() WHERE Id=1 " +
+                $"ELSE INSERT {W}UpgradeRecoverySettings(Id,Enabled,RetentionDays,MinGrade,CurrencyType," +
+                $"FeeGrade0,FeeGrade1,FeeGrade2,FeeGrade3,FeeGrade4,FeeGrade5,FeeGrade6,FeeGrade7,FeeGrade8,FeeGrade9,FeeGrade10,UpdatedUtc) " +
+                $"VALUES(1,@en,@days,@mg,@cur,@f0,@f1,@f2,@f3,@f4,@f5,@f6,@f7,@f8,@f9,@f10,GETUTCDATE())",
+                tx,
+                P("@en", r.Enabled, SqlDbType.Bit),
+                P("@days", r.RetentionDays, SqlDbType.Int),
+                P("@mg", (byte)r.MinGrade, SqlDbType.TinyInt),
+                P("@cur", currency, SqlDbType.VarChar, 16),
+                P("@f0", fees[0], SqlDbType.Int), P("@f1", fees[1], SqlDbType.Int), P("@f2", fees[2], SqlDbType.Int),
+                P("@f3", fees[3], SqlDbType.Int), P("@f4", fees[4], SqlDbType.Int), P("@f5", fees[5], SqlDbType.Int),
+                P("@f6", fees[6], SqlDbType.Int), P("@f7", fees[7], SqlDbType.Int), P("@f8", fees[8], SqlDbType.Int),
+                P("@f9", fees[9], SqlDbType.Int), P("@f10", fees[10], SqlDbType.Int));
+            await upd.ExecuteNonQueryAsync();
+            await Audit(c, tx, actor, "upgrade_recovery.settings", "1", r.Reason.Trim(), before.ToDto(), r);
+            tx.Commit();
+            return new { message = "บันทึกตั้งค่าระบบกู้ของตีแตกเรียบร้อยแล้ว" };
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task<object> AdminGrantUpgradeBreak(long breakId, string reason, Actor actor)
+    {
+        if (!string.Equals(actor.Role, "owner", StringComparison.Ordinal))
+            throw new ApiError(403, "เฉพาะ owner เท่านั้นที่สามารถกู้ของให้ผู้เล่นฟรีได้");
+        Reason(reason);
+
+        using var c = await Open();
+        using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            using var bq = Cmd(c,
+                $"SELECT BreakId,MemberPropId,LoginId,CharPropId,CharName,ItemId,ItemName,UpgradeGrade,Status " +
+                $"FROM {W}UpgradeBreakLogs WITH(UPDLOCK,HOLDLOCK) WHERE BreakId=@id",
+                tx, P("@id", breakId, SqlDbType.BigInt));
+            var rows = await Rows(bq);
+            if (rows.Count != 1) throw new ApiError(404, "ไม่พบรายการไอเทมตีแตกนี้");
+            var row = rows[0];
+            if ((string)row["Status"]! == "recovered")
+                throw new ApiError(409, "รายการนี้ถูกกู้คืนไปแล้ว");
+
+            int memberPropId = Convert.ToInt32(row["MemberPropId"]);
+            string loginId = (row["LoginId"]?.ToString() ?? "").Trim();
+            int origCharId = Convert.ToInt32(row["CharPropId"]);
+            int itemId = Convert.ToInt32(row["ItemId"]);
+            string itemName = (row["ItemName"]?.ToString() ?? $"Item #{itemId}").Trim();
+            await ItemDefinition(itemId, c, tx);
+
+            using var ocq = Cmd(c,
+                $"SELECT TOP 1 c.charPropID, RTRIM(c.charName) AS charName FROM {M}charname_1 m JOIN {G}CharInfo c ON c.charPropID=m.charpropid WHERE m.propid=@mid AND c.used=1 ORDER BY CASE WHEN c.charPropID=@orig THEN 0 ELSE 1 END, c.Lv DESC",
+                tx, P("@mid", memberPropId, SqlDbType.Int), P("@orig", origCharId, SqlDbType.Int));
+            var oRows = await Rows(ocq);
+            if (oRows.Count != 1) throw new ApiError(409, "ไม่พบตัวละครที่ใช้งานได้ในบัญชีนี้");
+            int deliverCharId = Convert.ToInt32(oRows[0]["charPropID"]);
+            string deliverCharName = (oRows[0]["charName"]?.ToString() ?? "").Trim();
+
+            string deliveryMode;
+            int? mailIdx = null;
+            long? inboxId = null;
+            if (s.GameRunning() && await HasItemToGameTable(c, tx))
+            {
+                mailIdx = await InsertSingleItemToGameAsync(c, tx, deliverCharId, deliverCharName, loginId, itemId, "GMRECOV");
+                deliveryMode = "online_mail";
+            }
+            else
+            {
+                var bundle = new List<BundleItem> { new(itemId, 1, itemName) };
+                string inbTitle = $"[GM กู้ของตีแตก] {itemName}";
+                if (inbTitle.Length > 120) inbTitle = inbTitle[..120];
+                using var inb = Cmd(c,
+                    $"INSERT {W}PlayerInbox(MemberPropId,LoginId,SourceKind,SourceRef,Title,ItemsJson,Status,CreatedUtc) VALUES(@mid,@lid,'upgrade_recover',@ref,@title,@json,'pending',GETUTCDATE()); SELECT CONVERT(bigint,SCOPE_IDENTITY());",
+                    tx,
+                    P("@mid", memberPropId, SqlDbType.Int),
+                    P("@lid", loginId, SqlDbType.VarChar, 16),
+                    P("@ref", $"UBRK-GM-{breakId}", SqlDbType.VarChar, 64),
+                    P("@title", inbTitle, SqlDbType.NVarChar, 120),
+                    P("@json", JsonSerializer.Serialize(bundle), SqlDbType.NVarChar, -1));
+                inboxId = Convert.ToInt64(await inb.ExecuteScalarAsync());
+                deliveryMode = "inbox";
+            }
+
+            using (var upd = Cmd(c,
+                $"UPDATE {W}UpgradeBreakLogs SET Status='recovered',FeeCurrency='gm_free',FeeAmount=0,DeliveryMode=@dmode,TargetCharId=@cid,TargetCharName=@cname,MailIdx=@midx,InboxId=@inb,RecoveredBy=@by,RecoveredUtc=GETUTCDATE(),Note=@note " +
+                $"WHERE BreakId=@id AND Status IN('available','expired')",
+                tx,
+                P("@dmode", deliveryMode, SqlDbType.VarChar, 24),
+                P("@cid", deliverCharId, SqlDbType.Int),
+                P("@cname", deliverCharName, SqlDbType.NVarChar, 32),
+                P("@midx", mailIdx, SqlDbType.Int),
+                P("@inb", inboxId, SqlDbType.BigInt),
+                P("@by", actor.Name, SqlDbType.VarChar, 32),
+                P("@note", reason.Trim(), SqlDbType.NVarChar, 250),
+                P("@id", breakId, SqlDbType.BigInt)))
+            {
+                if (await upd.ExecuteNonQueryAsync() != 1)
+                    throw new ApiError(409, "รายการนี้ถูกกู้คืนไปแล้ว");
+            }
+
+            await Audit(c, tx, actor, "upgrade_recovery.gm_grant", breakId.ToString(), reason.Trim(), row,
+                new { deliveryMode, deliverCharId, deliverCharName, mailIdx, inboxId });
+            tx.Commit();
+            return new
+            {
+                breakId,
+                status = "recovered",
+                deliveryMode,
+                mailIdx,
+                inboxId,
+                message = deliveryMode == "online_mail"
+                    ? $"GM กู้คืน \"{itemName}\" ส่งเข้าเมลตัวละคร {deliverCharName} แล้ว"
+                    : $"GM กู้คืน \"{itemName}\" ส่งเข้ากล่องของขวัญ (MAIL) แล้ว"
+            };
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task<object> AdminExpireUpgradeBreak(long breakId, string reason, Actor actor)
+    {
+        if (!string.Equals(actor.Role, "owner", StringComparison.Ordinal))
+            throw new ApiError(403, "เฉพาะ owner เท่านั้นที่สามารถยกเลิกรายการกู้ของตีแตกได้");
+        Reason(reason);
+
+        using var c = await Open();
+        using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            using var bq = Cmd(c, $"SELECT BreakId,ItemName,Status FROM {W}UpgradeBreakLogs WITH(UPDLOCK,HOLDLOCK) WHERE BreakId=@id", tx, P("@id", breakId, SqlDbType.BigInt));
+            var rows = await Rows(bq);
+            if (rows.Count != 1) throw new ApiError(404, "ไม่พบรายการไอเทมตีแตกนี้");
+            if ((string)rows[0]["Status"]! != "available")
+                throw new ApiError(409, "ยกเลิกได้เฉพาะรายการสถานะ available เท่านั้น");
+
+            using var upd = Cmd(c,
+                $"UPDATE {W}UpgradeBreakLogs SET Status='expired',RecoveredBy=@by,Note=@note WHERE BreakId=@id AND Status='available'",
+                tx, P("@by", actor.Name, SqlDbType.VarChar, 32), P("@note", reason.Trim(), SqlDbType.NVarChar, 250), P("@id", breakId, SqlDbType.BigInt));
+            if (await upd.ExecuteNonQueryAsync() != 1)
+                throw new ApiError(409, "รายการนี้ถูกเปลี่ยนสถานะไปแล้ว");
+
+            await Audit(c, tx, actor, "upgrade_recovery.gm_expire", breakId.ToString(), reason.Trim(), rows[0], new { status = "expired" });
+            tx.Commit();
+            return new { breakId, status = "expired", message = $"ยกเลิกรายการ #{breakId} แล้ว" };
         }
         catch { try { tx.Rollback(); } catch { } throw; }
     }

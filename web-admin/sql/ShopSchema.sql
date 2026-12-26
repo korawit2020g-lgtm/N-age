@@ -614,3 +614,66 @@ BEGIN
  CREATE INDEX IX_RecoveryRequests_Status ON dbo.RecoveryRequests(Status,RequestId DESC);
  CREATE INDEX IX_RecoveryRequests_Member ON dbo.RecoveryRequests(MemberPropId,RequestId DESC);
 END;
+
+-- =====================================================================
+-- v3.1.0 Upgrade-Break Auto-Recovery System (NageBoard itemtradeYYMMDD)
+-- =====================================================================
+
+IF OBJECT_ID('dbo.UpgradeRecoverySettings','U') IS NULL
+BEGIN
+ CREATE TABLE dbo.UpgradeRecoverySettings(
+  Id int NOT NULL PRIMARY KEY CHECK(Id=1),
+  Enabled bit NOT NULL DEFAULT(1),
+  RetentionDays int NOT NULL DEFAULT(7) CHECK(RetentionDays BETWEEN 1 AND 30),
+  MinGrade tinyint NOT NULL DEFAULT(1) CHECK(MinGrade BETWEEN 0 AND 10),
+  CurrencyType varchar(16) NOT NULL DEFAULT('points') CHECK(CurrencyType IN('points','online','event')),
+  FeeGrade0 int NOT NULL DEFAULT(50) CHECK(FeeGrade0>=0),
+  FeeGrade1 int NOT NULL DEFAULT(50) CHECK(FeeGrade1>=0),
+  FeeGrade2 int NOT NULL DEFAULT(100) CHECK(FeeGrade2>=0),
+  FeeGrade3 int NOT NULL DEFAULT(150) CHECK(FeeGrade3>=0),
+  FeeGrade4 int NOT NULL DEFAULT(200) CHECK(FeeGrade4>=0),
+  FeeGrade5 int NOT NULL DEFAULT(500) CHECK(FeeGrade5>=0),
+  FeeGrade6 int NOT NULL DEFAULT(1000) CHECK(FeeGrade6>=0),
+  FeeGrade7 int NOT NULL DEFAULT(2000) CHECK(FeeGrade7>=0),
+  FeeGrade8 int NOT NULL DEFAULT(3500) CHECK(FeeGrade8>=0),
+  FeeGrade9 int NOT NULL DEFAULT(5000) CHECK(FeeGrade9>=0),
+  FeeGrade10 int NOT NULL DEFAULT(8000) CHECK(FeeGrade10>=0),
+  UpdatedUtc datetime NOT NULL DEFAULT(GETUTCDATE())
+ );
+ INSERT dbo.UpgradeRecoverySettings(Id) VALUES(1);
+END;
+
+IF OBJECT_ID('dbo.UpgradeBreakLogs','U') IS NULL
+BEGIN
+ CREATE TABLE dbo.UpgradeBreakLogs(
+  BreakId bigint IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  EventKey varchar(64) NOT NULL CONSTRAINT UQ_UpgradeBreakLogs_EventKey UNIQUE,
+  SourceTable varchar(32) NOT NULL,
+  SourceRowId int NOT NULL,
+  MemberPropId int NOT NULL,
+  LoginId varchar(16) NOT NULL,
+  CharPropId int NOT NULL,
+  CharName nvarchar(32) NOT NULL,
+  ItemId int NOT NULL,
+  ItemName nvarchar(80) NOT NULL,
+  UpgradeGrade tinyint NOT NULL DEFAULT(0),
+  ProdId bigint NOT NULL DEFAULT(0),
+  MapId int NOT NULL DEFAULT(0),
+  BrokenUtc datetime NOT NULL,
+  ExpiresUtc datetime NOT NULL,
+  Status varchar(20) NOT NULL DEFAULT('available') CHECK(Status IN('available','recovered','expired')),
+  FeeCurrency varchar(16) NULL,
+  FeeAmount int NULL,
+  DeliveryMode varchar(24) NULL,
+  TargetCharId int NULL,
+  TargetCharName nvarchar(32) NULL,
+  MailIdx int NULL,
+  InboxId bigint NULL,
+  RecoveredBy varchar(32) NULL,
+  RecoveredUtc datetime NULL,
+  Note nvarchar(250) NULL,
+  CreatedUtc datetime NOT NULL DEFAULT(GETUTCDATE())
+ );
+ CREATE INDEX IX_UpgradeBreakLogs_Member ON dbo.UpgradeBreakLogs(MemberPropId,Status,BreakId DESC);
+ CREATE INDEX IX_UpgradeBreakLogs_Status ON dbo.UpgradeBreakLogs(Status,ExpiresUtc);
+END;

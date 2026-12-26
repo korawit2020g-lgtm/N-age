@@ -29,6 +29,12 @@ GRANT SELECT,INSERT,UPDATE,DELETE ON dbo.Missions TO [NageWebApp];
 GRANT SELECT,INSERT ON dbo.MissionClaims TO [NageWebApp];
 GRANT SELECT,INSERT,UPDATE,DELETE ON dbo.VipPackages TO [NageWebApp];
 GRANT SELECT,INSERT,UPDATE ON dbo.RecoveryRequests TO [NageWebApp];
+GRANT SELECT,INSERT,UPDATE ON dbo.UpgradeRecoverySettings TO [NageWebApp];
+GRANT SELECT,INSERT,UPDATE ON dbo.UpgradeBreakLogs TO [NageWebApp];
+IF DB_ID(N'NageBoard') IS NOT NULL
+BEGIN
+    EXEC(N'USE [NageBoard]; IF USER_ID(N''NageWebApp'') IS NULL CREATE USER [NageWebApp] FOR LOGIN [NT SERVICE\Nage9WebAdmin]; GRANT CONNECT TO [NageWebApp]; GRANT SELECT ON SCHEMA::dbo TO [NageWebApp];');
+END
 USE [NageMember];
 IF USER_ID(N'NageWebApp') IS NULL CREATE USER [NageWebApp] FOR LOGIN [NT SERVICE\Nage9WebAdmin];
 GRANT CONNECT TO [NageWebApp];

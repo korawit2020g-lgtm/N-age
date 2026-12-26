@@ -199,6 +199,23 @@ struct ShopRecoverRequest {
     std::wstring createdUtc;
 };
 
+struct ShopUpgradeBreak {
+    long long breakId = 0;
+    int charPropId = 0;
+    std::wstring charName;
+    int itemId = 0;
+    std::wstring itemName;
+    int upgradeGrade = 0;
+    std::wstring brokenUtc;
+    std::wstring expiresUtc;
+    int remainingHours = 0;
+    std::string status;
+    int feeAmount = 0;
+    std::string feeCurrency;
+    bool canRecover = false;
+    std::string deliveryMode;
+};
+
 struct ShopLevelRewardEntry {
     int rewardId = 0;
     int requiredLevel = 1;
@@ -308,6 +325,10 @@ struct ShopSharedState {
     std::wstring officeCharName;
     std::vector<ShopRecoverCandidate> recoverCandidates;
     std::vector<ShopRecoverRequest> recoverRequests;
+    std::vector<ShopUpgradeBreak> upgradeBreaks;
+    bool upgradeRecoveryEnabled = true;
+    int upgradeRetentionDays = 7;
+    int upgradeMinGrade = 1;
     std::vector<ShopCharEntry> characters;
     std::vector<ShopInboxEntry> inbox;
     std::vector<ShopLevelRewardEntry> levelRewards;
@@ -2057,6 +2078,7 @@ void ShopUI::ShowRecoverOverlay(bool show, int charPropId, const std::string& ba
         if (loginOverlayOpen_) ShowLoginOverlay(false);
         if (redeemOverlayOpen_) ShowRedeemOverlay(false);
         if (giftOverlayOpen_) ShowGiftOverlay(false);
+        breakConfirmOpen_ = false;
         recCharPropId_ = charPropId;
         recBackupId_ = backupId;
         recItemId_ = itemId;
@@ -2069,10 +2091,42 @@ void ShopUI::ShowRecoverOverlay(bool show, int charPropId, const std::string& ba
         if (show) SetWindowTextW(edtRecoverReason_, L"ไอเทมสูญหายจากระบบ");
         ShowWindow(edtRecoverReason_, cmd);
     }
-    if (btnDoRecover_) ShowWindow(btnDoRecover_, cmd);
+    if (btnDoRecover_) {
+        SetWindowTextW(btnDoRecover_, L"ส่งคำขอกู้คืน");
+        ShowWindow(btnDoRecover_, cmd);
+    }
     if (btnCancelRecover_) ShowWindow(btnCancelRecover_, cmd);
     LayoutControls();
     if (show && edtRecoverReason_) SetFocus(edtRecoverReason_);
+    InvalidateRect(shopHwnd_, nullptr, FALSE);
+}
+
+void ShopUI::ShowBreakConfirmOverlay(bool show, long long breakId, int charPropId, int itemId, const std::wstring& itemName, int upgradeGrade, int feeAmount, const std::string& feeCurrency) {
+    if (show) {
+        if (loginOverlayOpen_) ShowLoginOverlay(false);
+        if (redeemOverlayOpen_) ShowRedeemOverlay(false);
+        if (giftOverlayOpen_) ShowGiftOverlay(false);
+        breakConfirmId_ = breakId;
+        breakConfirmCharId_ = charPropId;
+        breakConfirmItemId_ = itemId;
+        breakConfirmItemName_ = itemName;
+        breakConfirmGrade_ = upgradeGrade;
+        breakConfirmFee_ = feeAmount;
+        breakConfirmCurrency_ = feeCurrency;
+        breakConfirmOpen_ = true;
+        recoverOverlayOpen_ = true;
+    } else {
+        breakConfirmOpen_ = false;
+        recoverOverlayOpen_ = false;
+    }
+    if (edtRecoverReason_) ShowWindow(edtRecoverReason_, SW_HIDE);
+    int cmd = show ? SW_SHOW : SW_HIDE;
+    if (btnDoRecover_) {
+        SetWindowTextW(btnDoRecover_, show ? L"ยืนยันกู้คืน" : L"ส่งคำขอกู้คืน");
+        ShowWindow(btnDoRecover_, cmd);
+    }
+    if (btnCancelRecover_) ShowWindow(btnCancelRecover_, cmd);
+    LayoutControls();
     InvalidateRect(shopHwnd_, nullptr, FALSE);
 }
 
@@ -2177,9 +2231,11 @@ void ShopUI::OpenTab(int tabIdx) {
         StartFetchMissions();
     } else if (tabIdx == TAB_OFFICE) {
         int cid = GetSelectedCharPropId();
-        if (cid > 0) {
-            if (officeSubTab_ == 0) StartFetchOffice(cid);
-            else StartFetchRecover(cid);
+        if (officeSubTab_ == 0) {
+            if (cid > 0) StartFetchOffice(cid);
+        } else {
+            StartFetchUpgradeBreaks();
+            if (cid > 0) StartFetchRecover(cid);
         }
     }
 
@@ -3129,6 +3185,143 @@ void ShopUI::StartSubmitRecover(int charPropId, const std::string& backupId, int
     }).detach();
 }
 
+void ShopUI::StartFetchUpgradeBreaks() {
+    HWND target = shopHwnd_;
+    std::string tok;
+    {
+        std::lock_guard<std::mutex> lk(g_shop.mtx);
+        tok = g_shop.sessionToken;
+        if (tok.empty()) return;
+        g_shop.statusText = L"กำลังโหลดรายการไอเทมตีแตก...";
+        g_shop.statusIsError = false;
+    }
+    std::thread([tok = std::move(tok), target]() mutable {
+        HttpResp r = HttpRequest(L"GET", L"/api/ingame-shop/upgrade-recovery", "", tok);
+        SecureWipeString(tok);
+        std::vector<int> icons;
+        {
+            std::lock_guard<std::mutex> lk(g_shop.mtx);
+            std::string s(r.body.begin(), r.body.end());
+            JVal root;
+            bool parsed = JsonParser(s).Parse(root);
+            if (!r.err.empty()) {
+                g_shop.statusText = r.err;
+                g_shop.statusIsError = true;
+            } else if (r.status == 200 && parsed) {
+                g_shop.upgradeRecoveryEnabled = root.getBool("enabled", true);
+                g_shop.upgradeRetentionDays = root.getIntCI("retentionDays", 7);
+                g_shop.upgradeMinGrade = root.getIntCI("minGrade", 1);
+                if (const JVal* w = root.get("wallet"); w && w->type == JVal::Object) {
+                    if (w->get("pointsBalance")) g_shop.pointsBalance = w->getIntCI("pointsBalance", g_shop.pointsBalance);
+                    if (w->get("onlinePoints")) g_shop.onlinePoints = w->getIntCI("onlinePoints", g_shop.onlinePoints);
+                    if (w->get("eventPoints")) g_shop.eventPoints = w->getIntCI("eventPoints", g_shop.eventPoints);
+                }
+                g_shop.upgradeBreaks.clear();
+                if (const JVal* arr = root.get("breaks"); arr && arr->type == JVal::Array) {
+                    for (const auto& b : arr->arr) {
+                        ShopUpgradeBreak ub;
+                        ub.breakId = b.getI64FlexCI("breakId", 0);
+                        ub.charPropId = b.getIntCI("charPropId", 0);
+                        ub.charName = Utf8ToWide(b.getStrCI("charName"));
+                        ub.itemId = b.getIntCI("itemId", 0);
+                        ub.itemName = Utf8ToWide(b.getStrCI("itemName"));
+                        ub.upgradeGrade = b.getIntCI("upgradeGrade", 0);
+                        ub.brokenUtc = Utf8ToWide(b.getStrCI("brokenUtc"));
+                        ub.expiresUtc = Utf8ToWide(b.getStrCI("expiresUtc"));
+                        ub.remainingHours = b.getIntCI("remainingHours", 0);
+                        ub.status = b.getStrCI("status", "expired");
+                        ub.feeAmount = b.getIntCI("feeAmount", 0);
+                        ub.feeCurrency = b.getStrCI("feeCurrency", "points");
+                        ub.canRecover = b.getBool("canRecover", false);
+                        ub.deliveryMode = b.getStrCI("deliveryMode", "");
+                        if (ub.breakId > 0 && ub.itemId > 0) {
+                            icons.push_back(ub.itemId);
+                            g_shop.upgradeBreaks.push_back(std::move(ub));
+                        }
+                    }
+                }
+                g_shop.statusText = L"โหลดรายการไอเทมตีแตกแล้ว";
+                g_shop.statusIsError = false;
+            } else if (r.status == 401) {
+                SecureWipeString(g_shop.sessionToken);
+                g_shop.loginId.clear();
+                g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
+                g_shop.statusIsError = true;
+            } else {
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : L"โหลดรายการไอเทมตีแตกไม่สำเร็จ";
+                g_shop.statusText = msg.empty() ? L"โหลดรายการไอเทมตีแตกไม่สำเร็จ" : msg;
+                g_shop.statusIsError = true;
+            }
+        }
+        PostShopRefresh(target);
+        for (int iid : icons) {
+            if (g_shop.shuttingDown.load()) break;
+            GetShopUI().RequestIconAsync(iid);
+        }
+    }).detach();
+}
+
+void ShopUI::StartRecoverUpgradeBreak(long long breakId, int charPropId) {
+    HWND target = shopHwnd_;
+    std::string tok;
+    {
+        std::lock_guard<std::mutex> lk(g_shop.mtx);
+        if (g_shop.loading || g_shop.sessionToken.empty()) return;
+        tok = g_shop.sessionToken;
+        g_shop.loading = true;
+        g_shop.statusText = L"กำลังกู้คืนไอเทมตีแตก...";
+        g_shop.statusIsError = false;
+    }
+    InvalidateRect(target, nullptr, FALSE);
+    std::wstring path = L"/api/ingame-shop/upgrade-recovery/" + std::to_wstring(breakId) + L"/recover";
+    std::string body = (charPropId > 0)
+        ? ("{\"charPropId\":" + std::to_string(charPropId) + "}")
+        : "{}";
+
+    std::thread([tok = std::move(tok), path, body = std::move(body), charPropId, target]() mutable {
+        HttpResp r = HttpRequest(L"POST", path, body, tok);
+        SecureWipeString(tok);
+        bool ok = false;
+        bool onlineMail = false;
+        {
+            std::lock_guard<std::mutex> lk(g_shop.mtx);
+            g_shop.loading = false;
+            std::string s(r.body.begin(), r.body.end());
+            JVal root;
+            bool parsed = JsonParser(s).Parse(root);
+            if (!r.err.empty()) {
+                g_shop.statusText = r.err;
+                g_shop.statusIsError = true;
+            } else if (r.status == 200 && parsed) {
+                if (root.get("balanceAfter")) g_shop.pointsBalance = root.getIntCI("balanceAfter", g_shop.pointsBalance);
+                if (root.get("onlineBalanceAfter")) g_shop.onlinePoints = root.getIntCI("onlineBalanceAfter", g_shop.onlinePoints);
+                if (root.get("eventPointsBalanceAfter")) g_shop.eventPoints = root.getIntCI("eventPointsBalanceAfter", g_shop.eventPoints);
+                std::wstring msg = Utf8ToWide(root.getStr("message"));
+                g_shop.statusText = msg.empty() ? L"กู้คืนไอเทมสำเร็จ! ส่งเข้าเมลแล้ว" : msg;
+                g_shop.statusIsError = false;
+                onlineMail = (root.getStrCI("deliveryMode") == "online_mail");
+                ok = true;
+            } else if (r.status == 401) {
+                SecureWipeString(g_shop.sessionToken);
+                g_shop.loginId.clear();
+                g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
+                g_shop.statusIsError = true;
+            } else {
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : L"กู้คืนไอเทมไม่สำเร็จ";
+                g_shop.statusText = msg.empty() ? L"กู้คืนไอเทมไม่สำเร็จ" : msg;
+                g_shop.statusIsError = true;
+            }
+        }
+        PostShopRefresh(target);
+        if (ok && !g_shop.shuttingDown.load()) {
+            GetShopUI().StartFetchUpgradeBreaks();
+            if (onlineMail && charPropId > 0) {
+                GetShopUI().StartPullPendingMileage(charPropId);
+            }
+        }
+    }).detach();
+}
+
 void ShopUI::StartFetchBosses() {
     HWND target = shopHwnd_;
     std::thread([target]() {
@@ -3610,7 +3803,9 @@ int ShopUI::GetMaxScroll() const {
             int contentH = 66 + rows * 58 + 16;
             return std::max(0, contentH - viewH);
         } else {
-            int contentH = 66 + 26 + static_cast<int>(g_shop.recoverCandidates.size()) * 50 + 30 + static_cast<int>(g_shop.recoverRequests.size()) * 48 + 16;
+            int brkH = g_shop.upgradeBreaks.empty() ? 34 : static_cast<int>(g_shop.upgradeBreaks.size()) * 60;
+            int reqH = g_shop.recoverRequests.empty() ? 0 : (30 + static_cast<int>(g_shop.recoverRequests.size()) * 48);
+            int contentH = 66 + brkH + reqH + 16;
             return std::max(0, contentH - viewH);
         }
     }
@@ -3667,6 +3862,9 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
     std::vector<ShopOfficeSlot> officeSlotsCopy;
     std::vector<ShopRecoverCandidate> recCandCopy;
     std::vector<ShopRecoverRequest> recReqCopy;
+    std::vector<ShopUpgradeBreak> upgBreaksCopy;
+    bool upgEnabledCopy = true;
+    int upgRetDaysCopy = 7, upgMinGradeCopy = 1;
     std::vector<ShopInboxEntry> inboxCopy;
     std::vector<ShopLevelRewardEntry> levelRewardsCopy;
     std::vector<ShopTopupTierEntry> tiersCopy;
@@ -3718,6 +3916,10 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
         officeCharCopy = g_shop.officeCharName;
         recCandCopy = g_shop.recoverCandidates;
         recReqCopy = g_shop.recoverRequests;
+        upgBreaksCopy = g_shop.upgradeBreaks;
+        upgEnabledCopy = g_shop.upgradeRecoveryEnabled;
+        upgRetDaysCopy = g_shop.upgradeRetentionDays;
+        upgMinGradeCopy = g_shop.upgradeMinGrade;
         inboxCopy = g_shop.inbox;
         levelRewardsCopy = g_shop.levelRewards;
         tiersCopy = g_shop.tiers;
@@ -3845,15 +4047,34 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
         oldF = static_cast<HFONT>(SelectObject(mem, fontTitle_));
         SetTextColor(mem, COL_TEXT_GOLD);
         RECT hRc = { box.left + 14, box.top + 14, box.right - 14, box.top + 38 };
-        DrawTextW(mem, L"ส่งคำขอกู้คืนไอเทม (RECOVER ITEM)", -1, &hRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-        SelectObject(mem, fontSmall_);
-        SetTextColor(mem, COL_TEXT_MAIN);
-        std::wstring info = recItemName_ + L" x" + std::to_wstring(recItemCount_);
-        RECT sRc = { box.left + 14, box.top + 42, box.right - 14, box.top + 62 };
-        DrawTextW(mem, info.c_str(), -1, &sRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-        SetTextColor(mem, COL_TEXT_MUTED);
-        RECT lRc = { box.left + 14, box.top + 62, box.right - 14, box.top + 78 };
-        DrawTextW(mem, L"ระบุสาเหตุ/ช่วงเวลาที่ไอเทมสูญหาย:", -1, &lRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        if (breakConfirmOpen_) {
+            DrawTextW(mem, L"ยืนยันกู้คืนไอเทมตีแตก", -1, &hRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            SelectObject(mem, fontBold_);
+            SetTextColor(mem, COL_TEXT_MAIN);
+            std::wstring info = breakConfirmItemName_ + L" (+" + std::to_wstring(breakConfirmGrade_) + L")";
+            RECT sRc = { box.left + 14, box.top + 48, box.right - 14, box.top + 70 };
+            DrawTextW(mem, info.c_str(), -1, &sRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            SelectObject(mem, fontMain_);
+            SetTextColor(mem, COL_TEXT_CYAN);
+            std::wstring curLbl = (breakConfirmCurrency_ == "online") ? L"OP" : ((breakConfirmCurrency_ == "event") ? L"EP" : L"Pt");
+            std::wstring feeLine = L"ค่ากู้คืน: " + std::to_wstring(breakConfirmFee_) + L" " + curLbl;
+            RECT fRc = { box.left + 14, box.top + 74, box.right - 14, box.top + 94 };
+            DrawTextW(mem, feeLine.c_str(), -1, &fRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            SelectObject(mem, fontSmall_);
+            SetTextColor(mem, COL_TEXT_OK);
+            RECT dRc = { box.left + 14, box.top + 96, box.right - 14, box.top + 114 };
+            DrawTextW(mem, L"ระบบจะส่งไอเทมเข้าเมลตัวละครทันที", -1, &dRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        } else {
+            DrawTextW(mem, L"ส่งคำขอกู้คืนไอเทม (RECOVER ITEM)", -1, &hRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            SelectObject(mem, fontSmall_);
+            SetTextColor(mem, COL_TEXT_MAIN);
+            std::wstring info = recItemName_ + L" x" + std::to_wstring(recItemCount_);
+            RECT sRc = { box.left + 14, box.top + 42, box.right - 14, box.top + 62 };
+            DrawTextW(mem, info.c_str(), -1, &sRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+            SetTextColor(mem, COL_TEXT_MUTED);
+            RECT lRc = { box.left + 14, box.top + 62, box.right - 14, box.top + 78 };
+            DrawTextW(mem, L"ระบุสาเหตุ/ช่วงเวลาที่ไอเทมสูญหาย:", -1, &lRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        }
         SelectObject(mem, oldF);
     } else {
         HRGN clip = CreateRectRgn(area.left + 2, area.top + 2, area.right - 2, area.bottom - 2);
@@ -4291,7 +4512,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 officeSubTab_ == 0 ? COL_BTN_CYAN_T : (hoverOfficeSub_ == 0 ? COL_BG_CARD_HI : COL_BTN_OLIVE_T),
                 officeSubTab_ == 0 ? COL_BTN_CYAN_B : COL_BTN_OLIVE_B,
                 officeSubTab_ == 0 ? COL_FRAME_HI : COL_BORDER_DIM, COL_TEXT_MAIN, officeSubTab_ == 0);
-            DrawButton(mem, sub1, L"กู้ของ RECOVER", fontSmall_,
+            DrawButton(mem, sub1, L"กู้ของตีแตก", fontSmall_,
                 officeSubTab_ == 1 ? COL_BTN_GOLD_T : (hoverOfficeSub_ == 1 ? COL_BG_CARD_HI : COL_BTN_OLIVE_T),
                 officeSubTab_ == 1 ? COL_BTN_GOLD_B : COL_BTN_OLIVE_B,
                 officeSubTab_ == 1 ? COL_FRAME_HI : COL_BORDER_DIM, COL_TEXT_MAIN, officeSubTab_ == 1);
@@ -4363,86 +4584,124 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     }
                 }
             } else {
-                // RECOVER ITEM sub-tab
+                // UPGRADE-BREAK AUTO-RECOVERY sub-tab
                 int y = area.top + 40 - scrollY_;
                 oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
-                SetTextColor(mem, COL_TEXT_GOLD);
+                SetTextColor(mem, upgEnabledCopy ? COL_TEXT_GOLD : COL_TEXT_ERR);
+                std::wstring hdr = upgEnabledCopy
+                    ? (L"กู้คืนไอเทมตีแตกอัตโนมัติ (ย้อนหลัง " + std::to_wstring(upgRetDaysCopy) + L" วัน • ขั้นต่ำ +" + std::to_wstring(upgMinGradeCopy) + L" • รับเข้าเมลทันที)")
+                    : L"ระบบกู้คืนไอเทมตีแตกปิดใช้งานชั่วคราว";
                 RECT h1 = { area.left + 10, y, area.right - 10, y + 20 };
-                DrawTextW(mem, L"รายการไอเทมจาก Snapshot (แจ้งกู้คืนให้ GM อนุมัติ)", -1, &h1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                DrawTextW(mem, hdr.c_str(), -1, &h1, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
                 SelectObject(mem, oldF);
-                y += 24;
+                y += 26;
 
-                if (recCandCopy.empty()) {
+                if (upgBreaksCopy.empty()) {
                     oldF = static_cast<HFONT>(SelectObject(mem, fontSmall_));
                     SetTextColor(mem, COL_TEXT_MUTED);
                     RECT em = { area.left + 12, y, area.right - 12, y + 28 };
-                    DrawTextW(mem, L"ยังไม่มีรายการ Snapshot สำรองของตัวละครนี้ (หรือกด โหลดข้อมูล)", -1, &em, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                    DrawTextW(mem, L"ยังไม่มีรายการไอเทมตีแตกของบัญชีนี้ (หรือกด โหลดข้อมูล)", -1, &em, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
                     SelectObject(mem, oldF);
-                    y += 32;
+                    y += 34;
                 } else {
-                    for (size_t i = 0; i < recCandCopy.size(); ++i) {
-                        const auto& rcand = recCandCopy[i];
-                        if (y + 44 >= area.top + 36 && y <= area.bottom) {
-                            RECT card = { area.left + 8, y, area.right - 8, y + 44 };
-                            FillVertGrad(mem, card, COL_BG_CARD, COL_BG_DEEP);
+                    for (size_t i = 0; i < upgBreaksCopy.size(); ++i) {
+                        const auto& ub = upgBreaksCopy[i];
+                        if (y + 54 >= area.top + 36 && y <= area.bottom) {
+                            RECT card = { area.left + 8, y, area.right - 8, y + 54 };
+                            FillVertGrad(mem, card, ub.canRecover ? COL_BG_CARD : COL_BG_EDIT, COL_BG_DEEP);
+                            DrawBorderRect(mem, card, ub.canRecover ? COL_BORDER_GOLD : COL_BORDER_DIM);
+
+                            RECT icBox = { card.left + 7, card.top + 7, card.left + 47, card.top + 47 };
+                            HBRUSH ib = CreateSolidBrush(COL_BG_EDIT);
+                            FillRect(mem, &icBox, ib);
+                            DeleteObject(ib);
+                            DrawBorderRect(mem, icBox, COL_BORDER_DIM);
+                            if (ub.itemId > 0) {
+                                std::lock_guard<std::mutex> lk(g_shop.mtx);
+                                auto it = g_shop.iconBitmaps.find(ub.itemId);
+                                if (it != g_shop.iconBitmaps.end() && it->second) {
+                                    gfx.DrawImage(it->second.get(), icBox.left + 2, icBox.top + 2, 36, 36);
+                                }
+                            }
+
+                            oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
+                            SetTextColor(mem, COL_TEXT_MAIN);
+                            std::wstring t = ub.itemName + L"  [+" + std::to_wstring(ub.upgradeGrade) + L"]";
+                            RECT tRc = { card.left + 54, card.top + 6, card.right - 134, card.top + 26 };
+                            DrawTextW(mem, t.c_str(), -1, &tRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+
+                            SelectObject(mem, fontSmall_);
+                            std::wstring sub;
+                            if (ub.status == "recovered") {
+                                SetTextColor(mem, COL_TEXT_OK);
+                                sub = L"ตัวละคร: " + ub.charName + L" • " + (ub.deliveryMode == "online_mail" ? L"ส่งเข้าเมลแล้ว" : L"เข้ากล่องของขวัญ");
+                            } else if (ub.status == "expired") {
+                                SetTextColor(mem, COL_TEXT_MUTED);
+                                sub = L"ตัวละคร: " + ub.charName + L" • หมดอายุแล้ว";
+                            } else {
+                                SetTextColor(mem, COL_TEXT_CYAN);
+                                sub = L"ตัวละคร: " + ub.charName + L" • เหลือ " + std::to_wstring(ub.remainingHours) + L" ชม.";
+                            }
+                            RECT sRc = { card.left + 54, card.top + 28, card.right - 134, card.bottom - 6 };
+                            DrawTextW(mem, sub.c_str(), -1, &sRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                            SelectObject(mem, oldF);
+
+                            RECT bRc = { card.right - 126, card.top + 11, card.right - 8, card.bottom - 11 };
+                            if (ub.canRecover) {
+                                std::wstring curLbl = (ub.feeCurrency == "online") ? L"OP" : ((ub.feeCurrency == "event") ? L"EP" : L"Pt");
+                                std::wstring btnTxt = L"กู้คืน " + std::to_wstring(ub.feeAmount) + L" " + curLbl;
+                                DrawButton(mem, bRc, btnTxt.c_str(), fontBold_,
+                                    hoverOfficeSub_ == static_cast<int>(200 + i) ? COL_BTN_GREEN_T : COL_BTN_GOLD_T,
+                                    hoverOfficeSub_ == static_cast<int>(200 + i) ? COL_BTN_GREEN_B : COL_BTN_GOLD_B,
+                                    COL_FRAME_HI, COL_TEXT_MAIN);
+                            } else if (ub.status == "recovered") {
+                                DrawButton(mem, bRc, L"กู้คืนแล้ว ✓", fontSmall_, COL_BTN_OLIVE_T, COL_BTN_OLIVE_B, COL_TEXT_OK, COL_TEXT_OK);
+                            } else if (ub.status == "expired") {
+                                DrawButton(mem, bRc, L"หมดอายุ", fontSmall_, COL_BTN_OLIVE_T, COL_BTN_OLIVE_B, COL_BORDER_DIM, COL_TEXT_MUTED);
+                            } else {
+                                DrawButton(mem, bRc, L"ไม่เข้าเงื่อนไข", fontSmall_, COL_BTN_OLIVE_T, COL_BTN_OLIVE_B, COL_BORDER_DIM, COL_TEXT_MUTED);
+                            }
+                        }
+                        y += 60;
+                    }
+                }
+
+                if (!recReqCopy.empty()) {
+                    y += 6;
+                    oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
+                    SetTextColor(mem, COL_TEXT_CYAN);
+                    RECT h2 = { area.left + 10, y, area.right - 10, y + 20 };
+                    DrawTextW(mem, L"ประวัติคำขอกู้คืนเดิม (GM Review)", -1, &h2, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                    SelectObject(mem, oldF);
+                    y += 24;
+
+                    for (size_t i = 0; i < recReqCopy.size(); ++i) {
+                        const auto& rr = recReqCopy[i];
+                        if (y + 42 >= area.top + 36 && y <= area.bottom) {
+                            RECT card = { area.left + 8, y, area.right - 8, y + 42 };
+                            FillVertGrad(mem, card, COL_BG_EDIT, COL_BG_DEEP);
                             DrawBorderRect(mem, card, COL_BORDER_DIM);
 
                             oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
                             SetTextColor(mem, COL_TEXT_MAIN);
-                            std::wstring t = rcand.name + L" x" + std::to_wstring(rcand.count);
-                            RECT tRc = { card.left + 10, card.top + 4, card.right - 110, card.top + 22 };
+                            std::wstring t = rr.itemName + L" x" + std::to_wstring(rr.itemCount);
+                            RECT tRc = { card.left + 10, card.top + 4, card.right - 108, card.top + 20 };
                             DrawTextW(mem, t.c_str(), -1, &tRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
                             SelectObject(mem, fontSmall_);
                             SetTextColor(mem, COL_TEXT_MUTED);
-                            std::wstring s = L"Snapshot: " + rcand.createdUtc;
-                            RECT sRc = { card.left + 10, card.top + 22, card.right - 110, card.bottom - 4 };
-                            DrawTextW(mem, s.c_str(), -1, &sRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+                            std::wstring note = rr.adminNote.empty() ? rr.reason : rr.adminNote;
+                            RECT nRc = { card.left + 10, card.top + 21, card.right - 108, card.bottom - 4 };
+                            DrawTextW(mem, note.c_str(), -1, &nRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+
+                            std::wstring stTxt = (rr.status == "approved") ? L"อนุมัติแล้ว ✓" : (rr.status == "rejected" ? L"ปฏิเสธ" : L"รอดำเนินการ");
+                            COLORREF stCol = (rr.status == "approved") ? COL_TEXT_OK : (rr.status == "rejected" ? COL_TEXT_ERR : COL_TEXT_GOLD);
+                            SetTextColor(mem, stCol);
+                            RECT stRc = { card.right - 104, card.top + 4, card.right - 8, card.bottom - 4 };
+                            DrawTextW(mem, stTxt.c_str(), -1, &stRc, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
                             SelectObject(mem, oldF);
-
-                            RECT bRc = { card.right - 102, card.top + 8, card.right - 8, card.bottom - 8 };
-                            DrawButton(mem, bRc, L"แจ้งกู้คืน", fontBold_,
-                                hoverOfficeSub_ == static_cast<int>(100 + i) ? COL_BTN_CYAN_T : COL_BTN_GOLD_T,
-                                hoverOfficeSub_ == static_cast<int>(100 + i) ? COL_BTN_CYAN_B : COL_BTN_GOLD_B,
-                                COL_FRAME_HI, COL_TEXT_MAIN);
                         }
-                        y += 50;
+                        y += 48;
                     }
-                }
-
-                y += 6;
-                oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
-                SetTextColor(mem, COL_TEXT_CYAN);
-                RECT h2 = { area.left + 10, y, area.right - 10, y + 20 };
-                DrawTextW(mem, L"ประวัติคำขอกู้คืนไอเทมของฉัน", -1, &h2, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-                SelectObject(mem, oldF);
-                y += 24;
-
-                for (size_t i = 0; i < recReqCopy.size(); ++i) {
-                    const auto& rr = recReqCopy[i];
-                    if (y + 42 >= area.top + 36 && y <= area.bottom) {
-                        RECT card = { area.left + 8, y, area.right - 8, y + 42 };
-                        FillVertGrad(mem, card, COL_BG_EDIT, COL_BG_DEEP);
-                        DrawBorderRect(mem, card, COL_BORDER_DIM);
-
-                        oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
-                        SetTextColor(mem, COL_TEXT_MAIN);
-                        std::wstring t = rr.itemName + L" x" + std::to_wstring(rr.itemCount);
-                        RECT tRc = { card.left + 10, card.top + 4, card.right - 108, card.top + 20 };
-                        DrawTextW(mem, t.c_str(), -1, &tRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-                        SelectObject(mem, fontSmall_);
-                        SetTextColor(mem, COL_TEXT_MUTED);
-                        std::wstring note = rr.adminNote.empty() ? rr.reason : rr.adminNote;
-                        RECT nRc = { card.left + 10, card.top + 21, card.right - 108, card.bottom - 4 };
-                        DrawTextW(mem, note.c_str(), -1, &nRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
-
-                        std::wstring stTxt = (rr.status == "approved") ? L"อนุมัติแล้ว ✓" : (rr.status == "rejected" ? L"ปฏิเสธ" : L"รอดำเนินการ");
-                        COLORREF stCol = (rr.status == "approved") ? COL_TEXT_OK : (rr.status == "rejected" ? COL_TEXT_ERR : COL_TEXT_GOLD);
-                        SetTextColor(mem, stCol);
-                        RECT stRc = { card.right - 104, card.top + 4, card.right - 8, card.bottom - 4 };
-                        DrawTextW(mem, stTxt.c_str(), -1, &stRc, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
-                        SelectObject(mem, oldF);
-                    }
-                    y += 48;
                 }
             }
         } else if (activeCat_ == TAB_REWARDS) {
@@ -4892,13 +5151,13 @@ void ShopUI::HandleMouseMove(int x, int y) {
             else if (PtInRect(&sub1, pt)) newOfficeSub = 1;
             else if (PtInRect(&subR, pt)) newOfficeSub = 2;
             else if (officeSubTab_ == 1 && pt.y >= area.top + 36 && pt.y < area.bottom) {
-                int y = area.top + 40 - scrollY_ + 24;
-                for (size_t i = 0; i < g_shop.recoverCandidates.size(); ++i) {
-                    if (y + 44 >= area.top + 36 && y <= area.bottom) {
-                        RECT bRc = { area.right - 110, y + 8, area.right - 16, y + 36 };
-                        if (PtInRect(&bRc, pt)) { newOfficeSub = static_cast<int>(100 + i); break; }
+                int y = area.top + 40 - scrollY_ + 26;
+                for (size_t i = 0; i < g_shop.upgradeBreaks.size(); ++i) {
+                    if (g_shop.upgradeBreaks[i].canRecover && y + 54 >= area.top + 36 && y <= area.bottom) {
+                        RECT bRc = { area.right - 134, y + 11, area.right - 16, y + 43 };
+                        if (PtInRect(&bRc, pt)) { newOfficeSub = static_cast<int>(200 + i); break; }
                     }
-                    y += 50;
+                    y += 60;
                 }
             }
         } else if (activeCat_ == TAB_REWARDS) {
@@ -5205,42 +5464,45 @@ void ShopUI::HandleClick(int x, int y) {
         if (PtInRect(&sub1, pt)) {
             officeSubTab_ = 1;
             scrollY_ = 0;
+            StartFetchUpgradeBreaks();
             if (cid > 0) StartFetchRecover(cid);
             InvalidateRect(shopHwnd_, nullptr, FALSE);
             return;
         }
         if (PtInRect(&subR, pt)) {
-            if (cid > 0) {
-                if (officeSubTab_ == 0) StartFetchOffice(cid);
-                else StartFetchRecover(cid);
+            if (officeSubTab_ == 0) {
+                if (cid > 0) StartFetchOffice(cid);
+            } else {
+                StartFetchUpgradeBreaks();
+                if (cid > 0) StartFetchRecover(cid);
             }
             return;
         }
         if (officeSubTab_ == 1 && pt.y >= area.top + 36 && pt.y < area.bottom) {
             bool loggedIn = false;
-            ShopRecoverCandidate chosen;
+            ShopUpgradeBreak chosen;
             bool found = false;
             {
                 std::lock_guard<std::mutex> lk(g_shop.mtx);
                 loggedIn = !g_shop.sessionToken.empty();
-                int y = area.top + 40 - scrollY_ + 24;
-                for (size_t i = 0; i < g_shop.recoverCandidates.size(); ++i) {
-                    if (y + 44 >= area.top + 36 && y <= area.bottom) {
-                        RECT bRc = { area.right - 110, y + 8, area.right - 16, y + 36 };
+                int y = area.top + 40 - scrollY_ + 26;
+                for (size_t i = 0; i < g_shop.upgradeBreaks.size(); ++i) {
+                    if (g_shop.upgradeBreaks[i].canRecover && y + 54 >= area.top + 36 && y <= area.bottom) {
+                        RECT bRc = { area.right - 134, y + 11, area.right - 16, y + 43 };
                         if (PtInRect(&bRc, pt)) {
-                            chosen = g_shop.recoverCandidates[i];
+                            chosen = g_shop.upgradeBreaks[i];
                             found = true;
                             break;
                         }
                     }
-                    y += 50;
+                    y += 60;
                 }
             }
             if (found) {
                 if (!loggedIn) { ShowLoginOverlay(true); return; }
-                if (cid > 0) {
-                    ShowRecoverOverlay(true, cid, chosen.backupId, chosen.itemId, chosen.count, chosen.name);
-                }
+                int targetCid = (cid > 0) ? cid : chosen.charPropId;
+                ShowBreakConfirmOverlay(true, chosen.breakId, targetCid, chosen.itemId, chosen.itemName,
+                    chosen.upgradeGrade, chosen.feeAmount, chosen.feeCurrency);
             }
         }
         return;
@@ -5573,6 +5835,13 @@ LRESULT CALLBACK ShopUI::ShopWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             return 0;
         }
         if (id == ID_SHOP_BTN_RECOVER) {
+            if (self->breakConfirmOpen_) {
+                if (self->breakConfirmId_ > 0) {
+                    self->StartRecoverUpgradeBreak(self->breakConfirmId_, self->breakConfirmCharId_);
+                }
+                self->ShowBreakConfirmOverlay(false);
+                return 0;
+            }
             wchar_t reasonBuf[200] = {};
             GetWindowTextW(self->edtRecoverReason_, reasonBuf, 200);
             if (self->recCharPropId_ > 0 && self->recItemId_ > 0) {
@@ -5583,7 +5852,8 @@ LRESULT CALLBACK ShopUI::ShopWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             return 0;
         }
         if (id == ID_SHOP_BTN_RECCANC) {
-            self->ShowRecoverOverlay(false);
+            if (self->breakConfirmOpen_) self->ShowBreakConfirmOverlay(false);
+            else self->ShowRecoverOverlay(false);
             return 0;
         }
         break;
@@ -5620,7 +5890,10 @@ LRESULT CALLBACK ShopUI::ShopWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             int cid = self->GetSelectedCharPropId();
             if (cid > 0) {
                 if (self->officeSubTab_ == 0) self->StartFetchOffice(cid);
-                else self->StartFetchRecover(cid);
+                else {
+                    self->StartFetchUpgradeBreaks();
+                    self->StartFetchRecover(cid);
+                }
             }
         }
         InvalidateRect(hwnd, nullptr, FALSE);

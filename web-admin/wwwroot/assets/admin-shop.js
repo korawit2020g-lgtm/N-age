@@ -50,6 +50,7 @@
     $('#kpi-inbox').textContent = fmt(d.stats.pendingInbox);
     $('#kpi-wallets').textContent = fmt(d.stats.walletsCount);
     if ($('#kpi-recoveries')) $('#kpi-recoveries').textContent = fmt(d.stats.pendingRecoveries || 0);
+    if ($('#kpi-upgrade-breaks')) $('#kpi-upgrade-breaks').textContent = fmt(d.stats.availableUpgradeBreaks || 0);
 
     // Fill settings form
     const sf = $('#shop-settings-form');
@@ -460,6 +461,72 @@
         tr.appendChild(el('td', '', `${p.MallDiscountPct}%`));
         tr.appendChild(el('td', '', `x${p.OnlineMultiplier}`));
         vpb.appendChild(tr);
+      });
+    }
+
+    // Upgrade-Break Auto-Recovery settings & logs
+    const urf = $('#upgrade-recovery-settings-form');
+    const urs = d.upgradeRecoverySettings;
+    if (urf && urs) {
+      urf.elements.enabled.checked = !!urs.enabled;
+      urf.elements.retentionDays.value = urs.retentionDays ?? 7;
+      urf.elements.minGrade.value = urs.minGrade ?? 1;
+      urf.elements.currencyType.value = urs.currencyType || 'points';
+      for (let i = 0; i <= 10; i++) {
+        if (urf.elements[`feeGrade${i}`]) urf.elements[`feeGrade${i}`].value = urs[`feeGrade${i}`] ?? 0;
+      }
+    }
+    const curLabel = (cur) => cur === 'online' ? 'OP' : (cur === 'event' ? 'EP' : (cur === 'gm_free' ? 'GMฟรี' : 'Pt'));
+    const ubb = $('#admin-upgrade-breaks-table tbody');
+    if (ubb) {
+      ubb.replaceChildren();
+      (d.upgradeBreakLogs || []).forEach((b) => {
+        const tr = el('tr');
+        tr.appendChild(el('td', '', `#${b.BreakId}`));
+        const bt = b.BrokenUtc ? new Date(b.BrokenUtc).toLocaleString('th-TH') : '-';
+        tr.appendChild(el('td', 'm-muted', bt));
+        tr.appendChild(el('td', '', `${b.LoginId} / ${b.CharName}`));
+        tr.appendChild(el('td', '', `${b.ItemName} (+${b.UpgradeGrade}) [#${b.ItemId}]`));
+        const feeTxt = b.Status === 'recovered'
+          ? `${fmt(b.FeeAmount || 0)} ${curLabel(b.FeeCurrency)}`
+          : `${fmt(b.CurrentFeeAmount || 0)} ${curLabel(b.CurrentFeeCurrency)}`;
+        tr.appendChild(el('td', '', feeTxt));
+        const tdSt = el('td');
+        const cls = b.Status === 'recovered' ? 'm-pill ok' : (b.Status === 'available' ? 'm-pill warn' : 'm-pill err');
+        const stTxt = b.Status === 'recovered' ? `กู้คืนแล้ว (${b.DeliveryMode || '-'})` : (b.Status === 'available' ? 'พร้อมกู้คืน' : 'หมดอายุ/ยกเลิก');
+        tdSt.appendChild(el('span', cls, stTxt));
+        tr.appendChild(tdSt);
+        const tdAct = el('td');
+        if (b.Status === 'available') {
+          const bGrant = el('button', 'm-btn-teal m-mr-sm', 'กู้ให้ฟรี (เข้าเมล)');
+          bGrant.type = 'button';
+          bGrant.addEventListener('click', async () => {
+            const reason = prompt(`ยืนยัน GM กู้ฟรี "${b.ItemName}" ให้ ${b.CharName}?\nระบุเหตุผล:`, `GM กู้คืนของตีแตกให้ ${b.CharName}`);
+            if (!reason) return;
+            bGrant.disabled = true;
+            try {
+              const res = await api(`/api/admin/shop/upgrade-recovery/${b.BreakId}/grant`, { method: 'POST', json: { reason } });
+              toast(res.message);
+              await loadOverview();
+            } catch (e) { toast(e.message, true); bGrant.disabled = false; }
+          });
+          const bExp = el('button', 'm-btn-danger', 'ยกเลิก');
+          bExp.type = 'button';
+          bExp.addEventListener('click', async () => {
+            const reason = prompt(`เหตุผลที่ยกเลิกรายการ #${b.BreakId}:`, 'ยกเลิกโดยผู้ดูแลระบบ');
+            if (!reason) return;
+            try {
+              const res = await api(`/api/admin/shop/upgrade-recovery/${b.BreakId}/expire`, { method: 'POST', json: { reason } });
+              toast(res.message);
+              await loadOverview();
+            } catch (e) { toast(e.message, true); }
+          });
+          tdAct.append(bGrant, bExp);
+        } else {
+          tdAct.textContent = b.RecoveredBy || '-';
+        }
+        tr.appendChild(tdAct);
+        ubb.appendChild(tr);
       });
     }
 
@@ -925,6 +992,35 @@
       toast(res.message);
       await loadOverview();
     } catch (err) { toast(err.message, true); }
+  });
+
+  $('#upgrade-recovery-settings-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    try {
+      const payload = {
+        enabled: !!e.target.elements.enabled?.checked,
+        retentionDays: Number(fd.get('retentionDays') || 7),
+        minGrade: Number(fd.get('minGrade') || 1),
+        currencyType: fd.get('currencyType') || 'points',
+        reason: fd.get('reason')
+      };
+      for (let i = 0; i <= 10; i++) payload[`feeGrade${i}`] = Number(fd.get(`feeGrade${i}`) || 0);
+      const res = await api('/api/admin/shop/upgrade-recovery/settings', { method: 'PUT', json: payload });
+      toast(res.message);
+      await loadOverview();
+    } catch (err) { toast(err.message, true); }
+  });
+
+  $('#btn-sync-upgrade-breaks')?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const res = await api('/api/admin/shop/upgrade-recovery/sync', { method: 'POST' });
+      toast(res.message);
+      await loadOverview();
+    } catch (err) { toast(err.message, true); }
+    finally { btn.disabled = false; }
   });
 
   const ALLOWED_TABS = ['topups', 'settings', 'wallets', 'mall', 'craft', 'missions', 'vip', 'recovery', 'tiers', 'redeem', 'levelrewards', 'bosses'];

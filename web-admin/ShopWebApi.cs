@@ -749,6 +749,19 @@ public static class ShopWebApi
             return Results.Ok(await db.SubmitRecoveryRequest(propId, loginId, r));
         }).RequireRateLimiting("write");
 
+        // v3.1.0 In-Game Upgrade-Break Auto-Recovery APIs
+        app.MapGet("/api/ingame-shop/upgrade-recovery", async (HttpContext c) =>
+        {
+            var (propId, _) = await VerifyShopToken(c);
+            return Results.Ok(await db.GetMemberUpgradeBreaks(propId));
+        }).RequireRateLimiting("read");
+
+        app.MapPost("/api/ingame-shop/upgrade-recovery/{breakId:long}/recover", async (long breakId, UpgradeBreakRecoverRequest r, HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            return Results.Ok(await db.RecoverUpgradeBreak(propId, loginId, breakId, r.CharPropId, ResolveClientIp(c)));
+        }).RequireRateLimiting("deliver");
+
         // Real in-game item icon PNG endpoint (cached in memory + browser)
         app.MapGet("/api/item-icon/{itemId:int}", async (int itemId, HttpContext c) =>
         {
@@ -985,6 +998,21 @@ public static class ShopWebApi
         }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
           .AddEndpointFilter(PlayerCsrf).RequireRateLimiting("write");
 
+        // v3.1.0 Member Upgrade-Break Auto-Recovery APIs
+        app.MapGet("/api/member/upgrade-recovery", async (HttpContext c) =>
+        {
+            var (memId, _) = CurrentPlayer(c);
+            return Results.Ok(await db.GetMemberUpgradeBreaks(memId));
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
+          .RequireRateLimiting("read");
+
+        app.MapPost("/api/member/upgrade-recovery/{breakId:long}/recover", async (long breakId, UpgradeBreakRecoverRequest r, HttpContext c) =>
+        {
+            var (memId, login) = CurrentPlayer(c);
+            return Results.Ok(await db.RecoverUpgradeBreak(memId, login, breakId, r.CharPropId, ResolveClientIp(c)));
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
+          .AddEndpointFilter(PlayerCsrf).RequireRateLimiting("deliver");
+
         // Admin Shop / Topup / Promotion Management
         app.MapGet("/api/admin/shop/overview", async (HttpContext c) =>
         {
@@ -1102,6 +1130,31 @@ public static class ShopWebApi
 
         app.MapPost("/api/admin/shop/recovery/{requestId:long}/review", async (long requestId, RecoveryReviewRequest r, HttpContext c) =>
             Results.Ok(await db.ReviewRecoveryRequest(requestId, r, WebApi.Current(c))))
+          .RequireAuthorization(p => p.RequireRole("owner")).AddEndpointFilter(WebApi.Csrf).RequireRateLimiting("write");
+
+        // v3.1.0 Admin Upgrade-Break Auto-Recovery APIs
+        app.MapPut("/api/admin/shop/upgrade-recovery/settings", async (UpgradeRecoverySettingsUpdate r, HttpContext c) =>
+            Results.Ok(await db.SaveUpgradeRecoverySettings(r, WebApi.Current(c))))
+          .RequireAuthorization(p => p.RequireRole("owner")).AddEndpointFilter(WebApi.Csrf).RequireRateLimiting("write");
+
+        app.MapPost("/api/admin/shop/upgrade-recovery/sync", async (HttpContext c) =>
+        {
+            var res = await db.SyncUpgradeBreaksAsync(force: true, c.RequestAborted);
+            return Results.Ok(new
+            {
+                syncedTables = res.SyncedTables,
+                insertedCount = res.InsertedCount,
+                expiredCount = res.ExpiredCount,
+                message = $"ซิงก์ตาราง NageBoard {res.SyncedTables} วัน • เพิ่มรายการใหม่ {res.InsertedCount} รายการ • หมดอายุ {res.ExpiredCount} รายการ"
+            });
+        }).RequireAuthorization(p => p.RequireRole("owner", "editor")).AddEndpointFilter(CsrfAnyContent).RequireRateLimiting("write");
+
+        app.MapPost("/api/admin/shop/upgrade-recovery/{breakId:long}/grant", async (long breakId, AdminReasonRequest r, HttpContext c) =>
+            Results.Ok(await db.AdminGrantUpgradeBreak(breakId, r.Reason, WebApi.Current(c))))
+          .RequireAuthorization(p => p.RequireRole("owner")).AddEndpointFilter(WebApi.Csrf).RequireRateLimiting("write");
+
+        app.MapPost("/api/admin/shop/upgrade-recovery/{breakId:long}/expire", async (long breakId, AdminReasonRequest r, HttpContext c) =>
+            Results.Ok(await db.AdminExpireUpgradeBreak(breakId, r.Reason, WebApi.Current(c))))
           .RequireAuthorization(p => p.RequireRole("owner")).AddEndpointFilter(WebApi.Csrf).RequireRateLimiting("write");
     }
 }
