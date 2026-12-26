@@ -63,6 +63,7 @@ FIELDS = [
     ("sp_skill1",   0x026ACC5C, "<B", 1, 0, 255),
     ("sp_skill2",   0x026B5E8C, "<B", 1, 0, 255),
 ]
+FOR_CHAR_VA = 0x0088A674
 for _k in range(3, 11):
     FIELDS.append((f"sp_skill{_k}", 0x009C10CC + (_k - 3) * 0x4918, "<B", 1, 0, 255))
 for _k in range(11, 30):
@@ -105,7 +106,7 @@ CODE_PATCHES = [
     ("stack_draw_0x004D26B4", 0x004D26B4, bytes.fromhex("0F 8F CF 01 00 00"), bytes.fromhex("90 90 90 90 90 90")),
 ]
 
-SAMPLE_IDS = [14061, 13731, 14032, 22517, 60846, 60826]
+SAMPLE_IDS = [14061, 13731, 14032, 22517, 60846, 60826, 14751]
 
 
 def load_sql_csv(csv_path):
@@ -119,6 +120,8 @@ def load_sql_csv(csv_path):
                 if val < lo or val > hi:
                     raise ValueError(f"Out of range: ItemID={iid} {col}={val} not in [{lo}, {hi}]")
                 row[col] = val
+            if "for_char" in r:
+                row["for_char"] = int(r["for_char"])
             sql_rows[iid] = row
     return sql_rows
 
@@ -192,6 +195,24 @@ def process_exe(exe_path, sql_rows, verify_only=False):
         f"{total_cells_changed} across {len(items_changed)} items"
     )
 
+    # Safe unisex unlock ONLY: sql for_char==5 and cli for_char in (6, 7) (never swaps 6 <-> 7)
+    fc_changed = 0
+    fc_base_off = FOR_CHAR_VA - IMG_BASE
+    for iid, sr in sql_rows.items():
+        if sr.get("for_char") != 5:
+            continue
+        i = id_to_i.get(iid)
+        if i is None:
+            continue
+        off = fc_base_off + i
+        cv = buf[off]
+        if cv in (6, 7):
+            fc_changed += 1
+            if not verify_only:
+                buf[off] = 5
+    print(f"  Unisex for_char->5 {'differing' if verify_only else 'unlocked'}: {fc_changed}")
+    total_cells_changed += fc_changed
+
     if not verify_only and (code_changed > 0 or total_cells_changed > 0):
         with open(exe_path, "wb") as f:
             f.write(buf)
@@ -208,6 +229,7 @@ def process_exe(exe_path, sql_rows, verify_only=False):
             v = struct.unpack_from(fmt, buf, (va - IMG_BASE) + i * sc)[0]
             if v != 0:
                 vals[col] = v
+        vals["for_char"] = buf[fc_base_off + i]
         print(f"    {sid} ({nm}): {vals}")
 
     return code_changed, total_cells_changed
