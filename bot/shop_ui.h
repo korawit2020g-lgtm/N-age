@@ -15,6 +15,7 @@ class ShopUI {
 public:
     bool Init(HWND gameHwnd);
     void Shutdown();
+    static void RequestShutdown();
     void OnTimerTick();
     void OnGameWindowMoved();
     void Toggle();

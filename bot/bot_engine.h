@@ -82,7 +82,9 @@ private:
     DWORD targetAcquiredTick_ = 0;
     float targetAcquirePlayerX_ = 0.0f;
     float targetAcquirePlayerZ_ = 0.0f;
-    DWORD lastPotTick_ = 0;
+    DWORD lastHpPotTick_ = 0;
+    DWORD lastSpPotTick_ = 0;
+    DWORD lastStmPotTick_ = 0;
     DWORD lastSkillTick_ = 0;
     DWORD lastLootTick_ = 0;
     DWORD lastWalkTick_ = 0;

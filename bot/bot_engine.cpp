@@ -176,6 +176,7 @@ void BotEngine::Start() {
     startMapId_ = ps.mapId;
 
     stats.running = true;
+    SetBotRunningForHoverBypass(true);
     stats.paused = false;
     stats.resting = false;
     stats.bagFull = false;
@@ -210,6 +211,7 @@ void BotEngine::Start() {
 void BotEngine::Stop(const std::wstring& reason) {
     bool wasRunning = stats.running;
     stats.running = false;
+    SetBotRunningForHoverBypass(false);
     stats.paused = false;
     stats.resting = false;
     stats.statusText = reason;
@@ -247,6 +249,7 @@ void BotEngine::SetAnchorHere() {
 
 void BotEngine::ForceCastBuffsNow() {
     for (int i = 0; i < 3; ++i) lastBuffTick_[i] = 0;
+    lastSkillTick_ = 0;
     buffWaitStartTick_ = 0;
     buffCastHoldUntil_ = 0;
     savedSkillPageAfterBuff_ = -1;
@@ -354,34 +357,34 @@ void BotEngine::UpdateSessionTracker(const PlayerState& ps, DWORD now) {
 }
 
 bool BotEngine::TryAutoPotion(const PlayerState& ps, DWORD now) {
-    if (now - lastPotTick_ < static_cast<DWORD>(config.potCooldownMs)) return false;
     if (!CanActNow()) return false;
+    const DWORD cd = static_cast<DWORD>(config.potCooldownMs > 0 ? config.potCooldownMs : 150);
 
     int hpPct = (ps.maxHp > 0) ? static_cast<int>(static_cast<int64_t>(ps.hp) * 100 / ps.maxHp) : 100;
     int spPct = (ps.maxSp > 0) ? static_cast<int>(static_cast<int64_t>(ps.sp) * 100 / ps.maxSp) : 100;
     int stmPct = (ps.maxStm > 0) ? static_cast<int>(static_cast<int64_t>(ps.stm) * 100 / ps.maxStm) : 100;
 
-    if (config.hpPotEnabled && hpPct <= config.hpPotPercent) {
+    if (config.hpPotEnabled && hpPct <= config.hpPotPercent && (lastHpPotTick_ == 0 || now - lastHpPotTick_ >= cd)) {
         if (UseQuickSlot(config.hpPotSlot)) {
-            lastPotTick_ = now;
+            lastHpPotTick_ = now;
             stats.potCount++;
             stats.statusText = L"ปั๊มยา HP (ช่อง " + std::to_wstring(config.hpPotSlot + 1) + L")";
             BotLog("AUTO-POT HP (%d/%d = %d%%) slot=%d", ps.hp, ps.maxHp, hpPct, config.hpPotSlot + 1);
             return true;
         }
     }
-    if (config.spPotEnabled && spPct <= config.spPotPercent) {
+    if (config.spPotEnabled && spPct <= config.spPotPercent && (lastSpPotTick_ == 0 || now - lastSpPotTick_ >= cd)) {
         if (UseQuickSlot(config.spPotSlot)) {
-            lastPotTick_ = now;
+            lastSpPotTick_ = now;
             stats.potCount++;
             stats.statusText = L"ปั๊มยา SP (ช่อง " + std::to_wstring(config.spPotSlot + 1) + L")";
             BotLog("AUTO-POT SP (%d/%d = %d%%) slot=%d", ps.sp, ps.maxSp, spPct, config.spPotSlot + 1);
             return true;
         }
     }
-    if (config.stmPotEnabled && stmPct <= config.stmPotPercent) {
+    if (config.stmPotEnabled && stmPct <= config.stmPotPercent && (lastStmPotTick_ == 0 || now - lastStmPotTick_ >= cd)) {
         if (UseQuickSlot(config.stmPotSlot)) {
-            lastPotTick_ = now;
+            lastStmPotTick_ = now;
             stats.potCount++;
             stats.statusText = L"ปั๊มยา STM (ช่อง " + std::to_wstring(config.stmPotSlot + 1) + L")";
             BotLog("AUTO-POT STM (%d/%d = %d%%) slot=%d", ps.stm, ps.maxStm, stmPct, config.stmPotSlot + 1);
@@ -446,8 +449,8 @@ bool BotEngine::TryAutoBuff(const PlayerState& ps, DWORD now) {
             continue;
         }
 
-        // Wait briefly for current shooting/casting animation to finish so 0x0051EEF0 accepts the buff.
-        if (isRanged && IsLocalPlayerSkillAnimBusy()) {
+        // Wait briefly for current shooting/attack/casting animation to finish so 0x0051EEF0/0x0051CFC0 accepts the buff/skill.
+        if (IsLocalPlayerSkillAnimBusy()) {
             if (buffWaitStartTick_ == 0) buffWaitStartTick_ = now;
             if (now - buffWaitStartTick_ < 1600) {
                 return true;
@@ -480,14 +483,21 @@ bool BotEngine::TryPartyAssist(const PlayerState& ps, DWORD now) {
     if (!config.partyAssistEnabled || stats.partyCount <= 0) return false;
     if (ps.dead || ps.modalOpen || ps.chatInputActive) return false;
     if (now - lastSkillTick_ < 1100) return false;
+    if (IsLocalPlayerSkillAnimBusy()) return false;
 
     uint64_t intervalMs = static_cast<uint64_t>(config.partyAssistIntervalSec > 0 ? config.partyAssistIntervalSec : 1) * 1000ULL;
     if (lastPartyAssistTick_ != 0 && static_cast<uint64_t>(now - lastPartyAssistTick_) < intervalMs) return false;
 
     int skillId = GetHotbarSkillId(config.partyAssistSlot);
     if (skillId <= 0) return false;
+    if ((ps.classId == 6 || ps.classId == 7) && IsRangeSkillOnCooldown(skillId)) return false;
 
+    int prevPage = GetCurrentSkillPage();
     if (TriggerSkillSlot(config.partyAssistSlot)) {
+        if ((config.partyAssistSlot / 5) != prevPage) {
+            savedSkillPageAfterBuff_ = prevPage;
+            buffCastHoldUntil_ = now + 700;
+        }
         lastPartyAssistTick_ = now;
         lastSkillTick_ = now;
         stats.partyAssistCount++;
@@ -597,10 +607,13 @@ bool BotEngine::TryAutoLoot(const PlayerState& ps, DWORD now) {
 bool BotEngine::TryReturnToAnchor(const PlayerState& ps, DWORD now) {
     if (!config.useAnchor || !config.returnToAnchor) return false;
     float dist = Dist2D(ps.x, ps.z, config.anchorX, config.anchorZ);
-    if (dist <= config.anchorRadius + 10.0f) return false;
+    // Allow extra leash margin while actively finishing a locked target near the edge of the anchor radius.
+    float leash = config.anchorRadius + (currentTargetId_ != 0 ? 20.0f : 10.0f);
+    if (dist <= leash) return false;
 
     ClearAttackLock();
     currentTargetId_ = 0;
+    targetEngaged_ = false;
     if (now - lastWalkTick_ >= 750) {
         WalkStepToward(ps.x, ps.z, config.anchorX, config.anchorZ, true);
         lastWalkTick_ = now;
@@ -649,7 +662,7 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
     const float engageRange = isRanged ? 26.0f : 16.0f;
     const float stuckDist = isRanged ? 26.0f : 14.0f;
     const float walkNudgeDist = isRanged ? 30.0f : 24.0f;
-    const float skillRange = isRanged ? 26.0f : 14.0f;
+    const float skillRange = isRanged ? 26.0f : ((ps.classId == 0) ? 4.5f : 6.5f);
 
     if (curAlive) {
         if (curTarget.distFromPlayer <= engageRange) {
@@ -745,6 +758,12 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
 
     stats.statusText = stats.bagFull ? L"โจมตีมอน (กระเป๋าเต็ม)" : L"กำลังโจมตีมอนสเตอร์";
     if (!ps.chatInputActive && (now - lastSkillTick_ >= static_cast<DWORD>(config.attackSkillIntervalMs))) {
+        if (!isRanged) {
+            if (IsLocalPlayerSkillAnimBusy() || IsSkillCastPending()) {
+                return;
+            }
+        }
+
         if (savedSkillPageAfterBuff_ >= 0 &&
             (buffCastHoldUntil_ == 0 || static_cast<int>(buffCastHoldUntil_ - now) <= 0)) {
             SetSkillPage(savedSkillPageAfterBuff_);
@@ -773,6 +792,18 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
             if (skillId <= 0) continue;
             if (isRanged && IsRangeSkillOnCooldown(skillId)) continue;
             if (ps.classId == 7 && IsGunnerBuffActive(skillId)) continue;
+
+            if (!isRanged) {
+                int cls = ClassifySkill(skillId);
+                float maxDist = 4.5f;
+                if (cls == 5 || cls == 6 || cls == 8) {
+                    maxDist = 4.0f;
+                } else if (cls == 1) {
+                    if (ps.classId == 0) maxDist = 4.5f;
+                    else maxDist = (skillId == 0x4D) ? 6.5f : 9.0f;
+                }
+                if (curTarget.distFromPlayer > maxDist) continue;
+            }
 
             if (TriggerSkillSlot(absSlot)) {
                 lastSkillTick_ = now;

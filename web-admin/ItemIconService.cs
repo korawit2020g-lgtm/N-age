@@ -16,28 +16,12 @@ public sealed class ItemIconService : IDisposable
     private readonly ConcurrentDictionary<int, Lazy<Task<byte[]?>>> _inFlight = new();
     private readonly SemaphoreSlim _workGate = new(4, 4);
 
-    // Verified real icons for <extra> vehicles & lucky bag from item04/item05/item07
+    // Verified real icons for <extra> gift/lucky bag items from item01/item04
+    // NOTE: 41001..41018 are 3D bike mesh items (NOT sellable keys); sell/grant keys 41501..41518 instead!
     private static readonly Dictionary<int, (string Sheet, int Row, int Col)> ExtraOverrides = new()
     {
-        [41001] = ("item07", 8, 5), // 50cc key
-        [41002] = ("item07", 8, 6), // 400cc key
-        [41003] = ("item05", 5, 4), // Harley 1500cc red key
-        [41004] = ("item05", 5, 4), // Red Meteor key
-        [41005] = ("item07", 8, 6), // Blue Flame blue key
-        [41006] = ("item05", 5, 5), // Future Star gold-red key
-        [41007] = ("item07", 8, 7), // UFO key
-        [41008] = ("item07", 8, 6), // Rainbow Bike Blue
-        [41009] = ("item07", 8, 5), // Rainbow Bike Red
-        [41010] = ("item05", 5, 5), // Rainbow Bike White
-        [41011] = ("item05", 5, 6), // Rainbow Bike Black
-        [41012] = ("item07", 8, 7), // Rainbow Bike Green
-        [41013] = ("item07", 8, 8), // Rainbow Bike Purple
-        [41014] = ("item07", 8, 8), // Rainbow Space-Time purple key
-        [41015] = ("item05", 5, 6), // Blackness key
-        [41016] = ("item05", 5, 7), // Wild Crystal key
-        [41017] = ("item07", 8, 6), // North Star key
-        [41018] = ("item05", 5, 5), // Extreme Speed key
-        [43501] = ("item04", 8, 8), // Lucky Bag (福袋)
+        [43501] = ("item04", 8, 8), // Lucky Bag
+        [43502] = ("item01", 8, 1), // RedSocks / Gift Box
     };
 
     public ItemIconService(string sheetsDir)

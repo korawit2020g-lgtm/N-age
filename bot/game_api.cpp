@@ -358,6 +358,9 @@ std::string GetQuickSlotItemName(int slot0to3) {
     return GetItemTableName(tblIdx);
 }
 
+bool CanSendUseQSlotNow();
+bool CanSendUseInvItemNow();
+
 bool UseQuickSlot(int slot0to3) {
     if (slot0to3 < 0 || slot0to3 > 3) return false;
     if (!IsInWorld() || !CanActNow()) return false;
@@ -384,9 +387,11 @@ bool UseQuickSlot(int slot0to3) {
         void* invMgr = reinterpret_cast<void*>(addr::INV_MGR);
         int invIdx = reinterpret_cast<FnFindInv>(addr::FN_INV_FIND_ITEM)(invMgr, tblIdx);
         if (invIdx < 0) {
+            if (!CanSendUseQSlotNow()) return false;
             SafeWrite<int>(addr::QUICKSLOT_MGR + 0xB0, 7 + slot0to3);
             reinterpret_cast<FnUseQSlot>(addr::FN_SEND_USE_QSLOT)(static_cast<uint8_t>(slot0to3));
         } else {
+            if (!CanSendUseInvItemNow()) return false;
             SafeWrite<int>(addr::INV_MGR + 0x164, invIdx);
             uint8_t slotByte = reinterpret_cast<FnInvSlotByte>(addr::FN_INV_SLOT_BYTE)(invMgr, invIdx);
             reinterpret_cast<FnUseInvItem>(addr::FN_SEND_USE_INVITEM)(slotByte);
@@ -434,6 +439,13 @@ bool IsLocalPlayerSkillAnimBusy() {
     if (anim >= 0x24 && anim <= 0x59) return true;
     if (anim >= 0x10E && anim <= 0x1A7) return true;
     if (anim >= 0x1C1 && anim <= 0x2F5) return true;
+    return false;
+}
+
+bool IsSkillCastPending() {
+    int pendingShift = 0, pendingSkill = 0;
+    if (SafeRead<int>(addr::LP_SHIFT_CAST, pendingShift) && pendingShift != 0) return true;
+    if (SafeRead<int>(addr::LP_SKILL_CAST, pendingSkill) && pendingSkill != 0) return true;
     return false;
 }
 
@@ -501,11 +513,22 @@ bool TriggerSkillSlot(int slot0to9) {
     int classId = 0;
     if (!SafeRead<int>(addr::CLASS_ID, classId)) return false;
 
+    int wpn = GetWeaponType();
+    if (wpn == 0 || wpn == 0x0A) {
+        // 0x00521CF3 & 0x0051D132: bare hands (0) or gap (0x0A) cannot cast skills
+        return false;
+    }
+
     int skillId = GetHotbarSkillId(slot0to9);
     if (skillId <= 0) return false;
 
-    if ((classId != 6 && classId != 7) && (skillId > 0x2C && skillId < 0x37)) {
-        return false;
+    // Match N-Age-Play.exe cross-class skill filters:
+    // 0x005213C5..0x005213F7: Martial (< 0x0A) blocks 0x3C..0x4E
+    // 0x005216AA..0x005216DC: Brandish (0x0B..0x13) blocks 0x2D..0x36
+    if (wpn < 0x0A) {
+        if (skillId >= 0x3C && skillId <= 0x4E) return false;
+    } else if (wpn >= 0x0B && wpn < 0x14) {
+        if (skillId >= 0x2D && skillId <= 0x36) return false;
     }
 
     int hotbarIdx = -1;
@@ -516,19 +539,18 @@ bool TriggerSkillSlot(int slot0to9) {
     SetSkillPage(page);
     SafeWrite<int>(addr::SKILL_PAGE_SEL + static_cast<uintptr_t>(page) * 4, slot0to9 % 5);
 
-    if (classId == 6 || classId == 7) {
-        // Clear stale skill lock (+0x779C) so 0x00520745 / 0x0052084A / 0x0051E408
-        // loads the newly selected LP_SKILL_GUN / LP_SKILL_ESP into +0x76F8.
-        SafeWrite<int>(addr::LP_SKILL_LOCK, 0);
-    }
+    // Clear stale skill lock (+0x779C) for all classes so newly chosen skill loads cleanly.
+    SafeWrite<int>(addr::LP_SKILL_LOCK, 0);
     SafeWrite<int>(addr::LP_SKILL_CAST, 0);
 
-    if (classId == 6) {
+    if (wpn >= 0x14 && wpn < 0x19) {
         SafeWrite<int>(addr::LP_SKILL_ESP, skillId);
-    } else if (classId == 7) {
+    } else if (wpn >= 0x19) {
         SafeWrite<int>(addr::LP_SKILL_GUN, skillId);
+    } else if (wpn < 0x0A) {
+        SafeWrite<int>(addr::LP_SKILL_MARTIAL, skillId);
     } else {
-        SafeWrite<int>(addr::LP_SKILL_MELEE, skillId);
+        SafeWrite<int>(addr::LP_SKILL_BRANDISH, skillId);
     }
     SafeWrite<int>(addr::LP_SKILL_CUR, skillId);
     SafeWrite<int>(addr::LP_SKILL_SLOT, slot0to9);
@@ -553,11 +575,8 @@ static bool ReadMonsterAt(int i, float playerX, float playerZ, float anchorX, fl
     if (!SafeRead<int>(base + 0x328, entityType)) return false;
     if (entityType <= 4 || entityType == 0x29 || entityType == 0x2A) return false;
 
-    uintptr_t animPtr = 0;
-    if (SafeRead<uintptr_t>(base + 0x370, animPtr) && animPtr >= 0x10000) {
-        int anim = 0;
-        if (SafeRead<int>(animPtr, anim) && anim == 0x0D) return false;
-    }
+    // Do NOT reject anim == 0x0D: N-Age-Play.exe (0x0059AE00) also sets anim=0x0D on heavy-hit/knockback
+    // while dead (+0x3158) is still 0. Rely on dead != 0 at +0x3158 above.
 
     float ex = 0, ey = 0, ez = 0;
     if (!SafeRead<float>(base + 0x32C, ex) ||
@@ -1036,6 +1055,82 @@ DWORD g_lastUseInvItemTick = 0;
 
 constexpr DWORD MIN_USE_ITEM_INTERVAL_MS = 150;
 
+std::atomic<bool> g_botRunningHoverBypass{ false };
+
+bool g_hover515167Patched = false;
+uint8_t g_origHover515167Bytes[5] = {};
+bool g_hover51D01EPatched = false;
+uint8_t g_origHover51D01EBytes[5] = {};
+
+bool g_petIndoorPatched = false;
+uint8_t g_origPetIndoorBytes[6] = {};
+
+bool g_upgFeeGrade0Patched = false;
+uint8_t g_origUpgFeeGrade0Bytes[10] = {};
+bool g_upgClearFeePatched = false;
+uint8_t g_origUpgClearFeeBytes[6] = {};
+
+int __fastcall HookedUiHoverCheckForCombat(void* thisPtr, void* /*edx*/, void* arg) {
+    int autoChase = 0, hasTarget = 0, shiftCast = 0, skillCast = 0;
+    SafeRead<int>(addr::LP_AUTO_CHASE, autoChase);
+    SafeRead<int>(addr::LP_HAS_TARGET, hasTarget);
+    SafeRead<int>(addr::LP_SHIFT_CAST, shiftCast);
+    SafeRead<int>(addr::LP_SKILL_CAST, skillCast);
+    if ((autoChase != 0 && hasTarget != 0) || shiftCast != 0 || skillCast != 0 ||
+        g_botRunningHoverBypass.load(std::memory_order_relaxed)) {
+        return 0;
+    }
+    using FnOrigHover = int(__thiscall*)(void*, void*);
+    return reinterpret_cast<FnOrigHover>(0x00461500)(thisPtr, arg);
+}
+
+__declspec(naked) void PetIndoorEquipBypassStub() {
+    __asm {
+        push eax
+        mov eax, dword ptr [ebp-0x30]
+        cmp eax, 13402
+        jl  not_pet_id
+        cmp eax, 13410
+        jle allow_indoor_equip
+    not_pet_id:
+        cmp eax, 43525
+        je  allow_indoor_equip
+        cmp eax, 43529
+        je  allow_indoor_equip
+        pop eax
+        mov ecx, dword ptr ds:[0x030CDAF8]
+        push 0x004B4107
+        ret
+    allow_indoor_equip:
+        pop eax
+        push 0x004B419A
+        ret
+    }
+}
+
+__declspec(naked) void UpgradeFeeGrade0Stub() {
+    __asm {
+        cmp dword ptr [ebp-0x30], 0
+        jg  grade_gt0
+        mov dword ptr ds:[0x023B8DB8], 0
+        push 0x00449A53
+        ret
+    grade_gt0:
+        push 0x00449999
+        ret
+    }
+}
+
+__declspec(naked) void UpgradeClearFeeStub() {
+    __asm {
+        mov dword ptr ds:[0x023B8DB8], 0
+        mov edx, dword ptr [ebp-0x04]
+        mov byte ptr [edx], 0
+        push 0x0044AE72
+        ret
+    }
+}
+
 using FnSendUseByte = void(__cdecl*)(uint8_t);
 
 uint8_t* CreateSixByteTrampoline(uintptr_t targetVa, const uint8_t orig6[6]) {
@@ -1174,6 +1269,20 @@ const char* __cdecl SafeResolveBoxInnerName(uint32_t innerItemId) {
 
 } // namespace
 
+bool CanSendUseQSlotNow() {
+    DWORD now = timeGetTime();
+    return (g_lastUseQSlotTick == 0 || (now - g_lastUseQSlotTick) >= MIN_USE_ITEM_INTERVAL_MS);
+}
+
+bool CanSendUseInvItemNow() {
+    DWORD now = timeGetTime();
+    return (g_lastUseInvItemTick == 0 || (now - g_lastUseInvItemTick) >= MIN_USE_ITEM_INTERVAL_MS);
+}
+
+void SetBotRunningForHoverBypass(bool running) {
+    g_botRunningHoverBypass.store(running, std::memory_order_relaxed);
+}
+
 void InstallClientStabilityPatches() {
     if (!IsClientSupported()) return;
 
@@ -1258,9 +1367,110 @@ void InstallClientStabilityPatches() {
             }
         }
     }
+
+    // 4. Bypass UI hover block (0x00461500) ONLY at combat callers (0x00515167 & 0x0051D01E)
+    // when auto-chasing/attacking/casting/botting so hovering over Item/Skill bar never stops attacking.
+    // Leaves mouse-click caller 0x00464930 untouched.
+    static const uint8_t kExpectedHover515167[5] = { 0xE8, 0x94, 0xC3, 0xF4, 0xFF };
+    if (!g_hover515167Patched && SafeMatchBytes(0x00515167, kExpectedHover515167, 5)) {
+        std::memcpy(g_origHover515167Bytes, kExpectedHover515167, 5);
+        uint8_t patch[5] = { 0xE8, 0, 0, 0, 0 };
+        int32_t rel = static_cast<int32_t>(
+            reinterpret_cast<uintptr_t>(&HookedUiHoverCheckForCombat) - (0x00515167 + 5));
+        std::memcpy(patch + 1, &rel, sizeof(rel));
+        if (PatchCodeBytes(0x00515167, patch, 5)) {
+            g_hover515167Patched = true;
+            BotLog("Installed hover-over-UI combat bypass @ 0x00515167");
+        }
+    } else if (!g_hover515167Patched) {
+        BotLog("WARN: Hover check bytes mismatch @ 0x00515167; skipping patch");
+    }
+
+    static const uint8_t kExpectedHover51D01E[5] = { 0xE8, 0xDD, 0x44, 0xF4, 0xFF };
+    if (!g_hover51D01EPatched && SafeMatchBytes(0x0051D01E, kExpectedHover51D01E, 5)) {
+        std::memcpy(g_origHover51D01EBytes, kExpectedHover51D01E, 5);
+        uint8_t patch[5] = { 0xE8, 0, 0, 0, 0 };
+        int32_t rel = static_cast<int32_t>(
+            reinterpret_cast<uintptr_t>(&HookedUiHoverCheckForCombat) - (0x0051D01E + 5));
+        std::memcpy(patch + 1, &rel, sizeof(rel));
+        if (PatchCodeBytes(0x0051D01E, patch, 5)) {
+            g_hover51D01EPatched = true;
+            BotLog("Installed hover-over-UI combat bypass @ 0x0051D01E");
+        }
+    } else if (!g_hover51D01EPatched) {
+        BotLog("WARN: Hover check bytes mismatch @ 0x0051D01E; skipping patch");
+    }
+
+    // 5. Allow pets (13402..13410) & speaker/ring (43525, 43529) to be equipped indoors/dungeons
+    // while keeping vehicle/wing/skateboard indoor restrictions intact.
+    static const uint8_t kExpectedPetIndoor[6] = { 0x8B, 0x0D, 0xF8, 0xDA, 0x0C, 0x03 };
+    if (!g_petIndoorPatched && SafeMatchBytes(0x004B4101, kExpectedPetIndoor, 6)) {
+        std::memcpy(g_origPetIndoorBytes, kExpectedPetIndoor, 6);
+        uint8_t patch[6] = { 0xE9, 0, 0, 0, 0, 0x90 };
+        int32_t rel = static_cast<int32_t>(
+            reinterpret_cast<uintptr_t>(&PetIndoorEquipBypassStub) - (0x004B4101 + 5));
+        std::memcpy(patch + 1, &rel, sizeof(rel));
+        if (PatchCodeBytes(0x004B4101, patch, 6)) {
+            g_petIndoorPatched = true;
+            BotLog("Installed pet indoor equip whitelist @ 0x004B4101");
+        }
+    } else if (!g_petIndoorPatched) {
+        BotLog("WARN: Pet indoor bytes mismatch @ 0x004B4101; skipping patch");
+    }
+
+    // 6. Reset stale NPC upgrade fee global DAT_023B8DB8 when grade <= 0 or window clears.
+    static const uint8_t kExpectedUpgGrade0[10] = { 0x83, 0x7D, 0xD0, 0x00, 0x0F, 0x8E, 0xBA, 0x00, 0x00, 0x00 };
+    if (!g_upgFeeGrade0Patched && SafeMatchBytes(0x0044998F, kExpectedUpgGrade0, 10)) {
+        std::memcpy(g_origUpgFeeGrade0Bytes, kExpectedUpgGrade0, 10);
+        uint8_t patch[10] = { 0xE9, 0, 0, 0, 0, 0x90, 0x90, 0x90, 0x90, 0x90 };
+        int32_t rel = static_cast<int32_t>(
+            reinterpret_cast<uintptr_t>(&UpgradeFeeGrade0Stub) - (0x0044998F + 5));
+        std::memcpy(patch + 1, &rel, sizeof(rel));
+        if (PatchCodeBytes(0x0044998F, patch, 10)) {
+            g_upgFeeGrade0Patched = true;
+            BotLog("Installed upgrade fee grade<=0 reset @ 0x0044998F");
+        }
+    } else if (!g_upgFeeGrade0Patched) {
+        BotLog("WARN: Upgrade fee grade0 bytes mismatch @ 0x0044998F; skipping patch");
+    }
+
+    static const uint8_t kExpectedUpgClearFee[6] = { 0x8B, 0x55, 0xFC, 0xC6, 0x02, 0x00 };
+    if (!g_upgClearFeePatched && SafeMatchBytes(0x0044AE6C, kExpectedUpgClearFee, 6)) {
+        std::memcpy(g_origUpgClearFeeBytes, kExpectedUpgClearFee, 6);
+        uint8_t patch[6] = { 0xE9, 0, 0, 0, 0, 0x90 };
+        int32_t rel = static_cast<int32_t>(
+            reinterpret_cast<uintptr_t>(&UpgradeClearFeeStub) - (0x0044AE6C + 5));
+        std::memcpy(patch + 1, &rel, sizeof(rel));
+        if (PatchCodeBytes(0x0044AE6C, patch, 6)) {
+            g_upgClearFeePatched = true;
+            BotLog("Installed upgrade window clear fee reset @ 0x0044AE6C");
+        }
+    } else if (!g_upgClearFeePatched) {
+        BotLog("WARN: Upgrade clear fee bytes mismatch @ 0x0044AE6C; skipping patch");
+    }
 }
 
 void RemoveClientStabilityPatches() {
+    if (g_upgClearFeePatched) {
+        PatchCodeBytes(0x0044AE6C, g_origUpgClearFeeBytes, sizeof(g_origUpgClearFeeBytes));
+        g_upgClearFeePatched = false;
+    }
+    if (g_upgFeeGrade0Patched) {
+        PatchCodeBytes(0x0044998F, g_origUpgFeeGrade0Bytes, sizeof(g_origUpgFeeGrade0Bytes));
+        g_upgFeeGrade0Patched = false;
+    }
+    if (g_petIndoorPatched) {
+        PatchCodeBytes(0x004B4101, g_origPetIndoorBytes, sizeof(g_origPetIndoorBytes));
+        g_petIndoorPatched = false;
+    }
+    if (g_hover51D01EPatched) {
+        PatchCodeBytes(0x0051D01E, g_origHover51D01EBytes, sizeof(g_origHover51D01EBytes));
+        g_hover51D01EPatched = false;
+    }
+    if (g_hover515167Patched) {
+        PatchCodeBytes(0x00515167, g_origHover515167Bytes, sizeof(g_origHover515167Bytes));
+        g_hover515167Patched = false;
+    }
     if (g_useInvItemPatched) {
         PatchCodeBytes(addr::FN_SEND_USE_INVITEM, g_origUseInvItemBytes, sizeof(g_origUseInvItemBytes));
         g_useInvItemPatched = false;

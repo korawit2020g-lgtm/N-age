@@ -349,7 +349,10 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
                 s_rBtnDown = false;
                 if (s_nativeDragGroup != nage::NativeHudGroup::None) {
                     s_nativeDragGroup = nage::NativeHudGroup::None;
+                    ReleaseCapture();
                     nage::GetBotEngine().SaveConfig();
+                } else {
+                    ReleaseCapture();
                 }
             }
             nage::GetBotUI().OnGameWindowMoved();
@@ -524,6 +527,7 @@ BOOL WINAPI DllMain(HMODULE hModule, DWORD ulReason, LPVOID) {
         g_initThread = CreateThread(nullptr, 0, WatcherThreadProc, nullptr, 0, nullptr);
     } else if (ulReason == DLL_PROCESS_DETACH) {
         InterlockedExchange(&g_shuttingDown, 1);
+        nage::ShopUI::RequestShutdown();
         nage::DiscordRpc::DetachOnProcessExit();
         if (g_initThread) {
             CloseHandle(g_initThread);

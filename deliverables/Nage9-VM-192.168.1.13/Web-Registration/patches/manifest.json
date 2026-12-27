@@ -1,8 +1,8 @@
 {
-    "version": "2026.12.27.1746",
-    "generatedUtc": "2026-12-27T10:46:58.0714490Z",
+    "version": "2026.12.27.2116",
+    "generatedUtc": "2026-12-27T14:16:56.5087720Z",
     "fileCount": 20,
-    "totalBytes": 445971786,
+    "totalBytes": 445974346,
     "files": [
         {
             "path": "chatact.msg",
@@ -12,8 +12,8 @@
         },
         {
             "path": "ijl11.dll",
-            "sha256": "a0b09d303c8f25a58d42b96cc4c35cf0210dc06136453dc66fd2149ca5658123",
-            "size": 714752,
+            "sha256": "0be83822cf9b0af4e0b1728febcf2c8ce65d4720b08c757238151db428efa059",
+            "size": 717312,
             "url": "/patch/files/ijl11.dll"
         },
         {
@@ -96,13 +96,13 @@
         },
         {
             "path": "N-Age-Play.exe",
-            "sha256": "46b0c8956c2753de3aaa6c120724bc1cfeee51d4bf7aa73dd421a1f5d5974f9b",
+            "sha256": "3754572916965a508c9c9f29a13a2ab46959f2b8e766739beb5d12b9e7e3f3d6",
             "size": 47157760,
             "url": "/patch/files/N-Age-Play.exe"
         },
         {
             "path": "N-Age-Play.normal-192.exe",
-            "sha256": "ac808e675ffe5460b316efda461f21c14498c5ae91c298b01e8cdd769260fb22",
+            "sha256": "d9d772cf76538cc8a7abb14c3ad569ed279d78b13cfb29d7c3acc1592068e9d7",
             "size": 47157760,
             "url": "/patch/files/N-Age-Play.normal-192.exe"
         },

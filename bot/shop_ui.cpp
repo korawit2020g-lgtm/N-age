@@ -1479,6 +1479,10 @@ bool ShopUI::Init(HWND gameHwnd) {
     return true;
 }
 
+void ShopUI::RequestShutdown() {
+    g_shop.shuttingDown.store(true, std::memory_order_release);
+}
+
 void ShopUI::Shutdown() {
     if (!initialized_) return;
     g_shop.shuttingDown.store(true);
@@ -3622,6 +3626,7 @@ void ShopUI::StartClaimTopupTier(int tierId) {
 }
 
 void ShopUI::StartOnlinePulse() {
+    if (g_shop.shuttingDown.load(std::memory_order_acquire)) return;
     std::string tok;
     {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
@@ -3633,6 +3638,7 @@ void ShopUI::StartOnlinePulse() {
     std::thread([this, tok = std::move(tok), target]() mutable {
         HttpResp r = HttpRequest(L"POST", L"/api/ingame-shop/online-pulse", "{}", tok);
         SecureWipeString(tok);
+        if (g_shop.shuttingDown.load(std::memory_order_acquire)) return;
         int nextSec = 900;
         if (r.status == 200) {
             std::string s(r.body.begin(), r.body.end());
@@ -3647,6 +3653,7 @@ void ShopUI::StartOnlinePulse() {
                 }
             }
         }
+        if (g_shop.shuttingDown.load(std::memory_order_acquire)) return;
         nextOnlinePulseTickMs_.store(GetTickCount64() + static_cast<ULONGLONG>(nextSec) * 1000ULL);
         onlinePulseInFlight_.store(false);
         PostShopRefresh(target);

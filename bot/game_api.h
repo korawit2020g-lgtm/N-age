@@ -46,7 +46,9 @@ namespace addr {
     constexpr uintptr_t LP_LEVEL          = 0x027AA8B4; // int
     constexpr uintptr_t LP_REM_EXP_LO     = 0x027AA8C0; // uint32_t (combat remaining EXP to next level)
     constexpr uintptr_t LP_REM_EXP_HI     = 0x027AA8C4; // uint32_t
-    constexpr uintptr_t LP_SKILL_MELEE    = 0x027AA9DC; // +0x720C
+    constexpr uintptr_t LP_SKILL_MARTIAL  = 0x027AA9D4; // +0x7204 (LP_WEAPON_TYPE < 0x0A, Martial)
+    constexpr uintptr_t LP_SKILL_BRANDISH = 0x027AA9DC; // +0x720C (0x0B <= LP_WEAPON_TYPE < 0x14, Brandish)
+    constexpr uintptr_t LP_SKILL_MELEE    = LP_SKILL_BRANDISH; // Legacy alias
     constexpr uintptr_t LP_SKILL_ESP      = 0x027AA9E0; // +0x7210
     constexpr uintptr_t LP_SKILL_GUN      = 0x027AA9E4; // +0x7214
     constexpr uintptr_t LP_SKILL_CUR      = 0x027AA9E8; // +0x7218
@@ -88,7 +90,7 @@ namespace addr {
     constexpr uintptr_t PARTY_MGR         = 0x024016F0; // +0x158 count (0..7); stride 0x54 (+0x08 name, +0x1C id, +0x24 lv, +0x28 dead, +0x38 x, +0x3C z)
     constexpr uintptr_t QUICKSLOT_MGR     = 0x02407060; // +0xB0 pendingSlot, +0xE00 + s*0x160 active, +0xE84 + s*0x160 tblIdx
     constexpr uintptr_t SKILL_MGR         = 0x023DA7AC; // +0x1C classId, +0x44+i*4 hotbarSkillIdx, +0x78 page(1/2), +0x9C curIdx, +0xA0 pageIdx
-    constexpr uintptr_t CLASS_ID          = 0x023DA7C8; // 0=Fighter, 2=Martial, 6=ESP, 7=Gunner
+    constexpr uintptr_t CLASS_ID          = 0x023DA7C8; // 0=Martial, 2=Brandish, 6=ESP, 7=Gunner
     constexpr uintptr_t SKILL_HOTBAR_ARR  = 0x023DA7F0; // int[10]
     constexpr uintptr_t SKILL_CUR_HOTBAR  = 0x023DA848; // int
     constexpr uintptr_t SKILL_CUR_PAGE    = 0x023DA84C; // int (0 or 1)
@@ -244,6 +246,7 @@ int GetHotbarSkillId(int slot0to9);
 int GetCurrentSkillPage();
 int GetWeaponType();
 bool IsLocalPlayerSkillAnimBusy();
+bool IsSkillCastPending();
 bool IsRangeSkillOnCooldown(int skillId);
 bool IsGunnerBuffActive(int skillId);
 void SetSkillPage(int page0or1);
@@ -262,6 +265,7 @@ bool PickupGroundDrop(const GroundDropInfo& drop);
 void StabilizeServerPingChallenge();
 void InstallClientStabilityPatches();
 void RemoveClientStabilityPatches();
+void SetBotRunningForHoverBypass(bool running);
 struct MileageClaimItem {
     uint32_t idx = 0;
     uint16_t itemId = 0;

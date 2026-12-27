@@ -47,7 +47,7 @@ PET_STRUCT_OVERRIDES = {
         "item_part": 6,
         "bcreate_upg": 0,
         "upg_lvl": 0,
-        "hero_flag": 1,
+        "hero_flag": 0,
     },
     13407: {
         "name_cp874": "ปีศาจน้อย",
@@ -60,7 +60,7 @@ PET_STRUCT_OVERRIDES = {
         "item_part": 6,
         "bcreate_upg": 0,
         "upg_lvl": 0,
-        "hero_flag": 1,
+        "hero_flag": 0,
     },
     13408: {
         "name_cp874": "ดาวดวงน้อย",
@@ -73,7 +73,7 @@ PET_STRUCT_OVERRIDES = {
         "item_part": 6,
         "bcreate_upg": 0,
         "upg_lvl": 0,
-        "hero_flag": 1,
+        "hero_flag": 0,
     },
     13409: {
         "name_cp874": "สุ่ยติงตัง",
@@ -86,11 +86,25 @@ PET_STRUCT_OVERRIDES = {
         "item_part": 6,
         "bcreate_upg": 0,
         "upg_lvl": 0,
-        "hero_flag": 1,
+        "hero_flag": 0,
     },
 }
 
 FASHION_HERO0_IDS = (33006, 33007, 33008, 33009, 36075, 36076)
+SELL_BUY_VA = 0x00885D5C      # <B
+BUY_PRICE_VA = 0x008D37F0     # <I
+MAXCOUNT_VA = 0x0091C96C      # <B
+REPAIR_VA = 0x00921284        # <B
+
+ICON_SYNC_IDS = set([43501, 43502, 12027, 12028, 22015, 22016, 22519, 22520, 22521])
+ICON_SYNC_IDS.update(range(13731, 13821))
+ICON_SYNC_IDS.update(range(14061, 14091))
+ICON_SYNC_IDS.update(range(14121, 14211))
+
+SELL_SYNC_IDS = set(range(60001, 60861))
+PRICE_SYNC_IDS = set(range(60001, 60861)) | {12027, 12028}
+MAXCOUNT_SYNC_IDS = {12027, 12028}
+REPAIR_SYNC_IDS = set(range(41507, 41519))
 
 # (sql_column, array_va, struct_fmt, stride, lo, hi)
 FIELDS = [
@@ -174,6 +188,9 @@ CODE_PATCHES = [
     ("stack_dec_0x004C7C02",  0x004C7C02, bytes.fromhex("7F 41"),             bytes.fromhex("90 90")),
     ("stack_dec_0x004D1796",  0x004D1796, bytes.fromhex("7F 47"),             bytes.fromhex("90 90")),
     ("stack_draw_0x004D26B4", 0x004D26B4, bytes.fromhex("0F 8F CF 01 00 00"), bytes.fromhex("90 90 90 90 90 90")),
+    # Phase 1 P0-03: Officetel withdraw 1 from 10-stack bug + 9th cmp eax,9 stack limit check
+    ("officetel_stack10_0x004D1731", 0x004D1731, bytes.fromhex("74 12"), bytes.fromhex("90 90")),
+    ("stack_9th_cmp9_0x004ECD91",    0x004ECD91, bytes.fromhex("0F 8F 59 01 00 00"), bytes.fromhex("90 90 90 90 90 90")),
 ]
 
 SAMPLE_IDS = [14061, 13731, 14032, 22517, 60846, 60826, 14751, 13406, 13407, 13408, 13409]
@@ -192,6 +209,11 @@ def load_sql_csv(csv_path):
                 row[col] = val
             if "for_char" in r:
                 row["for_char"] = int(r["for_char"])
+            for extra_int in ("Sell_buy", "Buy_Price", "maxcount", "repair", "Inven_X", "Inven_Y"):
+                if extra_int in r and r[extra_int] != "":
+                    row[extra_int] = int(r[extra_int])
+            if "Item_Sheet" in r:
+                row["Item_Sheet"] = r["Item_Sheet"].strip()
             sql_rows[iid] = row
     return sql_rows
 
@@ -344,6 +366,74 @@ def process_exe(exe_path, sql_rows, verify_only=False):
     print(f"  Allowlisted pet struct fields {'differing' if verify_only else 'updated'}: {struct_changed}")
     print(f"  Allowlisted fashion hero/bcreate->0 {'differing' if verify_only else 'updated'}: {hero_changed}")
     total_cells_changed += struct_changed + hero_changed
+
+    # Phase 1 allowlisted economy / icon / repair / maxcount metadata sync
+    meta_changed = 0
+    for iid in sorted(SELL_SYNC_IDS):
+        sr = sql_rows.get(iid)
+        i = id_to_i.get(iid)
+        if not sr or i is None or "Sell_buy" not in sr:
+            continue
+        off = (SELL_BUY_VA - IMG_BASE) + i
+        if buf[off] != sr["Sell_buy"]:
+            meta_changed += 1
+            if not verify_only:
+                buf[off] = sr["Sell_buy"]
+    for iid in sorted(PRICE_SYNC_IDS):
+        sr = sql_rows.get(iid)
+        i = id_to_i.get(iid)
+        if not sr or i is None or "Buy_Price" not in sr:
+            continue
+        off = (BUY_PRICE_VA - IMG_BASE) + i * 4
+        if struct.unpack_from("<I", buf, off)[0] != sr["Buy_Price"]:
+            meta_changed += 1
+            if not verify_only:
+                struct.pack_into("<I", buf, off, sr["Buy_Price"])
+    for iid in sorted(MAXCOUNT_SYNC_IDS):
+        sr = sql_rows.get(iid)
+        i = id_to_i.get(iid)
+        if not sr or i is None or "maxcount" not in sr:
+            continue
+        off = (MAXCOUNT_VA - IMG_BASE) + i
+        if buf[off] != sr["maxcount"]:
+            meta_changed += 1
+            if not verify_only:
+                buf[off] = sr["maxcount"]
+    for iid in sorted(REPAIR_SYNC_IDS):
+        sr = sql_rows.get(iid)
+        i = id_to_i.get(iid)
+        if not sr or i is None or "repair" not in sr:
+            continue
+        off = (REPAIR_VA - IMG_BASE) + i
+        if buf[off] != sr["repair"]:
+            meta_changed += 1
+            if not verify_only:
+                buf[off] = sr["repair"]
+    for iid in sorted(ICON_SYNC_IDS):
+        sr = sql_rows.get(iid)
+        i = id_to_i.get(iid)
+        if not sr or i is None or "Item_Sheet" not in sr:
+            continue
+        sh_raw = sr["Item_Sheet"].encode("ascii", "ignore")[:30].ljust(31, b"\x00")
+        sh_off = (SHEET_VA - IMG_BASE) + i * 31
+        if bytes(buf[sh_off : sh_off + 31]) != sh_raw:
+            meta_changed += 1
+            if not verify_only:
+                buf[sh_off : sh_off + 31] = sh_raw
+        if "Inven_X" in sr:
+            ox = (INVEN_X_VA - IMG_BASE) + i * 4
+            if struct.unpack_from("<I", buf, ox)[0] != sr["Inven_X"]:
+                meta_changed += 1
+                if not verify_only:
+                    struct.pack_into("<I", buf, ox, sr["Inven_X"])
+        if "Inven_Y" in sr:
+            oy = (INVEN_Y_VA - IMG_BASE) + i * 4
+            if struct.unpack_from("<I", buf, oy)[0] != sr["Inven_Y"]:
+                meta_changed += 1
+                if not verify_only:
+                    struct.pack_into("<I", buf, oy, sr["Inven_Y"])
+    print(f"  Allowlisted Phase-1 meta fields {'differing' if verify_only else 'updated'}: {meta_changed}")
+    total_cells_changed += meta_changed
 
     if not verify_only and (code_changed > 0 or total_cells_changed > 0):
         with open(exe_path, "wb") as f:
