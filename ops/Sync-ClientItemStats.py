@@ -215,6 +215,73 @@ CODE_PATCHES = [
     ("azit_bike_unequip_0x004B6A26", 0x004B6A26, bytes.fromhex("81 7D F4 24 A2 00 00"), bytes.fromhex("EB 17 90 90 90 90 90")),
 ]
 
+
+def _build_shero_display_patches():
+    cave_va = 0x006C5C70
+    cave = bytearray(192)
+    str_paren_va = cave_va + 0x00
+    str_brack_va = cave_va + 0x10
+    fn_self_paren = cave_va + 0x20
+    fn_self_brack = cave_va + 0x50
+    fn_al_brack = cave_va + 0x80
+    fn_dl_brack = cave_va + 0xA0
+
+    str_paren = b" (S-HERO)\x00"
+    str_brack = b"[S-HERO]\x00"
+    cave[0x00 : 0x00 + len(str_paren)] = str_paren
+    cave[0x10 : 0x10 + len(str_brack)] = str_brack
+
+    def _emit_helper(default_va, shero_va, cmp_bytes):
+        return (
+            b"\xFF\x34\x24\x9C"                         # push [esp]; pushfd
+            + b"\xC7\x44\x24\x08" + struct.pack("<I", default_va)
+            + cmp_bytes
+            + b"\x72\x08"                               # jb +8 -> popfd
+            + b"\xC7\x44\x24\x08" + struct.pack("<I", shero_va)
+            + b"\x9D\xC3"                               # popfd; ret
+        )
+
+    h_self_paren = _emit_helper(0x006CBDD8, str_paren_va, bytes.fromhex("80 3D 2C A9 7A 02 02"))
+    h_self_brack = _emit_helper(0x006CBDE0, str_brack_va, bytes.fromhex("80 3D 2C A9 7A 02 02"))
+    h_al_brack = _emit_helper(0x006CBDE0, str_brack_va, bytes.fromhex("3C 02"))
+    h_dl_brack = _emit_helper(0x006CBDE0, str_brack_va, bytes.fromhex("80 FA 02"))
+    assert len(h_self_paren) == 31 and len(h_self_brack) == 31
+    assert len(h_al_brack) == 26 and len(h_dl_brack) == 27
+    cave[0x20 : 0x20 + len(h_self_paren)] = h_self_paren
+    cave[0x50 : 0x50 + len(h_self_brack)] = h_self_brack
+    cave[0x80 : 0x80 + len(h_al_brack)] = h_al_brack
+    cave[0xA0 : 0xA0 + len(h_dl_brack)] = h_dl_brack
+
+    def _call(site_va, target_va):
+        return b"\xE8" + struct.pack("<i", target_va - (site_va + 5))
+
+    return [
+        # Code cave: strings + 4 flag-preserving push-string helpers
+        ("shero_display_cave_0x006C5C70", cave_va, b"\x00" * 192, bytes(cave)),
+        # Preserve raw hero tier (0/1/2) from server packets (remove boolean normalization)
+        ("shero_self_raw_0x00575321",   0x00575321, bytes.fromhex("F7 D8 1B C0 F7 D8"), bytes.fromhex("90 90 90 90 90 90")),
+        ("shero_other_raw1_0x00577A11", 0x00577A11, bytes.fromhex("F7 DA 1B D2 F7 DA"), bytes.fromhex("90 90 90 90 90 90")),
+        ("shero_other_raw2_0x0057A1D8", 0x0057A1D8, bytes.fromhex("F7 D9 1B C9 F7 D9"), bytes.fromhex("90 90 90 90 90 90")),
+        # Convert strict == 1 checks on self hero to != 0 so hero >= 2 keeps hero privileges
+        ("shero_cmp_ge1_0x004D53B6",    0x004D53B6, bytes.fromhex("83 FA 01 0F 84 5A 02 00 00"), bytes.fromhex("85 D2 90 0F 85 5A 02 00 00")),
+        ("shero_cmp_ge1_0x004D5E19",    0x004D5E19, bytes.fromhex("83 F8 01 74 4F"), bytes.fromhex("85 C0 90 75 4F")),
+        # 11 display call sites: " (S-HERO)" in CharInfo window & "[S-HERO]" in world/target/nameplates
+        ("shero_charinfo_0x004ECFC1",   0x004ECFC1, bytes.fromhex("68 D8 BD 6C 00"), _call(0x004ECFC1, fn_self_paren)),
+        ("shero_self1_0x004EE375",      0x004EE375, bytes.fromhex("68 E0 BD 6C 00"), _call(0x004EE375, fn_self_brack)),
+        ("shero_self2_0x004EE422",      0x004EE422, bytes.fromhex("68 E0 BD 6C 00"), _call(0x004EE422, fn_self_brack)),
+        ("shero_other1_0x004EE83B",     0x004EE83B, bytes.fromhex("68 E0 BD 6C 00"), _call(0x004EE83B, fn_dl_brack)),
+        ("shero_other2_0x004EE920",     0x004EE920, bytes.fromhex("68 E0 BD 6C 00"), _call(0x004EE920, fn_al_brack)),
+        ("shero_target1_0x004EEA70",    0x004EEA70, bytes.fromhex("68 E0 BD 6C 00"), _call(0x004EEA70, fn_al_brack)),
+        ("shero_target2_0x004EEB3E",    0x004EEB3E, bytes.fromhex("68 E0 BD 6C 00"), _call(0x004EEB3E, fn_dl_brack)),
+        ("shero_plate1_0x00598AD1",     0x00598AD1, bytes.fromhex("68 E0 BD 6C 00"), _call(0x00598AD1, fn_dl_brack)),
+        ("shero_plate2_0x00598B5A",     0x00598B5A, bytes.fromhex("68 E0 BD 6C 00"), _call(0x00598B5A, fn_al_brack)),
+        ("shero_plate3_0x00598C99",     0x00598C99, bytes.fromhex("68 E0 BD 6C 00"), _call(0x00598C99, fn_dl_brack)),
+        ("shero_plate4_0x00598D22",     0x00598D22, bytes.fromhex("68 E0 BD 6C 00"), _call(0x00598D22, fn_al_brack)),
+    ]
+
+
+CODE_PATCHES.extend(_build_shero_display_patches())
+
 SAMPLE_IDS = [14061, 13731, 14032, 22517, 60846, 60826, 14751, 13406, 13407, 13408, 13409]
 
 
