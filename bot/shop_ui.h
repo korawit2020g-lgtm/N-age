@@ -141,6 +141,8 @@ private:
     int dragStartWinX_ = 0;
     int dragStartWinY_ = 0;
     bool btnDragging_ = false;
+    bool btnLeftPendingDrag_ = false;
+    bool btnLeftDidDrag_ = false;
     bool btnHasCustomOffset_ = false;
     int btnOffsetX_ = 0;
     int btnOffsetY_ = 0;

@@ -173,6 +173,8 @@ void BotConfig::Load(const std::string& charName) {
     hudOffsetY       = ReadIniInt(path, "UI", "HudOffsetY", -1);
     infoHudOffsetX   = ReadIniInt(path, "UI", "InfoHudOffsetX", -1);
     infoHudOffsetY   = ReadIniInt(path, "UI", "InfoHudOffsetY", -1);
+    miniHudOffsetX   = ReadIniInt(path, "UI", "MiniHudOffsetX", -1);
+    miniHudOffsetY   = ReadIniInt(path, "UI", "MiniHudOffsetY", -1);
     panelPosSaved    = ReadIniInt(path, "UI", "PanelPosSaved", 0) != 0;
     panelOffsetX     = ReadIniInt(path, "UI", "PanelOffsetX", 0);
     panelOffsetY     = ReadIniInt(path, "UI", "PanelOffsetY", 0);
@@ -187,6 +189,7 @@ void BotConfig::Load(const std::string& charName) {
     reduceEffects    = ReadIniInt(path, "Perf", "ReduceEffects", 0) != 0;
     lockCamera       = ReadIniInt(path, "Perf", "LockCamera", 0) != 0;
     showInfoHud      = ReadIniInt(path, "Perf", "ShowInfoHud", 1) != 0;
+    showMiniHud      = ReadIniInt(path, "Perf", "ShowMiniHud", 1) != 0;
 
     // Clamp all numeric bounds (both lower and upper)
     if (anchorRadius < 5.0f) anchorRadius = 5.0f;
@@ -281,6 +284,8 @@ void BotConfig::Save(const std::string& charName) const {
     WriteIniInt(path, "UI", "HudOffsetY", hudOffsetY);
     WriteIniInt(path, "UI", "InfoHudOffsetX", infoHudOffsetX);
     WriteIniInt(path, "UI", "InfoHudOffsetY", infoHudOffsetY);
+    WriteIniInt(path, "UI", "MiniHudOffsetX", miniHudOffsetX);
+    WriteIniInt(path, "UI", "MiniHudOffsetY", miniHudOffsetY);
     WriteIniInt(path, "UI", "PanelPosSaved", panelPosSaved ? 1 : 0);
     WriteIniInt(path, "UI", "PanelOffsetX", panelOffsetX);
     WriteIniInt(path, "UI", "PanelOffsetY", panelOffsetY);
@@ -295,6 +300,7 @@ void BotConfig::Save(const std::string& charName) const {
     WriteIniInt(path, "Perf", "ReduceEffects", reduceEffects ? 1 : 0);
     WriteIniInt(path, "Perf", "LockCamera", lockCamera ? 1 : 0);
     WriteIniInt(path, "Perf", "ShowInfoHud", showInfoHud ? 1 : 0);
+    WriteIniInt(path, "Perf", "ShowMiniHud", showMiniHud ? 1 : 0);
 }
 
 } // namespace nage

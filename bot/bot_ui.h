@@ -18,17 +18,20 @@ public:
     bool IsPanelVisible() const;
     HWND GetHudHwnd() const { return hudHwnd_; }
     HWND GetInfoHudHwnd() const { return infoHudHwnd_; }
+    HWND GetMiniHudHwnd() const { return miniHudHwnd_; }
     HWND GetPanelHwnd() const { return panelHwnd_; }
 
 private:
     static LRESULT CALLBACK HudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     static LRESULT CALLBACK InfoHudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+    static LRESULT CALLBACK MiniHudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     static LRESULT CALLBACK PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
     void CreateFontsAndBrushes();
     void DestroyFontsAndBrushes();
     void CreateHudWindow();
     void CreateInfoHudWindow();
+    void CreateMiniHudWindow();
     void CreatePanelWindow();
     void BuildPanelControls();
     void SwitchTab(int tabIndex);
@@ -38,6 +41,7 @@ private:
     void RefreshQuickSlotCombos();
     void UpdateHudPosition();
     void UpdateInfoHudPosition();
+    void UpdateMiniHudPosition();
     bool IsWindowOwnedByBotUi(HWND h) const;
     void EnsureBotCursorVisible(HCURSOR cur);
     void RestoreGameCursor();
@@ -45,6 +49,7 @@ private:
     void ClampPanelToVirtualScreen(int& x, int& y) const;
     void PaintHud(HDC hdc, const RECT& rc);
     void PaintInfoHud(HDC hdc, const RECT& rc);
+    void PaintMiniHud(HDC hdc, const RECT& rc);
     void PaintPanel(HDC hdc, const RECT& rc);
     void DrawBevelButton(HDC hdc, const RECT& rc, const wchar_t* text, COLORREF topCol, COLORREF botCol, COLORREF borderCol, COLORREF textCol, bool pressed);
     void DrawTogglePill(HDC hdc, const RECT& rc, const wchar_t* text, bool active, bool pressed, bool locked = false, bool centerOnly = false);
@@ -55,6 +60,7 @@ private:
     HWND gameHwnd_ = nullptr;
     HWND hudHwnd_ = nullptr;
     HWND infoHudHwnd_ = nullptr;
+    HWND miniHudHwnd_ = nullptr;
     HWND panelHwnd_ = nullptr;
     bool panelOpen_ = false;
     bool initialized_ = false;
@@ -68,6 +74,12 @@ private:
     POINT infoHudDragStartScreen_ = {};
     int infoHudDragStartOffX_ = 0;
     int infoHudDragStartOffY_ = 0;
+    bool miniHudDragging_ = false;
+    POINT miniHudDragStartScreen_ = {};
+    int miniHudDragStartOffX_ = 0;
+    int miniHudDragStartOffY_ = 0;
+    int miniHudHoverBtn_ = -1;
+    int miniHudPressedBtn_ = -1;
     bool panelDragging_ = false;
     POINT panelDragStartScreen_ = {};
     int panelDragStartWinX_ = 0;
@@ -105,6 +117,7 @@ private:
     HWND chkReduceEffects_ = nullptr;
     HWND chkLockCamera_ = nullptr;
     HWND chkShowInfoHud_ = nullptr;
+    HWND chkShowMiniHud_ = nullptr;
 
     // Tab 1: Potion + Auto-Rest + Buff + Party Assist
     HWND chkHpPot_ = nullptr;

@@ -1,8 +1,8 @@
 {
-    "version":  "2026.12.27.0938",
-    "generatedUtc":  "2026-12-27T02:38:09.6643827Z",
-    "fileCount":  9,
-    "totalBytes":  444444936,
+    "version":  "2026.12.27.1025",
+    "generatedUtc":  "2026-12-27T03:25:53.7541989Z",
+    "fileCount":  19,
+    "totalBytes":  445708612,
     "files":  [
                   {
                       "path":  "chatact.msg",
@@ -12,8 +12,8 @@
                   },
                   {
                       "path":  "ijl11.dll",
-                      "sha256":  "f9cde760e1047038a794958e2ee3b8f25d04c91a9a96b1d871d05c7776d4f10e",
-                      "size":  705536,
+                      "sha256":  "3e78d57c0aa6b966e73d4081f6be5c374a760e1cbef8af4522af45c4d40291e0",
+                      "size":  713728,
                       "url":  "/patch/files/ijl11.dll"
                   },
                   {
@@ -21,6 +21,66 @@
                       "sha256":  "5a0b1c4e5d91fd67a1ad23e5ce869899b79a7282cb6e5533dc5c074eb59306ec",
                       "size":  180224,
                       "url":  "/patch/files/ijl11_orig.dll"
+                  },
+                  {
+                      "path":  "interface/chat_main.ntt",
+                      "sha256":  "725ed87fb7838c1e8670ebf49e845b9b805396d7089ed6943abf8e06f53ab85a",
+                      "size":  131078,
+                      "url":  "/patch/files/interface/chat_main.ntt"
+                  },
+                  {
+                      "path":  "interface/chat_sub.ntt",
+                      "sha256":  "413ba5f0e6787b19d8dad850511c95c08cc3dbacf5c0fd6d3263bf0ca20a64da",
+                      "size":  32774,
+                      "url":  "/patch/files/interface/chat_sub.ntt"
+                  },
+                  {
+                      "path":  "interface/UI/Main/exp_gauge.ntt",
+                      "sha256":  "08b76a4c0c91853cad84c6ae2601189c3345e20a03ef1178cab1792a8c5f5e9e",
+                      "size":  2054,
+                      "url":  "/patch/files/interface/UI/Main/exp_gauge.ntt"
+                  },
+                  {
+                      "path":  "interface/UI/Main/hp_gauge.ntt",
+                      "sha256":  "c94c14b92ba5263436771dcc4c489928cc2d2fa19f76c41c242fe66c5551c0fe",
+                      "size":  16390,
+                      "url":  "/patch/files/interface/UI/Main/hp_gauge.ntt"
+                  },
+                  {
+                      "path":  "interface/UI/Main/sp_gauge.ntt",
+                      "sha256":  "709d10d78244ba0b34225edf52a008992c39959d7e315cafec4b95eed629f49e",
+                      "size":  16390,
+                      "url":  "/patch/files/interface/UI/Main/sp_gauge.ntt"
+                  },
+                  {
+                      "path":  "interface/UI/Main/st_gauge.ntt",
+                      "sha256":  "2f40df505fb9f0071414148ac37679455cf7ccdbd7bcc173d19fa41f5917d9fd",
+                      "size":  8198,
+                      "url":  "/patch/files/interface/UI/Main/st_gauge.ntt"
+                  },
+                  {
+                      "path":  "interface/UI/Main/ui_main_1.ntt",
+                      "sha256":  "3804ddc503f13dc3104da04abf5c128ae7dce605fe5cdf9174a7bfedf207b53d",
+                      "size":  262150,
+                      "url":  "/patch/files/interface/UI/Main/ui_main_1.ntt"
+                  },
+                  {
+                      "path":  "interface/UI/Main/ui_main_2.ntt",
+                      "sha256":  "b7293438ce81aa31c73be0a750493637c26eede645cb1acf546e9d732ff7d427",
+                      "size":  262150,
+                      "url":  "/patch/files/interface/UI/Main/ui_main_2.ntt"
+                  },
+                  {
+                      "path":  "interface/UI/Main/ui_main_3.ntt",
+                      "sha256":  "0f8215b95fc6e2316e5e14ca1c25901a635a44569b9bf71662dcf1ee3fef1552",
+                      "size":  262150,
+                      "url":  "/patch/files/interface/UI/Main/ui_main_3.ntt"
+                  },
+                  {
+                      "path":  "interface/UI/Main/ui_main_4.ntt",
+                      "sha256":  "d4cc73d8dbd89a8340cbc5f398855fcd6488fac2d8b28da0a8f83c67631a162e",
+                      "size":  262150,
+                      "url":  "/patch/files/interface/UI/Main/ui_main_4.ntt"
                   },
                   {
                       "path":  "MSGFILE.msg",

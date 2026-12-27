@@ -79,6 +79,8 @@ struct BotConfig {
     int hudOffsetY = -1;
     int infoHudOffsetX = -1;
     int infoHudOffsetY = -1;
+    int miniHudOffsetX = -1;
+    int miniHudOffsetY = -1;
     bool panelPosSaved = false;
     int panelOffsetX = 0;
     int panelOffsetY = 0;
@@ -94,6 +96,7 @@ struct BotConfig {
     bool reduceEffects = false;
     bool lockCamera = false;
     bool showInfoHud = true;
+    bool showMiniHud = true;
 
     std::string GetIniPath(const std::string& charName) const;
     void Load(const std::string& charName);

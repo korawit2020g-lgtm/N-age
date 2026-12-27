@@ -1560,6 +1560,7 @@ void ShopUI::CreateShopBtnWindow() {
     if (!regBtn) {
         WNDCLASSEXW wc = {};
         wc.cbSize = sizeof(wc);
+        wc.style = CS_DBLCLKS;
         wc.lpfnWndProc = ShopBtnWndProc;
         wc.hInstance = GetModuleHandleW(nullptr);
         wc.hCursor = LoadCursorW(nullptr, IDC_HAND);
@@ -1568,12 +1569,15 @@ void ShopUI::CreateShopBtnWindow() {
         regBtn = true;
     }
     shopBtnHwnd_ = CreateWindowExW(
-        WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
         L"Nage9ShopHudBtnWnd",
         L"N-Age Quick Sidebar",
         WS_POPUP,
         0, 0, SIDEBAR_W, SIDEBAR_H_OPEN,
         gameHwnd_, nullptr, GetModuleHandleW(nullptr), this);
+    if (shopBtnHwnd_) {
+        SetLayeredWindowAttributes(shopBtnHwnd_, 0, 226, LWA_ALPHA);
+    }
 }
 
 void ShopUI::CreateInvTabWindow() {
@@ -1826,10 +1830,37 @@ LRESULT CALLBACK ShopUI::ShopBtnWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
     }
     case WM_MOUSEACTIVATE:
         return MA_NOACTIVATE;
-    case WM_SETCURSOR:
-        self->EnsureCursorVisible(LoadCursorW(nullptr, self->btnDragging_ ? IDC_SIZEALL : IDC_HAND));
+    case WM_SETCURSOR: {
+        bool dragCursor = self->btnDragging_ || self->btnLeftDidDrag_;
+        if (!dragCursor && !self->btnLeftPendingDrag_) {
+            POINT pt = {}; GetCursorPos(&pt); ScreenToClient(hwnd, &pt);
+            RECT hdr = GetSidebarItemRect(0);
+            if (PtInRect(&hdr, pt)) {
+                self->EnsureCursorVisible(LoadCursorW(nullptr, IDC_SIZEALL));
+                return TRUE;
+            }
+        }
+        self->EnsureCursorVisible(LoadCursorW(nullptr, dragCursor ? IDC_SIZEALL : IDC_HAND));
         return TRUE;
+    }
     case WM_MOUSEMOVE: {
+        if (self->btnLeftPendingDrag_) {
+            POINT pt; GetCursorPos(&pt);
+            int dx = static_cast<int>(pt.x - self->btnDragStartScreen_.x);
+            int dy = static_cast<int>(pt.y - self->btnDragStartScreen_.y);
+            if (!self->btnLeftDidDrag_ && (abs(dx) >= 5 || abs(dy) >= 5)) {
+                self->btnLeftDidDrag_ = true;
+                self->EnsureCursorVisible(LoadCursorW(nullptr, IDC_SIZEALL));
+            }
+            if (self->btnLeftDidDrag_) {
+                self->btnHasCustomOffset_ = true;
+                self->btnOffsetX_ = std::max<int>(0, self->btnDragStartOffX_ + dx);
+                self->btnOffsetY_ = std::max<int>(0, self->btnDragStartOffY_ + dy);
+                self->UpdateShopBtnPosition();
+                return 0;
+            }
+            return 0;
+        }
         if (self->btnDragging_) {
             POINT pt; GetCursorPos(&pt);
             self->btnHasCustomOffset_ = true;
@@ -1869,11 +1900,15 @@ LRESULT CALLBACK ShopUI::ShopBtnWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
             if (PtInRect(&ir, mp)) { hit = i; break; }
         }
         if (hit == 0) {
-            self->sidebarCollapsed_ = !self->sidebarCollapsed_;
-            auto& cfg = GetBotEngine().config;
-            cfg.sidebarCollapsed = self->sidebarCollapsed_;
-            cfg.Save(ReadPlayerState().name);
-            self->UpdateShopBtnPosition();
+            self->btnLeftPendingDrag_ = true;
+            self->btnLeftDidDrag_ = false;
+            SetCapture(hwnd);
+            GetCursorPos(&self->btnDragStartScreen_);
+            RECT wr = {}; GetWindowRect(hwnd, &wr);
+            POINT tl = { 0, 0 }; ClientToScreen(self->gameHwnd_, &tl);
+            self->btnDragStartOffX_ = wr.left - tl.x;
+            self->btnDragStartOffY_ = wr.top - tl.y;
+            return 0;
         } else if (hit == 1) { // AUTO
             if (GetKeyState(VK_SHIFT) & 0x8000) GetBotEngine().Toggle();
             else GetBotUI().TogglePanel();
@@ -1895,7 +1930,54 @@ LRESULT CALLBACK ShopUI::ShopBtnWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
         InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     }
+    case WM_LBUTTONUP: {
+        if (self->btnLeftPendingDrag_) {
+            bool didDrag = self->btnLeftDidDrag_;
+            self->btnLeftPendingDrag_ = false;
+            self->btnLeftDidDrag_ = false;
+            if (GetCapture() == hwnd) ReleaseCapture();
+            auto& cfg = GetBotEngine().config;
+            if (didDrag) {
+                cfg.sidebarPosSaved = true;
+                cfg.sidebarOffsetX = self->btnOffsetX_;
+                cfg.sidebarOffsetY = self->btnOffsetY_;
+                cfg.Save(ReadPlayerState().name);
+            } else {
+                self->sidebarCollapsed_ = !self->sidebarCollapsed_;
+                cfg.sidebarCollapsed = self->sidebarCollapsed_;
+                cfg.Save(ReadPlayerState().name);
+                self->UpdateShopBtnPosition();
+            }
+            InvalidateRect(hwnd, nullptr, FALSE);
+            self->SyncCursorVisibility();
+        }
+        return 0;
+    }
+    case WM_RBUTTONDBLCLK: {
+        auto& cfg = GetBotEngine().config;
+        self->btnHasCustomOffset_ = false;
+        self->btnOffsetX_ = -1;
+        self->btnOffsetY_ = -1;
+        cfg.sidebarPosSaved = false;
+        cfg.sidebarOffsetX = -1;
+        cfg.sidebarOffsetY = -1;
+        cfg.Save(ReadPlayerState().name);
+        self->UpdateShopBtnPosition();
+        return 0;
+    }
     case WM_RBUTTONDOWN: {
+        if (GetKeyState(VK_SHIFT) & 0x8000) {
+            auto& cfg = GetBotEngine().config;
+            self->btnHasCustomOffset_ = false;
+            self->btnOffsetX_ = -1;
+            self->btnOffsetY_ = -1;
+            cfg.sidebarPosSaved = false;
+            cfg.sidebarOffsetX = -1;
+            cfg.sidebarOffsetY = -1;
+            cfg.Save(ReadPlayerState().name);
+            self->UpdateShopBtnPosition();
+            return 0;
+        }
         self->btnDragging_ = true;
         SetCapture(hwnd);
         GetCursorPos(&self->btnDragStartScreen_);
@@ -1908,6 +1990,10 @@ LRESULT CALLBACK ShopUI::ShopBtnWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM l
     }
     case WM_RBUTTONUP:
     case WM_CAPTURECHANGED:
+        if (self->btnLeftPendingDrag_ && msg == WM_CAPTURECHANGED) {
+            self->btnLeftPendingDrag_ = false;
+            self->btnLeftDidDrag_ = false;
+        }
         if (self->btnDragging_) {
             self->btnDragging_ = false;
             if (msg == WM_RBUTTONUP && GetCapture() == hwnd) ReleaseCapture();

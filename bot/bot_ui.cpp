@@ -54,6 +54,8 @@ constexpr int HUD_W   = 152;
 constexpr int HUD_H   = 32;
 constexpr int INFO_HUD_W = 336;
 constexpr int INFO_HUD_H = 26;
+constexpr int MINI_HUD_W = 356;
+constexpr int MINI_HUD_H = 64;
 constexpr int PANEL_W = 388;
 constexpr int PANEL_H = 492;
 
@@ -100,6 +102,7 @@ enum CtrlId {
     ID_TOG_REDUCE_FX    = 1160,
     ID_TOG_LOCK_CAM     = 1161,
     ID_TOG_INFO_HUD     = 1162,
+    ID_TOG_MINI_HUD     = 1163,
 
     ID_EDT_BASE         = 1200,
     ID_CMB_BASE         = 1300,
@@ -257,9 +260,11 @@ bool BotUI::Init(HWND gameHwnd) {
     CreateFontsAndBrushes();
     CreateHudWindow();
     CreateInfoHudWindow();
+    CreateMiniHudWindow();
     CreatePanelWindow();
-    initialized_ = (hudHwnd_ != nullptr && infoHudHwnd_ != nullptr && panelHwnd_ != nullptr);
-    BotLog("BotUI v3::Init complete hud=%p infoHud=%p panel=%p owner=%p", hudHwnd_, infoHudHwnd_, panelHwnd_, gameHwnd_);
+    initialized_ = (hudHwnd_ != nullptr && infoHudHwnd_ != nullptr && miniHudHwnd_ != nullptr && panelHwnd_ != nullptr);
+    BotLog("BotUI v3.3::Init complete hud=%p infoHud=%p miniHud=%p panel=%p owner=%p",
+        hudHwnd_, infoHudHwnd_, miniHudHwnd_, panelHwnd_, gameHwnd_);
     return initialized_;
 }
 
@@ -269,10 +274,15 @@ void BotUI::Shutdown() {
     panelDragging_ = false;
     hudDragging_ = false;
     infoHudDragging_ = false;
+    miniHudDragging_ = false;
     initialized_ = false;
     if (panelHwnd_ && IsWindow(panelHwnd_)) {
         DestroyWindow(panelHwnd_);
         panelHwnd_ = nullptr;
+    }
+    if (miniHudHwnd_ && IsWindow(miniHudHwnd_)) {
+        DestroyWindow(miniHudHwnd_);
+        miniHudHwnd_ = nullptr;
     }
     if (infoHudHwnd_ && IsWindow(infoHudHwnd_)) {
         DestroyWindow(infoHudHwnd_);
@@ -314,7 +324,7 @@ void BotUI::CreateInfoHudWindow() {
     RegisterClassW(&wc);
 
     infoHudHwnd_ = CreateWindowExW(
-        WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
         wc.lpszClassName,
         L"NageInfoHUD",
         WS_POPUP,
@@ -323,6 +333,32 @@ void BotUI::CreateInfoHudWindow() {
         nullptr,
         wc.hInstance,
         this);
+    if (infoHudHwnd_) {
+        SetLayeredWindowAttributes(infoHudHwnd_, 0, 224, LWA_ALPHA);
+    }
+}
+
+void BotUI::CreateMiniHudWindow() {
+    WNDCLASSW wc = {};
+    wc.lpfnWndProc = MiniHudWndProc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.lpszClassName = L"Nage9FloatingGlassHudClass";
+    RegisterClassW(&wc);
+
+    miniHudHwnd_ = CreateWindowExW(
+        WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
+        wc.lpszClassName,
+        L"NageMiniHUD",
+        WS_POPUP,
+        0, 0, MINI_HUD_W, MINI_HUD_H,
+        gameHwnd_,
+        nullptr,
+        wc.hInstance,
+        this);
+    if (miniHudHwnd_) {
+        SetLayeredWindowAttributes(miniHudHwnd_, 0, 228, LWA_ALPHA);
+    }
 }
 
 void BotUI::CreatePanelWindow() {
@@ -336,7 +372,7 @@ void BotUI::CreatePanelWindow() {
     panelHwnd_ = CreateWindowExW(
         WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
         wc.lpszClassName,
-        L"N-STATION • AUTO-BOT v3.2",
+        L"N-STATION • AUTO-BOT v3.3",
         WS_POPUP,
         0, 0, PANEL_W, PANEL_H,
         gameHwnd_,
@@ -395,10 +431,11 @@ void BotUI::BuildPanelControls() {
     // 1-line Target Strip
     lblHuntSummary_   = makeCtrl(L"STATIC", L"เป้า: -  •  มอน 0  •  ของ 0", SS_LEFT | SS_ENDELLIPSIS, 20, ty + 192, 348, 20, 0);
 
-    // Display Pills
-    chkReduceEffects_ = makeCtrl(L"BUTTON", L"ลด Effect", BS_OWNERDRAW, 20,  ty + 226, 112, 28, ID_TOG_REDUCE_FX);
-    chkLockCamera_    = makeCtrl(L"BUTTON", L"ล็อกกล้อง", BS_OWNERDRAW, 138, ty + 226, 112, 28, ID_TOG_LOCK_CAM);
-    chkShowInfoHud_   = makeCtrl(L"BUTTON", L"แถบ FPS",   BS_OWNERDRAW, 256, ty + 226, 112, 28, ID_TOG_INFO_HUD);
+    // Display Pills (4 compact glass toggles across x=20..368)
+    chkReduceEffects_ = makeCtrl(L"BUTTON", L"ลด Effect", BS_OWNERDRAW, 20,  ty + 226, 84, 28, ID_TOG_REDUCE_FX);
+    chkLockCamera_    = makeCtrl(L"BUTTON", L"ล็อกกล้อง", BS_OWNERDRAW, 108, ty + 226, 84, 28, ID_TOG_LOCK_CAM);
+    chkShowInfoHud_   = makeCtrl(L"BUTTON", L"แถบ FPS",   BS_OWNERDRAW, 196, ty + 226, 84, 28, ID_TOG_INFO_HUD);
+    chkShowMiniHud_   = makeCtrl(L"BUTTON", L"HUD ลอย",   BS_OWNERDRAW, 284, ty + 226, 84, 28, ID_TOG_MINI_HUD);
 
     // ===== TAB 1: ยา / บัพ (Potions, Rest, Buffs & Party) =====
     chkHpPot_  = makeCtrl(L"BUTTON", L"HP", BS_OWNERDRAW, 20, ty + 4, 74, 24, ID_TOG_HP);
@@ -516,6 +553,7 @@ bool BotUI::IsToggleActive(int ctrlId) const {
     case ID_TOG_REDUCE_FX:  return cfg.reduceEffects;
     case ID_TOG_LOCK_CAM:   return cfg.lockCamera;
     case ID_TOG_INFO_HUD:   return cfg.showInfoHud;
+    case ID_TOG_MINI_HUD:   return cfg.showMiniHud;
     default:
         if (ctrlId >= ID_TOG_SKILL_BASE && ctrlId < ID_TOG_SKILL_BASE + 5) {
             return cfg.attackSkillEnabled[ctrlId - ID_TOG_SKILL_BASE];
@@ -531,7 +569,7 @@ void BotUI::InvalidateToggleButtons() {
     HWND allToggles[] = {
         chkHuntEnable_, chkLootEnable_, btnQuickPot_, chkAutoRest_, btnQuickBuff_, chkUseAnchor_,
         chkReturnAnchor_, chkSkillF_[0], chkSkillF_[1], chkSkillF_[2], chkSkillF_[3], chkSkillF_[4],
-        chkReduceEffects_, chkLockCamera_, chkShowInfoHud_,
+        chkReduceEffects_, chkLockCamera_, chkShowInfoHud_, chkShowMiniHud_,
         chkHpPot_, chkSpPot_, chkStmPot_, chkSafeStop_, chkAutoRest2_,
         chkBuff_[0], chkBuff_[1], chkBuff_[2], chkPartyAssist_,
         chkLootEnable2_, chkLootMoney_, chkLootItems_, chkWalkToLoot_,
@@ -591,6 +629,10 @@ void BotUI::HandleToggleClick(int ctrlId) {
         cfg.showInfoHud = !cfg.showInfoHud;
         UpdateInfoHudPosition();
         break;
+    case ID_TOG_MINI_HUD:
+        cfg.showMiniHud = !cfg.showMiniHud;
+        UpdateMiniHudPosition();
+        break;
     default:
         if (ctrlId >= ID_TOG_SKILL_BASE && ctrlId < ID_TOG_SKILL_BASE + 5) {
             int i = ctrlId - ID_TOG_SKILL_BASE;
@@ -648,7 +690,7 @@ void BotUI::SwitchTab(int tabIndex) {
                chkAutoRest_, btnQuickBuff_, chkUseAnchor_, btnSetAnchor_, lblAnchorCoord_,
                edtAnchorRadius_, chkReturnAnchor_, chkSkillF_[0], chkSkillF_[1], chkSkillF_[2],
                chkSkillF_[3], chkSkillF_[4], edtSkillInterval_, lblHuntSummary_,
-               chkReduceEffects_, chkLockCamera_, chkShowInfoHud_ }, tabIndex == 0);
+               chkReduceEffects_, chkLockCamera_, chkShowInfoHud_, chkShowMiniHud_ }, tabIndex == 0);
 
     showList({ chkHpPot_, edtHpPct_, cmbHpSlot_, chkSpPot_, edtSpPct_, cmbSpSlot_,
                chkStmPot_, edtStmPct_, cmbStmSlot_, edtPotCooldown_, chkSafeStop_, edtSafeStopPct_,
@@ -774,7 +816,7 @@ void BotUI::ApplyControlsToConfig() {
 
 bool BotUI::IsWindowOwnedByBotUi(HWND h) const {
     if (!h || !IsWindow(h)) return false;
-    if (h == hudHwnd_ || h == infoHudHwnd_ || h == panelHwnd_) return true;
+    if (h == hudHwnd_ || h == infoHudHwnd_ || h == miniHudHwnd_ || h == panelHwnd_) return true;
     if (GetShopUI().IsShopWindow(h)) return true;
     if (panelHwnd_ && IsChild(panelHwnd_, h)) return true;
     if (panelHwnd_ && (GetWindow(h, GW_OWNER) == panelHwnd_ || GetAncestor(h, GA_ROOTOWNER) == panelHwnd_)) {
@@ -817,12 +859,13 @@ void BotUI::RestoreGameCursor() {
 
 void BotUI::SyncCursorVisibility() {
     if (!initialized_) return;
-    if (panelDragging_ || hudDragging_ || infoHudDragging_) {
+    if (panelDragging_ || hudDragging_ || infoHudDragging_ || miniHudDragging_) {
         EnsureBotCursorVisible(LoadCursorW(nullptr, IDC_SIZEALL));
         return;
     }
     bool anyVisible = (hudHwnd_ && IsWindowVisible(hudHwnd_)) ||
                       (infoHudHwnd_ && IsWindowVisible(infoHudHwnd_)) ||
+                      (miniHudHwnd_ && IsWindowVisible(miniHudHwnd_)) ||
                       (panelHwnd_ && IsWindowVisible(panelHwnd_));
     if (!anyVisible) {
         RestoreGameCursor();
@@ -864,6 +907,7 @@ void BotUI::UpdateHudPosition() {
     if (!initialized_ || !gameHwnd_ || !IsWindow(gameHwnd_)) return;
 
     UpdateInfoHudPosition();
+    UpdateMiniHudPosition();
 
     bool show = IsInWorld() && IsWindowVisible(gameHwnd_) && !IsIconic(gameHwnd_);
     if (!show) {
@@ -935,13 +979,8 @@ void BotUI::UpdateInfoHudPosition() {
     int ox = cfg.infoHudOffsetX;
     int oy = cfg.infoHudOffsetY;
     if (ox < 0 || oy < 0 || ox > cliW - INFO_HUD_W || oy > cliH - INFO_HUD_H) {
-        if (cliW >= 960) {
-            ox = std::max(0, cliW - INFO_HUD_W - 186);
-            oy = 6;
-        } else {
-            ox = std::max(0, (cliW - INFO_HUD_W) / 2);
-            oy = 50;
-        }
+        ox = 10;
+        oy = 6;
     }
     int x = tl.x + ox;
     int y = tl.y + oy;
@@ -955,6 +994,304 @@ void BotUI::UpdateInfoHudPosition() {
         SetWindowPos(infoHudHwnd_, nullptr, x, y, INFO_HUD_W, INFO_HUD_H, flags);
     }
     InvalidateRect(infoHudHwnd_, nullptr, FALSE);
+}
+
+void BotUI::UpdateMiniHudPosition() {
+    if (!initialized_ || !miniHudHwnd_ || !gameHwnd_ || !IsWindow(gameHwnd_)) return;
+    RECT cli = {};
+    if (!GetClientRect(gameHwnd_, &cli)) return;
+    int cliW = cli.right - cli.left;
+    int cliH = cli.bottom - cli.top;
+    bool show = IsInWorld() && IsWindowVisible(gameHwnd_) && !IsIconic(gameHwnd_) &&
+                GetBotEngine().config.showMiniHud && cliW >= 240 && cliH >= 180;
+    if (!show) {
+        if (IsWindowVisible(miniHudHwnd_)) ShowWindow(miniHudHwnd_, SW_HIDE);
+        return;
+    }
+
+    POINT tl = { 0, 0 };
+    ClientToScreen(gameHwnd_, &tl);
+    auto& cfg = GetBotEngine().config;
+    int ox = cfg.miniHudOffsetX;
+    int oy = cfg.miniHudOffsetY;
+    if (ox < 0 || oy < 0 || ox > cliW - MINI_HUD_W || oy > cliH - MINI_HUD_H) {
+        ox = std::max(0, (cliW - MINI_HUD_W) / 2);
+        oy = std::max(0, cliH - MINI_HUD_H - 12);
+    }
+    int x = tl.x + ox;
+    int y = tl.y + oy;
+
+    bool wasVis = (IsWindowVisible(miniHudHwnd_) != FALSE);
+    RECT wr = {};
+    bool haveWr = (GetWindowRect(miniHudHwnd_, &wr) != FALSE);
+    if (!wasVis || !haveWr || wr.left != x || wr.top != y ||
+        (wr.right - wr.left) != MINI_HUD_W || (wr.bottom - wr.top) != MINI_HUD_H) {
+        UINT flags = SWP_NOZORDER | SWP_NOACTIVATE | (wasVis ? 0 : SWP_SHOWWINDOW);
+        SetWindowPos(miniHudHwnd_, nullptr, x, y, MINI_HUD_W, MINI_HUD_H, flags);
+    }
+    InvalidateRect(miniHudHwnd_, nullptr, FALSE);
+}
+
+void BotUI::PaintMiniHud(HDC hdc, const RECT& rc) {
+    HDC mem = CreateCompatibleDC(hdc);
+    HBITMAP bmp = CreateCompatibleBitmap(hdc, rc.right, rc.bottom);
+    HBITMAP oldBmp = static_cast<HBITMAP>(SelectObject(mem, bmp));
+
+    // Clean Minimal Glass frosted obsidian backdrop
+    FillVertGrad(mem, rc, RGB(16, 22, 32), RGB(10, 14, 22));
+    DrawBorderRect(mem, rc, RGB(64, 92, 122));
+    RECT inner = { 1, 1, rc.right - 1, rc.bottom - 1 };
+    DrawBorderRect(mem, inner, RGB(24, 34, 48));
+
+    // Left drag grip (6 subtle dots)
+    HBRUSH gripBr = CreateSolidBrush(RGB(112, 144, 178));
+    for (int gy = 0; gy < 3; ++gy) {
+        for (int gx = 0; gx < 2; ++gx) {
+            RECT dot = { 5 + gx * 4, 20 + gy * 10, 7 + gx * 4, 22 + gy * 10 };
+            FillRect(mem, &dot, gripBr);
+        }
+    }
+    DeleteObject(gripBr);
+
+    PlayerState ps = ReadPlayerState();
+    int stmPct = (ps.maxStm > 0) ? std::max(0, std::min(100, ps.stm * 100 / ps.maxStm)) : 0;
+
+    wchar_t hpBuf[48], spBuf[48], stmBuf[32];
+    _snwprintf_s(hpBuf, _countof(hpBuf), _TRUNCATE, L"HP %d/%d", ps.hp, ps.maxHp);
+    _snwprintf_s(spBuf, _countof(spBuf), _TRUNCATE, L"SP %d/%d", ps.sp, ps.maxSp);
+    _snwprintf_s(stmBuf, _countof(stmBuf), _TRUNCATE, L"STM %d%%", stmPct);
+
+    DrawProgressBar(mem, { 18, 6, 126, 23 }, ps.hp, ps.maxHp, COL_HP_BAR, hpBuf, fontSmall_);
+    DrawProgressBar(mem, { 132, 6, 240, 23 }, ps.sp, ps.maxSp, COL_SP_BAR, spBuf, fontSmall_);
+    DrawProgressBar(mem, { 246, 6, 348, 23 }, ps.stm, ps.maxStm, COL_STM_BAR, stmBuf, fontSmall_);
+
+    // Bottom row: 4 quick-slot buttons (1-4) + divider + 5 skill buttons (F1-F5)
+    int page = GetCurrentSkillPage();
+    if (page < 0 || page > 1) page = 0;
+
+    HFONT oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
+    SetBkMode(mem, TRANSPARENT);
+
+    for (int i = 0; i < 4; ++i) {
+        RECT br = { 18 + i * 34, 29, 18 + i * 34 + 31, 57 };
+        bool hasItem = !GetQuickSlotItemName(i).empty();
+        bool hov = (miniHudHoverBtn_ == i);
+        bool prs = (miniHudPressedBtn_ == i);
+        FillVertGrad(mem, br,
+            prs ? RGB(18, 26, 38) : (hov ? RGB(34, 48, 66) : RGB(22, 30, 42)),
+            prs ? RGB(28, 40, 56) : (hov ? RGB(24, 34, 48) : RGB(15, 20, 30)));
+        DrawBorderRect(mem, br, hov ? COL_FRAME_HI : (hasItem ? RGB(42, 118, 96) : RGB(48, 64, 84)));
+        if (hasItem) {
+            RECT cap = { br.left + 1, br.top + 1, br.right - 1, br.top + 3 };
+            HBRUSH cbr = CreateSolidBrush(COL_LED_ON);
+            FillRect(mem, &cap, cbr);
+            DeleteObject(cbr);
+        }
+        wchar_t lbl[4] = { static_cast<wchar_t>(L'1' + i), 0 };
+        SetTextColor(mem, hasItem ? COL_TEXT_MAIN : COL_TEXT_MUTED);
+        RECT tr = br; if (prs) OffsetRect(&tr, 1, 1);
+        DrawTextW(mem, lbl, -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    }
+
+    // Subtle vertical divider between 1-4 and F1-F5
+    HPEN divPen = CreatePen(PS_SOLID, 1, RGB(54, 74, 98));
+    HPEN oldPen = static_cast<HPEN>(SelectObject(mem, divPen));
+    MoveToEx(mem, 158, 32, nullptr);
+    LineTo(mem, 158, 54);
+    SelectObject(mem, oldPen);
+    DeleteObject(divPen);
+
+    for (int j = 0; j < 5; ++j) {
+        int btnIdx = 4 + j;
+        int slotIdx = page * 5 + j;
+        RECT br = { 165 + j * 37, 29, 165 + j * 37 + 34, 57 };
+        bool hasSkill = (GetHotbarSkillId(slotIdx) > 0);
+        bool hov = (miniHudHoverBtn_ == btnIdx);
+        bool prs = (miniHudPressedBtn_ == btnIdx);
+        FillVertGrad(mem, br,
+            prs ? RGB(14, 34, 52) : (hov ? RGB(28, 54, 78) : RGB(22, 30, 42)),
+            prs ? RGB(22, 46, 68) : (hov ? RGB(20, 40, 58) : RGB(15, 20, 30)));
+        DrawBorderRect(mem, br, hov ? COL_FRAME_HI : (hasSkill ? RGB(42, 108, 148) : RGB(48, 64, 84)));
+        if (hasSkill) {
+            RECT cap = { br.left + 1, br.top + 1, br.right - 1, br.top + 3 };
+            HBRUSH cbr = CreateSolidBrush(COL_FRAME_HI);
+            FillRect(mem, &cap, cbr);
+            DeleteObject(cbr);
+        }
+        wchar_t lbl[8];
+        _snwprintf_s(lbl, _countof(lbl), _TRUNCATE, L"F%d", j + 1);
+        SetTextColor(mem, hasSkill ? COL_TEXT_MAIN : COL_TEXT_MUTED);
+        RECT tr = br; if (prs) OffsetRect(&tr, 1, 1);
+        DrawTextW(mem, lbl, -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    }
+
+    SelectObject(mem, oldF);
+    BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
+    SelectObject(mem, oldBmp);
+    DeleteObject(bmp);
+    DeleteDC(mem);
+}
+
+static int HitTestMiniHudButton(int x, int y) {
+    if (y < 29 || y > 57) return -1;
+    for (int i = 0; i < 4; ++i) {
+        int l = 18 + i * 34;
+        if (x >= l && x <= l + 31) return i;
+    }
+    for (int j = 0; j < 5; ++j) {
+        int l = 165 + j * 37;
+        if (x >= l && x <= l + 34) return 4 + j;
+    }
+    return -1;
+}
+
+LRESULT CALLBACK BotUI::MiniHudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    BotUI* self = reinterpret_cast<BotUI*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (msg == WM_CREATE) {
+        auto* cs = reinterpret_cast<CREATESTRUCTW*>(lp);
+        self = reinterpret_cast<BotUI*>(cs->lpCreateParams);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+        return 0;
+    }
+    if (!self) return DefWindowProcW(hwnd, msg, wp, lp);
+
+    switch (msg) {
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        HDC hdc = BeginPaint(hwnd, &ps);
+        RECT rc;
+        GetClientRect(hwnd, &rc);
+        self->PaintMiniHud(hdc, rc);
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_MOUSEACTIVATE:
+        return MA_NOACTIVATE;
+    case WM_SETCURSOR: {
+        POINT pt = {};
+        GetCursorPos(&pt);
+        ScreenToClient(hwnd, &pt);
+        bool onBtn = (HitTestMiniHudButton(pt.x, pt.y) >= 0);
+        HCURSOR cur = self->miniHudDragging_
+            ? LoadCursorW(nullptr, IDC_SIZEALL)
+            : LoadCursorW(nullptr, onBtn ? IDC_HAND : IDC_SIZEALL);
+        self->EnsureBotCursorVisible(cur);
+        return TRUE;
+    }
+    case WM_LBUTTONDOWN: {
+        int x = static_cast<short>(LOWORD(lp));
+        int y = static_cast<short>(HIWORD(lp));
+        int hit = HitTestMiniHudButton(x, y);
+        if (hit >= 0) {
+            self->miniHudPressedBtn_ = hit;
+            SetCapture(hwnd);
+            InvalidateRect(hwnd, nullptr, FALSE);
+            return 0;
+        }
+        RECT cli = {};
+        if (!self->gameHwnd_ || !GetClientRect(self->gameHwnd_, &cli)) return 0;
+        int cliW = cli.right - cli.left;
+        int cliH = cli.bottom - cli.top;
+        auto& cfg = GetBotEngine().config;
+        int ox = cfg.miniHudOffsetX;
+        int oy = cfg.miniHudOffsetY;
+        if (ox < 0 || oy < 0 || ox > cliW - MINI_HUD_W || oy > cliH - MINI_HUD_H) {
+            ox = std::max(0, (cliW - MINI_HUD_W) / 2);
+            oy = std::max(0, cliH - MINI_HUD_H - 12);
+        }
+        self->miniHudDragging_ = true;
+        self->miniHudDragStartOffX_ = ox;
+        self->miniHudDragStartOffY_ = oy;
+        GetCursorPos(&self->miniHudDragStartScreen_);
+        SetCapture(hwnd);
+        self->EnsureBotCursorVisible(LoadCursorW(nullptr, IDC_SIZEALL));
+        return 0;
+    }
+    case WM_MOUSEMOVE: {
+        if (self->miniHudDragging_) {
+            POINT pt = {};
+            GetCursorPos(&pt);
+            int dx = pt.x - self->miniHudDragStartScreen_.x;
+            int dy = pt.y - self->miniHudDragStartScreen_.y;
+            RECT cli = {};
+            int cliW = 0, cliH = 0;
+            if (self->gameHwnd_ && GetClientRect(self->gameHwnd_, &cli)) {
+                cliW = cli.right - cli.left;
+                cliH = cli.bottom - cli.top;
+            }
+            int maxX = std::max(0, cliW - MINI_HUD_W);
+            int maxY = std::max(0, cliH - MINI_HUD_H);
+            auto& cfg = GetBotEngine().config;
+            cfg.miniHudOffsetX = std::max(0, std::min(maxX, self->miniHudDragStartOffX_ + dx));
+            cfg.miniHudOffsetY = std::max(0, std::min(maxY, self->miniHudDragStartOffY_ + dy));
+            self->UpdateMiniHudPosition();
+            return 0;
+        }
+        int x = static_cast<short>(LOWORD(lp));
+        int y = static_cast<short>(HIWORD(lp));
+        int hit = HitTestMiniHudButton(x, y);
+        if (hit != self->miniHudHoverBtn_) {
+            self->miniHudHoverBtn_ = hit;
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, hwnd, 0 };
+        TrackMouseEvent(&tme);
+        return 0;
+    }
+    case WM_LBUTTONUP: {
+        if (self->miniHudPressedBtn_ >= 0) {
+            int btn = self->miniHudPressedBtn_;
+            self->miniHudPressedBtn_ = -1;
+            if (GetCapture() == hwnd) ReleaseCapture();
+            int x = static_cast<short>(LOWORD(lp));
+            int y = static_cast<short>(HIWORD(lp));
+            if (HitTestMiniHudButton(x, y) == btn) {
+                if (btn < 4) {
+                    UseQuickSlot(btn);
+                } else {
+                    int page = GetCurrentSkillPage();
+                    if (page < 0 || page > 1) page = 0;
+                    TriggerSkillSlot(page * 5 + (btn - 4));
+                }
+            }
+            InvalidateRect(hwnd, nullptr, FALSE);
+            self->SyncCursorVisibility();
+            return 0;
+        }
+        if (self->miniHudDragging_) {
+            self->miniHudDragging_ = false;
+            if (GetCapture() == hwnd) ReleaseCapture();
+            GetBotEngine().SaveConfig();
+            self->SyncCursorVisibility();
+        }
+        return 0;
+    }
+    case WM_CAPTURECHANGED:
+        self->miniHudPressedBtn_ = -1;
+        if (self->miniHudDragging_) {
+            self->miniHudDragging_ = false;
+            GetBotEngine().SaveConfig();
+            self->SyncCursorVisibility();
+        }
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+    case WM_RBUTTONUP: {
+        auto& cfg = GetBotEngine().config;
+        cfg.miniHudOffsetX = -1;
+        cfg.miniHudOffsetY = -1;
+        self->UpdateMiniHudPosition();
+        GetBotEngine().SaveConfig();
+        return 0;
+    }
+    case WM_MOUSELEAVE:
+        self->miniHudHoverBtn_ = -1;
+        InvalidateRect(hwnd, nullptr, FALSE);
+        self->SyncCursorVisibility();
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
 void BotUI::OnGameWindowMoved() {
@@ -1062,6 +1399,9 @@ void BotUI::RefreshFromEngine() {
     }
     if (infoHudHwnd_ && IsWindowVisible(infoHudHwnd_)) {
         InvalidateRect(infoHudHwnd_, nullptr, FALSE);
+    }
+    if (miniHudHwnd_ && IsWindowVisible(miniHudHwnd_)) {
+        InvalidateRect(miniHudHwnd_, nullptr, FALSE);
     }
     if (panelOpen_ && panelHwnd_ && IsWindowVisible(panelHwnd_)) {
         RefreshLiveReadout();
@@ -1337,13 +1677,8 @@ LRESULT CALLBACK BotUI::InfoHudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
         int ox = cfg.infoHudOffsetX;
         int oy = cfg.infoHudOffsetY;
         if (ox < 0 || oy < 0 || ox > cliW - INFO_HUD_W || oy > cliH - INFO_HUD_H) {
-            if (cliW >= 960) {
-                ox = std::max(0, cliW - INFO_HUD_W - 186);
-                oy = 6;
-            } else {
-                ox = std::max(0, (cliW - INFO_HUD_W) / 2);
-                oy = 50;
-            }
+            ox = 10;
+            oy = 6;
         }
         self->infoHudDragging_ = true;
         self->infoHudDragStartOffX_ = ox;
@@ -1442,7 +1777,7 @@ void BotUI::PaintPanel(HDC hdcScreen, const RECT& rc) {
     SetTextColor(hdc, COL_FRAME_HI);
     HFONT oldF = static_cast<HFONT>(SelectObject(hdc, fontTitle_));
     RECT titleRc = { 37, 6, rc.right - 44, 30 };
-    DrawTextW(hdc, L"N-STATION  •  AUTO-BOT v3.2", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+    DrawTextW(hdc, L"N-STATION  •  AUTO-BOT v3.3", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
     SelectObject(hdc, oldF);
 
     // Close [X] button inside right side of title bar
@@ -1853,7 +2188,7 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             self->DrawBevelButton(dis->hDC, dis->rcItem, txt, top, bot, rim, COL_TEXT_MAIN, pressed);
             return TRUE;
         }
-        if (dis->CtlID >= ID_TOG_HUNT && dis->CtlID <= ID_TOG_INFO_HUD) {
+        if (dis->CtlID >= ID_TOG_HUNT && dis->CtlID <= ID_TOG_MINI_HUD) {
             wchar_t txt[64] = {};
             GetWindowTextW(dis->hwndItem, txt, 63);
             bool active = self->IsToggleActive(static_cast<int>(dis->CtlID));
@@ -1983,7 +2318,7 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             self->RefreshFromEngine();
             return 0;
         }
-        if (code == BN_CLICKED && id >= ID_TOG_HUNT && id <= ID_TOG_INFO_HUD) {
+        if (code == BN_CLICKED && id >= ID_TOG_HUNT && id <= ID_TOG_MINI_HUD) {
             self->HandleToggleClick(id);
             return 0;
         }
