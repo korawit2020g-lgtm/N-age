@@ -4435,17 +4435,22 @@ public sealed partial class Db
             if (s.GameRunning())
             {
                 using var oq = Cmd(c, $"SELECT COUNT(propid) FROM {M}LoginTable WITH(HOLDLOCK) WHERE propid=@mid", tx, P("@mid", memberPropId, SqlDbType.Int));
-                bool accOnline = Convert.ToInt32(await oq.ExecuteScalarAsync()) > 0;
-                using var sq = Cmd(c,
-                    $"SELECT CASE WHEN glogout IS NOT NULL AND (glogin IS NULL OR glogin<=glogout) THEN 1 ELSE 0 END FROM {G}CharInfo WHERE charPropID=@cid",
-                    tx, P("@cid", charPropId, SqlDbType.Int));
-                bool isSettled = Convert.ToInt32(await sq.ExecuteScalarAsync()) == 1;
-                isOnline = accOnline || !isSettled;
+                isOnline = Convert.ToInt32(await oq.ExecuteScalarAsync()) > 0;
             }
 
             // If ONLINE (typical in-game F10 click): auto-queue for instant promotion right after Logout!
             if (isOnline)
             {
+                string queuedMsg;
+                if (hero < 1)
+                    queuedMsg = $"จองคิวให้ {charName} แล้ว — คำเตือน: ในระบบยังไม่เป็น Hero (ต้องเป็น Hero + Lv.180+ + 50M Zenni) หากเพิ่งทำเควส Hero ให้ปิดเกมรอ 5 วิ";
+                else if (lv < RequiredLevel)
+                    queuedMsg = $"จองคิวให้ {charName} แล้ว — คำเตือน: ล่าสุดในระบบ Lv.{lv} (ต้อง Lv.180+ และมี 50M Zenni) หากอัปถึง 180 แล้วปิดเกมรอ 5 วิ";
+                else if (money < RequiredZenni)
+                    queuedMsg = $"จองคิวให้ {charName} แล้ว — คำเตือน: เงินล่าสุดในระบบ {money:N0} Zenni (ต้องมี 50M Zenni) หากเตรียมครบแล้วปิดเกมรอ 5 วิ";
+                else
+                    queuedMsg = $"จองคิวเลื่อนขั้น S-Hero ให้ {charName} แล้ว! ปิดเกม (Logout) รอ 5 วิแล้วเข้าใหม่ จะเป็น S-Hero ทันที";
+
                 using var pq = Cmd(c,
                     $"SELECT TOP 1 QueueId FROM {W}PendingSHeroPromotions WITH(UPDLOCK,HOLDLOCK) WHERE CharPropId=@cid AND Status='pending'",
                     tx, P("@cid", charPropId, SqlDbType.Int));
@@ -4457,11 +4462,17 @@ public sealed partial class Db
                         queued = true,
                         charPropId,
                         charName,
-                        message = $"จองคิว S-Hero ให้ {charName} ไว้แล้ว! กรุณาปิดเกม (Logout) รอ 5 วินาทีแล้วเข้าเกมใหม่"
+                        message = queuedMsg
                     };
                 }
 
-                string note = "รอออกจากเกมเพื่อเลื่อนขั้น S-Hero (Lv.180+, Hero, 50M Zenni)";
+                string note = (hero < 1)
+                    ? "รอออกจากเกม (คำเตือน: ในระบบยังไม่เป็น Hero ต้องเป็น Hero + Lv.180+ + 50M Zenni)"
+                    : (lv < RequiredLevel)
+                        ? $"รอออกจากเกม (คำเตือน: ล่าสุดในระบบ Lv.{lv} ต้อง Lv.180+)"
+                        : (money < RequiredZenni)
+                            ? $"รอออกจากเกม (คำเตือน: เงินล่าสุดในระบบ {money:N0} Zenni ต้อง 50M)"
+                            : "รอออกจากเกมเพื่อเลื่อนขั้น S-Hero (Lv.180+, Hero, 50M Zenni)";
                 using var ins = Cmd(c,
                     $"INSERT INTO {W}PendingSHeroPromotions (MemberPropId, LoginId, CharPropId, CharName, Status, Note, ClientIp) " +
                     $"VALUES (@mid, @lid, @cid, @cnm, 'pending', @note, @ip)",
@@ -4480,7 +4491,7 @@ public sealed partial class Db
                     queued = true,
                     charPropId,
                     charName,
-                    message = $"จองคิวเลื่อนขั้น S-Hero ให้ {charName} แล้ว! ปิดเกม (Logout) รอ 5 วิแล้วเข้าใหม่ จะเป็น S-Hero ทันที"
+                    message = queuedMsg
                 };
             }
 
@@ -4528,7 +4539,7 @@ public sealed partial class Db
         const int RequiredZenni = 50_000_000;
         int completed = 0, failed = 0, expired = 0;
 
-        List<(long QueueId, int MemberPropId, string LoginId, int CharPropId, string CharName, string ClientIp)> pendingList;
+        List<(long QueueId, int MemberPropId, string LoginId, int CharPropId, string CharName, string ClientIp, int AgeSec)> pendingList;
         using (var c = await Open())
         {
             using var expCmd = Cmd(c,
@@ -4537,7 +4548,8 @@ public sealed partial class Db
             expired = await expCmd.ExecuteNonQueryAsync();
 
             using var sel = Cmd(c,
-                $"SELECT TOP 20 QueueId, MemberPropId, LoginId, CharPropId, CharName, ISNULL(ClientIp,'') AS ClientIp " +
+                $"SELECT TOP 20 QueueId, MemberPropId, LoginId, CharPropId, CharName, ISNULL(ClientIp,'') AS ClientIp, " +
+                $"DATEDIFF(second, RequestedUtc, SYSUTCDATETIME()) AS AgeSec " +
                 $"FROM {W}PendingSHeroPromotions WHERE Status='pending' ORDER BY QueueId ASC");
             var rows = await Rows(sel);
             if (rows.Count == 0) return (0, 0, expired);
@@ -4548,7 +4560,8 @@ public sealed partial class Db
                 (r["LoginId"]?.ToString() ?? "").Trim(),
                 Convert.ToInt32(r["CharPropId"]),
                 (r["CharName"]?.ToString() ?? "").Trim(),
-                (r["ClientIp"]?.ToString() ?? "").Trim()
+                (r["ClientIp"]?.ToString() ?? "").Trim(),
+                Convert.ToInt32(r["AgeSec"] ?? 0)
             )).ToList();
         }
 
@@ -4567,10 +4580,13 @@ public sealed partial class Db
                         tx.Rollback();
                         continue;
                     }
+                    // Authoritative offline check is LoginTable == 0; if glogin > glogout (stale Alt+F4/crash),
+                    // wait 5s after RequestedUtc so map_*.exe has time to flush cleanly.
                     using var sq = Cmd(c,
                         $"SELECT CASE WHEN glogout IS NOT NULL AND (glogin IS NULL OR glogin<=glogout) THEN 1 ELSE 0 END FROM {G}CharInfo WHERE charPropID=@cid",
                         tx, P("@cid", item.CharPropId, SqlDbType.Int));
-                    if (Convert.ToInt32(await sq.ExecuteScalarAsync()) != 1)
+                    bool isSettled = Convert.ToInt32(await sq.ExecuteScalarAsync()) == 1;
+                    if (!isSettled && item.AgeSec < 5)
                     {
                         tx.Rollback();
                         continue;

@@ -2742,6 +2742,8 @@ void ShopUI::StartLogin(const std::wstring& loginId, const std::wstring& passwor
 
 void ShopUI::StartFetchMe() {
     HWND target = shopHwnd_;
+    int selCid = GetSelectedCharPropId();
+    std::wstring onlineName = IsInWorld() ? AnsiToWideCP874(ReadPlayerState().name) : L"";
     std::string tok;
     {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
@@ -2749,7 +2751,7 @@ void ShopUI::StartFetchMe() {
     }
     if (tok.empty()) return;
 
-    std::thread([tok = std::move(tok), target]() mutable {
+    std::thread([tok = std::move(tok), selCid, onlineName = std::move(onlineName), target]() mutable {
         HttpResp r = HttpRequest(L"GET", L"/api/ingame-shop/me", "", tok);
         SecureWipeString(tok);
         std::vector<int> icons;
@@ -2760,6 +2762,28 @@ void ShopUI::StartFetchMe() {
                 JVal root;
                 if (JsonParser(s).Parse(root)) {
                     ParsePlayerStateInto(root, icons);
+                    const ShopCharEntry* selChar = nullptr;
+                    if (selCid > 0) {
+                        for (const auto& ce : g_shop.characters) {
+                            if (ce.charPropId == selCid) { selChar = &ce; break; }
+                        }
+                    }
+                    if (!selChar && !onlineName.empty()) {
+                        for (const auto& ce : g_shop.characters) {
+                            if (_wcsicmp(ce.charName.c_str(), onlineName.c_str()) == 0) { selChar = &ce; break; }
+                        }
+                    }
+                    if (!selChar && !g_shop.characters.empty()) selChar = &g_shop.characters[0];
+                    if (selChar && selChar->hero < 2 && !selChar->pendingSHero && !selChar->sheroNote.empty()) {
+                        if (g_shop.statusText.empty()
+                            || g_shop.statusText.find(L"กำลังโหลด") != std::wstring::npos
+                            || g_shop.statusText.find(L"รีเฟรช") != std::wstring::npos
+                            || g_shop.statusText.find(L"เข้าสู่ระบบร้านค้าสำเร็จ") != std::wstring::npos
+                            || g_shop.statusText.find(L"จองคิว") != std::wstring::npos) {
+                            g_shop.statusText = selChar->sheroNote;
+                            g_shop.statusIsError = true;
+                        }
+                    }
                 }
             } else if (r.status == 401) {
                 SecureWipeString(g_shop.sessionToken);
@@ -5532,16 +5556,34 @@ void ShopUI::HandleClick(int x, int y) {
     }
     if (PtInRect(&GetHeaderSHeroRect(), pt)) {
         int targetCid = GetSelectedCharPropId();
-        if (targetCid <= 0) {
-            std::wstring onlineName = IsInWorld() ? AnsiToWideCP874(ReadPlayerState().name) : L"";
+        bool alreadySHero = false;
+        std::wstring onlineName = IsInWorld() ? AnsiToWideCP874(ReadPlayerState().name) : L"";
+        {
             std::lock_guard<std::mutex> lk(g_shop.mtx);
-            for (const auto& ce : g_shop.characters) {
-                if (!onlineName.empty() && _wcsicmp(ce.charName.c_str(), onlineName.c_str()) == 0) {
-                    targetCid = ce.charPropId;
-                    break;
+            const ShopCharEntry* matched = nullptr;
+            if (targetCid > 0) {
+                for (const auto& ce : g_shop.characters) {
+                    if (ce.charPropId == targetCid) { matched = &ce; break; }
                 }
             }
-            if (targetCid <= 0 && !g_shop.characters.empty()) targetCid = g_shop.characters[0].charPropId;
+            if (!matched && !onlineName.empty()) {
+                for (const auto& ce : g_shop.characters) {
+                    if (_wcsicmp(ce.charName.c_str(), onlineName.c_str()) == 0) { matched = &ce; break; }
+                }
+            }
+            if (!matched && !g_shop.characters.empty()) matched = &g_shop.characters[0];
+            if (matched) {
+                targetCid = matched->charPropId;
+                if (matched->hero >= 2) {
+                    alreadySHero = true;
+                    g_shop.statusText = L"ตัวละครนี้เป็น S-HERO แล้ว (สามารถสวมใส่ชุด/อาวุธ S-Hero ได้ทันที)";
+                    g_shop.statusIsError = false;
+                }
+            }
+        }
+        if (alreadySHero) {
+            InvalidateRect(shopHwnd_, nullptr, FALSE);
+            return;
         }
         StartPromoteSHero(targetCid);
         return;
@@ -6140,9 +6182,22 @@ LRESULT CALLBACK ShopUI::ShopWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     case WM_COMMAND: {
         int id = LOWORD(wp);
         int code = HIWORD(wp);
-        if (id == ID_SHOP_CMB_CHAR && code == CBN_SELCHANGE && self->activeCat_ == TAB_OFFICE) {
+        if (id == ID_SHOP_CMB_CHAR && code == CBN_SELCHANGE) {
             int cid = self->GetSelectedCharPropId();
-            if (cid > 0 && cid != self->lastOfficeCharId_) {
+            if (cid > 0) {
+                std::lock_guard<std::mutex> lk(g_shop.mtx);
+                for (const auto& ce : g_shop.characters) {
+                    if (ce.charPropId == cid) {
+                        if (ce.hero < 2 && !ce.pendingSHero && !ce.sheroNote.empty()) {
+                            g_shop.statusText = ce.sheroNote;
+                            g_shop.statusIsError = true;
+                        }
+                        break;
+                    }
+                }
+            }
+            InvalidateRect(self->shopHwnd_, nullptr, FALSE);
+            if (self->activeCat_ == TAB_OFFICE && cid > 0 && cid != self->lastOfficeCharId_) {
                 if (self->officeSubTab_ == 0) self->StartFetchOffice(cid);
                 else self->StartFetchRecover(cid);
             }
