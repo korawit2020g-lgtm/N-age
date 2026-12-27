@@ -1049,7 +1049,7 @@ void DrawButton(HDC hdc, const RECT& rc, const wchar_t* txt, HFONT font, COLORRE
     HFONT oldF = static_cast<HFONT>(SelectObject(hdc, font));
     RECT tr = rc;
     if (pressed) OffsetRect(&tr, 1, 1);
-    DrawTextW(hdc, txt, -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    DrawTextW(hdc, txt, -1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     SelectObject(hdc, oldF);
 }
 
@@ -3845,7 +3845,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
     SetTextColor(mem, COL_TEXT_CYAN);
     HFONT oldF = static_cast<HFONT>(SelectObject(mem, fontTitle_));
     RECT titleRc = { 20, 6, rc.right - 46, 30 };
-    DrawTextW(mem, L"N-STATION  •  N-AGE 9.0 SHOP & SYSTEMS v3.1", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextW(mem, L"N-STATION  •  N-AGE 9.0 SHOP & SYSTEMS v3.1", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     SelectObject(mem, oldF);
 
     RECT closeRc = GetCloseBtnRect();
@@ -5574,7 +5574,7 @@ void ShopUI::HandleClick(int x, int y) {
     }
 
     if (activeCat_ == TAB_REWARDS) {
-        bool loggedIn = false, checkedIn = false;
+        bool loggedIn = false, checkedIn = false, clickedCheckin = false;
         int clickedRewardId = 0, clickedTierId = 0;
         {
             std::lock_guard<std::mutex> lk(g_shop.mtx);
@@ -5584,30 +5584,34 @@ void ShopUI::HandleClick(int x, int y) {
             RECT chkBtn = GetRewardsCheckinBtnRect();
             chkBtn.top = y + 8; chkBtn.bottom = y + 40;
             if (PtInRect(&chkBtn, pt)) {
-                if (!loggedIn) { ShowLoginOverlay(true); return; }
-                if (!checkedIn) { StartDailyCheckin(); return; }
-                return;
-            }
-            y += 58 + 24;
-            for (size_t i = 0; i < g_shop.levelRewards.size(); ++i) {
-                RECT bRc = { area.right - 126, y + 9, area.right - 26, y + 39 };
-                if (g_shop.levelRewards[i].eligible && PtInRect(&bRc, pt)) {
-                    clickedRewardId = g_shop.levelRewards[i].rewardId;
-                    break;
-                }
-                y += 54;
-            }
-            if (clickedRewardId == 0) {
-                y += 8 + 24;
-                for (size_t i = 0; i < g_shop.tiers.size(); ++i) {
+                clickedCheckin = true;
+            } else {
+                y += 58 + 24;
+                for (size_t i = 0; i < g_shop.levelRewards.size(); ++i) {
                     RECT bRc = { area.right - 126, y + 9, area.right - 26, y + 39 };
-                    if (g_shop.tiers[i].eligible && PtInRect(&bRc, pt)) {
-                        clickedTierId = g_shop.tiers[i].tierId;
+                    if (g_shop.levelRewards[i].eligible && PtInRect(&bRc, pt)) {
+                        clickedRewardId = g_shop.levelRewards[i].rewardId;
                         break;
                     }
                     y += 54;
                 }
+                if (clickedRewardId == 0) {
+                    y += 8 + 24;
+                    for (size_t i = 0; i < g_shop.tiers.size(); ++i) {
+                        RECT bRc = { area.right - 126, y + 9, area.right - 26, y + 39 };
+                        if (g_shop.tiers[i].eligible && PtInRect(&bRc, pt)) {
+                            clickedTierId = g_shop.tiers[i].tierId;
+                            break;
+                        }
+                        y += 54;
+                    }
+                }
             }
+        }
+        if (clickedCheckin) {
+            if (!loggedIn) ShowLoginOverlay(true);
+            else if (!checkedIn) StartDailyCheckin();
+            return;
         }
         if (clickedRewardId > 0) {
             int charPropId = GetSelectedCharPropId();
@@ -5969,11 +5973,15 @@ LRESULT CALLBACK ShopUI::ShopWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         if (self->cmbChar_) {
             int prevSel = static_cast<int>(SendMessageW(self->cmbChar_, CB_GETCURSEL, 0, 0));
             std::wstring onlineName = IsInWorld() ? AnsiToWideCP874(ReadPlayerState().name) : L"";
+            std::vector<ShopCharEntry> charsCopy;
+            {
+                std::lock_guard<std::mutex> lk(g_shop.mtx);
+                charsCopy = g_shop.characters;
+            }
             int matchedOnlineIdx = -1;
             SendMessageW(self->cmbChar_, CB_RESETCONTENT, 0, 0);
-            std::lock_guard<std::mutex> lk(g_shop.mtx);
-            for (size_t i = 0; i < g_shop.characters.size(); ++i) {
-                const auto& c = g_shop.characters[i];
+            for (size_t i = 0; i < charsCopy.size(); ++i) {
+                const auto& c = charsCopy[i];
                 std::wstring lbl = c.charName + L" (Lv." + std::to_wstring(c.lv) + L")";
                 int idx = static_cast<int>(SendMessageW(self->cmbChar_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(lbl.c_str())));
                 if (idx >= 0) SendMessageW(self->cmbChar_, CB_SETITEMDATA, idx, c.charPropId);
@@ -5981,10 +5989,10 @@ LRESULT CALLBACK ShopUI::ShopWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
                     matchedOnlineIdx = static_cast<int>(i);
                 }
             }
-            if (!g_shop.characters.empty()) {
+            if (!charsCopy.empty()) {
                 int sel = (matchedOnlineIdx >= 0)
                     ? matchedOnlineIdx
-                    : ((prevSel >= 0 && prevSel < static_cast<int>(g_shop.characters.size())) ? prevSel : 0);
+                    : ((prevSel >= 0 && prevSel < static_cast<int>(charsCopy.size())) ? prevSel : 0);
                 SendMessageW(self->cmbChar_, CB_SETCURSEL, sel, 0);
             }
         }
