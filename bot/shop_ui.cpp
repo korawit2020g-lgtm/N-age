@@ -254,6 +254,8 @@ struct ShopCharEntry {
     std::wstring charName;
     int lv = 1;
     int hero = 0;
+    bool pendingSHero = false;
+    std::wstring sheroNote;
 };
 
 struct ShopInboxEntry {
@@ -1371,6 +1373,8 @@ void ParsePlayerStateInto(const JVal& st, std::vector<int>& iconsOut) {
             ce.charName = Utf8ToWide(c.getStr("charName"));
             ce.lv = c.getInt("lv", 1);
             ce.hero = c.getInt("hero", 0);
+            ce.pendingSHero = c.getBool("pendingSHero", false);
+            ce.sheroNote = Utf8ToWide(c.getStr("sheroNote"));
             if (ce.charPropId > 0) g_shop.characters.push_back(std::move(ce));
         }
     }
@@ -4127,14 +4131,35 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
     RECT accTextRc = { 20, 36, accRight, 63 };
     oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
     int selCharHero = 0;
+    bool selCharPendingSHero = false;
     {
         int selCid = GetSelectedCharPropId();
+        std::wstring onlineName = IsInWorld() ? AnsiToWideCP874(ReadPlayerState().name) : L"";
         std::lock_guard<std::mutex> lk(g_shop.mtx);
-        for (const auto& ce : g_shop.characters) {
-            if ((selCid > 0 && ce.charPropId == selCid) || (selCid <= 0)) {
-                selCharHero = ce.hero;
-                break;
+        bool matched = false;
+        if (selCid > 0) {
+            for (const auto& ce : g_shop.characters) {
+                if (ce.charPropId == selCid) {
+                    selCharHero = ce.hero;
+                    selCharPendingSHero = ce.pendingSHero;
+                    matched = true;
+                    break;
+                }
             }
+        }
+        if (!matched && !onlineName.empty()) {
+            for (const auto& ce : g_shop.characters) {
+                if (_wcsicmp(ce.charName.c_str(), onlineName.c_str()) == 0) {
+                    selCharHero = ce.hero;
+                    selCharPendingSHero = ce.pendingSHero;
+                    matched = true;
+                    break;
+                }
+            }
+        }
+        if (!matched && !g_shop.characters.empty()) {
+            selCharHero = g_shop.characters[0].hero;
+            selCharPendingSHero = g_shop.characters[0].pendingSHero;
         }
     }
     if (isLoggedIn) {
@@ -4158,11 +4183,11 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
     SelectObject(mem, oldF);
 
     bool alreadySHero = (selCharHero >= 2);
-    DrawButton(mem, GetHeaderSHeroRect(), alreadySHero ? L"S-HERO แล้ว" : L"เลื่อน S-Hero", fontSmall_,
-        alreadySHero ? COL_BTN_GOLD_B : (hoverHeaderBtn_ == 5 ? COL_BTN_CYAN_T : RGB(104, 68, 134)),
-        alreadySHero ? RGB(74, 58, 22) : (hoverHeaderBtn_ == 5 ? COL_BTN_CYAN_B : RGB(66, 38, 92)),
-        alreadySHero ? COL_BORDER_GOLD : COL_FRAME_HI,
-        COL_TEXT_MAIN, alreadySHero);
+    const wchar_t* sHeroLabel = alreadySHero ? L"S-HERO แล้ว" : (selCharPendingSHero ? L"รอออกเกม" : L"เลื่อน S-Hero");
+    COLORREF sHeroTop = alreadySHero ? COL_BTN_GOLD_B : (selCharPendingSHero ? COL_BTN_CYAN_T : (hoverHeaderBtn_ == 5 ? COL_BTN_CYAN_T : RGB(104, 68, 134)));
+    COLORREF sHeroBot = alreadySHero ? RGB(74, 58, 22) : (selCharPendingSHero ? COL_BTN_CYAN_B : (hoverHeaderBtn_ == 5 ? COL_BTN_CYAN_B : RGB(66, 38, 92)));
+    COLORREF sHeroBdr = alreadySHero ? COL_BORDER_GOLD : COL_FRAME_HI;
+    DrawButton(mem, GetHeaderSHeroRect(), sHeroLabel, fontSmall_, sHeroTop, sHeroBot, sHeroBdr, COL_TEXT_MAIN, alreadySHero || selCharPendingSHero);
 
     bool topupActive = (activeCat_ == TAB_TOPUP_QR);
     DrawButton(mem, GetHeaderTopupRect(), L"เติมเงิน QR", fontBold_,
@@ -6205,7 +6230,7 @@ LRESULT CALLBACK ShopUI::ShopWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             SendMessageW(self->cmbChar_, CB_RESETCONTENT, 0, 0);
             for (size_t i = 0; i < charsCopy.size(); ++i) {
                 const auto& c = charsCopy[i];
-                std::wstring badge = (c.hero >= 2) ? L" [S-HERO]" : ((c.hero == 1) ? L" [HERO]" : L"");
+                std::wstring badge = (c.hero >= 2) ? L" [S-HERO]" : (c.pendingSHero ? L" [รอออกเกม]" : ((c.hero == 1) ? L" [HERO]" : L""));
                 std::wstring lbl = c.charName + L" (Lv." + std::to_wstring(c.lv) + L")" + badge;
                 int idx = static_cast<int>(SendMessageW(self->cmbChar_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(lbl.c_str())));
                 if (idx >= 0) SendMessageW(self->cmbChar_, CB_SETITEMDATA, idx, c.charPropId);

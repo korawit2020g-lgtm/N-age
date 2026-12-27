@@ -2436,12 +2436,37 @@ public sealed partial class Db
 
         using var cq = Cmd(c, $"SELECT c.charPropID, c.charName, c.Lv, ISNULL(c.hero,0) AS hero FROM {M}charname_1 m JOIN {G}CharInfo c ON c.charPropID=m.charpropid WHERE m.propid=@id AND c.used=1 ORDER BY c.charPropID", null, P("@id", memberPropId, SqlDbType.Int));
         var charRows = await Rows(cq);
-        var characters = charRows.Select(r => new
+        var pendingSHeroMap = new Dictionary<int, bool>();
+        var sheroNoteMap = new Dictionary<int, string>();
+        try
         {
-            charPropId = Convert.ToInt32(r["charPropID"]),
-            charName = r["charName"]?.ToString()?.Trim() ?? "",
-            lv = Convert.ToInt32(r["Lv"]),
-            hero = Convert.ToInt32(r["hero"] ?? 0)
+            using var shq = Cmd(c,
+                $"SELECT CharPropId, Status, Note FROM {W}PendingSHeroPromotions " +
+                $"WHERE MemberPropId=@id AND Status IN ('pending','failed') AND RequestedUtc >= DATEADD(hour,-24,SYSUTCDATETIME()) " +
+                $"ORDER BY QueueId ASC",
+                null, P("@id", memberPropId, SqlDbType.Int));
+            foreach (var sr in await Rows(shq))
+            {
+                int cid = Convert.ToInt32(sr["CharPropId"]);
+                string st = (sr["Status"]?.ToString() ?? "").Trim();
+                string nt = (sr["Note"]?.ToString() ?? "").Trim();
+                pendingSHeroMap[cid] = string.Equals(st, "pending", StringComparison.OrdinalIgnoreCase);
+                sheroNoteMap[cid] = nt;
+            }
+        }
+        catch { }
+        var characters = charRows.Select(r =>
+        {
+            int cid = Convert.ToInt32(r["charPropID"]);
+            return new
+            {
+                charPropId = cid,
+                charName = r["charName"]?.ToString()?.Trim() ?? "",
+                lv = Convert.ToInt32(r["Lv"]),
+                hero = Convert.ToInt32(r["hero"] ?? 0),
+                pendingSHero = pendingSHeroMap.GetValueOrDefault(cid, false),
+                sheroNote = sheroNoteMap.GetValueOrDefault(cid, "")
+            };
         }).ToList();
         int maxCharLv = characters.Count > 0 ? characters.Max(ch => ch.lv) : 0;
 
@@ -4405,12 +4430,8 @@ public sealed partial class Db
 
             if (hero >= 2)
                 throw new ApiError(409, $"ตัวละคร {charName} เป็น S-Hero อยู่แล้ว");
-            if (hero < 1)
-                throw new ApiError(400, $"ตัวละคร {charName} ต้องเป็น Hero ก่อนจึงจะเลื่อนขั้นเป็น S-Hero ได้");
-            if (lv < RequiredLevel)
-                throw new ApiError(400, $"ต้องมีเลเวลอย่างน้อย {RequiredLevel} (ปัจจุบัน Lv.{lv})");
 
-            // Require offline status when GameServer is running to avoid RAM overwrite of CharInfo
+            bool isOnline = false;
             if (s.GameRunning())
             {
                 using var oq = Cmd(c, $"SELECT COUNT(propid) FROM {M}LoginTable WITH(HOLDLOCK) WHERE propid=@mid", tx, P("@mid", memberPropId, SqlDbType.Int));
@@ -4419,10 +4440,55 @@ public sealed partial class Db
                     $"SELECT CASE WHEN glogout IS NOT NULL AND (glogin IS NULL OR glogin<=glogout) THEN 1 ELSE 0 END FROM {G}CharInfo WHERE charPropID=@cid",
                     tx, P("@cid", charPropId, SqlDbType.Int));
                 bool isSettled = Convert.ToInt32(await sq.ExecuteScalarAsync()) == 1;
-                if (accOnline || !isSettled)
-                    throw new ApiError(409, "กรุณาออกจากเกม (Logout) ก่อนกดเลื่อนขั้น S-Hero เพื่อความปลอดภัยของข้อมูล");
+                isOnline = accOnline || !isSettled;
             }
 
+            // If ONLINE (typical in-game F10 click): auto-queue for instant promotion right after Logout!
+            if (isOnline)
+            {
+                using var pq = Cmd(c,
+                    $"SELECT TOP 1 QueueId FROM {W}PendingSHeroPromotions WITH(UPDLOCK,HOLDLOCK) WHERE CharPropId=@cid AND Status='pending'",
+                    tx, P("@cid", charPropId, SqlDbType.Int));
+                if (await pq.ExecuteScalarAsync() != null)
+                {
+                    tx.Commit();
+                    return new
+                    {
+                        queued = true,
+                        charPropId,
+                        charName,
+                        message = $"จองคิว S-Hero ให้ {charName} ไว้แล้ว! กรุณาปิดเกม (Logout) รอ 5 วินาทีแล้วเข้าเกมใหม่"
+                    };
+                }
+
+                string note = "รอออกจากเกมเพื่อเลื่อนขั้น S-Hero (Lv.180+, Hero, 50M Zenni)";
+                using var ins = Cmd(c,
+                    $"INSERT INTO {W}PendingSHeroPromotions (MemberPropId, LoginId, CharPropId, CharName, Status, Note, ClientIp) " +
+                    $"VALUES (@mid, @lid, @cid, @cnm, 'pending', @note, @ip)",
+                    tx,
+                    P("@mid", memberPropId, SqlDbType.Int),
+                    P("@lid", loginId, SqlDbType.VarChar, 32),
+                    P("@cid", charPropId, SqlDbType.Int),
+                    P("@cnm", charName, SqlDbType.NVarChar, 32),
+                    P("@note", note, SqlDbType.NVarChar, 250),
+                    P("@ip", clientIp, SqlDbType.VarChar, 64));
+                await ins.ExecuteNonQueryAsync();
+                tx.Commit();
+
+                return new
+                {
+                    queued = true,
+                    charPropId,
+                    charName,
+                    message = $"จองคิวเลื่อนขั้น S-Hero ให้ {charName} แล้ว! ปิดเกม (Logout) รอ 5 วิแล้วเข้าใหม่ จะเป็น S-Hero ทันที"
+                };
+            }
+
+            // OFFLINE: validate fresh flushed CharInfo and promote immediately
+            if (hero < 1)
+                throw new ApiError(400, $"ตัวละคร {charName} ต้องเป็น Hero ก่อนจึงจะเลื่อนขั้นเป็น S-Hero ได้");
+            if (lv < RequiredLevel)
+                throw new ApiError(400, $"ต้องมีเลเวลอย่างน้อย {RequiredLevel} (ปัจจุบัน Lv.{lv})");
             if (money < RequiredZenni)
                 throw new ApiError(400, $"ต้องใช้เงินในตัว {RequiredZenni:N0} Zenni (ปัจจุบันมี {money:N0})");
 
@@ -4432,6 +4498,12 @@ public sealed partial class Db
             if (await upd.ExecuteNonQueryAsync() != 1)
                 throw new ApiError(409, "ไม่สามารถเลื่อนขั้นได้ กรุณาลองใหม่อีกครั้ง");
 
+            using var clr = Cmd(c,
+                $"UPDATE {W}PendingSHeroPromotions SET Status='completed', Note=N'เลื่อนขั้นเป็น S-Hero สำเร็จ (-50,000,000 Zenni)', ProcessedUtc=SYSUTCDATETIME() " +
+                $"WHERE CharPropId=@cid AND Status='pending'",
+                tx, P("@cid", charPropId, SqlDbType.Int));
+            await clr.ExecuteNonQueryAsync();
+
             var actor = new Actor(memberPropId, loginId, "player", clientIp);
             await Audit(c, tx, actor, "member.promote.shero", charPropId.ToString(), $"Promote {charName} to S-Hero (cost {RequiredZenni:N0} Zenni)",
                 new { charName, lv, hero, money }, new { charName, lv, hero = 2, money = money - RequiredZenni });
@@ -4439,6 +4511,7 @@ public sealed partial class Db
 
             return new
             {
+                queued = false,
                 charPropId,
                 charName,
                 hero = 2,
@@ -4447,6 +4520,143 @@ public sealed partial class Db
             };
         }
         catch { try { tx.Rollback(); } catch { } throw; }
+    }
+
+    public async Task<(int Completed, int Failed, int Expired)> ProcessPendingSHeroPromotionsAsync(CancellationToken ct)
+    {
+        const int RequiredLevel = 180;
+        const int RequiredZenni = 50_000_000;
+        int completed = 0, failed = 0, expired = 0;
+
+        List<(long QueueId, int MemberPropId, string LoginId, int CharPropId, string CharName, string ClientIp)> pendingList;
+        using (var c = await Open())
+        {
+            using var expCmd = Cmd(c,
+                $"UPDATE {W}PendingSHeroPromotions SET Status='expired', Note=N'หมดเวลา (ไม่ได้ออกจากเกมภายใน 24 ชม.)', ProcessedUtc=SYSUTCDATETIME() " +
+                $"WHERE Status='pending' AND RequestedUtc < DATEADD(hour,-24,SYSUTCDATETIME())");
+            expired = await expCmd.ExecuteNonQueryAsync();
+
+            using var sel = Cmd(c,
+                $"SELECT TOP 20 QueueId, MemberPropId, LoginId, CharPropId, CharName, ISNULL(ClientIp,'') AS ClientIp " +
+                $"FROM {W}PendingSHeroPromotions WHERE Status='pending' ORDER BY QueueId ASC");
+            var rows = await Rows(sel);
+            if (rows.Count == 0) return (0, 0, expired);
+
+            pendingList = rows.Select(r => (
+                Convert.ToInt64(r["QueueId"]),
+                Convert.ToInt32(r["MemberPropId"]),
+                (r["LoginId"]?.ToString() ?? "").Trim(),
+                Convert.ToInt32(r["CharPropId"]),
+                (r["CharName"]?.ToString() ?? "").Trim(),
+                (r["ClientIp"]?.ToString() ?? "").Trim()
+            )).ToList();
+        }
+
+        foreach (var item in pendingList)
+        {
+            if (ct.IsCancellationRequested) break;
+            using var c = await Open();
+            using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+            try
+            {
+                if (s.GameRunning())
+                {
+                    using var oq = Cmd(c, $"SELECT COUNT(propid) FROM {M}LoginTable WITH(HOLDLOCK) WHERE propid=@mid", tx, P("@mid", item.MemberPropId, SqlDbType.Int));
+                    if (Convert.ToInt32(await oq.ExecuteScalarAsync()) > 0)
+                    {
+                        tx.Rollback();
+                        continue;
+                    }
+                    using var sq = Cmd(c,
+                        $"SELECT CASE WHEN glogout IS NOT NULL AND (glogin IS NULL OR glogin<=glogout) THEN 1 ELSE 0 END FROM {G}CharInfo WHERE charPropID=@cid",
+                        tx, P("@cid", item.CharPropId, SqlDbType.Int));
+                    if (Convert.ToInt32(await sq.ExecuteScalarAsync()) != 1)
+                    {
+                        tx.Rollback();
+                        continue;
+                    }
+                }
+
+                // Re-lock queue row
+                using var qq = Cmd(c, $"SELECT Status FROM {W}PendingSHeroPromotions WITH(UPDLOCK,HOLDLOCK) WHERE QueueId=@qid", tx, P("@qid", item.QueueId, SqlDbType.BigInt));
+                var qStatus = (await qq.ExecuteScalarAsync())?.ToString();
+                if (!string.Equals(qStatus, "pending", StringComparison.OrdinalIgnoreCase))
+                {
+                    tx.Rollback();
+                    continue;
+                }
+
+                using var cq = Cmd(c,
+                    $"SELECT TOP 1 Lv, ISNULL(hero,0) AS hero, money, used FROM {G}CharInfo WITH(UPDLOCK,HOLDLOCK) WHERE charPropID=@cid",
+                    tx, P("@cid", item.CharPropId, SqlDbType.Int));
+                var cRows = await Rows(cq);
+                if (cRows.Count != 1)
+                {
+                    using var fu = Cmd(c, $"UPDATE {W}PendingSHeroPromotions SET Status='failed', Note=N'ไม่พบตัวละคร', ProcessedUtc=SYSUTCDATETIME() WHERE QueueId=@qid", tx, P("@qid", item.QueueId, SqlDbType.BigInt));
+                    await fu.ExecuteNonQueryAsync();
+                    tx.Commit();
+                    failed++;
+                    continue;
+                }
+
+                var cr = cRows[0];
+                int used = Convert.ToInt32(cr["used"]);
+                int lv = Convert.ToInt32(cr["Lv"]);
+                int hero = Convert.ToInt32(cr["hero"] ?? 0);
+                long money = Convert.ToInt64(cr["money"] ?? 0);
+
+                string? failNote = null;
+                if (hero >= 2)
+                {
+                    using var cu = Cmd(c, $"UPDATE {W}PendingSHeroPromotions SET Status='completed', Note=N'เป็น S-Hero อยู่แล้ว', ProcessedUtc=SYSUTCDATETIME() WHERE QueueId=@qid", tx, P("@qid", item.QueueId, SqlDbType.BigInt));
+                    await cu.ExecuteNonQueryAsync();
+                    tx.Commit();
+                    completed++;
+                    continue;
+                }
+                else if (used != 1) failNote = "ตัวละครไม่ได้อยู่ในสถานะใช้งาน";
+                else if (hero < 1) failNote = "ไม่ผ่านเงื่อนไข: ตัวละครยังไม่ได้เป็น Hero";
+                else if (lv < RequiredLevel) failNote = $"ไม่ผ่านเงื่อนไข: เลเวลต้อง {RequiredLevel}+ (ปัจจุบัน Lv.{lv})";
+                else if (money < RequiredZenni) failNote = $"ไม่ผ่านเงื่อนไข: เงินในตัวต้อง {RequiredZenni:N0} Zenni (ปัจจุบัน {money:N0})";
+
+                if (failNote != null)
+                {
+                    using var fu = Cmd(c, $"UPDATE {W}PendingSHeroPromotions SET Status='failed', Note=@note, ProcessedUtc=SYSUTCDATETIME() WHERE QueueId=@qid", tx,
+                        P("@note", failNote, SqlDbType.NVarChar, 250), P("@qid", item.QueueId, SqlDbType.BigInt));
+                    await fu.ExecuteNonQueryAsync();
+                    tx.Commit();
+                    failed++;
+                    continue;
+                }
+
+                using var upd = Cmd(c,
+                    $"UPDATE {G}CharInfo SET hero=2, money=money-@cost WHERE charPropID=@cid AND ISNULL(hero,0)=1 AND money>=@cost",
+                    tx, P("@cost", RequiredZenni, SqlDbType.Int), P("@cid", item.CharPropId, SqlDbType.Int));
+                if (await upd.ExecuteNonQueryAsync() != 1)
+                {
+                    tx.Rollback();
+                    continue;
+                }
+
+                using var okCmd = Cmd(c,
+                    $"UPDATE {W}PendingSHeroPromotions SET Status='completed', Note=N'เลื่อนขั้นเป็น S-Hero สำเร็จ (-50,000,000 Zenni)', ProcessedUtc=SYSUTCDATETIME() WHERE QueueId=@qid",
+                    tx, P("@qid", item.QueueId, SqlDbType.BigInt));
+                await okCmd.ExecuteNonQueryAsync();
+
+                var actor = new Actor(item.MemberPropId, item.LoginId, "player", item.ClientIp);
+                await Audit(c, tx, actor, "member.promote.shero.auto", item.CharPropId.ToString(),
+                    $"Auto-promoted {item.CharName} to S-Hero on logout (-{RequiredZenni:N0} Zenni)",
+                    new { charName = item.CharName, lv, hero, money }, new { charName = item.CharName, lv, hero = 2, money = money - RequiredZenni });
+                tx.Commit();
+                completed++;
+            }
+            catch
+            {
+                try { tx.Rollback(); } catch { }
+                throw;
+            }
+        }
+        return (completed, failed, expired);
     }
 }
 
