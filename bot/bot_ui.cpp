@@ -17,38 +17,38 @@ namespace nage {
 
 namespace {
 
-// Dark Modern N-Station • N-Age 9.0 v3.0.0 Palette
-constexpr COLORREF COL_FRAME_OUTER  = RGB(36, 48, 68);     // Crisp dark slate outer outline
-constexpr COLORREF COL_FRAME_HI     = RGB(56, 189, 248);   // #38BDF8 Cyan highlight accent
-constexpr COLORREF COL_FRAME_TOP    = RGB(20, 26, 36);     // #141A24 Header/panel slate top
-constexpr COLORREF COL_FRAME_BOT    = RGB(16, 20, 28);     // #10141C Deep midnight bottom
-constexpr COLORREF COL_FRAME_SHAD   = RGB(10, 13, 19);     // Inner shadow bevel
-constexpr COLORREF COL_BG_DEEP      = RGB(16, 20, 28);     // #10141C Deep background
-constexpr COLORREF COL_BG_CARD      = RGB(25, 32, 45);     // #19202D Card surface
-constexpr COLORREF COL_BG_EDIT      = RGB(13, 17, 24);     // Sunken dark input/stats well
-constexpr COLORREF COL_HDR_TOP      = RGB(20, 26, 36);     // #141A24 Title strip top
-constexpr COLORREF COL_HDR_BOT      = RGB(16, 20, 28);     // #10141C Title strip bottom
-constexpr COLORREF COL_BORDER_GOLD  = RGB(245, 158, 11);   // #F59E0B Amber/gold accent rim
-constexpr COLORREF COL_BORDER_DIM   = RGB(45, 58, 79);     // Subtle slate card border
-constexpr COLORREF COL_BORDER_DARK  = RGB(12, 16, 24);     // Sunken inner dark outline
-constexpr COLORREF COL_TEXT_MAIN    = RGB(241, 245, 249);  // #F1F5F9 Crisp off-white text
-constexpr COLORREF COL_TEXT_GOLD    = RGB(245, 158, 11);   // #F59E0B Gold accent text
-constexpr COLORREF COL_TEXT_MUTED   = RGB(148, 163, 184);  // #94A3B8 Muted slate text
-constexpr COLORREF COL_LED_ON       = RGB(52, 211, 153);   // Emerald active LED
-constexpr COLORREF COL_LED_PAUSE    = RGB(245, 158, 11);   // Amber pause/rest LED
-constexpr COLORREF COL_LED_ALERT    = RGB(244, 63, 94);    // Rose alert red LED
-constexpr COLORREF COL_LED_OFF      = RGB(100, 116, 139);  // Inactive slate LED
-constexpr COLORREF COL_BTN_START_T  = RGB(14, 165, 233);   // Modern cyan-blue start top
-constexpr COLORREF COL_BTN_START_B  = RGB(2, 132, 199);    // Modern cyan-blue start bottom
-constexpr COLORREF COL_BTN_STOP_T   = RGB(225, 29, 72);    // Modern rose crimson stop top
-constexpr COLORREF COL_BTN_STOP_B   = RGB(159, 18, 57);    // Deep rose crimson stop bottom
-constexpr COLORREF COL_BTN_OLIVE_T  = RGB(35, 45, 62);     // Modern slate secondary button top
-constexpr COLORREF COL_BTN_OLIVE_B  = RGB(24, 31, 44);     // Modern slate secondary button bottom
-constexpr COLORREF COL_BTN_GREEN_T  = RGB(16, 185, 129);   // Emerald preset button top
-constexpr COLORREF COL_BTN_GREEN_B  = RGB(5, 150, 105);    // Emerald preset button bottom
-constexpr COLORREF COL_HP_BAR       = RGB(225, 29, 72);    // HP crimson
-constexpr COLORREF COL_SP_BAR       = RGB(56, 189, 248);   // SP cyan
-constexpr COLORREF COL_STM_BAR      = RGB(16, 185, 129);   // STM emerald
+// 90s Classic N-Age 9.0 Upgraded Palette (brushed khaki-olive, champagne brass, 3D bevels)
+constexpr COLORREF COL_FRAME_OUTER  = RGB(24, 20, 12);     // Crisp dark bronze outer outline
+constexpr COLORREF COL_FRAME_HI     = RGB(226, 206, 144);  // Champagne-gold 3D bevel highlight
+constexpr COLORREF COL_FRAME_TOP    = RGB(144, 128, 82);   // Brushed khaki-olive metallic top
+constexpr COLORREF COL_FRAME_BOT    = RGB(102, 90, 56);    // Brushed khaki-olive metallic bottom
+constexpr COLORREF COL_FRAME_SHAD   = RGB(58, 49, 28);     // Deep bronze 3D bevel shadow
+constexpr COLORREF COL_BG_DEEP      = RGB(32, 27, 18);     // Recessed dark espresso-olive cavity
+constexpr COLORREF COL_BG_CARD      = RGB(46, 44, 32);     // Dark olive-charcoal card
+constexpr COLORREF COL_BG_EDIT      = RGB(22, 20, 15);     // Sunken CRT-dark olive well
+constexpr COLORREF COL_HDR_TOP      = RGB(60, 68, 50);     // Classic N-Age dark olive-green title strip
+constexpr COLORREF COL_HDR_BOT      = RGB(36, 42, 30);     // Title strip bottom
+constexpr COLORREF COL_BORDER_GOLD  = RGB(214, 188, 108);  // Warm champagne-gold accent rim
+constexpr COLORREF COL_BORDER_DIM   = RGB(116, 104, 68);   // Olive-bronze panel rim
+constexpr COLORREF COL_BORDER_DARK  = RGB(16, 14, 10);     // Sunken inner dark outline
+constexpr COLORREF COL_TEXT_MAIN    = RGB(250, 244, 224);  // Warm ivory primary text
+constexpr COLORREF COL_TEXT_GOLD    = RGB(252, 220, 118);  // Warm gold accent text
+constexpr COLORREF COL_TEXT_MUTED   = RGB(196, 186, 150);  // Warm khaki-cream muted text
+constexpr COLORREF COL_LED_ON       = RGB(84, 238, 122);   // Vivid classic active green LED
+constexpr COLORREF COL_LED_PAUSE    = RGB(252, 198, 62);   // Classic amber pause/rest LED
+constexpr COLORREF COL_LED_ALERT    = RGB(248, 86, 78);    // Classic alert red LED
+constexpr COLORREF COL_LED_OFF      = RGB(118, 114, 92);   // Inactive muted olive LED
+constexpr COLORREF COL_BTN_START_T  = RGB(218, 158, 44);   // Champagne-amber start top
+constexpr COLORREF COL_BTN_START_B  = RGB(148, 92, 18);    // Bronze-amber start bottom
+constexpr COLORREF COL_BTN_STOP_T   = RGB(192, 54, 46);    // Classic crimson stop top
+constexpr COLORREF COL_BTN_STOP_B   = RGB(118, 26, 22);    // Deep crimson stop bottom
+constexpr COLORREF COL_BTN_OLIVE_T  = RGB(124, 114, 74);   // Brushed khaki-olive button top
+constexpr COLORREF COL_BTN_OLIVE_B  = RGB(78, 72, 46);     // Brushed khaki-olive button bottom
+constexpr COLORREF COL_BTN_GREEN_T  = RGB(88, 136, 68);    // Classic moss-olive preset top
+constexpr COLORREF COL_BTN_GREEN_B  = RGB(52, 86, 40);     // Classic moss-olive preset bottom
+constexpr COLORREF COL_HP_BAR       = RGB(224, 44, 48);    // Classic vivid HP crimson
+constexpr COLORREF COL_SP_BAR       = RGB(42, 134, 232);   // Classic vivid SP cobalt blue
+constexpr COLORREF COL_STM_BAR      = RGB(56, 192, 74);    // Classic vivid STM emerald
 
 constexpr int HUD_W   = 152;
 constexpr int HUD_H   = 32;
@@ -145,11 +145,17 @@ void Draw3DBevelFrame(HDC hdc, const RECT& rc, COLORREF topLeft, COLORREF botRig
 }
 
 void DrawBrassRivet(HDC hdc, int cx, int cy) {
-    // Dark Modern subtle cyan/slate corner accent dot
-    HBRUSH body = CreateSolidBrush(COL_FRAME_HI);
-    RECT dot = { cx - 1, cy - 1, cx + 2, cy + 2 };
-    FillRect(hdc, &dot, body);
+    // 90s Classic 3D metallic brass corner rivet
+    HBRUSH body = CreateSolidBrush(RGB(184, 156, 86));
+    HPEN ring = CreatePen(PS_SOLID, 1, RGB(42, 34, 18));
+    HBRUSH oldBr = static_cast<HBRUSH>(SelectObject(hdc, body));
+    HPEN oldPen = static_cast<HPEN>(SelectObject(hdc, ring));
+    Ellipse(hdc, cx - 3, cy - 3, cx + 3, cy + 3);
+    SelectObject(hdc, oldBr);
+    SelectObject(hdc, oldPen);
     DeleteObject(body);
+    DeleteObject(ring);
+    SetPixelV(hdc, cx - 1, cy - 1, RGB(246, 228, 168));
 }
 
 void DrawProgressBar(HDC hdc, const RECT& rc, int cur, int maxVal, COLORREF barCol, const wchar_t* label, HFONT font) {
@@ -1120,32 +1126,32 @@ void BotUI::DrawTogglePill(HDC hdc, const RECT& rc, const wchar_t* text,
     COLORREF topCol, botCol, borderCol, dotCol, textCol;
     if (centerOnly) {
         if (active) {
-            topCol    = RGB(14, 116, 144);
-            botCol    = RGB(10, 82, 108);
-            borderCol = COL_FRAME_HI;
+            topCol    = RGB(178, 134, 46);
+            botCol    = RGB(122, 86, 24);
+            borderCol = COL_BORDER_GOLD;
             textCol   = RGB(255, 252, 240);
         } else {
-            topCol    = RGB(26, 34, 48);
-            botCol    = RGB(19, 25, 36);
+            topCol    = RGB(54, 52, 38);
+            botCol    = RGB(38, 36, 26);
             borderCol = COL_BORDER_DIM;
             textCol   = COL_TEXT_MUTED;
         }
         dotCol = borderCol;
     } else if (locked) {
-        topCol    = RGB(66, 48, 18);
-        botCol    = RGB(46, 33, 14);
+        topCol    = RGB(88, 66, 26);
+        botCol    = RGB(60, 44, 16);
         borderCol = COL_BORDER_GOLD;
         dotCol    = COL_TEXT_GOLD;
         textCol   = COL_TEXT_GOLD;
     } else if (active) {
-        topCol    = RGB(14, 72, 62);
-        botCol    = RGB(10, 50, 44);
+        topCol    = RGB(58, 96, 48);
+        botCol    = RGB(38, 64, 32);
         borderCol = COL_LED_ON;
         dotCol    = COL_LED_ON;
-        textCol   = RGB(241, 250, 246);
+        textCol   = RGB(248, 252, 242);
     } else {
-        topCol    = RGB(26, 34, 48);
-        botCol    = RGB(19, 25, 36);
+        topCol    = RGB(54, 52, 38);
+        botCol    = RGB(38, 36, 26);
         borderCol = COL_BORDER_DIM;
         dotCol    = COL_LED_OFF;
         textCol   = COL_TEXT_MUTED;
@@ -1153,8 +1159,14 @@ void BotUI::DrawTogglePill(HDC hdc, const RECT& rc, const wchar_t* text,
 
     RECT inner = { rc.left + 1, rc.top + 1, rc.right - 1, rc.bottom - 1 };
     FillVertGrad(hdc, inner, pressed ? botCol : topCol, pressed ? topCol : botCol);
+    Draw3DBevelFrame(hdc, inner,
+        pressed ? COL_FRAME_SHAD : COL_FRAME_HI,
+        pressed ? COL_BORDER_DIM : COL_FRAME_SHAD);
     DrawBorderRect(hdc, rc, COL_BORDER_DARK);
-    DrawBorderRect(hdc, inner, borderCol);
+    if (active || locked) {
+        RECT rim = { rc.left + 1, rc.top + 1, rc.right - 1, rc.bottom - 1 };
+        DrawBorderRect(hdc, rim, borderCol);
+    }
 
     SetBkMode(hdc, TRANSPARENT);
     SetTextColor(hdc, textCol);
@@ -1194,16 +1206,18 @@ void BotUI::PaintHud(HDC hdc, const RECT& rc) {
     bool on = eng.stats.running;
     bool paused = eng.stats.paused || eng.stats.resting || eng.stats.warMapLocked;
 
-    // Outer Dark Modern slate plate
+    // Outer 90s Classic khaki-olive metallic plate with 3D bevel
     FillVertGrad(mem, rc, COL_FRAME_TOP, COL_FRAME_BOT);
+    RECT outerBevel = { 1, 1, rc.right - 1, rc.bottom - 1 };
+    Draw3DBevelFrame(mem, outerBevel, COL_FRAME_HI, COL_FRAME_SHAD);
     DrawBorderRect(mem, rc, eng.stats.pvpAlertActive ? COL_LED_ALERT : COL_FRAME_OUTER);
 
     // Recessed left status area (BOT ON / BOT OFF)
     RECT leftRc = { 6, 4, 92, rc.bottom - 4 };
     FillVertGrad(mem, leftRc,
-        hudHoverPart_ == 1 ? RGB(33, 42, 58) : COL_HDR_TOP,
-        hudHoverPart_ == 1 ? RGB(22, 30, 44) : COL_BG_EDIT);
-    DrawBorderRect(mem, leftRc, hudHoverPart_ == 1 ? COL_FRAME_HI : COL_BORDER_DIM);
+        hudHoverPart_ == 1 ? RGB(72, 76, 54) : COL_HDR_TOP,
+        hudHoverPart_ == 1 ? RGB(48, 52, 36) : COL_BG_EDIT);
+    DrawBorderRect(mem, leftRc, hudHoverPart_ == 1 ? COL_BORDER_GOLD : COL_BORDER_DIM);
 
     COLORREF ledCol = eng.stats.pvpAlertActive ? COL_LED_ALERT
                     : (on ? (paused ? COL_LED_PAUSE : COL_LED_ON) : COL_LED_OFF);
@@ -1224,12 +1238,12 @@ void BotUI::PaintHud(HDC hdc, const RECT& rc) {
     DrawTextW(mem, on ? L"BOT ON" : L"BOT OFF", -1, &lblRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(mem, oldF);
 
-    // Right modern slate button ("ตั้งค่า")
+    // Right classic khaki-olive button ("ตั้งค่า")
     RECT rightRc = { 96, 4, rc.right - 6, rc.bottom - 4 };
     DrawBevelButton(mem, rightRc, L"ตั้งค่า",
-        (hudHoverPart_ == 2 || panelOpen_) ? RGB(30, 58, 95) : COL_BTN_OLIVE_T,
-        (hudHoverPart_ == 2 || panelOpen_) ? RGB(20, 40, 68) : COL_BTN_OLIVE_B,
-        (hudHoverPart_ == 2 || panelOpen_) ? COL_FRAME_HI    : COL_BORDER_DIM,
+        (hudHoverPart_ == 2 || panelOpen_) ? RGB(154, 136, 80) : COL_BTN_OLIVE_T,
+        (hudHoverPart_ == 2 || panelOpen_) ? RGB(108, 94, 54)  : COL_BTN_OLIVE_B,
+        (hudHoverPart_ == 2 || panelOpen_) ? COL_BORDER_GOLD   : COL_BORDER_DIM,
         COL_TEXT_MAIN, panelOpen_);
 
     BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
@@ -1244,9 +1258,11 @@ void BotUI::PaintInfoHud(HDC hdc, const RECT& rc) {
     HBITMAP oldBmp = static_cast<HBITMAP>(SelectObject(mem, bmp));
 
     FillVertGrad(mem, rc, COL_HDR_TOP, COL_BG_DEEP);
-    DrawBorderRect(mem, rc, COL_BORDER_DIM);
-    RECT accent = { 1, 1, 4, rc.bottom - 1 };
-    HBRUSH accBr = CreateSolidBrush(COL_FRAME_HI);
+    RECT ibev = { 1, 1, rc.right - 1, rc.bottom - 1 };
+    Draw3DBevelFrame(mem, ibev, COL_FRAME_HI, COL_FRAME_SHAD);
+    DrawBorderRect(mem, rc, COL_FRAME_OUTER);
+    RECT accent = { 2, 2, 5, rc.bottom - 2 };
+    HBRUSH accBr = CreateSolidBrush(COL_BORDER_GOLD);
     FillRect(mem, &accent, accBr);
     DeleteObject(accBr);
 
@@ -1291,7 +1307,7 @@ void BotUI::PaintInfoHud(HDC hdc, const RECT& rc) {
     DrawTextW(mem, sep, -1, &s1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     curX += szSep.cx;
 
-    SetTextColor(mem, COL_FRAME_HI);
+    SetTextColor(mem, COL_TEXT_GOLD);
     RECT cRc = { curX, 0, curX + szCoord.cx + 2, rc.bottom };
     DrawTextW(mem, coordBuf, -1, &cRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     curX += szCoord.cx;
@@ -1414,18 +1430,23 @@ void BotUI::PaintPanel(HDC hdcScreen, const RECT& rc) {
     const auto& eng = GetBotEngine();
     const auto& ps = eng.stats.lastPlayer;
 
-    // 1. Clean Dark Modern Slate Outer Frame (no legacy olive/rivets)
+    // 1. 90s Classic N-Age Khaki-Olive Metallic Frame with 3D Bevel & Brass Rivets
     FillVertGrad(hdc, rc, COL_FRAME_TOP, COL_FRAME_BOT);
     RECT outerBevel = { 1, 1, rc.right - 1, rc.bottom - 1 };
-    Draw3DBevelFrame(hdc, outerBevel, COL_BORDER_DIM, COL_FRAME_SHAD);
+    Draw3DBevelFrame(hdc, outerBevel, COL_FRAME_HI, COL_FRAME_SHAD);
     DrawBorderRect(hdc, rc, COL_FRAME_OUTER);
+    DrawBrassRivet(hdc, 6, 6);
+    DrawBrassRivet(hdc, rc.right - 7, 6);
+    DrawBrassRivet(hdc, 6, rc.bottom - 7);
+    DrawBrassRivet(hdc, rc.right - 7, rc.bottom - 7);
 
-    // 2. Dark Slate Title Strip (6..30) with subtle cyan left accent
+    // 2. Classic Dark Olive Title Strip (6..30) with champagne-gold left accent
     RECT hdr = { 12, 6, rc.right - 12, 30 };
     FillVertGrad(hdc, hdr, COL_HDR_TOP, COL_HDR_BOT);
-    DrawBorderRect(hdc, hdr, COL_BORDER_DIM);
+    Draw3DBevelFrame(hdc, hdr, COL_FRAME_SHAD, COL_BORDER_DIM);
+    DrawBorderRect(hdc, hdr, COL_BORDER_DARK);
     RECT hdrAccent = { hdr.left + 1, hdr.top + 1, hdr.left + 4, hdr.bottom - 1 };
-    HBRUSH hAccBr = CreateSolidBrush(COL_FRAME_HI);
+    HBRUSH hAccBr = CreateSolidBrush(COL_BORDER_GOLD);
     FillRect(hdc, &hdrAccent, hAccBr);
     DeleteObject(hAccBr);
 
@@ -1442,10 +1463,10 @@ void BotUI::PaintPanel(HDC hdcScreen, const RECT& rc) {
     DeleteObject(ledPen);
 
     SetBkMode(hdc, TRANSPARENT);
-    SetTextColor(hdc, COL_FRAME_HI);
+    SetTextColor(hdc, COL_TEXT_GOLD);
     HFONT oldF = static_cast<HFONT>(SelectObject(hdc, fontTitle_));
     RECT titleRc = { 37, 6, rc.right - 44, 30 };
-    DrawTextW(hdc, L"N-STATION  •  AUTO-BOT v3.3", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
+    DrawTextW(hdc, L"N-STATION  •  AUTO-BOT 90s", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
     SelectObject(hdc, oldF);
 
     // Close [X] button inside right side of title bar
@@ -1518,13 +1539,13 @@ void BotUI::PaintPanel(HDC hdcScreen, const RECT& rc) {
         RECT trc = { left, 114, right, 140 };
         bool active = (t == activeTab_);
         DrawBevelButton(hdc, trc, tabLabels[t],
-            active ? RGB(30, 58, 95)    : COL_BTN_OLIVE_T,
-            active ? COL_BG_CARD        : COL_BTN_OLIVE_B,
-            active ? COL_FRAME_HI       : COL_BORDER_DIM,
-            active ? COL_TEXT_MAIN      : COL_TEXT_MUTED, false);
+            active ? RGB(152, 132, 76)   : COL_BTN_OLIVE_T,
+            active ? COL_BG_CARD         : COL_BTN_OLIVE_B,
+            active ? COL_BORDER_GOLD     : COL_BORDER_DIM,
+            active ? COL_TEXT_MAIN       : COL_TEXT_MUTED, false);
         if (active) {
             RECT topCap = { trc.left + 2, trc.top + 1, trc.right - 2, trc.top + 3 };
-            HBRUSH capBr = CreateSolidBrush(COL_FRAME_HI);
+            HBRUSH capBr = CreateSolidBrush(COL_BORDER_GOLD);
             FillRect(hdc, &topCap, capBr);
             DeleteObject(capBr);
         }

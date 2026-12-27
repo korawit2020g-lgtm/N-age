@@ -57,37 +57,37 @@ constexpr int TAB_OFFICE      = 12;
 constexpr int TAB_INBOX       = 13;
 constexpr int TAB_TOPUP_QR    = 14;
 
-// Dark Modern N-Station • N-Age 9.0 v3.0.0 Palette
-constexpr COLORREF COL_FRAME_OUTER  = RGB(36, 48, 68);
-constexpr COLORREF COL_FRAME_HI     = RGB(56, 189, 248);   // #38BDF8 Cyan accent
-constexpr COLORREF COL_FRAME_TOP    = RGB(20, 26, 36);     // #141A24 Header slate
-constexpr COLORREF COL_FRAME_BOT    = RGB(16, 20, 28);     // #10141C Deep midnight
-constexpr COLORREF COL_FRAME_SHAD   = RGB(10, 13, 19);
-constexpr COLORREF COL_BG_DEEP      = RGB(16, 20, 28);     // #10141C
-constexpr COLORREF COL_BG_CARD      = RGB(25, 32, 45);     // #19202D
-constexpr COLORREF COL_BG_CARD_HI   = RGB(33, 42, 58);
-constexpr COLORREF COL_BG_EDIT      = RGB(13, 17, 24);
-constexpr COLORREF COL_HDR_TOP      = RGB(20, 26, 36);     // #141A24
-constexpr COLORREF COL_HDR_BOT      = RGB(16, 20, 28);
-constexpr COLORREF COL_BORDER_GOLD  = RGB(245, 158, 11);   // #F59E0B Amber gold
-constexpr COLORREF COL_BORDER_DIM   = RGB(45, 58, 79);
-constexpr COLORREF COL_BORDER_DARK  = RGB(12, 16, 24);
-constexpr COLORREF COL_TEXT_MAIN    = RGB(241, 245, 249);  // #F1F5F9
-constexpr COLORREF COL_TEXT_GOLD    = RGB(245, 158, 11);   // #F59E0B
-constexpr COLORREF COL_TEXT_CYAN    = RGB(56, 189, 248);   // #38BDF8
-constexpr COLORREF COL_TEXT_MUTED   = RGB(148, 163, 184);  // #94A3B8
-constexpr COLORREF COL_TEXT_OK      = RGB(52, 211, 153);
-constexpr COLORREF COL_TEXT_ERR     = RGB(244, 63, 94);
-constexpr COLORREF COL_BTN_GOLD_T   = RGB(217, 119, 6);
-constexpr COLORREF COL_BTN_GOLD_B   = RGB(180, 83, 9);
-constexpr COLORREF COL_BTN_CYAN_T   = RGB(14, 165, 233);
-constexpr COLORREF COL_BTN_CYAN_B   = RGB(2, 132, 199);
-constexpr COLORREF COL_BTN_OLIVE_T  = RGB(35, 45, 62);
-constexpr COLORREF COL_BTN_OLIVE_B  = RGB(24, 31, 44);
-constexpr COLORREF COL_BTN_GREEN_T  = RGB(16, 185, 129);
-constexpr COLORREF COL_BTN_GREEN_B  = RGB(5, 150, 105);
-constexpr COLORREF COL_BTN_RED_T    = RGB(225, 29, 72);
-constexpr COLORREF COL_BTN_RED_B    = RGB(159, 18, 57);
+// 90s Classic N-Age 9.0 Upgraded Palette (brushed khaki-olive, champagne brass, 3D bevels)
+constexpr COLORREF COL_FRAME_OUTER  = RGB(24, 20, 12);
+constexpr COLORREF COL_FRAME_HI     = RGB(226, 206, 144);  // Champagne-gold 3D bevel highlight
+constexpr COLORREF COL_FRAME_TOP    = RGB(144, 128, 82);   // Brushed khaki-olive metallic top
+constexpr COLORREF COL_FRAME_BOT    = RGB(102, 90, 56);    // Brushed khaki-olive metallic bottom
+constexpr COLORREF COL_FRAME_SHAD   = RGB(58, 49, 28);     // Deep bronze 3D bevel shadow
+constexpr COLORREF COL_BG_DEEP      = RGB(32, 27, 18);     // Recessed dark espresso-olive cavity
+constexpr COLORREF COL_BG_CARD      = RGB(46, 44, 32);     // Dark olive-charcoal card
+constexpr COLORREF COL_BG_CARD_HI   = RGB(64, 60, 44);     // Hover warm olive card
+constexpr COLORREF COL_BG_EDIT      = RGB(22, 20, 15);     // Sunken CRT-dark olive well
+constexpr COLORREF COL_HDR_TOP      = RGB(60, 68, 50);     // Classic N-Age dark olive-green header
+constexpr COLORREF COL_HDR_BOT      = RGB(36, 42, 30);
+constexpr COLORREF COL_BORDER_GOLD  = RGB(214, 188, 108);  // Warm champagne-gold accent
+constexpr COLORREF COL_BORDER_DIM   = RGB(116, 104, 68);
+constexpr COLORREF COL_BORDER_DARK  = RGB(16, 14, 10);
+constexpr COLORREF COL_TEXT_MAIN    = RGB(250, 244, 224);  // Warm ivory primary text
+constexpr COLORREF COL_TEXT_GOLD    = RGB(252, 220, 118);  // Warm gold accent text
+constexpr COLORREF COL_TEXT_CYAN    = RGB(132, 214, 212);  // Vintage 90s muted teal for OP
+constexpr COLORREF COL_TEXT_MUTED   = RGB(196, 186, 150);  // Warm khaki-cream muted text
+constexpr COLORREF COL_TEXT_OK      = RGB(84, 238, 122);
+constexpr COLORREF COL_TEXT_ERR     = RGB(248, 86, 78);
+constexpr COLORREF COL_BTN_GOLD_T   = RGB(218, 158, 44);
+constexpr COLORREF COL_BTN_GOLD_B   = RGB(148, 92, 18);
+constexpr COLORREF COL_BTN_CYAN_T   = RGB(168, 138, 66);   // Warm antique-gold primary/active button
+constexpr COLORREF COL_BTN_CYAN_B   = RGB(114, 90, 38);
+constexpr COLORREF COL_BTN_OLIVE_T  = RGB(124, 114, 74);
+constexpr COLORREF COL_BTN_OLIVE_B  = RGB(78, 72, 46);
+constexpr COLORREF COL_BTN_GREEN_T  = RGB(88, 136, 68);
+constexpr COLORREF COL_BTN_GREEN_B  = RGB(52, 86, 40);
+constexpr COLORREF COL_BTN_RED_T    = RGB(192, 54, 46);
+constexpr COLORREF COL_BTN_RED_B    = RGB(118, 26, 22);
 
 enum ShopCtrlId {
     ID_SHOP_EDT_LOGIN   = 2101,
@@ -1041,9 +1041,36 @@ void Draw3DBevel(HDC hdc, const RECT& rc, COLORREF tl, COLORREF br) {
     DeleteObject(p2);
 }
 
+void DrawBrassRivet(HDC hdc, int cx, int cy) {
+    // 90s Classic 3D metallic brass corner rivet
+    HBRUSH body = CreateSolidBrush(RGB(184, 156, 86));
+    HPEN ring = CreatePen(PS_SOLID, 1, RGB(42, 34, 18));
+    HBRUSH oldBr = static_cast<HBRUSH>(SelectObject(hdc, body));
+    HPEN oldPen = static_cast<HPEN>(SelectObject(hdc, ring));
+    Ellipse(hdc, cx - 3, cy - 3, cx + 3, cy + 3);
+    SelectObject(hdc, oldBr);
+    SelectObject(hdc, oldPen);
+    DeleteObject(body);
+    DeleteObject(ring);
+    SetPixelV(hdc, cx - 1, cy - 1, RGB(246, 228, 168));
+}
+
 void DrawButton(HDC hdc, const RECT& rc, const wchar_t* txt, HFONT font, COLORREF t, COLORREF b, COLORREF rim, COLORREF fg, bool pressed = false) {
     FillVertGrad(hdc, rc, pressed ? b : t, pressed ? t : b);
-    DrawBorderRect(hdc, rc, rim);
+    RECT inner = { rc.left + 1, rc.top + 1, rc.right - 1, rc.bottom - 1 };
+    COLORREF hiCol = RGB(
+        std::min(255, GetRValue(t) + 28),
+        std::min(255, GetGValue(t) + 28),
+        std::min(255, GetBValue(t) + 24));
+    COLORREF shCol = RGB(
+        std::max(0, GetRValue(b) - 24),
+        std::max(0, GetGValue(b) - 24),
+        std::max(0, GetBValue(b) - 20));
+    Draw3DBevel(hdc, inner, pressed ? shCol : hiCol, pressed ? hiCol : shCol);
+    DrawBorderRect(hdc, rc, COL_BORDER_DARK);
+    if (rim != COL_BORDER_DARK) {
+        DrawBorderRect(hdc, inner, rim);
+    }
     SetBkMode(hdc, TRANSPARENT);
     SetTextColor(hdc, fg);
     HFONT oldF = static_cast<HFONT>(SelectObject(hdc, font));
@@ -1668,15 +1695,23 @@ void ShopUI::PaintShopBtn(HDC hdcScreen, const RECT& rc) {
     HBITMAP bmp = CreateCompatibleBitmap(hdcScreen, rc.right, rc.bottom);
     HBITMAP oldBmp = static_cast<HBITMAP>(SelectObject(hdc, bmp));
 
-    // Cohesive Dark Modern Right-Edge Quick-Button Sidebar (v3.1)
+    // 90s Classic N-Age Upgraded Right-Edge Quick-Button Sidebar
     FillVertGrad(hdc, rc, COL_FRAME_TOP, COL_FRAME_BOT);
+    RECT sbev = { 1, 1, rc.right - 1, rc.bottom - 1 };
+    Draw3DBevel(hdc, sbev, COL_FRAME_HI, COL_FRAME_SHAD);
     DrawBorderRect(hdc, rc, COL_FRAME_OUTER);
+    DrawBrassRivet(hdc, 5, 5);
+    DrawBrassRivet(hdc, rc.right - 6, 5);
+    if (!sidebarCollapsed_) {
+        DrawBrassRivet(hdc, 5, rc.bottom - 6);
+        DrawBrassRivet(hdc, rc.right - 6, rc.bottom - 6);
+    }
 
     RECT togRc = GetSidebarItemRect(0);
     DrawButton(hdc, togRc, sidebarCollapsed_ ? L"« เปิด" : L"» ย่อ", fontSmall_,
-        sidebarHoverIdx_ == 0 ? RGB(33, 46, 66) : COL_HDR_TOP,
-        sidebarHoverIdx_ == 0 ? RGB(22, 32, 48) : COL_HDR_BOT,
-        COL_BORDER_DIM, COL_TEXT_CYAN);
+        sidebarHoverIdx_ == 0 ? RGB(132, 118, 74) : COL_HDR_TOP,
+        sidebarHoverIdx_ == 0 ? RGB(92, 82, 48)   : COL_HDR_BOT,
+        COL_BORDER_DIM, COL_TEXT_GOLD);
 
     if (!sidebarCollapsed_) {
         bool botOn = GetBotEngine().IsRunning();
@@ -1697,11 +1732,11 @@ void ShopUI::PaintShopBtn(HDC hdcScreen, const RECT& rc) {
             botOn ? COL_TEXT_OK : COL_TEXT_ERR, // AUTO
             COL_BORDER_GOLD,                    // MAIL
             COL_FRAME_HI,                       // SHOP
-            RGB(167, 139, 250),                 // CRAFT
+            RGB(196, 156, 224),                 // CRAFT
             COL_TEXT_OK,                        // REWARD
             COL_BORDER_GOLD,                    // REDEEM
             COL_TEXT_ERR,                       // BOSS
-            RGB(251, 191, 36)                   // กู้ของ
+            RGB(238, 188, 74)                   // กู้ของ
         };
         for (int i = 0; i < 8; ++i) {
             RECT r = GetSidebarItemRect(i + 1);
@@ -1716,10 +1751,10 @@ void ShopUI::PaintShopBtn(HDC hdcScreen, const RECT& rc) {
             else if (i == 6) active = (visible_ && activeCat_ == TAB_BOSS);
             else active = (visible_ && activeCat_ == TAB_OFFICE && officeSubTab_ == 1);
 
-            COLORREF ct = active ? RGB(33, 46, 66) : (hov ? COL_BG_CARD_HI : COL_BG_CARD);
-            COLORREF cb = active ? RGB(22, 32, 48) : COL_BG_DEEP;
-            COLORREF rim = active ? stripes[i] : (hov ? COL_FRAME_HI : COL_BORDER_DIM);
-            DrawButton(hdc, r, labels[i], active ? fontBold_ : fontSmall_, ct, cb, rim, active ? RGB(255, 255, 255) : COL_TEXT_MAIN, active);
+            COLORREF ct = active ? RGB(132, 118, 74) : (hov ? COL_BG_CARD_HI : COL_BG_CARD);
+            COLORREF cb = active ? RGB(92, 82, 48)   : (hov ? RGB(50, 46, 32) : COL_BG_DEEP);
+            COLORREF rim = active ? stripes[i] : (hov ? COL_BORDER_GOLD : COL_BORDER_DIM);
+            DrawButton(hdc, r, labels[i], active ? fontBold_ : fontSmall_, ct, cb, rim, active ? RGB(255, 252, 240) : COL_TEXT_MAIN, active);
 
             RECT stripeRc = { r.left + 1, r.top + 2, r.left + 4, r.bottom - 2 };
             HBRUSH sb = CreateSolidBrush(stripes[i]);
@@ -3919,19 +3954,30 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
     HBITMAP bmp = CreateCompatibleBitmap(hdc, rc.right, rc.bottom);
     HBITMAP oldBmp = static_cast<HBITMAP>(SelectObject(mem, bmp));
 
-    // 1. Dark Modern Outer Frame
+    // 1. 90s Classic N-Age Upgraded Khaki-Olive Metallic Frame with 3D Bevel & Brass Rivets
     FillVertGrad(mem, rc, COL_FRAME_TOP, COL_FRAME_BOT);
+    RECT outerBevel = { 1, 1, rc.right - 1, rc.bottom - 1 };
+    Draw3DBevel(mem, outerBevel, COL_FRAME_HI, COL_FRAME_SHAD);
     DrawBorderRect(mem, rc, COL_FRAME_OUTER);
+    DrawBrassRivet(mem, 6, 6);
+    DrawBrassRivet(mem, rc.right - 7, 6);
+    DrawBrassRivet(mem, 6, rc.bottom - 7);
+    DrawBrassRivet(mem, rc.right - 7, rc.bottom - 7);
 
-    // 2. Title strip
+    // 2. Classic Dark Olive Title strip with champagne-gold left accent
     RECT hdr = { 12, 6, rc.right - 12, 30 };
     FillVertGrad(mem, hdr, COL_HDR_TOP, COL_HDR_BOT);
-    DrawBorderRect(mem, hdr, COL_BORDER_DIM);
+    Draw3DBevel(mem, hdr, COL_FRAME_SHAD, COL_BORDER_DIM);
+    DrawBorderRect(mem, hdr, COL_BORDER_DARK);
+    RECT hdrAccent = { hdr.left + 1, hdr.top + 1, hdr.left + 4, hdr.bottom - 1 };
+    HBRUSH hAccBr = CreateSolidBrush(COL_BORDER_GOLD);
+    FillRect(mem, &hdrAccent, hAccBr);
+    DeleteObject(hAccBr);
     SetBkMode(mem, TRANSPARENT);
-    SetTextColor(mem, COL_TEXT_CYAN);
+    SetTextColor(mem, COL_TEXT_GOLD);
     HFONT oldF = static_cast<HFONT>(SelectObject(mem, fontTitle_));
-    RECT titleRc = { 20, 6, rc.right - 46, 30 };
-    DrawTextW(mem, L"N-STATION  •  N-AGE 9.0 SHOP & SYSTEMS v3.1", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    RECT titleRc = { 22, 6, rc.right - 46, 30 };
+    DrawTextW(mem, L"N-STATION  •  N-AGE 9.0 SHOP & SYSTEMS (90s)", -1, &titleRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     SelectObject(mem, oldF);
 
     RECT closeRc = GetCloseBtnRect();
@@ -4051,8 +4097,8 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
         topupActive ? COL_FRAME_HI : COL_BORDER_GOLD,
         COL_TEXT_MAIN, topupActive);
     DrawButton(mem, GetHeaderRefreshRect(), L"รีเฟรช", fontSmall_,
-        hoverHeaderBtn_ == 1 ? RGB(45, 58, 79) : COL_BTN_OLIVE_T,
-        hoverHeaderBtn_ == 1 ? RGB(30, 40, 56) : COL_BTN_OLIVE_B,
+        hoverHeaderBtn_ == 1 ? RGB(142, 130, 86) : COL_BTN_OLIVE_T,
+        hoverHeaderBtn_ == 1 ? RGB(94, 86, 54)   : COL_BTN_OLIVE_B,
         COL_BORDER_DIM, COL_TEXT_MAIN);
     DrawButton(mem, GetHeaderAuthRect(), isLoggedIn ? L"เปลี่ยนไอดี" : L"เข้าสู่ระบบ", fontBold_,
         isLoggedIn ? COL_BTN_OLIVE_T : COL_BTN_CYAN_T,
@@ -4088,10 +4134,10 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
         bool active = (i == activeCat_);
         bool hov = (i == hoverTabIdx_);
         DrawButton(mem, tr, kCatLabels[i], active ? fontBold_ : fontSmall_,
-            active ? COL_BTN_CYAN_T : (hov ? RGB(36, 48, 68) : COL_BG_CARD),
-            active ? COL_BTN_CYAN_B : (hov ? RGB(26, 36, 52) : COL_BG_DEEP),
+            active ? COL_BTN_CYAN_T : (hov ? RGB(74, 68, 46) : COL_BG_CARD),
+            active ? COL_BTN_CYAN_B : (hov ? RGB(50, 46, 32) : COL_BG_DEEP),
             active ? COL_FRAME_HI : COL_BORDER_DIM,
-            active ? RGB(255, 255, 255) : COL_TEXT_MAIN, active);
+            active ? RGB(255, 252, 240) : COL_TEXT_MAIN, active);
         if (active) {
             RECT bar = { tr.left + 1, tr.top + 2, tr.left + 4, tr.bottom - 2 };
             HBRUSH b = CreateSolidBrush(COL_BORDER_GOLD);
@@ -4245,7 +4291,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 DrawTextW(mem, infoLine.c_str(), -1, &infoTxt, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
                 RECT badgeRc = { infoBar.right - 96, infoBar.top + 5, infoBar.right - 6, infoBar.bottom - 5 };
-                HBRUSH bb = CreateSolidBrush(tmwDummyCopy ? COL_BTN_RED_B : RGB(16, 68, 52));
+                HBRUSH bb = CreateSolidBrush(tmwDummyCopy ? COL_BTN_RED_B : RGB(48, 76, 40));
                 FillRect(mem, &badgeRc, bb);
                 DeleteObject(bb);
                 DrawBorderRect(mem, badgeRc, tmwDummyCopy ? COL_TEXT_ERR : COL_TEXT_OK);
@@ -5143,7 +5189,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     bool isEventCur  = (m.currencyType == "event");
                     int effPrice = ComputeEffectiveMallPrice(m, isVipCopy, vipDiscCopy);
                     SelectObject(mem, fontBold_);
-                    SetTextColor(mem, isEventCur ? RGB(192, 132, 252) : (isOnlineCur ? COL_TEXT_CYAN : COL_TEXT_GOLD));
+                    SetTextColor(mem, isEventCur ? RGB(214, 174, 232) : (isOnlineCur ? COL_TEXT_CYAN : COL_TEXT_GOLD));
                     RECT prRc = { titleLeft, y + 73, x + colW - 102, y + 92 };
                     std::wstring prStr = FormatNumber(effPrice) + (isEventCur ? L" EP" : (isOnlineCur ? L" OP" : L" Pt"));
                     if (effPrice < m.pricePoints) prStr += L" (-VIP)";
