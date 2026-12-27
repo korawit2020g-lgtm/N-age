@@ -1,6 +1,6 @@
 {
-    "version":  "2026.12.27.1401",
-    "generatedUtc":  "2026-12-27T07:01:04.8829721Z",
+    "version":  "2026.12.27.1459",
+    "generatedUtc":  "2026-12-27T07:59:57.8805632Z",
     "fileCount":  20,
     "totalBytes":  445969226,
     "files":  [
@@ -114,13 +114,13 @@
                   },
                   {
                       "path":  "N-Age-Play.exe",
-                      "sha256":  "57e849ed552709057cdcbdfd24a5107b554b498311e06f50c725107156d9726c",
+                      "sha256":  "3d401edb22e41ce7d986e17ac1a1ed3a523bb6d3180c87f484ad805674243e25",
                       "size":  47157760,
                       "url":  "/patch/files/N-Age-Play.exe"
                   },
                   {
                       "path":  "N-Age-Play.normal-192.exe",
-                      "sha256":  "9881843c1a2d3f770105779504eb6dd3626363d74bba2a82f4a23da75191028a",
+                      "sha256":  "a7d91eb0765b5b5d8932b6c8589257e11ef297f904d80e873b5424c74007e05c",
                       "size":  47157760,
                       "url":  "/patch/files/N-Age-Play.normal-192.exe"
                   }
