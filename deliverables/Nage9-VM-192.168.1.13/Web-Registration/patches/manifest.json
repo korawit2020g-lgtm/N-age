@@ -1,6 +1,6 @@
 {
-    "version":  "2026.12.27.1231",
-    "generatedUtc":  "2026-12-27T05:31:15.0176718Z",
+    "version":  "2026.12.27.1237",
+    "generatedUtc":  "2026-12-27T05:37:51.4990630Z",
     "fileCount":  20,
     "totalBytes":  445969226,
     "files":  [
@@ -24,13 +24,13 @@
                   },
                   {
                       "path":  "interface/chat_main.ntt",
-                      "sha256":  "98f43c65f6df9f5dd29b76bee599f6159ca655b880e2e61692f8a1edd33aac98",
+                      "sha256":  "725ed87fb7838c1e8670ebf49e845b9b805396d7089ed6943abf8e06f53ab85a",
                       "size":  131078,
                       "url":  "/patch/files/interface/chat_main.ntt"
                   },
                   {
                       "path":  "interface/chat_sub.ntt",
-                      "sha256":  "4f2d1dd1f97e5c774785c2533a379e5dc6cd02099f415965f7f61840d1380e5e",
+                      "sha256":  "413ba5f0e6787b19d8dad850511c95c08cc3dbacf5c0fd6d3263bf0ca20a64da",
                       "size":  32774,
                       "url":  "/patch/files/interface/chat_sub.ntt"
                   },
@@ -60,25 +60,25 @@
                   },
                   {
                       "path":  "interface/UI/Main/ui_main_1.ntt",
-                      "sha256":  "13c2013147474d9efc1f392080a1214fd8c2231272828103f4fc604b2ad6e8dc",
+                      "sha256":  "3804ddc503f13dc3104da04abf5c128ae7dce605fe5cdf9174a7bfedf207b53d",
                       "size":  262150,
                       "url":  "/patch/files/interface/UI/Main/ui_main_1.ntt"
                   },
                   {
                       "path":  "interface/UI/Main/ui_main_2.ntt",
-                      "sha256":  "ddc09234e134026d63fd3ec6ae7ce4e60ebb2e98694d106997c4442538bac83c",
+                      "sha256":  "b7293438ce81aa31c73be0a750493637c26eede645cb1acf546e9d732ff7d427",
                       "size":  262150,
                       "url":  "/patch/files/interface/UI/Main/ui_main_2.ntt"
                   },
                   {
                       "path":  "interface/UI/Main/ui_main_3.ntt",
-                      "sha256":  "99c83a80fb8ea0cfd7d504e3d7695128be449b56632e5c82b3cef36f52180933",
+                      "sha256":  "0f8215b95fc6e2316e5e14ca1c25901a635a44569b9bf71662dcf1ee3fef1552",
                       "size":  262150,
                       "url":  "/patch/files/interface/UI/Main/ui_main_3.ntt"
                   },
                   {
                       "path":  "interface/UI/Main/ui_main_4.ntt",
-                      "sha256":  "50b3f43ed0ef974cfea989f638397e740a6ade4b24b7b4296dd5e62cd164b308",
+                      "sha256":  "d4cc73d8dbd89a8340cbc5f398855fcd6488fac2d8b28da0a8f83c67631a162e",
                       "size":  262150,
                       "url":  "/patch/files/interface/UI/Main/ui_main_4.ntt"
                   },
