@@ -80,6 +80,7 @@ private:
     void StartDailyCheckin();
     void StartClaimLevelReward(int rewardId, int charPropId);
     void StartClaimTopupTier(int tierId);
+    void StartPromoteSHero(int charPropId);
     void StartOnlinePulse();
     void StartTmwCreate(int amountBaht);
     void StartTmwConfirm();

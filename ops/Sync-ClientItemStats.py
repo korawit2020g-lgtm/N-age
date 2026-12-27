@@ -37,7 +37,7 @@ HERO_FLAG_VA = 0x00A5C5F4    # +0x15C: hero_flag ("for Hero")
 
 PET_STRUCT_OVERRIDES = {
     13406: {
-        "name_cp874": "สือก่านตัง",
+        "name_cp874": "Gantang Lion",
         "sheet": "Item08",
         "new_file": 517,
         "inv_x": 3,
@@ -50,7 +50,7 @@ PET_STRUCT_OVERRIDES = {
         "hero_flag": 0,
     },
     13407: {
-        "name_cp874": "ปีศาจน้อย",
+        "name_cp874": "LilDevil Imp",
         "sheet": "Item08",
         "new_file": 517,
         "inv_x": 3,
@@ -63,7 +63,7 @@ PET_STRUCT_OVERRIDES = {
         "hero_flag": 0,
     },
     13408: {
-        "name_cp874": "ดาวดวงน้อย",
+        "name_cp874": "Twinkle Star",
         "sheet": "Item08",
         "new_file": 517,
         "inv_x": 4,
@@ -76,7 +76,7 @@ PET_STRUCT_OVERRIDES = {
         "hero_flag": 0,
     },
     13409: {
-        "name_cp874": "สุ่ยติงตัง",
+        "name_cp874": "Dingtang Drop",
         "sheet": "Item08",
         "new_file": 517,
         "inv_x": 3,
@@ -88,6 +88,22 @@ PET_STRUCT_OVERRIDES = {
         "upg_lvl": 0,
         "hero_flag": 0,
     },
+}
+
+SHERO_STRUCT_OVERRIDES = {
+    13402: {"item_part": 6, "catag": 0,  "for_char": 5, "new_file": 517, "sheet": "Item08", "inv_x": 3, "inv_y": 4, "need_skill": 100, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": 0, "sell_buy": 100, "buy_price": None,    "repair": 1},
+    13403: {"item_part": 6, "catag": 0,  "for_char": 5, "new_file": 517, "sheet": "Item08", "inv_x": 3, "inv_y": 7, "need_skill": 100, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": 0, "sell_buy": 100, "buy_price": None,    "repair": 1},
+    13404: {"item_part": 6, "catag": 0,  "for_char": 5, "new_file": 517, "sheet": "Item08", "inv_x": 4, "inv_y": 8, "need_skill": 100, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": 0, "sell_buy": 100, "buy_price": None,    "repair": 1},
+    13405: {"item_part": 6, "catag": 0,  "for_char": 5, "new_file": 517, "sheet": "Item08", "inv_x": 3, "inv_y": 6, "need_skill": 100, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": 0, "sell_buy": 100, "buy_price": None,    "repair": 1},
+    13471: {"item_part": 3, "catag": 1,  "for_char": 5, "new_file": 471, "sheet": "item03", "inv_x": 6, "inv_y": 5, "need_skill": 101, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": None, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
+    13431: {"item_part": 3, "catag": 13, "for_char": 5, "new_file": 402, "sheet": "item03", "inv_x": 6, "inv_y": 7, "need_skill": 101, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": None, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
+    13466: {"item_part": 3, "catag": 20, "for_char": 5, "new_file": 491, "sheet": "item12", "inv_x": 4, "inv_y": 7, "need_skill": 101, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": None, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
+    13439: {"item_part": 3, "catag": 25, "for_char": 5, "new_file": 511, "sheet": "item12", "inv_x": 4, "inv_y": 8, "need_skill": 101, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": None, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
+    26650: {"item_part": 9, "catag": None, "for_char": 5, "new_file": 520, "sheet": "item03", "inv_x": 8, "inv_y": 4, "need_skill": None, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": None, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
+    26590: {"item_part": 1, "catag": None, "for_char": 5, "new_file": 519, "sheet": "item03", "inv_x": 8, "inv_y": 5, "need_skill": None, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": None, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
+    26710: {"item_part": 2, "catag": None, "for_char": 5, "new_file": 521, "sheet": "item03", "inv_x": 8, "inv_y": 6, "need_skill": None, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": None, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
+    26830: {"item_part": 8, "catag": None, "for_char": 5, "new_file": 142, "sheet": "item03", "inv_x": 8, "inv_y": 8, "need_skill": None, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": None, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
+    26770: {"item_part": 5, "catag": None, "for_char": 5, "new_file": 522, "sheet": "item03", "inv_x": 8, "inv_y": 7, "need_skill": None, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": None, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
 }
 
 FASHION_HERO0_IDS = (33006, 33007, 33008, 33009, 36075, 36076)
@@ -103,8 +119,10 @@ ICON_SYNC_IDS.update(range(14121, 14211))
 
 SELL_SYNC_IDS = set(range(60001, 60861))
 PRICE_SYNC_IDS = set(range(60001, 60861)) | {12027, 12028}
-MAXCOUNT_SYNC_IDS = {12027, 12028}
+MAXCOUNT_SYNC_IDS = {12027, 12028} | set(range(45501, 45517))
 REPAIR_SYNC_IDS = set(range(41507, 41519))
+UPG_LVL_SYNC_IDS = set(range(24506, 24511)) | set(range(13448, 13460))
+CATAG_SYNC_IDS = set(range(13448, 13460))
 
 # (sql_column, array_va, struct_fmt, stride, lo, hi)
 FIELDS = [
@@ -191,6 +209,10 @@ CODE_PATCHES = [
     # Phase 1 P0-03: Officetel withdraw 1 from 10-stack bug + 9th cmp eax,9 stack limit check
     ("officetel_stack10_0x004D1731", 0x004D1731, bytes.fromhex("74 12"), bytes.fromhex("90 90")),
     ("stack_9th_cmp9_0x004ECD91",    0x004ECD91, bytes.fromhex("0F 8F 59 01 00 00"), bytes.fromhex("90 90 90 90 90 90")),
+    # Phase 2: Gem stacking decrement on upgrade SAME (case 9 -> jmp 0x0044AAC0)
+    ("gem_same_0x0044A9EB",          0x0044A9EB, bytes.fromhex("E9 9E 01 00 00"), bytes.fromhex("E9 D0 00 00 00")),
+    # Phase 2: Fix Azit-bike unequip (41508..41518) calling SendReturnAzitBikeRequestMsg instead of normal detach(6)
+    ("azit_bike_unequip_0x004B6A26", 0x004B6A26, bytes.fromhex("81 7D F4 24 A2 00 00"), bytes.fromhex("EB 17 90 90 90 90 90")),
 ]
 
 SAMPLE_IDS = [14061, 13731, 14032, 22517, 60846, 60826, 14751, 13406, 13407, 13408, 13409]
@@ -198,7 +220,7 @@ SAMPLE_IDS = [14061, 13731, 14032, 22517, 60846, 60826, 14751, 13406, 13407, 134
 
 def load_sql_csv(csv_path):
     sql_rows = {}
-    with open(csv_path, newline="", encoding="ascii") as f:
+    with open(csv_path, newline="", encoding="utf-8-sig") as f:
         for r in csv.DictReader(f):
             iid = int(r["ItemID"])
             row = {}
@@ -207,18 +229,20 @@ def load_sql_csv(csv_path):
                 if val < lo or val > hi:
                     raise ValueError(f"Out of range: ItemID={iid} {col}={val} not in [{lo}, {hi}]")
                 row[col] = val
-            if "for_char" in r:
+            if "for_char" in r and r["for_char"] != "":
                 row["for_char"] = int(r["for_char"])
-            for extra_int in ("Sell_buy", "Buy_Price", "maxcount", "repair", "Inven_X", "Inven_Y"):
+            for extra_int in ("Sell_buy", "Buy_Price", "maxcount", "repair", "Inven_X", "Inven_Y", "bAddClass", "catag"):
                 if extra_int in r and r[extra_int] != "":
                     row[extra_int] = int(r[extra_int])
             if "Item_Sheet" in r:
                 row["Item_Sheet"] = r["Item_Sheet"].strip()
+            if "ItemName" in r:
+                row["ItemName"] = r["ItemName"].strip()
             sql_rows[iid] = row
     return sql_rows
 
 
-def process_exe(exe_path, sql_rows, verify_only=False):
+def process_exe(exe_path, sql_rows, verify_only=False, sync_names=False, sync_shero=False):
     print(f"\n=== {'VERIFY' if verify_only else 'PATCH'}: {exe_path} ===")
     if not os.path.isfile(exe_path):
         raise FileNotFoundError(exe_path)
@@ -435,6 +459,92 @@ def process_exe(exe_path, sql_rows, verify_only=False):
     print(f"  Allowlisted Phase-1 meta fields {'differing' if verify_only else 'updated'}: {meta_changed}")
     total_cells_changed += meta_changed
 
+    # Phase 2 workbook grade/catag sync (24506..24510 LizardFist+6, 13448..13459 111Gun+2/+3)
+    p2_fix_changed = 0
+    for iid in sorted(UPG_LVL_SYNC_IDS):
+        sr = sql_rows.get(iid)
+        i = id_to_i.get(iid)
+        if not sr or i is None or "bAddClass" not in sr:
+            continue
+        off = (UPG_LVL_VA - IMG_BASE) + i
+        if buf[off] != sr["bAddClass"]:
+            p2_fix_changed += 1
+            if not verify_only:
+                buf[off] = sr["bAddClass"]
+    for iid in sorted(CATAG_SYNC_IDS):
+        sr = sql_rows.get(iid)
+        i = id_to_i.get(iid)
+        if not sr or i is None or "catag" not in sr:
+            continue
+        off = (CATAG_VA - IMG_BASE) + i
+        if buf[off] != sr["catag"]:
+            p2_fix_changed += 1
+            if not verify_only:
+                buf[off] = sr["catag"]
+    print(f"  Phase-2 workbook grade/catag {'differing' if verify_only else 'updated'}: {p2_fix_changed}")
+    total_cells_changed += p2_fix_changed
+
+    # Phase 2 S-Hero 9.0 structural overrides (13 items)
+    shero_changed = 0
+    if sync_shero:
+        for iid, ov in SHERO_STRUCT_OVERRIDES.items():
+            i = id_to_i.get(iid)
+            if i is None:
+                raise RuntimeError(f"S-Hero ItemID {iid} missing from client EXE")
+            sheet_padded = ov["sheet"].encode("ascii").ljust(31, b"\x00")
+            sh_off = (SHEET_VA - IMG_BASE) + i * 31
+            if bytes(buf[sh_off : sh_off + 31]) != sheet_padded:
+                shero_changed += 1
+                if not verify_only:
+                    buf[sh_off : sh_off + 31] = sheet_padded
+            checks = [
+                (ITEM_PART_VA, "<B", 1, ov["item_part"]),
+                (CATAG_VA, "<B", 1, ov["catag"]),
+                (FOR_CHAR_VA, "<B", 1, ov["for_char"]),
+                (NEWFILE_VA, "<I", 4, ov["new_file"]),
+                (INVEN_X_VA, "<I", 4, ov["inv_x"]),
+                (INVEN_Y_VA, "<I", 4, ov["inv_y"]),
+                (NEED_SKILL_VA, "<I", 4, ov["need_skill"]),
+                (HERO_FLAG_VA, "<B", 1, ov["hero_flag"]),
+                (UPG_LVL_VA, "<B", 1, ov["upg_lvl"]),
+                (BCREATE_UPG_VA, "<B", 1, ov["bcreate_upg"]),
+                (SELL_BUY_VA, "<B", 1, ov["sell_buy"]),
+                (BUY_PRICE_VA, "<I", 4, ov["buy_price"]),
+                (REPAIR_VA, "<B", 1, ov["repair"]),
+            ]
+            for va, fmt, stride, target in checks:
+                if target is None:
+                    continue
+                off = (va - IMG_BASE) + i * stride
+                cur = struct.unpack_from(fmt, buf, off)[0]
+                if cur != target:
+                    shero_changed += 1
+                    if not verify_only:
+                        struct.pack_into(fmt, buf, off, target)
+        print(f"  Phase-2 S-Hero struct fields {'differing' if verify_only else 'updated'}: {shero_changed}")
+        total_cells_changed += shero_changed
+
+    # Phase 2 Blended English ItemName sync (all 18,710 items, pure ASCII <= 16 chars)
+    names_changed = 0
+    if sync_names:
+        for iid, sr in sql_rows.items():
+            nm = sr.get("ItemName")
+            if not nm:
+                continue
+            i = id_to_i.get(iid)
+            if i is None:
+                continue
+            if len(nm) > 16 or not all(0x20 <= ord(ch) <= 0x7E for ch in nm):
+                raise ValueError(f"Invalid ASCII ItemName for {iid}: {nm!r}")
+            padded = nm.encode("ascii").ljust(31, b"\x00")
+            nm_off = (NAMES_VA - IMG_BASE) + i * 31
+            if bytes(buf[nm_off : nm_off + 31]) != padded:
+                names_changed += 1
+                if not verify_only:
+                    buf[nm_off : nm_off + 31] = padded
+        print(f"  Phase-2 ItemName entries {'differing' if verify_only else 'updated'}: {names_changed}")
+        total_cells_changed += names_changed
+
     if not verify_only and (code_changed > 0 or total_cells_changed > 0):
         with open(exe_path, "wb") as f:
             f.write(buf)
@@ -483,6 +593,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--csv", required=True, help="Path to exported sql_iteminfo_full.csv")
     ap.add_argument("--verify-only", action="store_true", help="Only verify, do not write")
+    ap.add_argument("--sync-names", action="store_true", help="Sync pure ASCII ItemName (<=16 chars) into NAMES_VA")
+    ap.add_argument("--sync-shero", action="store_true", help="Sync 13 S-Hero 9.0 structural overrides")
     ap.add_argument("exes", nargs="+", help="Target N-Age-Play*.exe files")
     args = ap.parse_args()
 
@@ -491,7 +603,7 @@ def main():
 
     any_diff = False
     for exe in args.exes:
-        cc, tc = process_exe(exe, sql_rows, verify_only=args.verify_only)
+        cc, tc = process_exe(exe, sql_rows, verify_only=args.verify_only, sync_names=args.sync_names, sync_shero=args.sync_shero)
         if args.verify_only and (cc > 0 or tc > 0):
             any_diff = True
 

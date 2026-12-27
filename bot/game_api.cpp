@@ -1687,8 +1687,9 @@ void ApplyClientNageIni(HWND gameHwnd, bool applyWindowLayout) {
 
     if (!applyWindowLayout || !gameHwnd || !IsWindow(gameHwnd)) return;
 
-    if (winMode == 2) {
-        // Borderless mode
+    bool promoteFullscreenToBorderless = (winMode == 0 && hasRes && (resW > 1280 || resH > 720));
+    if (winMode == 2 || promoteFullscreenToBorderless) {
+        // Borderless mode (also used when Fullscreen requests >1280x720 so DirectDraw7 spans 1920x1080/1920x1200 cleanly)
         HMONITOR hMon = MonitorFromWindow(gameHwnd, MONITOR_DEFAULTTONEAREST);
         MONITORINFO mi = { sizeof(mi) };
         GetMonitorInfoW(hMon, &mi);
@@ -1706,17 +1707,18 @@ void ApplyClientNageIni(HWND gameHwnd, bool applyWindowLayout) {
         exStyle &= ~(WS_EX_DLGMODALFRAME | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE);
         SetWindowLongPtrW(gameHwnd, GWL_EXSTYLE, exStyle);
 
-        int targetW = hasRes ? std::min(resW, monW) : monW;
-        int targetH = hasRes ? std::min(resH, monH) : monH;
+        int targetW = (promoteFullscreenToBorderless || !hasRes) ? monW : std::min(resW, monW);
+        int targetH = (promoteFullscreenToBorderless || !hasRes) ? monH : std::min(resH, monH);
         int x = mi.rcMonitor.left + std::max(0, (monW - targetW) / 2);
         int y = mi.rcMonitor.top + std::max(0, (monH - targetH) / 2);
-        if (hasRes && (resW < workW || resH < workH)) {
+        if (!promoteFullscreenToBorderless && hasRes && (resW < workW || resH < workH)) {
             x = mi.rcWork.left + std::max(0, (workW - targetW) / 2);
             y = mi.rcWork.top + std::max(0, (workH - targetH) / 2);
         }
         SetWindowPos(gameHwnd, nullptr, x, y, targetW, targetH,
             SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-        BotLog("Applied nage.ini borderless mode %dx%d", targetW, targetH);
+        PostMessageA(gameHwnd, WM_MOVE, 0, MAKELPARAM(x, y));
+        BotLog("Applied nage.ini borderless mode %dx%d (promoted=%d)", targetW, targetH, promoteFullscreenToBorderless ? 1 : 0);
     } else if (winMode == 1 && hasRes) {
         // Windowed mode resize
         HMONITOR hMon = MonitorFromWindow(gameHwnd, MONITOR_DEFAULTTONEAREST);
@@ -1735,6 +1737,7 @@ void ApplyClientNageIni(HWND gameHwnd, bool applyWindowLayout) {
         int y = mi.rcWork.top + std::max(0, (workH - winH) / 2);
         SetWindowPos(gameHwnd, nullptr, x, y, winW, winH,
             SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        PostMessageA(gameHwnd, WM_MOVE, 0, MAKELPARAM(x + (-rc.left), y + (-rc.top)));
         BotLog("Applied nage.ini windowed mode client %dx%d", resW, resH);
     }
 }

@@ -36,7 +36,8 @@ internal static class GameSettingsIni
         "1280x720",
         "1366x768",
         "1600x900",
-        "1920x1080"
+        "1920x1080",
+        "1920x1200"
     ];
 
     private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);

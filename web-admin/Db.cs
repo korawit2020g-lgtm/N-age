@@ -172,7 +172,7 @@ public sealed partial class Db(IDbSettings s)
     public static bool TokensEqual(string expected, string? actual) =>
         actual != null && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(actual));
     public static string Like(string q) => "%" + q.Replace("~", "~~").Replace("%", "~%").Replace("_", "~_").Replace("[", "~[") + "%";
-    public const string CharacterFields = "charPropID,charName,used,Lv,Exp,ecLv,ecExp,HP,SP,STM,Str,Dex,Esp,Spt,Int,money,bankmoney,lvpoint,skpoint,ccity,cmap,x,z,struct,layer,glogin,glogout";
+    public const string CharacterFields = "charPropID,charName,used,Lv,hero,Exp,ecLv,ecExp,HP,SP,STM,Str,Dex,Esp,Spt,Int,money,bankmoney,lvpoint,skpoint,ccity,cmap,x,z,struct,layer,glogin,glogout";
     public async Task<Dictionary<string, object?>> Character(int id, SqlConnection? c = null, SqlTransaction? tx = null)
     {
         bool own = c == null; c ??= await Open();
@@ -193,7 +193,7 @@ public sealed partial class Db(IDbSettings s)
     }
     public static readonly Dictionary<string, (long min, long max, SqlDbType type)> Limits = new(StringComparer.Ordinal)
     {
-        ["Lv"]=(1,350,SqlDbType.SmallInt),["Exp"]=(0,long.MaxValue,SqlDbType.BigInt),["ecLv"]=(0,255,SqlDbType.TinyInt),["ecExp"]=(0,int.MaxValue,SqlDbType.Int),
+        ["Lv"]=(1,350,SqlDbType.SmallInt),["hero"]=(0,2,SqlDbType.TinyInt),["Exp"]=(0,long.MaxValue,SqlDbType.BigInt),["ecLv"]=(0,255,SqlDbType.TinyInt),["ecExp"]=(0,int.MaxValue,SqlDbType.Int),
         ["HP"]=(0,65535,SqlDbType.Int),["SP"]=(0,65535,SqlDbType.Int),["STM"]=(0,65535,SqlDbType.Int),
         ["Str"]=(0,10000,SqlDbType.Int),["Dex"]=(0,10000,SqlDbType.Int),["Esp"]=(0,10000,SqlDbType.Int),["Spt"]=(0,10000,SqlDbType.Int),["Int"]=(0,10000,SqlDbType.Int),
         ["lvpoint"]=(0,100000,SqlDbType.Int),["skpoint"]=(0,255,SqlDbType.TinyInt),["money"]=(0,int.MaxValue,SqlDbType.Int),["bankmoney"]=(0,int.MaxValue,SqlDbType.Int),
@@ -201,7 +201,7 @@ public sealed partial class Db(IDbSettings s)
     };
     public static readonly Dictionary<string, string[]> Groups = new()
     {
-        ["stats"]=["Lv","Exp","ecLv","ecExp","HP","SP","STM","Str","Dex","Esp","Spt","Int","lvpoint","skpoint"],
+        ["stats"]=["Lv","hero","Exp","ecLv","ecExp","HP","SP","STM","Str","Dex","Esp","Spt","Int","lvpoint","skpoint"],
         ["money"]=["money","bankmoney"],
         ["location"]=["ccity","cmap","x","z","struct","layer"]
     };

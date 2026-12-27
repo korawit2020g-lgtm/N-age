@@ -825,7 +825,7 @@ public sealed partial class Db
         using var sq = Cmd(c, $"SELECT TOP 1 PromptPayNumber,PromptPayName,BankName,PointsPerBaht,MinTopupBaht,SlipVerifyMode,PromoSeasonName,TmwEnabled,TmwPromptPayType,TmwPromptPayNo,TmwPromptPayName,TmwDummyMode,DiscordUrl,OnlinePointsPerPulse,OnlinePulseMinutes,DailyCheckinOnlinePoints FROM {W}ShopSettings WHERE Id=1");
         var settings = (await Rows(sq))[0];
 
-        using var cq = Cmd(c, $"SELECT c.charPropID,c.charName,c.Lv,c.used,c.money,c.glogin,c.glogout FROM {M}charname_1 m JOIN {G}CharInfo c ON c.charPropID=m.charpropid WHERE m.propid=@id AND c.used=1 ORDER BY c.charPropID", null, P("@id", memberPropId, SqlDbType.Int));
+        using var cq = Cmd(c, $"SELECT c.charPropID,c.charName,c.Lv,c.used,c.money,ISNULL(c.hero,0) AS hero,c.glogin,c.glogout FROM {M}charname_1 m JOIN {G}CharInfo c ON c.charPropID=m.charpropid WHERE m.propid=@id AND c.used=1 ORDER BY c.charPropID", null, P("@id", memberPropId, SqlDbType.Int));
         var characters = await Rows(cq);
 
         using var oq = Cmd(c, $"SELECT COUNT(propid) FROM {M}LoginTable WHERE propid=@id", null, P("@id", memberPropId, SqlDbType.Int));
@@ -2434,13 +2434,14 @@ public sealed partial class Db
         int onlinePulseMinutes = sRows.Count == 1 ? Math.Max(1, Convert.ToInt32(sRows[0]["OnlinePulseMinutes"] ?? 15)) : 15;
         int dailyCheckinOnlinePoints = sRows.Count == 1 ? Math.Max(0, Convert.ToInt32(sRows[0]["DailyCheckinOnlinePoints"] ?? 20)) : 20;
 
-        using var cq = Cmd(c, $"SELECT c.charPropID, c.charName, c.Lv FROM {M}charname_1 m JOIN {G}CharInfo c ON c.charPropID=m.charpropid WHERE m.propid=@id AND c.used=1 ORDER BY c.charPropID", null, P("@id", memberPropId, SqlDbType.Int));
+        using var cq = Cmd(c, $"SELECT c.charPropID, c.charName, c.Lv, ISNULL(c.hero,0) AS hero FROM {M}charname_1 m JOIN {G}CharInfo c ON c.charPropID=m.charpropid WHERE m.propid=@id AND c.used=1 ORDER BY c.charPropID", null, P("@id", memberPropId, SqlDbType.Int));
         var charRows = await Rows(cq);
         var characters = charRows.Select(r => new
         {
             charPropId = Convert.ToInt32(r["charPropID"]),
             charName = r["charName"]?.ToString()?.Trim() ?? "",
-            lv = Convert.ToInt32(r["Lv"])
+            lv = Convert.ToInt32(r["Lv"]),
+            hero = Convert.ToInt32(r["hero"] ?? 0)
         }).ToList();
         int maxCharLv = characters.Count > 0 ? characters.Max(ch => ch.lv) : 0;
 
@@ -4373,4 +4374,80 @@ public sealed partial class Db
         }
         catch { try { tx.Rollback(); } catch { } throw; }
     }
+
+    public async Task<object> PromoteCharacterToSHero(int memberPropId, string loginId, int charPropId, string clientIp)
+    {
+        const int RequiredLevel = 180;
+        const int RequiredZenni = 50_000_000;
+
+        if (charPropId <= 0) throw new ApiError(400, "กรุณาเลือกตัวละครที่ต้องการเลื่อนขั้น");
+
+        using var c = await Open();
+        using var tx = c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            using var cq = Cmd(c,
+                $"SELECT TOP 1 c.charPropID, RTRIM(c.charName) AS charName, c.Lv, ISNULL(c.hero,0) AS hero, c.money, c.used, c.glogin, c.glogout " +
+                $"FROM {M}charname_1 m JOIN {G}CharInfo c WITH(UPDLOCK,HOLDLOCK) ON c.charPropID=m.charpropid " +
+                $"WHERE m.propid=@mid AND c.charPropID=@cid",
+                tx, P("@mid", memberPropId, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int));
+            var rows = await Rows(cq);
+            if (rows.Count != 1) throw new ApiError(403, "ตัวละครนี้ไม่ได้อยู่ในบัญชีของคุณ");
+
+            var row = rows[0];
+            if (Convert.ToInt32(row["used"]) != 1)
+                throw new ApiError(409, "ตัวละครนี้ไม่ได้อยู่ในสถานะใช้งาน");
+
+            string charName = (row["charName"]?.ToString() ?? "").Trim();
+            int lv = Convert.ToInt32(row["Lv"]);
+            int hero = Convert.ToInt32(row["hero"] ?? 0);
+            long money = Convert.ToInt64(row["money"] ?? 0);
+
+            if (hero >= 2)
+                throw new ApiError(409, $"ตัวละคร {charName} เป็น S-Hero อยู่แล้ว");
+            if (hero < 1)
+                throw new ApiError(400, $"ตัวละคร {charName} ต้องเป็น Hero ก่อนจึงจะเลื่อนขั้นเป็น S-Hero ได้");
+            if (lv < RequiredLevel)
+                throw new ApiError(400, $"ต้องมีเลเวลอย่างน้อย {RequiredLevel} (ปัจจุบัน Lv.{lv})");
+
+            // Require offline status when GameServer is running to avoid RAM overwrite of CharInfo
+            if (s.GameRunning())
+            {
+                using var oq = Cmd(c, $"SELECT COUNT(propid) FROM {M}LoginTable WITH(HOLDLOCK) WHERE propid=@mid", tx, P("@mid", memberPropId, SqlDbType.Int));
+                bool accOnline = Convert.ToInt32(await oq.ExecuteScalarAsync()) > 0;
+                using var sq = Cmd(c,
+                    $"SELECT CASE WHEN glogout IS NOT NULL AND (glogin IS NULL OR glogin<=glogout) THEN 1 ELSE 0 END FROM {G}CharInfo WHERE charPropID=@cid",
+                    tx, P("@cid", charPropId, SqlDbType.Int));
+                bool isSettled = Convert.ToInt32(await sq.ExecuteScalarAsync()) == 1;
+                if (accOnline || !isSettled)
+                    throw new ApiError(409, "กรุณาออกจากเกม (Logout) ก่อนกดเลื่อนขั้น S-Hero เพื่อความปลอดภัยของข้อมูล");
+            }
+
+            if (money < RequiredZenni)
+                throw new ApiError(400, $"ต้องใช้เงินในตัว {RequiredZenni:N0} Zenni (ปัจจุบันมี {money:N0})");
+
+            using var upd = Cmd(c,
+                $"UPDATE {G}CharInfo SET hero=2, money=money-@cost WHERE charPropID=@cid AND ISNULL(hero,0)=1 AND money>=@cost",
+                tx, P("@cost", RequiredZenni, SqlDbType.Int), P("@cid", charPropId, SqlDbType.Int));
+            if (await upd.ExecuteNonQueryAsync() != 1)
+                throw new ApiError(409, "ไม่สามารถเลื่อนขั้นได้ กรุณาลองใหม่อีกครั้ง");
+
+            var actor = new Actor(memberPropId, loginId, "player", clientIp);
+            await Audit(c, tx, actor, "member.promote.shero", charPropId.ToString(), $"Promote {charName} to S-Hero (cost {RequiredZenni:N0} Zenni)",
+                new { charName, lv, hero, money }, new { charName, lv, hero = 2, money = money - RequiredZenni });
+            tx.Commit();
+
+            return new
+            {
+                charPropId,
+                charName,
+                hero = 2,
+                remainingMoney = money - RequiredZenni,
+                message = $"ยินดีด้วย! {charName} เลื่อนขั้นเป็น S-Hero เรียบร้อยแล้ว (-{RequiredZenni:N0} Zenni)"
+            };
+        }
+        catch { try { tx.Rollback(); } catch { } throw; }
+    }
 }
+
+public record PromoteSHeroRequest(int CharPropId);

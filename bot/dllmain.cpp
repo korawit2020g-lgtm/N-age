@@ -524,6 +524,20 @@ BOOL WINAPI DllMain(HMODULE hModule, DWORD ulReason, LPVOID) {
     if (ulReason == DLL_PROCESS_ATTACH) {
         g_hModule = hModule;
         DisableThreadLibraryCalls(hModule);
+        // Opt out of Windows DPI virtualization early so 1920x1080/1920x1200 monitors report true physical pixels.
+        if (HMODULE u32 = GetModuleHandleA("user32.dll")) {
+            using FnSetDpiCtx = BOOL(WINAPI*)(DPI_AWARENESS_CONTEXT);
+            if (auto fn = reinterpret_cast<FnSetDpiCtx>(GetProcAddress(u32, "SetProcessDpiAwarenessContext"))) {
+                if (!fn(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) {
+                    fn(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
+                }
+            } else {
+                using FnSetDpiAware = BOOL(WINAPI*)();
+                if (auto fn2 = reinterpret_cast<FnSetDpiAware>(GetProcAddress(u32, "SetProcessDPIAware"))) {
+                    fn2();
+                }
+            }
+        }
         g_initThread = CreateThread(nullptr, 0, WatcherThreadProc, nullptr, 0, nullptr);
     } else if (ulReason == DLL_PROCESS_DETACH) {
         InterlockedExchange(&g_shuttingDown, 1);

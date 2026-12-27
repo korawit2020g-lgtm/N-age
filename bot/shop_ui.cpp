@@ -253,6 +253,7 @@ struct ShopCharEntry {
     int charPropId = 0;
     std::wstring charName;
     int lv = 1;
+    int hero = 0;
 };
 
 struct ShopInboxEntry {
@@ -1115,6 +1116,7 @@ RECT GetSidebarItemRect(int idx) {
     return { 4, y, SIDEBAR_W - 4, y + 31 };
 }
 
+RECT GetHeaderSHeroRect()   { return { SHOP_W - 360, 37, SHOP_W - 276, 62 }; }
 RECT GetHeaderTopupRect()   { return { SHOP_W - 270, 37, SHOP_W - 194, 62 }; }
 RECT GetHeaderRefreshRect() { return { SHOP_W - 188, 37, SHOP_W - 122, 62 }; }
 RECT GetHeaderAuthRect()    { return { SHOP_W - 116, 37, SHOP_W - 18, 62 }; }
@@ -1368,6 +1370,7 @@ void ParsePlayerStateInto(const JVal& st, std::vector<int>& iconsOut) {
             ce.charPropId = c.getInt("charPropId", 0);
             ce.charName = Utf8ToWide(c.getStr("charName"));
             ce.lv = c.getInt("lv", 1);
+            ce.hero = c.getInt("hero", 0);
             if (ce.charPropId > 0) g_shop.characters.push_back(std::move(ce));
         }
     }
@@ -3558,6 +3561,52 @@ void ShopUI::StartDailyCheckin() {
     }).detach();
 }
 
+void ShopUI::StartPromoteSHero(int charPropId) {
+    if (charPropId <= 0 || g_shop.shuttingDown.load()) return;
+    HWND target = shopHwnd_;
+    std::string tok;
+    {
+        std::lock_guard<std::mutex> lk(g_shop.mtx);
+        if (g_shop.sessionToken.empty()) {
+            g_shop.statusText = L"กรุณาเข้าสู่ระบบก่อนกดเลื่อนขั้น S-Hero";
+            g_shop.statusIsError = true;
+            PostShopRefresh(target);
+            return;
+        }
+        tok = g_shop.sessionToken;
+        g_shop.statusText = L"กำลังเลื่อนขั้น S-Hero...";
+        g_shop.statusIsError = false;
+    }
+    PostShopRefresh(target);
+    std::string body = "{\"charPropId\":" + std::to_string(charPropId) + "}";
+    std::thread([tok = std::move(tok), body = std::move(body), target]() mutable {
+        if (g_shop.shuttingDown.load()) {
+            SecureWipeString(tok);
+            return;
+        }
+        HttpResp r = HttpRequest(L"POST", L"/api/ingame-shop/promote-shero", body, tok);
+        SecureWipeString(tok);
+        if (g_shop.shuttingDown.load()) return;
+        bool ok = false;
+        {
+            std::lock_guard<std::mutex> lk(g_shop.mtx);
+            std::string s(r.body.begin(), r.body.end());
+            JVal root;
+            bool parsed = JsonParser(s).Parse(root);
+            if (r.status == 200 && parsed) {
+                g_shop.statusText = Utf8ToWide(root.getStr("message", "เลื่อนขั้นเป็น S-Hero สำเร็จ!"));
+                g_shop.statusIsError = false;
+                ok = true;
+            } else {
+                g_shop.statusText = parsed ? Utf8ToWide(root.getStr("error", "เลื่อนขั้น S-Hero ไม่สำเร็จ")) : L"เลื่อนขั้น S-Hero ไม่สำเร็จ";
+                g_shop.statusIsError = true;
+            }
+        }
+        PostShopRefresh(target);
+        if (ok && !g_shop.shuttingDown.load()) GetShopUI().StartFetchMe();
+    }).detach();
+}
+
 void ShopUI::StartClaimLevelReward(int rewardId, int charPropId) {
     HWND target = shopHwnd_;
     std::string tok;
@@ -4074,15 +4123,26 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
         bossesCopy = g_shop.bosses;
     }
 
-    int accRight = isVipCopy ? (SHOP_W - 322) : (SHOP_W - 276);
+    int accRight = isVipCopy ? (SHOP_W - 410) : (SHOP_W - 364);
     RECT accTextRc = { 20, 36, accRight, 63 };
     oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
+    int selCharHero = 0;
+    {
+        int selCid = GetSelectedCharPropId();
+        std::lock_guard<std::mutex> lk(g_shop.mtx);
+        for (const auto& ce : g_shop.characters) {
+            if ((selCid > 0 && ce.charPropId == selCid) || (selCid <= 0)) {
+                selCharHero = ce.hero;
+                break;
+            }
+        }
+    }
     if (isLoggedIn) {
         SetTextColor(mem, COL_TEXT_GOLD);
         std::wstring line = loginIdCopy + L" | " + FormatNumber(ptsCopy) + L" Pt | " + FormatNumber(opCopy) + L" OP | " + FormatNumber(epCopy) + L" EP";
         DrawTextW(mem, line.c_str(), -1, &accTextRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         if (isVipCopy) {
-            RECT vipPill = { SHOP_W - 318, 40, SHOP_W - 276, 60 };
+            RECT vipPill = { SHOP_W - 406, 40, SHOP_W - 364, 60 };
             HBRUSH vb = CreateSolidBrush(COL_BTN_GOLD_B);
             FillRect(mem, &vipPill, vb);
             DeleteObject(vb);
@@ -4096,6 +4156,13 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
         DrawTextW(mem, L"ยังไม่ได้เข้าสู่ระบบ • กดเข้าสู่ระบบเพื่อใช้งาน", -1, &accTextRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     }
     SelectObject(mem, oldF);
+
+    bool alreadySHero = (selCharHero >= 2);
+    DrawButton(mem, GetHeaderSHeroRect(), alreadySHero ? L"S-HERO แล้ว" : L"เลื่อน S-Hero", fontSmall_,
+        alreadySHero ? COL_BTN_GOLD_B : (hoverHeaderBtn_ == 5 ? COL_BTN_CYAN_T : RGB(104, 68, 134)),
+        alreadySHero ? RGB(74, 58, 22) : (hoverHeaderBtn_ == 5 ? COL_BTN_CYAN_B : RGB(66, 38, 92)),
+        alreadySHero ? COL_BORDER_GOLD : COL_FRAME_HI,
+        COL_TEXT_MAIN, alreadySHero);
 
     bool topupActive = (activeCat_ == TAB_TOPUP_QR);
     DrawButton(mem, GetHeaderTopupRect(), L"เติมเงิน QR", fontBold_,
@@ -5269,7 +5336,8 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
 void ShopUI::HandleMouseMove(int x, int y) {
     POINT pt = { x, y };
     int newHdr = 0;
-    if (PtInRect(&GetHeaderTopupRect(), pt)) newHdr = 4;
+    if (PtInRect(&GetHeaderSHeroRect(), pt)) newHdr = 5;
+    else if (PtInRect(&GetHeaderTopupRect(), pt)) newHdr = 4;
     else if (PtInRect(&GetHeaderRefreshRect(), pt)) newHdr = 1;
     else if (PtInRect(&GetHeaderAuthRect(), pt)) newHdr = 2;
     else if (PtInRect(&GetCloseBtnRect(), pt)) newHdr = 3;
@@ -5435,6 +5503,22 @@ void ShopUI::HandleClick(int x, int y) {
     POINT pt = { x, y };
     if (PtInRect(&GetCloseBtnRect(), pt)) {
         SetVisible(false);
+        return;
+    }
+    if (PtInRect(&GetHeaderSHeroRect(), pt)) {
+        int targetCid = GetSelectedCharPropId();
+        if (targetCid <= 0) {
+            std::wstring onlineName = IsInWorld() ? AnsiToWideCP874(ReadPlayerState().name) : L"";
+            std::lock_guard<std::mutex> lk(g_shop.mtx);
+            for (const auto& ce : g_shop.characters) {
+                if (!onlineName.empty() && _wcsicmp(ce.charName.c_str(), onlineName.c_str()) == 0) {
+                    targetCid = ce.charPropId;
+                    break;
+                }
+            }
+            if (targetCid <= 0 && !g_shop.characters.empty()) targetCid = g_shop.characters[0].charPropId;
+        }
+        StartPromoteSHero(targetCid);
         return;
     }
     if (PtInRect(&GetHeaderTopupRect(), pt)) {
@@ -6121,7 +6205,8 @@ LRESULT CALLBACK ShopUI::ShopWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             SendMessageW(self->cmbChar_, CB_RESETCONTENT, 0, 0);
             for (size_t i = 0; i < charsCopy.size(); ++i) {
                 const auto& c = charsCopy[i];
-                std::wstring lbl = c.charName + L" (Lv." + std::to_wstring(c.lv) + L")";
+                std::wstring badge = (c.hero >= 2) ? L" [S-HERO]" : ((c.hero == 1) ? L" [HERO]" : L"");
+                std::wstring lbl = c.charName + L" (Lv." + std::to_wstring(c.lv) + L")" + badge;
                 int idx = static_cast<int>(SendMessageW(self->cmbChar_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(lbl.c_str())));
                 if (idx >= 0) SendMessageW(self->cmbChar_, CB_SETITEMDATA, idx, c.charPropId);
                 if (!onlineName.empty() && _wcsicmp(c.charName.c_str(), onlineName.c_str()) == 0) {

@@ -364,6 +364,47 @@
       }
     }
 
+    const sheroList = $('#shero-promo-list');
+    if (sheroList) {
+      sheroList.replaceChildren();
+      if (!chars.length) {
+        sheroList.appendChild(el('p', 'm-muted', 'ยังไม่มีตัวละคร'));
+      } else {
+        chars.forEach((c) => {
+          const heroTier = Number(c.hero || 0);
+          const lv = Number(c.Lv || 0);
+          const money = Number(c.money || 0);
+          const isSHero = heroTier >= 2;
+          const canTry = !isSHero && heroTier >= 1 && lv >= 180 && money >= 50000000;
+          const badge = isSHero ? ' [S-HERO ✦]' : (heroTier === 1 ? ' [HERO]' : ' [Normal]');
+          const card = el('div', 'm-tier-card' + (canTry ? ' eligible' : ''));
+          const left = el('div');
+          left.appendChild(el('h3', '', `${c.charName}${badge}`));
+          left.appendChild(el('p', 'm-muted', `Lv.${lv} • Zenni: ${fmt(money)} • ${isSHero ? 'สวมใส่อุปกรณ์ S-Hero ได้ครบทุกชิ้นแล้ว' : (heroTier < 1 ? 'ต้องเป็น Hero ก่อน' : (lv < 180 ? 'ต้องถึง Lv.180' : (money < 50000000 ? 'ต้องมีเงิน 50,000,000 Zenni' : 'พร้อมเลื่อนขั้น (กรุณาออกจากเกมก่อนกด)')))}`));
+          card.appendChild(left);
+          const btn = el('button', isSHero ? 'm-btn-secondary' : (canTry ? 'm-btn-teal' : 'm-btn-secondary'),
+            isSHero ? 'เป็น S-Hero แล้ว ✓' : 'เลื่อนขั้น S-Hero');
+          btn.type = 'button';
+          btn.disabled = isSHero || !canTry;
+          if (!isSHero && canTry) {
+            btn.addEventListener('click', async () => {
+              btn.disabled = true;
+              try {
+                const res = await api('/api/member/promote-shero', { method: 'POST', json: { charPropId: Number(c.charPropID) } });
+                toast(res.message);
+                await loadDashboard();
+              } catch (e) {
+                toast(e.message, true);
+                btn.disabled = false;
+              }
+            });
+          }
+          card.appendChild(btn);
+          sheroList.appendChild(card);
+        });
+      }
+    }
+
     const list = $('#level-rewards-list');
     if (!list) return;
     list.replaceChildren();

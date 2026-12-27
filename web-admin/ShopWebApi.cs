@@ -762,6 +762,12 @@ public static class ShopWebApi
             return Results.Ok(await db.RecoverUpgradeBreak(propId, loginId, breakId, r.CharPropId, ResolveClientIp(c)));
         }).RequireRateLimiting("deliver");
 
+        app.MapPost("/api/ingame-shop/promote-shero", async (PromoteSHeroRequest r, HttpContext c) =>
+        {
+            var (propId, loginId) = await VerifyShopToken(c);
+            return Results.Ok(await db.PromoteCharacterToSHero(propId, loginId, r.CharPropId, ResolveClientIp(c)));
+        }).RequireRateLimiting("write");
+
         // Real in-game item icon PNG endpoint (cached in memory + browser)
         app.MapGet("/api/item-icon/{itemId:int}", async (int itemId, HttpContext c) =>
         {
@@ -1012,6 +1018,13 @@ public static class ShopWebApi
             return Results.Ok(await db.RecoverUpgradeBreak(memId, login, breakId, r.CharPropId, ResolveClientIp(c)));
         }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
           .AddEndpointFilter(PlayerCsrf).RequireRateLimiting("deliver");
+
+        app.MapPost("/api/member/promote-shero", async (PromoteSHeroRequest r, HttpContext c) =>
+        {
+            var (memId, login) = CurrentPlayer(c);
+            return Results.Ok(await db.PromoteCharacterToSHero(memId, login, r.CharPropId, ResolveClientIp(c)));
+        }).RequireAuthorization(p => p.AddAuthenticationSchemes(PlayerScheme).RequireAuthenticatedUser())
+          .AddEndpointFilter(PlayerCsrf).RequireRateLimiting("write");
 
         // Admin Shop / Topup / Promotion Management
         app.MapGet("/api/admin/shop/overview", async (HttpContext c) =>
