@@ -394,4 +394,57 @@ foreach ($chatRel in @('chat_main.ntt', 'chat_sub.ntt')) {
     Write-Ntt ("interface\$chatRel") $tex.Header $p $w $h
 }
 
-Write-Output "=== ALL 10 CLEAN MINIMAL GLASS .NTT FILES GENERATED ==="
+# 11. interface/UI/messagebox.ntt (256x256) - Reskin ONLY F1-F5 hotbar & right companion frame (x=0..218, y=64..120)!
+# Top skill icons (y<64) and bottom Thai dialog buttons (y>120) stay 100% untouched.
+$tex = Load-Ntt (Join-Path $SourceRoot 'UI\messagebox.ntt')
+$p = $tex.Pixels; $w = $tex.Width; $h = $tex.Height
+for ($y = 64; $y -le 120; $y++) {
+    for ($x = 0; $x -le 218; $x++) {
+        $i = ($y * $w + $x) * 4
+        $a = [int]$p[$i]; if ($a -eq 0) { continue }
+        $b = [int]$p[$i+1]; $g = [int]$p[$i+2]; $r = [int]$p[$i+3]
+        $luma = 0.299 * $r + 0.587 * $g + 0.114 * $b
+        # Detect F1..F5 warm gold/brown text glyph pixels inside the 5 key wells (x=8..146, y=79..100)
+        $isGlyphZone = ($x -ge 8 -and $x -le 146 -and $y -ge 79 -and $y -le 100)
+        if ($isGlyphZone -and $luma -ge 66 -and $r -ge ($b + 26) -and $g -ge ($b + 12)) {
+            # Crisp pale silver-cyan F1..F5 lettering
+            $k = [Math]::Min(1.0, ($luma - 66.0) / 110.0)
+            $p[$i]   = [Math]::Min($a, 240)
+            $p[$i+1] = Clamp-Byte (Lerp 185 250 $k)
+            $p[$i+2] = Clamp-Byte (Lerp 168 228 $k)
+            $p[$i+3] = Clamp-Byte (Lerp 130 205 $k)
+            continue
+        }
+        # Clean Minimal Glass mapping for frame, bevels, and dark slot interiors
+        $t = [Math]::Min(1.0, [Math]::Max(0.0, $luma / 255.0))
+        if ($t -gt 0.58) {
+            # Crisp thin sky-blue / silver glass highlight on bright bevel pixels
+            $k = ($t - 0.58) / 0.42
+            $nr = Lerp 52 108 $k
+            $ng = Lerp 98 188 $k
+            $nb = Lerp 142 238 $k
+            $na = [Math]::Min($a, 228)
+        } elseif ($t -gt 0.34) {
+            # Slate-navy body (#0F172A .. #1E293B)
+            $k = ($t - 0.34) / 0.24
+            $nr = Lerp 16 32 $k
+            $ng = Lerp 24 46 $k
+            $nb = Lerp 40 68 $k
+            $na = [Math]::Min($a, 214)
+        } else {
+            # Deep charcoal interior (#0B1220)
+            $k = $t / 0.34
+            $nr = Lerp 8 16 $k
+            $ng = Lerp 12 24 $k
+            $nb = Lerp 22 40 $k
+            $na = [Math]::Min($a, 208)
+        }
+        $p[$i]   = Clamp-Byte $na
+        $p[$i+1] = Clamp-Byte $nb
+        $p[$i+2] = Clamp-Byte $ng
+        $p[$i+3] = Clamp-Byte $nr
+    }
+}
+Write-Ntt 'interface\UI\messagebox.ntt' $tex.Header $p $w $h
+
+Write-Output "=== ALL 11 CLEAN MINIMAL GLASS .NTT FILES GENERATED ==="

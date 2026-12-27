@@ -122,6 +122,7 @@ void TeardownOnGameThread(HWND hwnd) {
     nage::RestoreLagReduction();
     nage::GetShopUI().Shutdown();
     nage::GetBotUI().Shutdown();
+    nage::ResetNativeHudTracking();
     nage::RemoveClientStabilityPatches();
     WNDPROC orig = ExchangeOrigWndProcAtomic(nullptr);
     if (orig && hwnd && IsWindow(hwnd)) {
@@ -197,6 +198,14 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
                 nage::EnforceClientNageIniAudio();
             }
             const auto& ps = nage::GetBotEngine().stats.lastPlayer;
+            if (ps.inWorld) {
+                const auto& cfg = nage::GetBotEngine().config;
+                nage::ApplyNativeHudOffsets(
+                    cfg.nativeMainHudDx, cfg.nativeMainHudDy,
+                    cfg.nativeSkillHudDx, cfg.nativeSkillHudDy);
+            } else {
+                nage::ResetNativeHudTracking();
+            }
             nage::DiscordRpc::Update(ps.inWorld, ps.mapId, ps.level);
             nage::GetBotUI().OnTimerTick();
             nage::GetShopUI().OnTimerTick();
@@ -204,6 +213,9 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         }
         break;
 
+    case WM_SETCURSOR:
+    case WM_LBUTTONDOWN:
+    case WM_LBUTTONUP:
     case WM_RBUTTONDOWN:
     case WM_RBUTTONUP:
     case WM_CAPTURECHANGED:
@@ -214,7 +226,111 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     case WM_ACTIVATE: {
         static bool s_rBtnDown = false;
         static POINT s_rBtnDownPt = {};
+        static nage::NativeHudGroup s_nativeDragGroup = nage::NativeHudGroup::None;
+        static POINT s_nativeDragStartPt = {};
+        static int s_nativeDragStartDx = 0;
+        static int s_nativeDragStartDy = 0;
+
+        auto toGameCoords = [hwnd](int mx, int my, POINT& outPt, int& outCliW, int& outCliH, int& outScrW, int& outScrH) -> bool {
+            RECT cli = {};
+            if (!GetClientRect(hwnd, &cli)) return false;
+            outCliW = cli.right - cli.left;
+            outCliH = cli.bottom - cli.top;
+            if (outCliW <= 0 || outCliH <= 0) return false;
+            outScrW = outCliW;
+            outScrH = outCliH;
+            nage::GetNativeHudRenderSize(outScrW, outScrH);
+            outPt.x = (mx * outScrW) / outCliW;
+            outPt.y = (my * outScrH) / outCliH;
+            return true;
+        };
+
+        auto isHudDragArmed = []() -> bool {
+            if (!nage::IsInWorld() || nage::IsChatInputActive()) return false;
+            return ((GetKeyState(VK_MENU) & 0x8000) != 0) || nage::GetBotEngine().config.hudMoveMode;
+        };
+
+        if (msg == WM_SETCURSOR) {
+            if (s_nativeDragGroup != nage::NativeHudGroup::None) {
+                SetCursor(LoadCursorW(nullptr, IDC_SIZEALL));
+                return TRUE;
+            }
+            break;
+        }
+
+        if (msg == WM_LBUTTONDOWN) {
+            if (isHudDragArmed()) {
+                int mx = static_cast<short>(LOWORD(lp));
+                int my = static_cast<short>(HIWORD(lp));
+                POINT gpt = {};
+                int cliW = 0, cliH = 0, scrW = 0, scrH = 0;
+                if (toGameCoords(mx, my, gpt, cliW, cliH, scrW, scrH)) {
+                    RECT rSkill = {}, rMain = {};
+                    nage::NativeHudGroup hit = nage::NativeHudGroup::None;
+                    if (nage::GetNativeHudRect(nage::NativeHudGroup::SkillHotbar, rSkill) &&
+                        PtInRect(&rSkill, gpt)) {
+                        hit = nage::NativeHudGroup::SkillHotbar;
+                    } else if (nage::GetNativeHudRect(nage::NativeHudGroup::MainHpQuick, rMain) &&
+                               PtInRect(&rMain, gpt)) {
+                        hit = nage::NativeHudGroup::MainHpQuick;
+                    }
+                    if (hit != nage::NativeHudGroup::None) {
+                        auto& cfg = nage::GetBotEngine().config;
+                        s_nativeDragGroup = hit;
+                        s_nativeDragStartPt = { mx, my };
+                        if (hit == nage::NativeHudGroup::MainHpQuick) {
+                            s_nativeDragStartDx = cfg.nativeMainHudDx;
+                            s_nativeDragStartDy = cfg.nativeMainHudDy;
+                        } else {
+                            s_nativeDragStartDx = cfg.nativeSkillHudDx;
+                            s_nativeDragStartDy = cfg.nativeSkillHudDy;
+                        }
+                        SetCapture(hwnd);
+                        SetCursor(LoadCursorW(nullptr, IDC_SIZEALL));
+                        return 0;
+                    }
+                }
+            }
+            break;
+        }
+
+        if (msg == WM_LBUTTONUP) {
+            if (s_nativeDragGroup != nage::NativeHudGroup::None) {
+                s_nativeDragGroup = nage::NativeHudGroup::None;
+                if (GetCapture() == hwnd) ReleaseCapture();
+                nage::GetBotEngine().SaveConfig();
+                return 0;
+            }
+            break;
+        }
+
         if (msg == WM_RBUTTONDOWN) {
+            if (isHudDragArmed()) {
+                int mx = static_cast<short>(LOWORD(lp));
+                int my = static_cast<short>(HIWORD(lp));
+                POINT gpt = {};
+                int cliW = 0, cliH = 0, scrW = 0, scrH = 0;
+                if (toGameCoords(mx, my, gpt, cliW, cliH, scrW, scrH)) {
+                    RECT rSkill = {}, rMain = {};
+                    auto& cfg = nage::GetBotEngine().config;
+                    if (nage::GetNativeHudRect(nage::NativeHudGroup::SkillHotbar, rSkill) &&
+                        PtInRect(&rSkill, gpt)) {
+                        cfg.nativeSkillHudDx = 0;
+                        cfg.nativeSkillHudDy = 0;
+                        nage::ApplyNativeHudOffsets(cfg.nativeMainHudDx, cfg.nativeMainHudDy, 0, 0);
+                        nage::GetBotEngine().SaveConfig();
+                        return 0;
+                    }
+                    if (nage::GetNativeHudRect(nage::NativeHudGroup::MainHpQuick, rMain) &&
+                        PtInRect(&rMain, gpt)) {
+                        cfg.nativeMainHudDx = 0;
+                        cfg.nativeMainHudDy = 0;
+                        nage::ApplyNativeHudOffsets(0, 0, cfg.nativeSkillHudDx, cfg.nativeSkillHudDy);
+                        nage::GetBotEngine().SaveConfig();
+                        return 0;
+                    }
+                }
+            }
             s_rBtnDown = true;
             s_rBtnDownPt.x = static_cast<short>(LOWORD(lp));
             s_rBtnDownPt.y = static_cast<short>(HIWORD(lp));
@@ -222,11 +338,19 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         }
         if (msg == WM_RBUTTONUP || msg == WM_CAPTURECHANGED) {
             s_rBtnDown = false;
+            if (msg == WM_CAPTURECHANGED && s_nativeDragGroup != nage::NativeHudGroup::None) {
+                s_nativeDragGroup = nage::NativeHudGroup::None;
+                nage::GetBotEngine().SaveConfig();
+            }
             break;
         }
         if (msg == WM_ACTIVATE) {
             if (LOWORD(wp) == WA_INACTIVE) {
                 s_rBtnDown = false;
+                if (s_nativeDragGroup != nage::NativeHudGroup::None) {
+                    s_nativeDragGroup = nage::NativeHudGroup::None;
+                    nage::GetBotEngine().SaveConfig();
+                }
             }
             nage::GetBotUI().OnGameWindowMoved();
             nage::GetShopUI().OnGameWindowMoved();
@@ -237,8 +361,32 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             nage::GetShopUI().OnGameWindowMoved();
             break;
         }
-        if (msg == WM_MOUSEMOVE && (wp & MK_RBUTTON) == 0) {
-            s_rBtnDown = false;
+        if (msg == WM_MOUSEMOVE) {
+            if (s_nativeDragGroup != nage::NativeHudGroup::None) {
+                int mx = static_cast<short>(LOWORD(lp));
+                int my = static_cast<short>(HIWORD(lp));
+                POINT gpt = {};
+                int cliW = 0, cliH = 0, scrW = 0, scrH = 0;
+                if (toGameCoords(mx, my, gpt, cliW, cliH, scrW, scrH)) {
+                    int ddx = ((mx - s_nativeDragStartPt.x) * scrW) / cliW;
+                    int ddy = ((my - s_nativeDragStartPt.y) * scrH) / cliH;
+                    auto& cfg = nage::GetBotEngine().config;
+                    if (s_nativeDragGroup == nage::NativeHudGroup::MainHpQuick) {
+                        cfg.nativeMainHudDx = std::max(-2400, std::min(2400, s_nativeDragStartDx + ddx));
+                        cfg.nativeMainHudDy = std::max(-2400, std::min(2400, s_nativeDragStartDy + ddy));
+                    } else {
+                        cfg.nativeSkillHudDx = std::max(-2400, std::min(2400, s_nativeDragStartDx + ddx));
+                        cfg.nativeSkillHudDy = std::max(-2400, std::min(2400, s_nativeDragStartDy + ddy));
+                    }
+                    nage::ApplyNativeHudOffsets(
+                        cfg.nativeMainHudDx, cfg.nativeMainHudDy,
+                        cfg.nativeSkillHudDx, cfg.nativeSkillHudDy);
+                }
+                return 0;
+            }
+            if ((wp & MK_RBUTTON) == 0) {
+                s_rBtnDown = false;
+            }
         }
         if (nage::IsInWorld() && nage::GetBotEngine().config.lockCamera) {
             if (msg == WM_MOUSEWHEEL) {

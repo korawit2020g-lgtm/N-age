@@ -1555,4 +1555,256 @@ std::wstring GetMapDisplayName(int mapId) {
     }
 }
 
+namespace {
+
+bool g_mainHudTracked = false;
+int g_mainBaseX = 0;
+int g_mainBaseY = 0;
+int g_mainAppliedDx = 0;
+int g_mainAppliedDy = 0;
+
+bool g_skillHudTracked = false;
+int g_skillBaseX = 0;
+int g_skillBaseY = 0;
+int g_skillAppliedDx = 0;
+int g_skillAppliedDy = 0;
+
+bool ShiftCUIImage(uintptr_t imgAddr, int ddx, int ddy) {
+    int x = 0, y = 0;
+    if (!SafeRead(imgAddr + 0xC0, x) || !SafeRead(imgAddr + 0xC4, y)) return false;
+    SafeWrite(imgAddr + 0xC0, x + ddx);
+    SafeWrite(imgAddr + 0xC4, y + ddy);
+    return true;
+}
+
+bool ShiftCUIButton(uintptr_t btnAddr, int ddx, int ddy) {
+    int tx = 0, ty = 0;
+    if (SafeRead(btnAddr + 0x324, tx) && SafeRead(btnAddr + 0x328, ty)) {
+        SafeWrite(btnAddr + 0x324, tx + ddx);
+        SafeWrite(btnAddr + 0x328, ty + ddy);
+    }
+    int x1 = 0, y1 = 0, x2 = 0, y2 = 0;
+    if (SafeRead(btnAddr + 0x388, x1) && SafeRead(btnAddr + 0x390, x2) && x2 > x1) {
+        SafeWrite(btnAddr + 0x388, x1 + ddx);
+        SafeWrite(btnAddr + 0x390, x2 + ddx);
+    }
+    if (SafeRead(btnAddr + 0x38C, y1) && SafeRead(btnAddr + 0x394, y2) && y2 > y1) {
+        SafeWrite(btnAddr + 0x38C, y1 + ddy);
+        SafeWrite(btnAddr + 0x394, y2 + ddy);
+    }
+    return true;
+}
+
+void SafeCallQuickSlotRecalc() {
+    using FnRecalc = void(__thiscall*)(void*);
+    FnRecalc fn = reinterpret_cast<FnRecalc>(addr::FN_QSLOT_RECALC);
+    __try {
+        fn(reinterpret_cast<void*>(addr::QUICKSLOT_MGR));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
+
+bool ReadCUIImageRect(uintptr_t imgAddr, RECT& outRc, int fallbackW, int fallbackH) {
+    int x = 0, y = 0, w = 0, h = 0;
+    if (!SafeRead(imgAddr + 0xC0, x) || !SafeRead(imgAddr + 0xC4, y)) return false;
+    SafeRead(imgAddr + 0xD8, w);
+    SafeRead(imgAddr + 0xDC, h);
+    if (w <= 0 || w > 2048) w = fallbackW;
+    if (h <= 0 || h > 2048) h = fallbackH;
+    outRc.left = x;
+    outRc.top = y;
+    outRc.right = x + w;
+    outRc.bottom = y + h;
+    return true;
+}
+
+} // namespace
+
+bool GetNativeHudRenderSize(int& outW, int& outH) {
+    int w = 0, h = 0;
+    if (!SafeRead(addr::SCREEN_WIDTH, w) || !SafeRead(addr::SCREEN_HEIGHT, h)) return false;
+    if (w < 320 || h < 200 || w > 7680 || h > 4320) return false;
+    outW = w;
+    outH = h;
+    return true;
+}
+
+bool GetNativeHudRect(NativeHudGroup group, RECT& outRect) {
+    SetRectEmpty(&outRect);
+    if (!IsInWorld()) return false;
+
+    if (group == NativeHudGroup::MainHpQuick) {
+        RECT rLeft = {}, rBar = {};
+        bool okL = ReadCUIImageRect(addr::MAIN_HUD + 0x270C, rLeft, 54, 128);
+        bool okB = ReadCUIImageRect(addr::MAIN_HUD + 0x2808, rBar, 179, 51);
+        if (!okL && !okB) return false;
+        if (okL) {
+            // Vertical HP/SP bars extend ~29px above the housing frame (screenH - 0xC7 vs -0xAA)
+            rLeft.top -= 29;
+        }
+        if (okL && okB) {
+            UnionRect(&outRect, &rLeft, &rBar);
+        } else {
+            outRect = okL ? rLeft : rBar;
+        }
+        // Slight padding so grabbing edges is effortless
+        InflateRect(&outRect, 4, 4);
+        return true;
+    }
+
+    if (group == NativeHudGroup::SkillHotbar) {
+        if (!ReadCUIImageRect(addr::SKILL_MGR + 0x1B608, outRect, 136, 38)) return false;
+        // Include tiny bottom extension for active page bar/gear rim
+        outRect.bottom += 4;
+        InflateRect(&outRect, 4, 4);
+        return true;
+    }
+
+    return false;
+}
+
+void ResetNativeHudTracking() {
+    g_mainHudTracked = false;
+    g_mainAppliedDx = 0;
+    g_mainAppliedDy = 0;
+    g_skillHudTracked = false;
+    g_skillAppliedDx = 0;
+    g_skillAppliedDy = 0;
+}
+
+bool ApplyNativeHudOffsets(int mainDx, int mainDy, int skillDx, int skillDy) {
+    if (!IsInWorld()) {
+        ResetNativeHudTracking();
+        return false;
+    }
+
+    int scrW = 1280, scrH = 720;
+    GetNativeHudRenderSize(scrW, scrH);
+
+    bool changed = false;
+
+    // ===== Group 1: Bottom-left HP/SP + 1-4 + STM =====
+    {
+        int curX = 0, curY = 0, drawW = 0;
+        const uintptr_t witness = addr::MAIN_HUD + 0x270C;
+        if (SafeRead(witness + 0xC0, curX) &&
+            SafeRead(witness + 0xC4, curY) &&
+            SafeRead(witness + 0xD8, drawW) &&
+            drawW > 0 && drawW < 512) {
+            if (!g_mainHudTracked ||
+                curX != g_mainBaseX + g_mainAppliedDx ||
+                curY != g_mainBaseY + g_mainAppliedDy) {
+                g_mainBaseX = curX;
+                g_mainBaseY = curY;
+                g_mainAppliedDx = 0;
+                g_mainAppliedDy = 0;
+                g_mainHudTracked = true;
+            }
+
+            // Clamp so the main HUD housing stays on-screen
+            int minDx = -g_mainBaseX;
+            int maxDx = std::max(minDx, scrW - 233 - g_mainBaseX);
+            int minDy = -(g_mainBaseY - 29);
+            int maxDy = std::max(minDy, scrH - 128 - g_mainBaseY);
+            int targetDx = std::max(minDx, std::min(maxDx, mainDx));
+            int targetDy = std::max(minDy, std::min(maxDy, mainDy));
+
+            int ddx = targetDx - g_mainAppliedDx;
+            int ddy = targetDy - g_mainAppliedDy;
+            if (ddx != 0 || ddy != 0) {
+                static const uintptr_t kMainImgOffsets[] = {
+                    0x270C, 0x2808, 0x0320, 0x041C, 0x23B4, 0x24D0, 0x25EC
+                };
+                for (uintptr_t off : kMainImgOffsets) {
+                    ShiftCUIImage(addr::MAIN_HUD + off, ddx, ddy);
+                }
+                static const uintptr_t kMainBtnOffsets[] = {
+                    0x57BC, 0x5B54, 0x5EEC, 0x6284
+                };
+                for (uintptr_t off : kMainBtnOffsets) {
+                    ShiftCUIButton(addr::MAIN_HUD + off, ddx, ddy);
+                }
+                ShiftCUIImage(addr::QUICKSLOT_MGR + 0x00DC, ddx, ddy);
+                SafeCallQuickSlotRecalc();
+
+                g_mainAppliedDx = targetDx;
+                g_mainAppliedDy = targetDy;
+                changed = true;
+            }
+        }
+    }
+
+    // ===== Group 2: Top-right F1-F5 Skill Hotbar =====
+    {
+        int curX = 0, curY = 0, drawW = 0;
+        const uintptr_t witness = addr::SKILL_MGR + 0x1B608;
+        if (SafeRead(witness + 0xC0, curX) &&
+            SafeRead(witness + 0xC4, curY) &&
+            SafeRead(witness + 0xD8, drawW) &&
+            drawW > 0 && drawW < 512) {
+            if (!g_skillHudTracked ||
+                curX != g_skillBaseX + g_skillAppliedDx ||
+                curY != g_skillBaseY + g_skillAppliedDy) {
+                g_skillBaseX = curX;
+                g_skillBaseY = curY;
+                g_skillAppliedDx = 0;
+                g_skillAppliedDy = 0;
+                g_skillHudTracked = true;
+            }
+
+            int minDx = -g_skillBaseX;
+            int maxDx = std::max(minDx, scrW - 136 - g_skillBaseX);
+            int minDy = -g_skillBaseY;
+            int maxDy = std::max(minDy, scrH - 40 - g_skillBaseY);
+            int targetDx = std::max(minDx, std::min(maxDx, skillDx));
+            int targetDy = std::max(minDy, std::min(maxDy, skillDy));
+
+            int ddx = targetDx - g_skillAppliedDx;
+            int ddy = targetDy - g_skillAppliedDy;
+            if (ddx != 0 || ddy != 0) {
+                int bx = 0, by = 0;
+                if (SafeRead(addr::SKILL_MGR + 0x43B0, bx)) {
+                    SafeWrite(addr::SKILL_MGR + 0x43B0, bx + ddx);
+                }
+                if (SafeRead(addr::SKILL_MGR + 0x43B4, by)) {
+                    SafeWrite(addr::SKILL_MGR + 0x43B4, by + ddy);
+                }
+
+                static const uintptr_t kSkillImgOffsets[] = {
+                    0x1B50C, 0x1B608, 0x20AB0, 0x20CA8, 0x20DC4, 0x20EE0, 0x20FFC
+                };
+                for (uintptr_t off : kSkillImgOffsets) {
+                    ShiftCUIImage(addr::SKILL_MGR + off, ddx, ddy);
+                }
+
+                struct ImgArray { uintptr_t base; int count; };
+                static const ImgArray kSkillArrays[] = {
+                    { 0x1B704, 7  },
+                    { 0x1BDE8, 10 },
+                    { 0x1C7C0, 27 },
+                    { 0x1E44C, 29 },
+                };
+                for (const auto& arr : kSkillArrays) {
+                    for (int i = 0; i < arr.count; ++i) {
+                        ShiftCUIImage(addr::SKILL_MGR + arr.base + static_cast<uintptr_t>(i) * 0xFC, ddx, ddy);
+                    }
+                }
+
+                static const uintptr_t kSkillBtnOffsets[] = {
+                    0x21118, 0x214B0, 0x21848
+                };
+                for (uintptr_t off : kSkillBtnOffsets) {
+                    ShiftCUIButton(addr::SKILL_MGR + off, ddx, ddy);
+                }
+
+                g_skillAppliedDx = targetDx;
+                g_skillAppliedDy = targetDy;
+                changed = true;
+            }
+        }
+    }
+
+    return changed;
+}
+
 } // namespace nage

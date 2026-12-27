@@ -63,6 +63,9 @@ namespace addr {
     constexpr uintptr_t LP_LOCKED_TARGET  = 0x027AAF64; // +0x7794 (int)
 
     // Managers & Frame Clock
+    constexpr uintptr_t SCREEN_WIDTH          = 0x006EE95C; // int
+    constexpr uintptr_t SCREEN_HEIGHT         = 0x006EE960; // int
+    constexpr uintptr_t MAIN_HUD              = 0x023D1E7C; // Main HUD root (HP/SP + 1-4 + STM + top-right)
     constexpr uintptr_t GAME_CLOCK_DOUBLE     = 0x02EB0130; // double: exact frame clock passed to FUN_00516760 / FUN_005340A0 (prevents dt=uptime map-fall!)
     constexpr uintptr_t PING_CHALLENGE_ACTIVE = 0x0290A350; // uint32_t: 1 when replying to server 0x292F speed-hack challenge
     constexpr uintptr_t PING_CHALLENGE_DELAY  = 0x0290A354; // uint32_t: server requested delay D (1000..3000ms)
@@ -103,6 +106,7 @@ namespace addr {
 
     // Verified Client Functions
     constexpr uintptr_t FN_CAN_ACT            = 0x00454B50; // uint8_t __cdecl ()
+    constexpr uintptr_t FN_QSLOT_RECALC       = 0x0045AA80; // void __thiscall (void* quickSlotMgr)
     constexpr uintptr_t FN_FIND_ITEM_TBL_IDX  = 0x00454DD0; // int __cdecl (uint32_t itemId)
     constexpr uintptr_t BOX_TOOLTIP_INNER_LOC = 0x004CC0DE; // call 0x00454DD0 .. mov edx,[ecx+eax+4] (24 bytes)
     constexpr uintptr_t FN_GET_SKILL_MELEE    = 0x004987C0; // int __thiscall (void* skillMgr, int slot0to9)
@@ -258,6 +262,18 @@ bool ReadInventoryBoxAnchor(int& outBox0Left, int& outBox0Top, int& outBox0Heigh
 void QueueOpenNativeMileageBox();
 bool ProcessPendingMileageBoxOpen();
 void RequestNativeMileageList();
+
+// Native Game HUD direct repositioning (HP/SP + 1-4 + STM & F1-F5 skill hotbar)
+enum class NativeHudGroup {
+    None = 0,
+    MainHpQuick = 1,
+    SkillHotbar = 2
+};
+
+bool GetNativeHudRenderSize(int& outW, int& outH);
+bool GetNativeHudRect(NativeHudGroup group, RECT& outRect);
+bool ApplyNativeHudOffsets(int mainDx, int mainDy, int skillDx, int skillDy);
+void ResetNativeHudTracking();
 
 // Lag reduction, client nage.ini application, FPS & map name helpers (v3.0.0)
 void ApplyLagReduction(bool enable);

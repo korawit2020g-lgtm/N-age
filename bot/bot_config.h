@@ -79,8 +79,10 @@ struct BotConfig {
     int hudOffsetY = -1;
     int infoHudOffsetX = -1;
     int infoHudOffsetY = -1;
-    int miniHudOffsetX = -1;
-    int miniHudOffsetY = -1;
+    int nativeMainHudDx = 0;
+    int nativeMainHudDy = 0;
+    int nativeSkillHudDx = 0;
+    int nativeSkillHudDy = 0;
     bool panelPosSaved = false;
     int panelOffsetX = 0;
     int panelOffsetY = 0;
@@ -96,7 +98,7 @@ struct BotConfig {
     bool reduceEffects = false;
     bool lockCamera = false;
     bool showInfoHud = true;
-    bool showMiniHud = true;
+    bool hudMoveMode = false; // Runtime-only toggle (not persisted as ON)
 
     std::string GetIniPath(const std::string& charName) const;
     void Load(const std::string& charName);
