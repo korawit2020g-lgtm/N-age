@@ -31,9 +31,9 @@ INVEN_Y_VA = 0x0084F048
 NEED_SKILL_VA = 0x008AA61C
 CATAG_VA = 0x008CA5C0
 ITEM_PART_VA = 0x008CEED8
-HERO_FLAG_VA = 0x009EEBBC
-UPG_LVL_VA = 0x009F34D4
-CRT_UPG_VA = 0x00A5C5F4
+BCREATE_UPG_VA = 0x009EEBBC  # +0x14A: bCreate_Upgrade ("upgradeable" tooltip)
+UPG_LVL_VA = 0x009F34D4      # +0x14E: upgrade grade (+N)
+HERO_FLAG_VA = 0x00A5C5F4    # +0x15C: hero_flag ("for Hero")
 
 PET_STRUCT_OVERRIDES = {
     13406: {
@@ -45,8 +45,9 @@ PET_STRUCT_OVERRIDES = {
         "need_skill": 100,
         "catag": 0,
         "item_part": 6,
+        "bcreate_upg": 0,
         "upg_lvl": 0,
-        "crt_upg": 0,
+        "hero_flag": 1,
     },
     13407: {
         "name_cp874": "ปีศาจน้อย",
@@ -57,8 +58,9 @@ PET_STRUCT_OVERRIDES = {
         "need_skill": 100,
         "catag": 0,
         "item_part": 6,
+        "bcreate_upg": 0,
         "upg_lvl": 0,
-        "crt_upg": 0,
+        "hero_flag": 1,
     },
     13408: {
         "name_cp874": "ดาวดวงน้อย",
@@ -69,8 +71,9 @@ PET_STRUCT_OVERRIDES = {
         "need_skill": 100,
         "catag": 0,
         "item_part": 6,
+        "bcreate_upg": 0,
         "upg_lvl": 0,
-        "crt_upg": 0,
+        "hero_flag": 1,
     },
     13409: {
         "name_cp874": "สุ่ยติงตัง",
@@ -81,8 +84,9 @@ PET_STRUCT_OVERRIDES = {
         "need_skill": 100,
         "catag": 0,
         "item_part": 6,
+        "bcreate_upg": 0,
         "upg_lvl": 0,
-        "crt_upg": 0,
+        "hero_flag": 1,
     },
 }
 
@@ -312,8 +316,9 @@ def process_exe(exe_path, sql_rows, verify_only=False):
             (NEED_SKILL_VA, "<I", 4, ov["need_skill"]),
             (CATAG_VA, "<B", 1, ov["catag"]),
             (ITEM_PART_VA, "<B", 1, ov["item_part"]),
+            (BCREATE_UPG_VA, "<B", 1, ov["bcreate_upg"]),
             (UPG_LVL_VA, "<B", 1, ov["upg_lvl"]),
-            (CRT_UPG_VA, "<B", 1, ov["crt_upg"]),
+            (HERO_FLAG_VA, "<B", 1, ov["hero_flag"]),
         ]
         for va, fmt, stride, target in scalar_checks:
             off = (va - IMG_BASE) + i * stride
@@ -323,20 +328,21 @@ def process_exe(exe_path, sql_rows, verify_only=False):
                 if not verify_only:
                     struct.pack_into(fmt, buf, off, target)
 
-    # Allowlisted Cash Shop military fashion hero_flag=0 fixes
+    # Allowlisted Cash Shop military fashion hero_flag=0 (0x00A5C5F4) & bCreate_Upgrade=0 (0x009EEBBC) fixes
     hero_changed = 0
     for iid in FASHION_HERO0_IDS:
         i = id_to_i.get(iid)
         if i is None:
             raise RuntimeError(f"Fashion ItemID {iid} missing from client EXE")
-        off = (HERO_FLAG_VA - IMG_BASE) + i
-        if buf[off] != 0:
-            hero_changed += 1
-            if not verify_only:
-                buf[off] = 0
+        for flag_va in (HERO_FLAG_VA, BCREATE_UPG_VA):
+            off = (flag_va - IMG_BASE) + i
+            if buf[off] != 0:
+                hero_changed += 1
+                if not verify_only:
+                    buf[off] = 0
 
     print(f"  Allowlisted pet struct fields {'differing' if verify_only else 'updated'}: {struct_changed}")
-    print(f"  Allowlisted fashion hero_flag->0 {'differing' if verify_only else 'updated'}: {hero_changed}")
+    print(f"  Allowlisted fashion hero/bcreate->0 {'differing' if verify_only else 'updated'}: {hero_changed}")
     total_cells_changed += struct_changed + hero_changed
 
     if not verify_only and (code_changed > 0 or total_cells_changed > 0):
@@ -368,15 +374,15 @@ def process_exe(exe_path, sql_rows, verify_only=False):
             vals["need_skill"] = struct.unpack_from("<I", buf, (NEED_SKILL_VA - IMG_BASE) + i * 4)[0]
             vals["catag"] = buf[(CATAG_VA - IMG_BASE) + i]
             vals["item_part"] = buf[(ITEM_PART_VA - IMG_BASE) + i]
-            vals["hero_flag"] = buf[(HERO_FLAG_VA - IMG_BASE) + i]
+            vals["bcreate_upg"] = buf[(BCREATE_UPG_VA - IMG_BASE) + i]
             vals["upg_lvl"] = buf[(UPG_LVL_VA - IMG_BASE) + i]
-            vals["crt_upg"] = buf[(CRT_UPG_VA - IMG_BASE) + i]
+            vals["hero_flag"] = buf[(HERO_FLAG_VA - IMG_BASE) + i]
         print(f"    {sid} ({nm}): {vals}")
 
-    print("  Allowlisted fashion hero_flag check:")
+    print("  Allowlisted fashion flag check (hero_flag / bCreate_Upgrade):")
     for fid in FASHION_HERO0_IDS:
         i = id_to_i[fid]
-        print(f"    {fid}: hero_flag={buf[(HERO_FLAG_VA - IMG_BASE) + i]}")
+        print(f"    {fid}: hero_flag={buf[(HERO_FLAG_VA - IMG_BASE) + i]} bcreate_upg={buf[(BCREATE_UPG_VA - IMG_BASE) + i]}")
 
     return code_changed, total_cells_changed
 
