@@ -500,15 +500,15 @@ try
         clampedAfterSave.Resolution == "1280x720" &&
         clampedAfterSave.WindowMode == GameSettings.ModeWindowed);
 
-    // CLI args selection ("0 0" for Fullscreen, "1 0" for Windowed/Borderless) + NormalGameArgsPattern validation
+    // CLI args selection ("1 0" for Fullscreen, Windowed, and Borderless so ijl11.dll stretches cleanly)
     GameSettingsIni.Save(iniDir, new GameSettings { Resolution = "1920x1080", WindowMode = GameSettings.ModeFullscreen });
     var argsFullscreen = GameSettingsIni.ResolveNormalGameArgs(iniDir);
     GameSettingsIni.Save(iniDir, new GameSettings { Resolution = "1600x900", WindowMode = GameSettings.ModeWindowed });
     var argsWindowed = GameSettingsIni.ResolveNormalGameArgs(iniDir);
     GameSettingsIni.Save(iniDir, new GameSettings { Resolution = "1366x768", WindowMode = GameSettings.ModeBorderless });
     var argsBorderless = GameSettingsIni.ResolveNormalGameArgs(iniDir);
-    Check("CLI args selection returns '0 0' for Fullscreen and '1 0' for Windowed/Borderless",
-        argsFullscreen == "0 0" &&
+    Check("CLI args selection returns '1 0' for Fullscreen, Windowed, and Borderless",
+        argsFullscreen == "1 0" &&
         argsWindowed == "1 0" &&
         argsBorderless == "1 0" &&
         LauncherConfig.NormalGameArgsPattern.IsMatch(argsFullscreen) &&

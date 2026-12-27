@@ -70,6 +70,7 @@ namespace addr {
     constexpr uintptr_t LP_ACTIVE_GUN_BUFFS = 0x027AB0F4; // +0x7924 (int[30])
 
     // Managers & Frame Clock
+    constexpr uintptr_t APP_PTR               = 0x029092D8; // CApp* -> *(CDisplay**)(pApp + 4)
     constexpr uintptr_t SCREEN_WIDTH          = 0x006EE95C; // int
     constexpr uintptr_t SCREEN_HEIGHT         = 0x006EE960; // int
     constexpr uintptr_t MAIN_HUD              = 0x023D1E7C; // Main HUD root (HP/SP + 1-4 + STM + top-right)
@@ -136,6 +137,7 @@ namespace addr {
     constexpr uintptr_t FN_SEND_MILEAGE_LIST  = 0x006073E0; // void __cdecl () -> 0x2A3B
     constexpr uintptr_t FN_SEND_MILEAGE_NPC   = 0x00607480; // void __cdecl () -> 0x2A38
     constexpr uintptr_t FN_SEND_DETACH_MILEAGE= 0x00607590; // void __cdecl (uint16_t itemId, uint32_t idx, uint8_t invenType, uint8_t slotIndex) -> 0x2A3E
+    constexpr uintptr_t FN_CDISPLAY_SET_WINRECT= 0x005602C0; // void __thiscall (CDisplay*, int x, int y)
     constexpr uintptr_t FN_PATHFIND           = 0x0060FFA0; // int __thiscall (void* pathMgr, float curX, float curZ, float dstX, float dstZ)
 }
 
@@ -294,6 +296,8 @@ void ResetNativeHudTracking();
 void ApplyLagReduction(bool enable);
 void RestoreLagReduction();
 void ApplyClientNageIni(HWND gameHwnd, bool applyWindowLayout);
+void SyncDisplayWindowRect(HWND hwnd);
+bool ScaleClientPointToGame(HWND hwnd, int mx, int my, int& outX, int& outY);
 void EnforceClientNageIniAudio();
 int ReadNativeFps();
 void UpdateMapNameCache(int mapId, const std::wstring& name);

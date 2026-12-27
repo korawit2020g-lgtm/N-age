@@ -1,8 +1,8 @@
 {
-    "version": "2026.12.27.2235",
-    "generatedUtc": "2026-12-27T15:35:01.2285910Z",
-    "fileCount": 20,
-    "totalBytes": 445982538,
+    "version": "2026.12.28.0106",
+    "generatedUtc": "2026-12-27T18:06:35.1069480Z",
+    "fileCount": 22,
+    "totalBytes": 445999231,
     "files": [
         {
             "path": "chatact.msg",
@@ -12,8 +12,8 @@
         },
         {
             "path": "ijl11.dll",
-            "sha256": "d9bb9e837b2e1b197e0504bba5713bd144a290f81920004a5d962dc037ea099e",
-            "size": 725504,
+            "sha256": "009abff046acce852f870a4f76b848f292d86cc5c7440343afc5758cc586400b",
+            "size": 730112,
             "url": "/patch/files/ijl11.dll"
         },
         {
@@ -89,6 +89,12 @@
             "url": "/patch/files/interface/UI/messagebox.ntt"
         },
         {
+            "path": "message.msg",
+            "sha256": "504c427a8710133b6ee93ed0c03d1915e81eee0d04417108a42e52e4ee109d99",
+            "size": 1855,
+            "url": "/patch/files/message.msg"
+        },
+        {
             "path": "MSGFILE.msg",
             "sha256": "716a5aa4b6b48664c650537a5ae3890d25ecb342c392ddc6b2531f517ad14e23",
             "size": 75814,
@@ -96,19 +102,19 @@
         },
         {
             "path": "N-Age-Play.exe",
-            "sha256": "a2ce4fa12e827c2a07454419ce429003182ba45600fe858b9d3fc2e3c9986159",
+            "sha256": "16125c763f8e2da260c583c555750bdc2bdd71fda4203a51d53bc0a00fc0235f",
             "size": 47157760,
             "url": "/patch/files/N-Age-Play.exe"
         },
         {
             "path": "N-Age-Play.normal-192.exe",
-            "sha256": "79d1f481382fa597688a73582fe3ab1965b13ae780597e4e6fcf51d1646f4a0e",
+            "sha256": "97bb7eb99353ca1fbe0580b85a6805b01139bee04d40d0727124e24d73b5aec7",
             "size": 47157760,
             "url": "/patch/files/N-Age-Play.normal-192.exe"
         },
         {
             "path": "Nage9-Launcher.exe",
-            "sha256": "fbabf50de50cc3aa54fdbb7de16376867d97d7114633124fbc6e16b67b8210d7",
+            "sha256": "eb6823b6341e73b5f11d8818979604a37e5afee3a67f504c440db4762498ac2d",
             "size": 116902060,
             "url": "/patch/files/Nage9-Launcher.exe"
         },
@@ -123,6 +129,12 @@
             "sha256": "d42ba42bc415154bb64e805a10af554b74d6775191c367e7f3fffd524ed28515",
             "size": 116099244,
             "url": "/patch/files/Nage9-Register.exe"
+        },
+        {
+            "path": "npcsp.msg",
+            "sha256": "50428807a2fb8375c8a224cf7c141af810b86c7a5293ee46f2d54fc824eb33ac",
+            "size": 10230,
+            "url": "/patch/files/npcsp.msg"
         }
     ]
 }

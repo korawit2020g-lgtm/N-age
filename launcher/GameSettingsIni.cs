@@ -216,9 +216,8 @@ internal static class GameSettingsIni
 
     public static string GetNormalGameArgs(GameSettings settings)
     {
-        var normalized = Normalize(settings);
-        var args = normalized.WindowMode == GameSettings.ModeFullscreen ? "0 0" : "1 0";
-        return LauncherConfig.ValidateNormalGameArgs(args);
+        _ = Normalize(settings);
+        return LauncherConfig.ValidateNormalGameArgs("1 0");
     }
 
     public static string ResolveNormalGameArgs(string baseDir)

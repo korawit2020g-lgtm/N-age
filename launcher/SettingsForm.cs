@@ -30,12 +30,13 @@ internal sealed class SettingsForm : Form
     private readonly CheckBox _chkSound;
     private readonly CheckBox _chkMusic;
     private readonly CheckBox _chkVsync;
+    private readonly Label _lblNote;
 
     private static readonly (int Mode, string Label)[] DisplayModes =
     [
         (GameSettings.ModeWindowed, "หน้าต่าง (Windowed)"),
         (GameSettings.ModeBorderless, "ไร้ขอบ (Borderless)"),
-        (GameSettings.ModeFullscreen, "เต็มจอ (Fullscreen)")
+        (GameSettings.ModeFullscreen, "เต็มจอ (Fullscreen เต็มหน้าจอ)")
     ];
 
     public SettingsForm(string baseDir)
@@ -151,6 +152,7 @@ internal sealed class SettingsForm : Form
         {
             _cmbWindowMode.Items.Add(item.Label);
         }
+        _cmbWindowMode.SelectedIndexChanged += (_, _) => UpdateModeUiHint();
         displayPanel.Controls.Add(_cmbWindowMode);
 
         Controls.Add(displayPanel);
@@ -173,7 +175,7 @@ internal sealed class SettingsForm : Form
         audioPanel.Controls.Add(_chkVsync);
         Controls.Add(audioPanel);
 
-        var lblNote = new Label
+        _lblNote = new Label
         {
             Text = "บันทึกการตั้งค่าลงในไฟล์ nage.ini ภายในโฟลเดอร์เกม",
             Location = new Point(16, 298),
@@ -182,7 +184,7 @@ internal sealed class SettingsForm : Form
             BackColor = Color.Transparent,
             Font = new Font("Tahoma", 8f, FontStyle.Regular)
         };
-        Controls.Add(lblNote);
+        Controls.Add(_lblNote);
 
         // Action buttons
         var btnSave = new SettingsBevelButton
@@ -272,6 +274,20 @@ internal sealed class SettingsForm : Form
         _chkSound.Checked = normalized.Sound;
         _chkMusic.Checked = normalized.Music;
         _chkVsync.Checked = normalized.Vsync;
+        UpdateModeUiHint();
+    }
+
+    private void UpdateModeUiHint()
+    {
+        var modeIdx = _cmbWindowMode.SelectedIndex;
+        var mode = modeIdx >= 0 && modeIdx < DisplayModes.Length
+            ? DisplayModes[modeIdx].Mode
+            : GameSettings.ModeWindowed;
+        bool isFullscreen = mode == GameSettings.ModeFullscreen;
+        _cmbResolution.Enabled = !isFullscreen;
+        _lblNote.Text = isFullscreen
+            ? "โหมดเต็มจอจะขยายเต็มความละเอียดจออัตโนมัติ (รองรับ F9/F10)"
+            : "บันทึกการตั้งค่าลงในไฟล์ nage.ini ภายในโฟลเดอร์เกม";
     }
 
     private GameSettings ReadSettingsFromControls()

@@ -188,6 +188,17 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         return 0;
 #endif
 
+    case WM_ERASEBKGND: {
+        HDC hdc = reinterpret_cast<HDC>(wp);
+        if (hdc) {
+            RECT rc = {};
+            GetClientRect(hwnd, &rc);
+            FillRect(hdc, &rc, static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH)));
+            return 1;
+        }
+        break;
+    }
+
     case WM_TIMER:
         if (wp == BOT_TIMER_ID) {
             static unsigned s_perfTick = 0;
@@ -196,6 +207,7 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             if ((++s_perfTick % 5u) == 0u) {
                 nage::ApplyLagReduction(nage::GetBotEngine().config.reduceEffects);
                 nage::EnforceClientNageIniAudio();
+                nage::SyncDisplayWindowRect(hwnd);
             }
             const auto& ps = nage::GetBotEngine().stats.lastPlayer;
             if (ps.inWorld) {
@@ -216,13 +228,21 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     case WM_SETCURSOR:
     case WM_LBUTTONDOWN:
     case WM_LBUTTONUP:
+    case WM_LBUTTONDBLCLK:
     case WM_RBUTTONDOWN:
     case WM_RBUTTONUP:
+    case WM_RBUTTONDBLCLK:
+    case WM_MBUTTONDOWN:
+    case WM_MBUTTONUP:
+    case WM_MBUTTONDBLCLK:
     case WM_CAPTURECHANGED:
     case WM_MOUSEWHEEL:
     case WM_MOUSEMOVE:
     case WM_MOVE:
     case WM_SIZE:
+    case WM_WINDOWPOSCHANGED:
+    case WM_EXITSIZEMOVE:
+    case WM_DISPLAYCHANGE:
     case WM_ACTIVATE: {
         static bool s_rBtnDown = false;
         static POINT s_rBtnDownPt = {};
@@ -359,10 +379,14 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             nage::GetShopUI().OnGameWindowMoved();
             break;
         }
-        if (msg == WM_MOVE || msg == WM_SIZE) {
+        if (msg == WM_MOVE || msg == WM_SIZE || msg == WM_WINDOWPOSCHANGED ||
+            msg == WM_EXITSIZEMOVE || msg == WM_DISPLAYCHANGE) {
+            WNDPROC orig = GetOrigWndProcAtomic();
+            LRESULT res = orig ? CallWindowProcA(orig, hwnd, msg, wp, lp) : DefWindowProcA(hwnd, msg, wp, lp);
+            nage::SyncDisplayWindowRect(hwnd);
             nage::GetBotUI().OnGameWindowMoved();
             nage::GetShopUI().OnGameWindowMoved();
-            break;
+            return res;
         }
         if (msg == WM_MOUSEMOVE) {
             if (s_nativeDragGroup != nage::NativeHudGroup::None) {
@@ -443,10 +467,19 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     }
 
     WNDPROC orig = GetOrigWndProcAtomic();
-    if (orig) {
-        return CallWindowProcA(orig, hwnd, msg, wp, lp);
+    LPARAM fwdLp = lp;
+    if (msg == WM_MOUSEMOVE || msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP || msg == WM_LBUTTONDBLCLK ||
+        msg == WM_RBUTTONDOWN || msg == WM_RBUTTONUP || msg == WM_RBUTTONDBLCLK ||
+        msg == WM_MBUTTONDOWN || msg == WM_MBUTTONUP || msg == WM_MBUTTONDBLCLK) {
+        int gx = 0, gy = 0;
+        if (nage::ScaleClientPointToGame(hwnd, static_cast<short>(LOWORD(lp)), static_cast<short>(HIWORD(lp)), gx, gy)) {
+            fwdLp = MAKELPARAM(static_cast<uint16_t>(gx), static_cast<uint16_t>(gy));
+        }
     }
-    return DefWindowProcA(hwnd, msg, wp, lp);
+    if (orig) {
+        return CallWindowProcA(orig, hwnd, msg, wp, fwdLp);
+    }
+    return DefWindowProcA(hwnd, msg, wp, fwdLp);
 }
 
 DWORD WINAPI WatcherThreadProc(LPVOID) {

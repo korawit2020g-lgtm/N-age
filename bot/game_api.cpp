@@ -1070,6 +1070,38 @@ uint8_t g_origUpgFeeGrade0Bytes[10] = {};
 bool g_upgClearFeePatched = false;
 uint8_t g_origUpgClearFeeBytes[6] = {};
 
+bool g_setWinRectPatched = false;
+uint8_t g_origSetWinRectBytes[6] = {};
+
+void UpdateDisplayWindowRectFromHwnd(uintptr_t pDisp, HWND hwnd) {
+    if (pDisp < 0x10000) return;
+    uint32_t bFull = 1;
+    if (!SafeRead<uint32_t>(pDisp + 4, bFull) || bFull != 0) return;
+    if (!hwnd || !IsWindow(hwnd)) {
+        HWND dispHwnd = nullptr;
+        SafeRead<HWND>(pDisp + 0, dispHwnd);
+        hwnd = (dispHwnd && IsWindow(dispHwnd)) ? dispHwnd : GetGameHwnd();
+    }
+    if (!hwnd || !IsWindow(hwnd)) return;
+    RECT rc = {};
+    if (!GetClientRect(hwnd, &rc)) return;
+    if (rc.right <= rc.left || rc.bottom <= rc.top) return;
+    ClientToScreen(hwnd, reinterpret_cast<LPPOINT>(&rc.left));
+    ClientToScreen(hwnd, reinterpret_cast<LPPOINT>(&rc.right));
+    SafeWrite<LONG>(pDisp + 0x14, rc.left);
+    SafeWrite<LONG>(pDisp + 0x18, rc.top);
+    SafeWrite<LONG>(pDisp + 0x1C, rc.right);
+    SafeWrite<LONG>(pDisp + 0x20, rc.bottom);
+}
+
+void __fastcall HookedCDisplaySetWindowRect(void* pThis, void* /*edx*/, int /*x*/, int /*y*/) {
+    uintptr_t pDisp = reinterpret_cast<uintptr_t>(pThis);
+    if (pDisp < 0x10000) return;
+    HWND dispHwnd = nullptr;
+    SafeRead<HWND>(pDisp + 0, dispHwnd);
+    UpdateDisplayWindowRectFromHwnd(pDisp, dispHwnd);
+}
+
 int __fastcall HookedUiHoverCheckForCombat(void* thisPtr, void* /*edx*/, void* arg) {
     int autoChase = 0, hasTarget = 0, shiftCast = 0, skillCast = 0;
     SafeRead<int>(addr::LP_AUTO_CHASE, autoChase);
@@ -1448,9 +1480,29 @@ void InstallClientStabilityPatches() {
     } else if (!g_upgClearFeePatched) {
         BotLog("WARN: Upgrade clear fee bytes mismatch @ 0x0044AE6C; skipping patch");
     }
+
+    // 7. Stretch DirectDraw7 windowed blits to actual GetClientRect + ClientToScreen
+    static const uint8_t kExpectedSetWinRect[6] = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x44 };
+    if (!g_setWinRectPatched && SafeMatchBytes(addr::FN_CDISPLAY_SET_WINRECT, kExpectedSetWinRect, 6)) {
+        std::memcpy(g_origSetWinRectBytes, kExpectedSetWinRect, 6);
+        uint8_t patch[6] = { 0xE9, 0, 0, 0, 0, 0x90 };
+        int32_t rel = static_cast<int32_t>(
+            reinterpret_cast<uintptr_t>(&HookedCDisplaySetWindowRect) - (addr::FN_CDISPLAY_SET_WINRECT + 5));
+        std::memcpy(patch + 1, &rel, sizeof(rel));
+        if (PatchCodeBytes(addr::FN_CDISPLAY_SET_WINRECT, patch, 6)) {
+            g_setWinRectPatched = true;
+            BotLog("Installed CDisplay::SetWindowRect stretch hook @ 0x%08X", addr::FN_CDISPLAY_SET_WINRECT);
+        }
+    } else if (!g_setWinRectPatched) {
+        BotLog("WARN: CDisplay::SetWindowRect prologue mismatch @ 0x%08X; skipping patch", addr::FN_CDISPLAY_SET_WINRECT);
+    }
 }
 
 void RemoveClientStabilityPatches() {
+    if (g_setWinRectPatched) {
+        PatchCodeBytes(addr::FN_CDISPLAY_SET_WINRECT, g_origSetWinRectBytes, sizeof(g_origSetWinRectBytes));
+        g_setWinRectPatched = false;
+    }
     if (g_upgClearFeePatched) {
         PatchCodeBytes(0x0044AE6C, g_origUpgClearFeeBytes, sizeof(g_origUpgClearFeeBytes));
         g_upgClearFeePatched = false;
@@ -1660,11 +1712,46 @@ void RestoreLagReduction() {
     g_lagApplied = false;
 }
 
+void SyncDisplayWindowRect(HWND hwnd) {
+    if (!IsClientSupported()) return;
+    if (!hwnd || !IsWindow(hwnd)) {
+        hwnd = GetGameHwnd();
+    }
+    if (!hwnd || !IsWindow(hwnd)) return;
+    uintptr_t pApp = 0;
+    if (!SafeRead<uintptr_t>(addr::APP_PTR, pApp) || pApp < 0x10000) return;
+    uintptr_t pDisp = 0;
+    if (!SafeRead<uintptr_t>(pApp + 4, pDisp) || pDisp < 0x10000) return;
+    UpdateDisplayWindowRectFromHwnd(pDisp, hwnd);
+}
+
+bool ScaleClientPointToGame(HWND hwnd, int mx, int my, int& outX, int& outY) {
+    outX = mx;
+    outY = my;
+    if (!hwnd || !IsWindow(hwnd)) return false;
+    RECT cli = {};
+    if (!GetClientRect(hwnd, &cli)) return false;
+    int cliW = cli.right - cli.left;
+    int cliH = cli.bottom - cli.top;
+    if (cliW <= 0 || cliH <= 0) return false;
+    int scrW = 1280, scrH = 720;
+    GetNativeHudRenderSize(scrW, scrH);
+    if (scrW <= 0 || scrH <= 0) return false;
+    if (cliW == scrW && cliH == scrH) return false;
+    outX = std::clamp((mx * scrW) / cliW, 0, scrW - 1);
+    outY = std::clamp((my * scrH) / cliH, 0, scrH - 1);
+    return true;
+}
+
 void ApplyClientNageIni(HWND gameHwnd, bool applyWindowLayout) {
     std::string dir = GetGameDir();
-    if (dir.empty()) return;
+    if (dir.empty()) {
+        if (applyWindowLayout) SyncDisplayWindowRect(gameHwnd);
+        return;
+    }
     std::string iniPath = dir + "nage.ini";
     if (GetFileAttributesA(iniPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        if (applyWindowLayout) SyncDisplayWindowRect(gameHwnd);
         return;
     }
 
@@ -1687,17 +1774,16 @@ void ApplyClientNageIni(HWND gameHwnd, bool applyWindowLayout) {
 
     if (!applyWindowLayout || !gameHwnd || !IsWindow(gameHwnd)) return;
 
-    bool promoteFullscreenToBorderless = (winMode == 0 && hasRes && (resW > 1280 || resH > 720));
-    if (winMode == 2 || promoteFullscreenToBorderless) {
-        // Borderless mode (also used when Fullscreen requests >1280x720 so DirectDraw7 spans 1920x1080/1920x1200 cleanly)
-        HMONITOR hMon = MonitorFromWindow(gameHwnd, MONITOR_DEFAULTTONEAREST);
-        MONITORINFO mi = { sizeof(mi) };
-        GetMonitorInfoW(hMon, &mi);
-        int monW = mi.rcMonitor.right - mi.rcMonitor.left;
-        int monH = mi.rcMonitor.bottom - mi.rcMonitor.top;
-        int workW = mi.rcWork.right - mi.rcWork.left;
-        int workH = mi.rcWork.bottom - mi.rcWork.top;
+    HMONITOR hMon = MonitorFromWindow(gameHwnd, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi = { sizeof(mi) };
+    GetMonitorInfoW(hMon, &mi);
+    int monW = mi.rcMonitor.right - mi.rcMonitor.left;
+    int monH = mi.rcMonitor.bottom - mi.rcMonitor.top;
+    int workW = mi.rcWork.right - mi.rcWork.left;
+    int workH = mi.rcWork.bottom - mi.rcWork.top;
 
+    if (winMode == 0) {
+        // Fullscreen mode: borderless full-monitor stretch (zero exclusive-mode 1280x720 clipping)
         LONG_PTR style = GetWindowLongPtrW(gameHwnd, GWL_STYLE);
         style &= ~(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER);
         style |= (WS_POPUP | WS_VISIBLE);
@@ -1707,38 +1793,81 @@ void ApplyClientNageIni(HWND gameHwnd, bool applyWindowLayout) {
         exStyle &= ~(WS_EX_DLGMODALFRAME | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE);
         SetWindowLongPtrW(gameHwnd, GWL_EXSTYLE, exStyle);
 
-        int targetW = (promoteFullscreenToBorderless || !hasRes) ? monW : std::min(resW, monW);
-        int targetH = (promoteFullscreenToBorderless || !hasRes) ? monH : std::min(resH, monH);
-        int x = mi.rcMonitor.left + std::max(0, (monW - targetW) / 2);
-        int y = mi.rcMonitor.top + std::max(0, (monH - targetH) / 2);
-        if (!promoteFullscreenToBorderless && hasRes && (resW < workW || resH < workH)) {
+        SetWindowPos(gameHwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, monW, monH,
+            SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        SyncDisplayWindowRect(gameHwnd);
+        InvalidateRect(gameHwnd, nullptr, TRUE);
+        RECT cli = {};
+        GetClientRect(gameHwnd, &cli);
+        BotLog("Applied nage.ini fullscreen borderless req=%dx%d finalCli=%dx%d mon=%dx%d",
+            resW, resH, cli.right - cli.left, cli.bottom - cli.top, monW, monH);
+    } else if (winMode == 2) {
+        // Borderless mode
+        LONG_PTR style = GetWindowLongPtrW(gameHwnd, GWL_STYLE);
+        style &= ~(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_BORDER);
+        style |= (WS_POPUP | WS_VISIBLE);
+        SetWindowLongPtrW(gameHwnd, GWL_STYLE, style);
+
+        LONG_PTR exStyle = GetWindowLongPtrW(gameHwnd, GWL_EXSTYLE);
+        exStyle &= ~(WS_EX_DLGMODALFRAME | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE);
+        SetWindowLongPtrW(gameHwnd, GWL_EXSTYLE, exStyle);
+
+        int targetW = hasRes ? std::min(resW, monW) : monW;
+        int targetH = hasRes ? std::min(resH, monH) : monH;
+        int x, y;
+        if (targetW >= workW || targetH >= workH) {
+            x = mi.rcMonitor.left + std::max(0, (monW - targetW) / 2);
+            y = mi.rcMonitor.top + std::max(0, (monH - targetH) / 2);
+        } else {
             x = mi.rcWork.left + std::max(0, (workW - targetW) / 2);
             y = mi.rcWork.top + std::max(0, (workH - targetH) / 2);
         }
         SetWindowPos(gameHwnd, nullptr, x, y, targetW, targetH,
             SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-        PostMessageA(gameHwnd, WM_MOVE, 0, MAKELPARAM(x, y));
-        BotLog("Applied nage.ini borderless mode %dx%d (promoted=%d)", targetW, targetH, promoteFullscreenToBorderless ? 1 : 0);
-    } else if (winMode == 1 && hasRes) {
-        // Windowed mode resize
-        HMONITOR hMon = MonitorFromWindow(gameHwnd, MONITOR_DEFAULTTONEAREST);
-        MONITORINFO mi = { sizeof(mi) };
-        GetMonitorInfoW(hMon, &mi);
-        int workW = mi.rcWork.right - mi.rcWork.left;
-        int workH = mi.rcWork.bottom - mi.rcWork.top;
-
+        SyncDisplayWindowRect(gameHwnd);
+        InvalidateRect(gameHwnd, nullptr, TRUE);
+        RECT cli = {};
+        GetClientRect(gameHwnd, &cli);
+        BotLog("Applied nage.ini borderless req=%dx%d finalCli=%dx%d mon=%dx%d",
+            resW, resH, cli.right - cli.left, cli.bottom - cli.top, monW, monH);
+    } else if (winMode == 1) {
+        // Windowed mode: keep normal frame, fit proportionally inside work area so edges never clip
         DWORD style = static_cast<DWORD>(GetWindowLongPtrW(gameHwnd, GWL_STYLE));
+        style &= ~WS_POPUP;
+        style |= (WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_VISIBLE);
+        SetWindowLongPtrW(gameHwnd, GWL_STYLE, static_cast<LONG_PTR>(style));
         DWORD exStyle = static_cast<DWORD>(GetWindowLongPtrW(gameHwnd, GWL_EXSTYLE));
-        RECT rc = { 0, 0, resW, resH };
+
+        int targetCliW = hasRes ? resW : 1280;
+        int targetCliH = hasRes ? resH : 720;
+        RECT rc = { 0, 0, targetCliW, targetCliH };
         AdjustWindowRectEx(&rc, style, FALSE, exStyle);
-        int winW = rc.right - rc.left;
-        int winH = rc.bottom - rc.top;
+        int frameW = (rc.right - rc.left) - targetCliW;
+        int frameH = (rc.bottom - rc.top) - targetCliH;
+
+        int maxCliW = std::max(640, workW - frameW);
+        int maxCliH = std::max(480, workH - frameH);
+        if (targetCliW > maxCliW || targetCliH > maxCliH) {
+            double sx = static_cast<double>(maxCliW) / static_cast<double>(targetCliW);
+            double sy = static_cast<double>(maxCliH) / static_cast<double>(targetCliH);
+            double scale = std::min(sx, sy);
+            targetCliW = std::max(640, static_cast<int>(targetCliW * scale + 0.5));
+            targetCliH = std::max(480, static_cast<int>(targetCliH * scale + 0.5));
+        }
+        int winW = targetCliW + frameW;
+        int winH = targetCliH + frameH;
         int x = mi.rcWork.left + std::max(0, (workW - winW) / 2);
         int y = mi.rcWork.top + std::max(0, (workH - winH) / 2);
         SetWindowPos(gameHwnd, nullptr, x, y, winW, winH,
             SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-        PostMessageA(gameHwnd, WM_MOVE, 0, MAKELPARAM(x + (-rc.left), y + (-rc.top)));
-        BotLog("Applied nage.ini windowed mode client %dx%d", resW, resH);
+        SyncDisplayWindowRect(gameHwnd);
+        InvalidateRect(gameHwnd, nullptr, TRUE);
+        RECT cli = {};
+        GetClientRect(gameHwnd, &cli);
+        BotLog("Applied nage.ini windowed req=%dx%d finalCli=%dx%d work=%dx%d mon=%dx%d",
+            resW, resH, cli.right - cli.left, cli.bottom - cli.top, workW, workH, monW, monH);
+    } else {
+        SyncDisplayWindowRect(gameHwnd);
     }
 }
 

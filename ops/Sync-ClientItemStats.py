@@ -26,14 +26,23 @@ IDS_VA = 0x006F3D6C
 NAMES_VA = 0x006FCF9C
 SHEET_VA = 0x007AF220
 NEWFILE_VA = 0x0078A968
+PUT_ON_VA = 0x0079CDC4
 INVEN_X_VA = 0x0083CBEC
 INVEN_Y_VA = 0x0084F048
 NEED_SKILL_VA = 0x008AA61C
 CATAG_VA = 0x008CA5C0
 ITEM_PART_VA = 0x008CEED8
+DURABILITY_VA = 0x008F80AC
 BCREATE_UPG_VA = 0x009EEBBC  # +0x14A: bCreate_Upgrade ("upgradeable" tooltip)
 UPG_LVL_VA = 0x009F34D4      # +0x14E: upgrade grade (+N)
 HERO_FLAG_VA = 0x00A5C5F4    # +0x15C: hero_flag ("for Hero")
+
+STARTER_STRUCT_OVERRIDES = {
+    55591: {"name": "StartBlade", "sheet": "item00", "new_file": 359, "put_on": 0,   "inv_x": 7, "inv_y": 8, "need_skill": 2, "catag": 13, "item_part": 3, "durability": 7770},
+    55592: {"name": "StartFist",  "sheet": "item03", "new_file": 372, "put_on": 373, "inv_x": 1, "inv_y": 3, "need_skill": 0, "catag": 2,  "item_part": 3, "durability": 9780},
+    55593: {"name": "StartGun",   "sheet": "Item04", "new_file": 492, "put_on": 0,   "inv_x": 4, "inv_y": 5, "need_skill": 7, "catag": 25, "item_part": 3, "durability": 9000},
+    55594: {"name": "StartWand",  "sheet": "Item04", "new_file": 477, "put_on": 0,   "inv_x": 1, "inv_y": 8, "need_skill": 6, "catag": 20, "item_part": 3, "durability": 8000},
+}
 
 PET_STRUCT_OVERRIDES = {
     13406: {
@@ -461,6 +470,43 @@ def process_exe(exe_path, sql_rows, verify_only=False, sync_names=False, sync_sh
     print(f"  Allowlisted pet struct fields {'differing' if verify_only else 'updated'}: {struct_changed}")
     print(f"  Allowlisted fashion hero/bcreate->0 {'differing' if verify_only else 'updated'}: {hero_changed}")
     total_cells_changed += struct_changed + hero_changed
+
+    # Allowlisted starter quest weapons (55591..55594: Blade/Fist/Gun/Wand)
+    starter_changed = 0
+    for iid, ov in STARTER_STRUCT_OVERRIDES.items():
+        i = id_to_i.get(iid)
+        if i is None:
+            raise RuntimeError(f"Starter ItemID {iid} missing from client EXE")
+        nm_padded = ov["name"].encode("ascii").ljust(31, b"\x00")
+        nm_off = (NAMES_VA - IMG_BASE) + i * 31
+        if bytes(buf[nm_off : nm_off + 31]) != nm_padded:
+            starter_changed += 1
+            if not verify_only:
+                buf[nm_off : nm_off + 31] = nm_padded
+        sh_padded = ov["sheet"].encode("ascii").ljust(31, b"\x00")
+        sh_off = (SHEET_VA - IMG_BASE) + i * 31
+        if bytes(buf[sh_off : sh_off + 31]) != sh_padded:
+            starter_changed += 1
+            if not verify_only:
+                buf[sh_off : sh_off + 31] = sh_padded
+        for va, fmt, stride, target in (
+            (NEWFILE_VA, "<I", 4, ov["new_file"]),
+            (PUT_ON_VA, "<I", 4, ov["put_on"]),
+            (INVEN_X_VA, "<I", 4, ov["inv_x"]),
+            (INVEN_Y_VA, "<I", 4, ov["inv_y"]),
+            (NEED_SKILL_VA, "<I", 4, ov["need_skill"]),
+            (CATAG_VA, "<B", 1, ov["catag"]),
+            (ITEM_PART_VA, "<B", 1, ov["item_part"]),
+            (DURABILITY_VA, "<H", 2, ov["durability"]),
+        ):
+            off = (va - IMG_BASE) + i * stride
+            cur = struct.unpack_from(fmt, buf, off)[0]
+            if cur != target:
+                starter_changed += 1
+                if not verify_only:
+                    struct.pack_into(fmt, buf, off, target)
+    print(f"  Allowlisted starter weapon fields {'differing' if verify_only else 'updated'}: {starter_changed}")
+    total_cells_changed += starter_changed
 
     # Phase 1 allowlisted economy / icon / repair / maxcount metadata sync
     meta_changed = 0
