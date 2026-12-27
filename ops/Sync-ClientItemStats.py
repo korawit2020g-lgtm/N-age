@@ -7,9 +7,12 @@ above 255 (e.g. 300 on 104LevelGun+4 / AK47+4) do not wrap modulo 256.
 Usage:
   python ops/Sync-ClientItemStats.py --csv <sql_iteminfo_full.csv> [--verify-only] <exe1> [exe2 ...]
 
-Only touches the approved stat/requirement/sp_skill arrays and the 4 +0xA6 instruction sites.
+Only touches the approved stat/requirement/sp_skill arrays, the 4 +0xA6 instruction sites,
+and the strictly allowlisted structural metadata overrides (4 class pets 13406..13409 and
+hero_flag=0 on 6 Cash Shop military fashion items 33006..33009, 36075, 36076).
 NEVER modifies catag, item_part, ItemName, New_File_Name, Item_Sheet, Inven_X/Y, Put_on,
-durability, bAttSpeed, bRun, repair, sell_store, hero_flag, upgrade_flag, or bCreate_Upgrade.
+durability, bAttSpeed, bRun, repair, sell_store, hero_flag, upgrade_flag, or bCreate_Upgrade
+for any other item.
 """
 import argparse
 import csv
@@ -21,6 +24,69 @@ IMG_BASE = 0x00400000
 COUNT_VA = 0x006F3D64
 IDS_VA = 0x006F3D6C
 NAMES_VA = 0x006FCF9C
+SHEET_VA = 0x007AF220
+NEWFILE_VA = 0x0078A968
+INVEN_X_VA = 0x0083CBEC
+INVEN_Y_VA = 0x0084F048
+NEED_SKILL_VA = 0x008AA61C
+CATAG_VA = 0x008CA5C0
+ITEM_PART_VA = 0x008CEED8
+HERO_FLAG_VA = 0x009EEBBC
+UPG_LVL_VA = 0x009F34D4
+CRT_UPG_VA = 0x00A5C5F4
+
+PET_STRUCT_OVERRIDES = {
+    13406: {
+        "name_cp874": "สือก่านตัง",
+        "sheet": "Item08",
+        "new_file": 517,
+        "inv_x": 3,
+        "inv_y": 4,
+        "need_skill": 100,
+        "catag": 0,
+        "item_part": 6,
+        "upg_lvl": 0,
+        "crt_upg": 0,
+    },
+    13407: {
+        "name_cp874": "ปีศาจน้อย",
+        "sheet": "Item08",
+        "new_file": 517,
+        "inv_x": 3,
+        "inv_y": 7,
+        "need_skill": 100,
+        "catag": 0,
+        "item_part": 6,
+        "upg_lvl": 0,
+        "crt_upg": 0,
+    },
+    13408: {
+        "name_cp874": "ดาวดวงน้อย",
+        "sheet": "Item08",
+        "new_file": 517,
+        "inv_x": 4,
+        "inv_y": 8,
+        "need_skill": 100,
+        "catag": 0,
+        "item_part": 6,
+        "upg_lvl": 0,
+        "crt_upg": 0,
+    },
+    13409: {
+        "name_cp874": "สุ่ยติงตัง",
+        "sheet": "Item08",
+        "new_file": 517,
+        "inv_x": 3,
+        "inv_y": 6,
+        "need_skill": 100,
+        "catag": 0,
+        "item_part": 6,
+        "upg_lvl": 0,
+        "crt_upg": 0,
+    },
+}
+
+FASHION_HERO0_IDS = (33006, 33007, 33008, 33009, 36075, 36076)
 
 # (sql_column, array_va, struct_fmt, stride, lo, hi)
 FIELDS = [
@@ -106,7 +172,7 @@ CODE_PATCHES = [
     ("stack_draw_0x004D26B4", 0x004D26B4, bytes.fromhex("0F 8F CF 01 00 00"), bytes.fromhex("90 90 90 90 90 90")),
 ]
 
-SAMPLE_IDS = [14061, 13731, 14032, 22517, 60846, 60826, 14751]
+SAMPLE_IDS = [14061, 13731, 14032, 22517, 60846, 60826, 14751, 13406, 13407, 13408, 13409]
 
 
 def load_sql_csv(csv_path):
@@ -213,6 +279,66 @@ def process_exe(exe_path, sql_rows, verify_only=False):
     print(f"  Unisex for_char->5 {'differing' if verify_only else 'unlocked'}: {fc_changed}")
     total_cells_changed += fc_changed
 
+    # Allowlisted pet structural metadata overrides (13406..13409)
+    struct_changed = 0
+    for iid, ov in PET_STRUCT_OVERRIDES.items():
+        i = id_to_i.get(iid)
+        if i is None:
+            raise RuntimeError(f"Pet ItemID {iid} missing from client EXE")
+
+        name_raw = ov["name_cp874"].encode("cp874")
+        sheet_raw = ov["sheet"].encode("ascii")
+        assert len(name_raw) <= 30, f"Pet name too long for char[31]: {iid}"
+        assert len(sheet_raw) <= 30, f"Pet sheet too long for char[31]: {iid}"
+        name_padded = name_raw.ljust(31, b"\x00")
+        sheet_padded = sheet_raw.ljust(31, b"\x00")
+
+        nm_off = (NAMES_VA - IMG_BASE) + i * 31
+        if bytes(buf[nm_off : nm_off + 31]) != name_padded:
+            struct_changed += 1
+            if not verify_only:
+                buf[nm_off : nm_off + 31] = name_padded
+
+        sh_off = (SHEET_VA - IMG_BASE) + i * 31
+        if bytes(buf[sh_off : sh_off + 31]) != sheet_padded:
+            struct_changed += 1
+            if not verify_only:
+                buf[sh_off : sh_off + 31] = sheet_padded
+
+        scalar_checks = [
+            (NEWFILE_VA, "<I", 4, ov["new_file"]),
+            (INVEN_X_VA, "<I", 4, ov["inv_x"]),
+            (INVEN_Y_VA, "<I", 4, ov["inv_y"]),
+            (NEED_SKILL_VA, "<I", 4, ov["need_skill"]),
+            (CATAG_VA, "<B", 1, ov["catag"]),
+            (ITEM_PART_VA, "<B", 1, ov["item_part"]),
+            (UPG_LVL_VA, "<B", 1, ov["upg_lvl"]),
+            (CRT_UPG_VA, "<B", 1, ov["crt_upg"]),
+        ]
+        for va, fmt, stride, target in scalar_checks:
+            off = (va - IMG_BASE) + i * stride
+            cur = struct.unpack_from(fmt, buf, off)[0]
+            if cur != target:
+                struct_changed += 1
+                if not verify_only:
+                    struct.pack_into(fmt, buf, off, target)
+
+    # Allowlisted Cash Shop military fashion hero_flag=0 fixes
+    hero_changed = 0
+    for iid in FASHION_HERO0_IDS:
+        i = id_to_i.get(iid)
+        if i is None:
+            raise RuntimeError(f"Fashion ItemID {iid} missing from client EXE")
+        off = (HERO_FLAG_VA - IMG_BASE) + i
+        if buf[off] != 0:
+            hero_changed += 1
+            if not verify_only:
+                buf[off] = 0
+
+    print(f"  Allowlisted pet struct fields {'differing' if verify_only else 'updated'}: {struct_changed}")
+    print(f"  Allowlisted fashion hero_flag->0 {'differing' if verify_only else 'updated'}: {hero_changed}")
+    total_cells_changed += struct_changed + hero_changed
+
     if not verify_only and (code_changed > 0 or total_cells_changed > 0):
         with open(exe_path, "wb") as f:
             f.write(buf)
@@ -223,19 +349,41 @@ def process_exe(exe_path, sql_rows, verify_only=False):
     for sid in SAMPLE_IDS:
         i = id_to_i[sid]
         nm_off = (NAMES_VA - IMG_BASE) + i * 31
-        nm = bytes(buf[nm_off : nm_off + 31]).split(b"\0")[0].decode("latin1", "replace")
+        enc = "cp874" if sid in PET_STRUCT_OVERRIDES else "latin1"
+        nm = bytes(buf[nm_off : nm_off + 31]).split(b"\0")[0].decode(enc, "replace")
         vals = {}
         for col, va, fmt, sc, _lo, _hi in FIELDS:
             v = struct.unpack_from(fmt, buf, (va - IMG_BASE) + i * sc)[0]
             if v != 0:
                 vals[col] = v
         vals["for_char"] = buf[fc_base_off + i]
+        if sid in PET_STRUCT_OVERRIDES:
+            sh_off = (SHEET_VA - IMG_BASE) + i * 31
+            vals["sheet"] = bytes(buf[sh_off : sh_off + 31]).split(b"\0")[0].decode("ascii", "replace")
+            vals["new_file"] = struct.unpack_from("<I", buf, (NEWFILE_VA - IMG_BASE) + i * 4)[0]
+            vals["inv_xy"] = (
+                struct.unpack_from("<I", buf, (INVEN_X_VA - IMG_BASE) + i * 4)[0],
+                struct.unpack_from("<I", buf, (INVEN_Y_VA - IMG_BASE) + i * 4)[0],
+            )
+            vals["need_skill"] = struct.unpack_from("<I", buf, (NEED_SKILL_VA - IMG_BASE) + i * 4)[0]
+            vals["catag"] = buf[(CATAG_VA - IMG_BASE) + i]
+            vals["item_part"] = buf[(ITEM_PART_VA - IMG_BASE) + i]
+            vals["hero_flag"] = buf[(HERO_FLAG_VA - IMG_BASE) + i]
+            vals["upg_lvl"] = buf[(UPG_LVL_VA - IMG_BASE) + i]
+            vals["crt_upg"] = buf[(CRT_UPG_VA - IMG_BASE) + i]
         print(f"    {sid} ({nm}): {vals}")
+
+    print("  Allowlisted fashion hero_flag check:")
+    for fid in FASHION_HERO0_IDS:
+        i = id_to_i[fid]
+        print(f"    {fid}: hero_flag={buf[(HERO_FLAG_VA - IMG_BASE) + i]}")
 
     return code_changed, total_cells_changed
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser()
     ap.add_argument("--csv", required=True, help="Path to exported sql_iteminfo_full.csv")
     ap.add_argument("--verify-only", action="store_true", help="Only verify, do not write")

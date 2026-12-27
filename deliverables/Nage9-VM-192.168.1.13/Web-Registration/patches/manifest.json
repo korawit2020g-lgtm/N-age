@@ -1,128 +1,128 @@
 {
-    "version":  "2026.12.27.1459",
-    "generatedUtc":  "2026-12-27T07:59:57.8805632Z",
-    "fileCount":  20,
-    "totalBytes":  445969226,
-    "files":  [
-                  {
-                      "path":  "chatact.msg",
-                      "sha256":  "38a345dd5de846d03cf8eb956ea5b7bea02e73cf50b168b1aa477cb52da904f7",
-                      "size":  1734,
-                      "url":  "/patch/files/chatact.msg"
-                  },
-                  {
-                      "path":  "ijl11.dll",
-                      "sha256":  "e51d9ba8d6e9b8f228a91b7bcee5534775edfb36aa2093693269cb40f5850021",
-                      "size":  712192,
-                      "url":  "/patch/files/ijl11.dll"
-                  },
-                  {
-                      "path":  "ijl11_orig.dll",
-                      "sha256":  "5a0b1c4e5d91fd67a1ad23e5ce869899b79a7282cb6e5533dc5c074eb59306ec",
-                      "size":  180224,
-                      "url":  "/patch/files/ijl11_orig.dll"
-                  },
-                  {
-                      "path":  "interface/chat_main.ntt",
-                      "sha256":  "725ed87fb7838c1e8670ebf49e845b9b805396d7089ed6943abf8e06f53ab85a",
-                      "size":  131078,
-                      "url":  "/patch/files/interface/chat_main.ntt"
-                  },
-                  {
-                      "path":  "interface/chat_sub.ntt",
-                      "sha256":  "413ba5f0e6787b19d8dad850511c95c08cc3dbacf5c0fd6d3263bf0ca20a64da",
-                      "size":  32774,
-                      "url":  "/patch/files/interface/chat_sub.ntt"
-                  },
-                  {
-                      "path":  "interface/UI/Main/exp_gauge.ntt",
-                      "sha256":  "08b76a4c0c91853cad84c6ae2601189c3345e20a03ef1178cab1792a8c5f5e9e",
-                      "size":  2054,
-                      "url":  "/patch/files/interface/UI/Main/exp_gauge.ntt"
-                  },
-                  {
-                      "path":  "interface/UI/Main/hp_gauge.ntt",
-                      "sha256":  "c94c14b92ba5263436771dcc4c489928cc2d2fa19f76c41c242fe66c5551c0fe",
-                      "size":  16390,
-                      "url":  "/patch/files/interface/UI/Main/hp_gauge.ntt"
-                  },
-                  {
-                      "path":  "interface/UI/Main/sp_gauge.ntt",
-                      "sha256":  "709d10d78244ba0b34225edf52a008992c39959d7e315cafec4b95eed629f49e",
-                      "size":  16390,
-                      "url":  "/patch/files/interface/UI/Main/sp_gauge.ntt"
-                  },
-                  {
-                      "path":  "interface/UI/Main/st_gauge.ntt",
-                      "sha256":  "2f40df505fb9f0071414148ac37679455cf7ccdbd7bcc173d19fa41f5917d9fd",
-                      "size":  8198,
-                      "url":  "/patch/files/interface/UI/Main/st_gauge.ntt"
-                  },
-                  {
-                      "path":  "interface/UI/Main/ui_main_1.ntt",
-                      "sha256":  "3804ddc503f13dc3104da04abf5c128ae7dce605fe5cdf9174a7bfedf207b53d",
-                      "size":  262150,
-                      "url":  "/patch/files/interface/UI/Main/ui_main_1.ntt"
-                  },
-                  {
-                      "path":  "interface/UI/Main/ui_main_2.ntt",
-                      "sha256":  "b7293438ce81aa31c73be0a750493637c26eede645cb1acf546e9d732ff7d427",
-                      "size":  262150,
-                      "url":  "/patch/files/interface/UI/Main/ui_main_2.ntt"
-                  },
-                  {
-                      "path":  "interface/UI/Main/ui_main_3.ntt",
-                      "sha256":  "0f8215b95fc6e2316e5e14ca1c25901a635a44569b9bf71662dcf1ee3fef1552",
-                      "size":  262150,
-                      "url":  "/patch/files/interface/UI/Main/ui_main_3.ntt"
-                  },
-                  {
-                      "path":  "interface/UI/Main/ui_main_4.ntt",
-                      "sha256":  "d4cc73d8dbd89a8340cbc5f398855fcd6488fac2d8b28da0a8f83c67631a162e",
-                      "size":  262150,
-                      "url":  "/patch/files/interface/UI/Main/ui_main_4.ntt"
-                  },
-                  {
-                      "path":  "interface/UI/messagebox.ntt",
-                      "sha256":  "a30e793093ff4cb4bbf07f6e1306465699bc3b135a3bc27b34e4137d74d75fed",
-                      "size":  262150,
-                      "url":  "/patch/files/interface/UI/messagebox.ntt"
-                  },
-                  {
-                      "path":  "MSGFILE.msg",
-                      "sha256":  "716a5aa4b6b48664c650537a5ae3890d25ecb342c392ddc6b2531f517ad14e23",
-                      "size":  75814,
-                      "url":  "/patch/files/MSGFILE.msg"
-                  },
-                  {
-                      "path":  "Nage9-Launcher.exe",
-                      "sha256":  "0259d045958058cda75d4abbe8248d548de010ea7893f760abf6aab737efd46f",
-                      "size":  116902060,
-                      "url":  "/patch/files/Nage9-Launcher.exe"
-                  },
-                  {
-                      "path":  "Nage9-Offline-Shop.exe",
-                      "sha256":  "46e61bb00e4ad5b5b6f1f45dde6f113ab9ef59fd7a351137f895152656327699",
-                      "size":  116164804,
-                      "url":  "/patch/files/Nage9-Offline-Shop.exe"
-                  },
-                  {
-                      "path":  "Nage9-Register.exe",
-                      "sha256":  "d42ba42bc415154bb64e805a10af554b74d6775191c367e7f3fffd524ed28515",
-                      "size":  116099244,
-                      "url":  "/patch/files/Nage9-Register.exe"
-                  },
-                  {
-                      "path":  "N-Age-Play.exe",
-                      "sha256":  "3d401edb22e41ce7d986e17ac1a1ed3a523bb6d3180c87f484ad805674243e25",
-                      "size":  47157760,
-                      "url":  "/patch/files/N-Age-Play.exe"
-                  },
-                  {
-                      "path":  "N-Age-Play.normal-192.exe",
-                      "sha256":  "a7d91eb0765b5b5d8932b6c8589257e11ef297f904d80e873b5424c74007e05c",
-                      "size":  47157760,
-                      "url":  "/patch/files/N-Age-Play.normal-192.exe"
-                  }
-              ]
+    "version": "2026.12.27.1617",
+    "generatedUtc": "2026-12-27T09:17:42.3441540Z",
+    "fileCount": 20,
+    "totalBytes": 445969226,
+    "files": [
+        {
+            "path": "chatact.msg",
+            "sha256": "38a345dd5de846d03cf8eb956ea5b7bea02e73cf50b168b1aa477cb52da904f7",
+            "size": 1734,
+            "url": "/patch/files/chatact.msg"
+        },
+        {
+            "path": "ijl11.dll",
+            "sha256": "e51d9ba8d6e9b8f228a91b7bcee5534775edfb36aa2093693269cb40f5850021",
+            "size": 712192,
+            "url": "/patch/files/ijl11.dll"
+        },
+        {
+            "path": "ijl11_orig.dll",
+            "sha256": "5a0b1c4e5d91fd67a1ad23e5ce869899b79a7282cb6e5533dc5c074eb59306ec",
+            "size": 180224,
+            "url": "/patch/files/ijl11_orig.dll"
+        },
+        {
+            "path": "interface/chat_main.ntt",
+            "sha256": "725ed87fb7838c1e8670ebf49e845b9b805396d7089ed6943abf8e06f53ab85a",
+            "size": 131078,
+            "url": "/patch/files/interface/chat_main.ntt"
+        },
+        {
+            "path": "interface/chat_sub.ntt",
+            "sha256": "413ba5f0e6787b19d8dad850511c95c08cc3dbacf5c0fd6d3263bf0ca20a64da",
+            "size": 32774,
+            "url": "/patch/files/interface/chat_sub.ntt"
+        },
+        {
+            "path": "interface/UI/Main/exp_gauge.ntt",
+            "sha256": "08b76a4c0c91853cad84c6ae2601189c3345e20a03ef1178cab1792a8c5f5e9e",
+            "size": 2054,
+            "url": "/patch/files/interface/UI/Main/exp_gauge.ntt"
+        },
+        {
+            "path": "interface/UI/Main/hp_gauge.ntt",
+            "sha256": "c94c14b92ba5263436771dcc4c489928cc2d2fa19f76c41c242fe66c5551c0fe",
+            "size": 16390,
+            "url": "/patch/files/interface/UI/Main/hp_gauge.ntt"
+        },
+        {
+            "path": "interface/UI/Main/sp_gauge.ntt",
+            "sha256": "709d10d78244ba0b34225edf52a008992c39959d7e315cafec4b95eed629f49e",
+            "size": 16390,
+            "url": "/patch/files/interface/UI/Main/sp_gauge.ntt"
+        },
+        {
+            "path": "interface/UI/Main/st_gauge.ntt",
+            "sha256": "2f40df505fb9f0071414148ac37679455cf7ccdbd7bcc173d19fa41f5917d9fd",
+            "size": 8198,
+            "url": "/patch/files/interface/UI/Main/st_gauge.ntt"
+        },
+        {
+            "path": "interface/UI/Main/ui_main_1.ntt",
+            "sha256": "3804ddc503f13dc3104da04abf5c128ae7dce605fe5cdf9174a7bfedf207b53d",
+            "size": 262150,
+            "url": "/patch/files/interface/UI/Main/ui_main_1.ntt"
+        },
+        {
+            "path": "interface/UI/Main/ui_main_2.ntt",
+            "sha256": "b7293438ce81aa31c73be0a750493637c26eede645cb1acf546e9d732ff7d427",
+            "size": 262150,
+            "url": "/patch/files/interface/UI/Main/ui_main_2.ntt"
+        },
+        {
+            "path": "interface/UI/Main/ui_main_3.ntt",
+            "sha256": "0f8215b95fc6e2316e5e14ca1c25901a635a44569b9bf71662dcf1ee3fef1552",
+            "size": 262150,
+            "url": "/patch/files/interface/UI/Main/ui_main_3.ntt"
+        },
+        {
+            "path": "interface/UI/Main/ui_main_4.ntt",
+            "sha256": "d4cc73d8dbd89a8340cbc5f398855fcd6488fac2d8b28da0a8f83c67631a162e",
+            "size": 262150,
+            "url": "/patch/files/interface/UI/Main/ui_main_4.ntt"
+        },
+        {
+            "path": "interface/UI/messagebox.ntt",
+            "sha256": "a30e793093ff4cb4bbf07f6e1306465699bc3b135a3bc27b34e4137d74d75fed",
+            "size": 262150,
+            "url": "/patch/files/interface/UI/messagebox.ntt"
+        },
+        {
+            "path": "MSGFILE.msg",
+            "sha256": "716a5aa4b6b48664c650537a5ae3890d25ecb342c392ddc6b2531f517ad14e23",
+            "size": 75814,
+            "url": "/patch/files/MSGFILE.msg"
+        },
+        {
+            "path": "N-Age-Play.exe",
+            "sha256": "f5dfdad2e171d0893d96815688b2c548097c75919c2906a03f34b3325e454d2e",
+            "size": 47157760,
+            "url": "/patch/files/N-Age-Play.exe"
+        },
+        {
+            "path": "N-Age-Play.normal-192.exe",
+            "sha256": "1f0752bed4226675f71cb72d12c5fa3ebaf7de7f5f6ea0dd3063a55ba0fb2f27",
+            "size": 47157760,
+            "url": "/patch/files/N-Age-Play.normal-192.exe"
+        },
+        {
+            "path": "Nage9-Launcher.exe",
+            "sha256": "0259d045958058cda75d4abbe8248d548de010ea7893f760abf6aab737efd46f",
+            "size": 116902060,
+            "url": "/patch/files/Nage9-Launcher.exe"
+        },
+        {
+            "path": "Nage9-Offline-Shop.exe",
+            "sha256": "46e61bb00e4ad5b5b6f1f45dde6f113ab9ef59fd7a351137f895152656327699",
+            "size": 116164804,
+            "url": "/patch/files/Nage9-Offline-Shop.exe"
+        },
+        {
+            "path": "Nage9-Register.exe",
+            "sha256": "d42ba42bc415154bb64e805a10af554b74d6775191c367e7f3fffd524ed28515",
+            "size": 116099244,
+            "url": "/patch/files/Nage9-Register.exe"
+        }
+    ]
 }
