@@ -418,6 +418,71 @@ int GetCurrentSkillPage() {
     return 0;
 }
 
+int GetWeaponType() {
+    int w = 0;
+    if (!SafeRead<int>(addr::LP_WEAPON_TYPE, w)) return 0;
+    return w;
+}
+
+bool IsLocalPlayerSkillAnimBusy() {
+    uintptr_t animPtr = 0;
+    if (!SafeRead<uintptr_t>(addr::LP_ANIM_PTR, animPtr) || animPtr < 0x10000) return false;
+    int anim = 0;
+    if (!SafeRead<int>(animPtr, anim)) return false;
+    if (anim >= 0x0F && anim <= 0x16) return true;
+    if (anim == 0x1F) return true;
+    if (anim >= 0x24 && anim <= 0x59) return true;
+    if (anim >= 0x10E && anim <= 0x1A7) return true;
+    if (anim >= 0x1C1 && anim <= 0x2F5) return true;
+    return false;
+}
+
+static int GetRangeSkillSlotIndex(int skillId) {
+    if (skillId <= 0) return -1;
+    __try {
+        using FnRangeIdx = int(__thiscall*)(void*, int);
+        int ret = reinterpret_cast<FnRangeIdx>(addr::FN_RANGE_SKILL_IDX)(
+            reinterpret_cast<void*>(addr::LOCAL_PLAYER), skillId);
+        int idx = ret - 1;
+        if (idx < 0 || idx >= 30) return -1;
+        return idx;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return -1;
+    }
+}
+
+bool IsRangeSkillOnCooldown(int skillId) {
+    if (skillId <= 0) return false;
+    int classId = 0;
+    if (!SafeRead<int>(addr::CLASS_ID, classId)) return false;
+    if (classId != 6 && classId != 7) return false;
+
+    int idx = GetRangeSkillSlotIndex(skillId);
+    if (idx < 0) return false;
+
+    uintptr_t base = (classId == 6) ? addr::LP_COOLDOWN_ESP : addr::LP_COOLDOWN_GUN;
+    int val = 0;
+    return SafeRead<int>(base + static_cast<uintptr_t>(idx) * 4, val) && val != 0;
+}
+
+bool IsGunnerBuffActive(int skillId) {
+    if (skillId <= 0) return false;
+    int classId = 0;
+    if (!SafeRead<int>(addr::CLASS_ID, classId) || classId != 7) return false;
+
+    int idx = GetRangeSkillSlotIndex(skillId);
+    if (idx < 0) return false;
+
+    int val = 0;
+    return SafeRead<int>(addr::LP_ACTIVE_GUN_BUFFS + static_cast<uintptr_t>(idx) * 4, val) && val != 0;
+}
+
+void SetSkillPage(int page0or1) {
+    int page = (page0or1 == 1) ? 1 : 0;
+    SafeWrite<int>(addr::SKILL_MGR + 0x78, page + 1);
+    SafeWrite<int>(addr::SKILL_CUR_PAGE, page);
+}
+
 int ClassifySkill(int skillId) {
     if (skillId <= 0) return -1;
     __try {
@@ -448,9 +513,15 @@ bool TriggerSkillSlot(int slot0to9) {
     SafeWrite<int>(addr::SKILL_CUR_HOTBAR, hotbarIdx);
 
     int page = (slot0to9 >= 5) ? 1 : 0;
-    SafeWrite<int>(addr::SKILL_MGR + 0x78, page + 1);
-    SafeWrite<int>(addr::SKILL_CUR_PAGE, page);
+    SetSkillPage(page);
     SafeWrite<int>(addr::SKILL_PAGE_SEL + static_cast<uintptr_t>(page) * 4, slot0to9 % 5);
+
+    if (classId == 6 || classId == 7) {
+        // Clear stale skill lock (+0x779C) so 0x00520745 / 0x0052084A / 0x0051E408
+        // loads the newly selected LP_SKILL_GUN / LP_SKILL_ESP into +0x76F8.
+        SafeWrite<int>(addr::LP_SKILL_LOCK, 0);
+    }
+    SafeWrite<int>(addr::LP_SKILL_CAST, 0);
 
     if (classId == 6) {
         SafeWrite<int>(addr::LP_SKILL_ESP, skillId);

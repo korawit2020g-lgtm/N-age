@@ -39,6 +39,7 @@ namespace addr {
     constexpr uintptr_t LP_POS_Z          = 0x027A3B04; // +0x334 (float)
     constexpr uintptr_t LP_ANIM_PTR       = 0x027A3B40; // +0x370 (int*)
     constexpr uintptr_t LP_NAME           = 0x027A5DF0; // +0x2620 (char[32])
+    constexpr uintptr_t LP_WEAPON_TYPE    = 0x027A5E30; // +0x2660 (int): 0x19=1H Gun, 0x1A=2H Gun
     constexpr uintptr_t LP_SITTING        = 0x027A6924; // +0x3154 (int)
     constexpr uintptr_t LP_DEAD           = 0x027A6928; // +0x3158 (int)
     constexpr uintptr_t LP_MONEY          = 0x027AA8B0; // uint32_t
@@ -61,6 +62,10 @@ namespace addr {
     constexpr uintptr_t LP_CHASE_FLAGS2   = 0x027AAF5C; // +0x778C (int)
     constexpr uintptr_t LP_SHIFT_CAST     = 0x027AAF60; // +0x7790 (int)
     constexpr uintptr_t LP_LOCKED_TARGET  = 0x027AAF64; // +0x7794 (int)
+    constexpr uintptr_t LP_SKILL_LOCK     = 0x027AAF6C; // +0x779C (int): blocks copying LP_SKILL_GUN -> +0x76F8 when non-zero
+    constexpr uintptr_t LP_COOLDOWN_ESP   = 0x027AAF8C; // +0x77BC (int[30])
+    constexpr uintptr_t LP_COOLDOWN_GUN   = 0x027AB07C; // +0x78AC (int[30])
+    constexpr uintptr_t LP_ACTIVE_GUN_BUFFS = 0x027AB0F4; // +0x7924 (int[30])
 
     // Managers & Frame Clock
     constexpr uintptr_t SCREEN_WIDTH          = 0x006EE95C; // int
@@ -115,6 +120,7 @@ namespace addr {
     constexpr uintptr_t FN_INV_FIND_ITEM      = 0x004C2A20; // int __thiscall (void* invMgr, int itemTblIdx)
     constexpr uintptr_t FN_INV_FIND_FREE      = 0x004C4AC0; // int __thiscall (void* invMgr, int itemTblIdx, int count)
     constexpr uintptr_t FN_CLASSIFY_SKILL     = 0x00522A30; // int __thiscall (void* localPlayer, int skillId)
+    constexpr uintptr_t FN_RANGE_SKILL_IDX    = 0x00532820; // int __thiscall (void* localPlayer, int skillId) -> 1..30 (idx = ret-1)
     constexpr uintptr_t FN_SET_MOVE_STATE     = 0x005340A0; // void __thiscall (void* player, int mode, int dirSign, uint32_t speedBits, uint32_t tLo, uint32_t tHi)
     constexpr uintptr_t FN_UPDATE_HEADING     = 0x00535AA0; // void __fastcall (void* player) -> recomputes +0x2D8 matrix & +0x318/+0x320 forward vec
     constexpr uintptr_t FN_PATH_NEXT          = 0x00540A50; // void* __fastcall (void* pathMgr)
@@ -236,6 +242,11 @@ std::string GetQuickSlotItemName(int slot0to3);
 bool UseQuickSlot(int slot0to3);
 int GetHotbarSkillId(int slot0to9);
 int GetCurrentSkillPage();
+int GetWeaponType();
+bool IsLocalPlayerSkillAnimBusy();
+bool IsRangeSkillOnCooldown(int skillId);
+bool IsGunnerBuffActive(int skillId);
+void SetSkillPage(int page0or1);
 int ClassifySkill(int skillId);
 bool TriggerSkillSlot(int slot0to9);
 std::vector<MonsterInfo> ScanMonsters(float playerX, float playerZ, float anchorX, float anchorZ, float maxAnchorRadius);

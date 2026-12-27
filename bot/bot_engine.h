@@ -90,6 +90,9 @@ private:
     DWORD bagFullUntilTick_ = 0;
     DWORD lastPvpAlertTick_ = 0;
     DWORD lastBuffTick_[3] = { 0, 0, 0 };
+    DWORD buffWaitStartTick_ = 0;
+    DWORD buffCastHoldUntil_ = 0;
+    int savedSkillPageAfterBuff_ = -1;
     int nextSkillCursor_ = 0;
 
     // Session tracker baselines

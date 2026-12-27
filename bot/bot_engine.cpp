@@ -190,6 +190,9 @@ void BotEngine::Start() {
     dropBlacklist_.clear();
     dropAttempts_.clear();
     for (int i = 0; i < 3; ++i) lastBuffTick_[i] = 0;
+    buffWaitStartTick_ = 0;
+    buffCastHoldUntil_ = 0;
+    savedSkillPageAfterBuff_ = -1;
 
     if (!trackerInit_) {
         trackerInit_ = true;
@@ -212,6 +215,9 @@ void BotEngine::Stop(const std::wstring& reason) {
     stats.statusText = reason;
     stats.targetText = L"-";
     currentTargetId_ = 0;
+    buffWaitStartTick_ = 0;
+    buffCastHoldUntil_ = 0;
+    savedSkillPageAfterBuff_ = -1;
     if (wasRunning && IsInWorld()) {
         ClearAttackLock();
         StopMoving();
@@ -241,6 +247,9 @@ void BotEngine::SetAnchorHere() {
 
 void BotEngine::ForceCastBuffsNow() {
     for (int i = 0; i < 3; ++i) lastBuffTick_[i] = 0;
+    buffWaitStartTick_ = 0;
+    buffCastHoldUntil_ = 0;
+    savedSkillPageAfterBuff_ = -1;
     PlayerState ps = ReadPlayerState();
     if (ps.inWorld && !ps.dead) {
         TryAutoBuff(ps, GetTickCount());
@@ -384,7 +393,23 @@ bool BotEngine::TryAutoPotion(const PlayerState& ps, DWORD now) {
 
 bool BotEngine::TryAutoBuff(const PlayerState& ps, DWORD now) {
     if (ps.dead || ps.modalOpen || ps.chatInputActive) return false;
+
+    // Hold briefly after triggering a buff so TickAutoHunt does not overwrite LP_SKILL_GUN/CUR
+    // before the game loop executes the pending LP_SHIFT_CAST.
+    if (buffCastHoldUntil_ != 0 && static_cast<int>(buffCastHoldUntil_ - now) > 0) {
+        return true;
+    }
+    buffCastHoldUntil_ = 0;
+
+    if (savedSkillPageAfterBuff_ >= 0) {
+        SetSkillPage(savedSkillPageAfterBuff_);
+        savedSkillPageAfterBuff_ = -1;
+    }
+
     if (now - lastSkillTick_ < 1100) return false;
+
+    const bool isRanged = (ps.classId == 6 || ps.classId == 7);
+    static DWORD lastEmptyBuffLogTick[3] = { 0, 0, 0 };
 
     for (int i = 0; i < 3; ++i) {
         const auto& b = config.buffs[i];
@@ -393,14 +418,58 @@ bool BotEngine::TryAutoBuff(const PlayerState& ps, DWORD now) {
         if (lastBuffTick_[i] != 0 && static_cast<uint64_t>(now - lastBuffTick_[i]) < intervalMs) continue;
 
         int skillId = GetHotbarSkillId(b.slot);
-        if (skillId <= 0) continue;
+        if (skillId <= 0) {
+            if (isRanged && (now - lastEmptyBuffLogTick[i] >= 15000)) {
+                lastEmptyBuffLogTick[i] = now;
+                BotLog("AUTO-BUFF SKIP idx=%d slot=%d class=%d wpn=%d reason=empty_or_invalid_weapon",
+                    i + 1, b.slot, ps.classId, GetWeaponType());
+            }
+            continue;
+        }
 
+        if (ps.classId == 7 && IsGunnerBuffActive(skillId)) {
+            lastBuffTick_[i] = (intervalMs > 5000ULL)
+                ? static_cast<DWORD>(now - static_cast<DWORD>(intervalMs) + 5000)
+                : now;
+            continue;
+        }
+
+        if (isRanged && IsRangeSkillOnCooldown(skillId)) {
+            continue;
+        }
+
+        int cls = ClassifySkill(skillId);
+
+        // Gunner Group 2 skills (0x1DF..0x1ED, cls==1) require a target in client 0x005156CE;
+        // defer without advancing lastBuffTick_ until a target is locked.
+        if (cls == 1 && ps.classId == 7 && currentTargetId_ == 0 && ps.lockedTargetId == 0) {
+            continue;
+        }
+
+        // Wait briefly for current shooting/casting animation to finish so 0x0051EEF0 accepts the buff.
+        if (isRanged && IsLocalPlayerSkillAnimBusy()) {
+            if (buffWaitStartTick_ == 0) buffWaitStartTick_ = now;
+            if (now - buffWaitStartTick_ < 1600) {
+                return true;
+            }
+            buffWaitStartTick_ = 0;
+        } else {
+            buffWaitStartTick_ = 0;
+        }
+
+        int prevPage = GetCurrentSkillPage();
         if (TriggerSkillSlot(b.slot)) {
+            buffWaitStartTick_ = 0;
+            buffCastHoldUntil_ = now + 700;
+            if ((b.slot / 5) != prevPage) {
+                savedSkillPageAfterBuff_ = prevPage;
+            }
             lastBuffTick_[i] = now;
             lastSkillTick_ = now;
             stats.buffCount++;
             stats.statusText = L"กำลังบัพ (ช่อง F" + std::to_wstring((b.slot % 5) + 1) + L")";
-            BotLog("AUTO-BUFF idx=%d slot=%d skillId=%d", i + 1, b.slot, skillId);
+            BotLog("AUTO-BUFF idx=%d slot=%d class=%d wpn=%d skillId=%d cls=%d anim=%d",
+                i + 1, b.slot, ps.classId, GetWeaponType(), skillId, cls, ps.animState);
             return true;
         }
     }
@@ -576,12 +645,18 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
         return;
     }
 
+    const bool isRanged = (ps.classId == 6 || ps.classId == 7);
+    const float engageRange = isRanged ? 26.0f : 16.0f;
+    const float stuckDist = isRanged ? 26.0f : 14.0f;
+    const float walkNudgeDist = isRanged ? 30.0f : 24.0f;
+    const float skillRange = isRanged ? 26.0f : 14.0f;
+
     if (curAlive) {
-        if (curTarget.distFromPlayer <= 16.0f) {
+        if (curTarget.distFromPlayer <= engageRange) {
             targetEngaged_ = true;
         }
         DWORD elapsed = now - targetAcquiredTick_;
-        if (elapsed > 14000 && curTarget.distFromPlayer > 14.0f) {
+        if (elapsed > 14000 && curTarget.distFromPlayer > stuckDist) {
             float moved = Dist2D(ps.x, ps.z, targetAcquirePlayerX_, targetAcquirePlayerZ_);
             if (moved < 2.0f) {
                 BotLog("STUCK ON TARGET id=%d dist=%.1f -> blacklist 15s", currentTargetId_, curTarget.distFromPlayer);
@@ -616,7 +691,7 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
             if (isContestedByOtherPlayer(m)) continue;
 
             currentTargetId_ = m.entityId;
-            targetEngaged_ = (m.distFromPlayer <= 16.0f);
+            targetEngaged_ = (m.distFromPlayer <= engageRange);
             curTarget = m;
             curAlive = true;
             targetAcquiredTick_ = now;
@@ -653,9 +728,9 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
         LockAndAttackMonster(currentTargetId_);
     }
 
-    // Let N-Age's native auto-chase walk to monsters within 24m smoothly; only nudge with WalkStepToward
-    // if genuinely far away (> 24m) so we never interfere with native pathing/chase!
-    if (curTarget.distFromPlayer > 24.0f) {
+    // Let N-Age's native auto-chase walk to monsters within walkNudgeDist smoothly; only nudge with WalkStepToward
+    // if genuinely far away so we never interfere with native pathing/chase!
+    if (curTarget.distFromPlayer > walkNudgeDist) {
         stats.statusText = L"กำลังวิ่งเข้าหามอนสเตอร์";
         if (now - lastWalkTick_ >= 900) {
             WalkStepToward(ps.x, ps.z, curTarget.x, curTarget.z, true);
@@ -663,26 +738,49 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
         }
         return;
     }
-    if (curTarget.distFromPlayer > 14.0f) {
+    if (curTarget.distFromPlayer > skillRange) {
         stats.statusText = L"กำลังวิ่งเข้าหามอนสเตอร์";
         return;
     }
 
     stats.statusText = stats.bagFull ? L"โจมตีมอน (กระเป๋าเต็ม)" : L"กำลังโจมตีมอนสเตอร์";
     if (!ps.chatInputActive && (now - lastSkillTick_ >= static_cast<DWORD>(config.attackSkillIntervalMs))) {
+        if (savedSkillPageAfterBuff_ >= 0 &&
+            (buffCastHoldUntil_ == 0 || static_cast<int>(buffCastHoldUntil_ - now) <= 0)) {
+            SetSkillPage(savedSkillPageAfterBuff_);
+            savedSkillPageAfterBuff_ = -1;
+            buffCastHoldUntil_ = 0;
+        }
+
         int curPage = GetCurrentSkillPage();
 
         for (int tries = 0; tries < 5; ++tries) {
             int s = (nextSkillCursor_ + tries) % 5;
             if (!config.attackSkillEnabled[s]) continue;
             int absSlot = curPage * 5 + s;
+
+            // Avoid double-firing a slot that is already configured as an enabled buff
+            bool isBuffSlot = false;
+            for (int bi = 0; bi < 3; ++bi) {
+                if (config.buffs[bi].enabled && config.buffs[bi].slot == absSlot) {
+                    isBuffSlot = true;
+                    break;
+                }
+            }
+            if (isBuffSlot) continue;
+
             int skillId = GetHotbarSkillId(absSlot);
             if (skillId <= 0) continue;
+            if (isRanged && IsRangeSkillOnCooldown(skillId)) continue;
+            if (ps.classId == 7 && IsGunnerBuffActive(skillId)) continue;
+
             if (TriggerSkillSlot(absSlot)) {
                 lastSkillTick_ = now;
                 nextSkillCursor_ = (s + 1) % 5;
                 stats.statusText = L"ใช้สกิลโจมตี (F" + std::to_wstring(s + 1) + L")";
-                BotLog("AUTO-SKILL F%d skillId=%d target=%d", s + 1, skillId, currentTargetId_);
+                BotLog("AUTO-SKILL F%d page=%d class=%d wpn=%d skillId=%d cls=%d dist=%.1f target=%d",
+                    s + 1, curPage + 1, ps.classId, GetWeaponType(), skillId,
+                    ClassifySkill(skillId), curTarget.distFromPlayer, currentTargetId_);
                 break;
             }
         }
