@@ -47,6 +47,10 @@ private:
     void PaintInfoHud(HDC hdc, const RECT& rc);
     void PaintPanel(HDC hdc, const RECT& rc);
     void DrawBevelButton(HDC hdc, const RECT& rc, const wchar_t* text, COLORREF topCol, COLORREF botCol, COLORREF borderCol, COLORREF textCol, bool pressed);
+    void DrawTogglePill(HDC hdc, const RECT& rc, const wchar_t* text, bool active, bool pressed, bool locked = false, bool centerOnly = false);
+    bool IsToggleActive(int ctrlId) const;
+    void HandleToggleClick(int ctrlId);
+    void InvalidateToggleButtons();
 
     HWND gameHwnd_ = nullptr;
     HWND hudHwnd_ = nullptr;
@@ -84,18 +88,17 @@ private:
     HWND btnStartStop_ = nullptr;
     HWND btnSave_ = nullptr;
 
-    // Tab 0: Hunt + Monster Filter + Presets
+    // Tab 0: Main quick toggles, anchor, attack skills, display
     HWND btnPresetFull_ = nullptr;
     HWND btnPresetAssist_ = nullptr;
     HWND chkHuntEnable_ = nullptr;
+    HWND btnQuickPot_ = nullptr;
+    HWND btnQuickBuff_ = nullptr;
     HWND chkUseAnchor_ = nullptr;
     HWND chkReturnAnchor_ = nullptr;
     HWND edtAnchorRadius_ = nullptr;
     HWND btnSetAnchor_ = nullptr;
     HWND lblAnchorCoord_ = nullptr;
-    HWND cmbMonFilterMode_ = nullptr;
-    HWND edtMonFilterList_ = nullptr;
-    HWND btnScanMonNames_ = nullptr;
     HWND chkSkillF_[5] = {};
     HWND edtSkillInterval_ = nullptr;
     HWND lblHuntSummary_ = nullptr;
@@ -103,7 +106,7 @@ private:
     HWND chkLockCamera_ = nullptr;
     HWND chkShowInfoHud_ = nullptr;
 
-    // Tab 1: Potion + Auto-Rest
+    // Tab 1: Potion + Auto-Rest + Buff + Party Assist
     HWND chkHpPot_ = nullptr;
     HWND edtHpPct_ = nullptr;
     HWND cmbHpSlot_ = nullptr;
@@ -117,11 +120,10 @@ private:
     HWND chkSafeStop_ = nullptr;
     HWND edtSafeStopPct_ = nullptr;
     HWND chkAutoRest_ = nullptr;
+    HWND chkAutoRest2_ = nullptr;
     HWND edtRestHp_ = nullptr;
     HWND edtRestSp_ = nullptr;
     HWND edtRestResume_ = nullptr;
-
-    // Tab 2: Buff + Party Assist
     HWND chkBuff_[3] = {};
     HWND cmbBuffSlot_[3] = {};
     HWND edtBuffSec_[3] = {};
@@ -131,8 +133,12 @@ private:
     HWND edtPartySec_ = nullptr;
     HWND lblPartyStatus_ = nullptr;
 
-    // Tab 3: Loot + Filter + Bag-Full
+    // Tab 2: Monster Filter + Loot Filter + Drops
+    HWND cmbMonFilterMode_ = nullptr;
+    HWND edtMonFilterList_ = nullptr;
+    HWND btnScanMonNames_ = nullptr;
     HWND chkLootEnable_ = nullptr;
+    HWND chkLootEnable2_ = nullptr;
     HWND chkLootMoney_ = nullptr;
     HWND chkLootItems_ = nullptr;
     HWND chkWalkToLoot_ = nullptr;
@@ -142,7 +148,7 @@ private:
     HWND lblBagStatus_ = nullptr;
     HWND lstDrops_ = nullptr;
 
-    // Tab 4: Safety Guards + Farm Stats
+    // Tab 3: Safety Guards + Farm Stats
     HWND chkDurGuard_ = nullptr;
     HWND edtDurMin_ = nullptr;
     HWND lblDurDetail_ = nullptr;
