@@ -3,6 +3,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <string>
+#include "game_api.h"
 
 namespace nage {
 
@@ -25,25 +26,33 @@ private:
     enum class State {
         Idle = 0,
         Armed,
+        DropConfirm,
         SendingDetach,
         WaitDetachAck,
         SendingAttach,
-        WaitAttachAck
+        WaitAttachAck,
+        SendingDrop,
+        WaitDropAck
     };
 
     bool IsTransferring() const;
     void ResetToIdle(HWND hwnd);
     void FinishTransfer(HWND hwnd, const std::wstring& msg, int colorType = 1);
-    void ArmSource(const struct InvSlotInfo& slot);
-    void HandleIdleClick(const struct InvSlotInfo& clicked);
-    bool StartTransfer(HWND hwnd, const struct InvSlotInfo& src, const struct InvSlotInfo& dst);
+    void ArmSource(const InvSlotInfo& slot);
+    void HandleIdleClick(const InvSlotInfo& clicked);
+    bool StartTransfer(HWND hwnd, const InvSlotInfo& src, const InvSlotInfo& dst);
+    bool StartGroundDrop(HWND hwnd, const InvSlotInfo& src);
     bool ClientToGameCoords(HWND hwnd, int mx, int my, int& outGx, int& outGy) const;
 
     State state_ = State::Idle;
+    bool dropMode_ = false;
+    SlotContainer srcContainer_ = SlotContainer::Inventory;
+    SlotContainer dstContainer_ = SlotContainer::Inventory;
     int srcGrid_ = -1;
     int srcServerSlot_ = -1;
     int dstGrid_ = -1;
     int dstServerSlot_ = -1;
+    SlotContainer lastAttachContainer_ = SlotContainer::Inventory;
     int lastAttachGrid_ = -1;
     int srcTblIdx_ = -999;
     int plannedCount_ = 0;

@@ -151,8 +151,21 @@ namespace addr {
     constexpr uintptr_t INV_GLOBAL_LOCK       = 0x00A77400; // uint8_t global UI/packet lock
     constexpr uintptr_t INV_ATTACH_ACK_FLAG   = 0x006EEB90; // int32_t: 0 while 0x2726 (putdown) in-flight, -1 when ACKed
     constexpr uintptr_t INV_DETACH_ACK_FLAG   = 0x006EEB94; // int32_t: 0 while 0x2727 (pickup) in-flight, -1 when ACKed
+    constexpr uintptr_t DROP_ACK_FLAG         = 0x006EEB9C; // int32_t: 0 while 0x2725 (ground drop) in-flight, -1 when ACKed
+    constexpr uintptr_t QSLOT_ATTACH_ACK_FLAG = 0x006EEBA8; // int32_t: 0 while qslot attach in-flight, -1 when ACKed
+    constexpr uintptr_t QSLOT_DETACH_ACK_FLAG = 0x006EEBAC; // int32_t: 0 while qslot detach in-flight, -1 when ACKed
+    constexpr uintptr_t OFFICETEL_ACK_FLAG    = 0x006EEC18; // int32_t: 0 while officetel attach/detach in-flight, -1 when ACKed
+    constexpr uintptr_t DROP_PENDING_UI_FLAG  = 0x024679F9; // uint8_t: set to 1 before sending 0x2725
+    constexpr uintptr_t OFFICETEL_MGR         = 0x024188B8; // +0xEEC pendingSlot, +0xEF4 pages, +0xF28 rects(0x14), +0x18A0 gridBase
+    constexpr uintptr_t OFFICETEL_OPEN_FLAG   = 0x024188BC; // uint8_t: != 0 when Officetel storage window is open
+    constexpr uintptr_t FN_QSLOT_CAN_ATTACH   = 0x0045B1C0; // uint8_t __thiscall (void* qslotMgr, int tblIdx)
+    constexpr uintptr_t FN_SEND_GROUND_DROP   = 0x00603380; // void __cdecl (float dropX, float dropZ) -> 0x2725
     constexpr uintptr_t FN_SEND_INV_ATTACH    = 0x00603450; // void __cdecl (uint8_t serverSlot0to17) -> 0x2726 (cursor -> slot)
     constexpr uintptr_t FN_SEND_INV_DETACH    = 0x006034B0; // void __cdecl (uint8_t serverSlot0to17) -> 0x2727 (slot -> cursor)
+    constexpr uintptr_t FN_SEND_QSLOT_ATTACH  = 0x006035E0; // void __cdecl (uint8_t slot0to3)
+    constexpr uintptr_t FN_SEND_QSLOT_DETACH  = 0x00603640; // void __cdecl (uint8_t slot0to3)
+    constexpr uintptr_t FN_SEND_OFFI_ATTACH   = 0x006074D0; // void __cdecl (uint8_t slotIdx)
+    constexpr uintptr_t FN_SEND_OFFI_DETACH   = 0x00607530; // void __cdecl (uint8_t slotIdx)
     constexpr uintptr_t CHAT_BOX_MGR          = 0x00CE8854; // CChatBox*
     constexpr uintptr_t FN_ADD_CHAT_MSG       = 0x00420950; // void __thiscall (void* thisPtr, const char* cp874Msg, int colorType, int extra)
 }
@@ -296,8 +309,15 @@ void QueueOpenNativeMileageBox();
 bool ProcessPendingMileageBoxOpen();
 void RequestNativeMileageList();
 
-// Inventory stack-transfer & native chat helpers (ALT+Click stack mover)
+// Container stack-transfer, ground drop & native chat helpers (SHIFT/ALT+Click stack mover)
+enum class SlotContainer {
+    Inventory = 0,
+    QuickSlot = 1,
+    Officetel = 2
+};
+
 struct InvSlotInfo {
+    SlotContainer container = SlotContainer::Inventory;
     int gridIdx = -1;
     int serverSlot = -1;
     int tblIdx = -999;
@@ -308,14 +328,22 @@ struct InvSlotInfo {
 };
 
 bool IsInventoryOpen();
-bool IsInventoryTransferSafe(bool requireInvOpen = true);
+bool IsOfficetelOpen();
+bool IsInventoryTransferSafe(bool requireInvOpen = true, std::string* outReason = nullptr);
 bool IsCursorHoldingItem(int* outHeldTblIdx = nullptr);
 bool IsInvPacketPending();
+bool CanDropItemTableIdx(int tblIdx, std::string* outReason = nullptr);
+bool CanAttachToQuickSlot(int tblIdx);
 int GridIdxToInvServerSlot(int gridIdx);
 bool ReadInventorySlot(int gridIdx, InvSlotInfo& outInfo);
 bool HitTestInventorySlot(int gameX, int gameY, InvSlotInfo& outInfo);
+bool ReadContainerSlot(SlotContainer container, int slotIndex, InvSlotInfo& outInfo);
+bool HitTestAnyStackSlot(int gameX, int gameY, InvSlotInfo& outInfo);
 bool SendInventoryDetach(int gridIdx);
 bool SendInventoryAttach(int gridIdx, bool requireInvOpen = true);
+bool SendContainerDetach(SlotContainer container, int slotIndex);
+bool SendContainerAttach(SlotContainer container, int slotIndex, bool requireOpen = true);
+bool SendGroundDropAtPlayer();
 void PushClientChatMessage(const std::wstring& wideMsg, int colorType = 1);
 
 // Native Game HUD direct repositioning (HP/SP + 1-4 + STM & F1-F5 skill hotbar)

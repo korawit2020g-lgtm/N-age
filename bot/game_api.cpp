@@ -2430,12 +2430,113 @@ constexpr int kValidInvGridIndices[18] = {
     25, 26, 27, 28, 29, 30
 };
 
+constexpr int kValidQSlotGridIndices[4] = { 7, 8, 9, 10 };
+
+bool CallQSlotCanAttachRaw(int tblIdx) {
+    using FnCanAttach = uint8_t(__thiscall*)(void*, int);
+    auto fn = reinterpret_cast<FnCanAttach>(addr::FN_QSLOT_CAN_ATTACH);
+    __try {
+        return fn(reinterpret_cast<void*>(addr::QUICKSLOT_MGR), tblIdx) != 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+bool CallSendQSlotAttachRaw(uint8_t slot0to3) {
+    using FnSend = void(__cdecl*)(uint8_t);
+    auto fn = reinterpret_cast<FnSend>(addr::FN_SEND_QSLOT_ATTACH);
+    __try {
+        fn(slot0to3);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+bool CallSendQSlotDetachRaw(uint8_t slot0to3) {
+    using FnSend = void(__cdecl*)(uint8_t);
+    auto fn = reinterpret_cast<FnSend>(addr::FN_SEND_QSLOT_DETACH);
+    __try {
+        fn(slot0to3);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+bool CallSendOffiAttachRaw(uint8_t slotIdx) {
+    using FnSend = void(__cdecl*)(uint8_t);
+    auto fn = reinterpret_cast<FnSend>(addr::FN_SEND_OFFI_ATTACH);
+    __try {
+        fn(slotIdx);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+bool CallSendOffiDetachRaw(uint8_t slotIdx) {
+    using FnSend = void(__cdecl*)(uint8_t);
+    auto fn = reinterpret_cast<FnSend>(addr::FN_SEND_OFFI_DETACH);
+    __try {
+        fn(slotIdx);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+bool CallSendGroundDropRaw(float x, float z) {
+    using FnDrop = void(__cdecl*)(float, float);
+    auto fn = reinterpret_cast<FnDrop>(addr::FN_SEND_GROUND_DROP);
+    __try {
+        fn(x, z);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+void FillItemTableMeta(int tblIdx, InvSlotInfo& outInfo) {
+    outInfo.maxCount = 1;
+    outInfo.itemId = 0;
+    outInfo.name.clear();
+    if (outInfo.count <= 0 || tblIdx < 0 || tblIdx >= 200000) return;
+
+    uintptr_t tablePtr = 0;
+    if (SafeRead<uintptr_t>(addr::ITEM_TABLE_PTR, tablePtr) && tablePtr >= 0x10000) {
+        uintptr_t entry = tablePtr + static_cast<uintptr_t>(tblIdx) * 0x160;
+        uint16_t itemId = 0;
+        uint8_t maxCnt = 1;
+        SafeRead<uint16_t>(entry + 0x00, itemId);
+        if (SafeRead<uint8_t>(entry + 0xB0, maxCnt) && maxCnt >= 1) {
+            outInfo.maxCount = static_cast<int>(maxCnt);
+        }
+        outInfo.itemId = itemId;
+    }
+    outInfo.name = GetItemTableName(tblIdx);
+}
+
+int GetOfficetelSlotCount() {
+    int pages = 0;
+    if (!SafeRead<int>(addr::OFFICETEL_MGR + 0x0EF4, pages) || pages <= 0) return 0;
+    int total = pages * 20;
+    if (total > 100) total = 100;
+    return total;
+}
+
 } // namespace
 
 bool IsInventoryOpen() {
     if (!IsInWorld()) return false;
     uint8_t isOpen = 0;
     return SafeRead<uint8_t>(addr::INV_WINDOW_OPEN, isOpen) && isOpen != 0;
+}
+
+bool IsOfficetelOpen() {
+    if (!IsInWorld()) return false;
+    uint8_t isOpen = 0;
+    return SafeRead<uint8_t>(addr::OFFICETEL_OPEN_FLAG, isOpen) && isOpen != 0;
 }
 
 int GridIdxToInvServerSlot(int gridIdx) {
@@ -2445,23 +2546,27 @@ int GridIdxToInvServerSlot(int gridIdx) {
     return -1;
 }
 
-bool IsInventoryTransferSafe(bool requireInvOpen) {
-    if (!IsClientSupported() || !IsInWorld()) return false;
-    if (requireInvOpen && !IsInventoryOpen()) return false;
+bool IsInventoryTransferSafe(bool requireInvOpen, std::string* outReason) {
+    auto fail = [outReason](const char* r) {
+        if (outReason) *outReason = r;
+        return false;
+    };
+    if (!IsClientSupported() || !IsInWorld()) return fail("not_in_world");
+    if (requireInvOpen && !IsInventoryOpen() && !IsOfficetelOpen()) return fail("window_closed");
 
     int hp = 0;
     int dead = 0;
-    if (!SafeRead<int>(addr::CUR_HP, hp) || hp <= 0) return false;
-    if (!SafeRead<int>(addr::LP_DEAD, dead) || dead != 0) return false;
+    if (!SafeRead<int>(addr::CUR_HP, hp) || hp <= 0) return fail("hp_zero");
+    if (!SafeRead<int>(addr::LP_DEAD, dead) || dead != 0) return fail("dead");
 
     int tradeActive = 0;
     uint8_t modalFlag = 0;
     uint8_t globalLock = 0;
     uint8_t stallFlag = 0;
-    if (!SafeRead<int>(addr::INV_CURSOR_MGR + 0x40, tradeActive) || tradeActive != 0) return false;
-    if (!SafeRead<uint8_t>(addr::INV_MODAL_MGR + 0x04, modalFlag) || modalFlag != 0) return false;
-    if (!SafeRead<uint8_t>(addr::INV_GLOBAL_LOCK, globalLock) || globalLock != 0) return false;
-    if (!SafeRead<uint8_t>(addr::INV_STALL_MGR + 0x15C, stallFlag) || stallFlag != 0) return false;
+    if (!SafeRead<int>(addr::INV_CURSOR_MGR + 0x40, tradeActive) || tradeActive != 0) return fail("trade_active");
+    if (!SafeRead<uint8_t>(addr::INV_MODAL_MGR + 0x04, modalFlag) || modalFlag != 0) return fail("modal_open");
+    if (!SafeRead<uint8_t>(addr::INV_GLOBAL_LOCK, globalLock) || globalLock != 0) return fail("global_lock");
+    if (!SafeRead<uint8_t>(addr::INV_STALL_MGR + 0x15C, stallFlag) || stallFlag != 0) return fail("stall_open");
     return true;
 }
 
@@ -2475,12 +2580,51 @@ bool IsCursorHoldingItem(int* outHeldTblIdx) {
 }
 
 bool IsInvPacketPending() {
-    int attachAck = -1;
-    int detachAck = -1;
-    bool okA = SafeRead<int>(addr::INV_ATTACH_ACK_FLAG, attachAck);
-    bool okD = SafeRead<int>(addr::INV_DETACH_ACK_FLAG, detachAck);
-    if (!okA || !okD) return true; // Fail safe if unreadable
-    return (attachAck == 0) || (detachAck == 0);
+    static constexpr uintptr_t kAckFlags[6] = {
+        addr::INV_ATTACH_ACK_FLAG,
+        addr::INV_DETACH_ACK_FLAG,
+        addr::DROP_ACK_FLAG,
+        addr::QSLOT_ATTACH_ACK_FLAG,
+        addr::QSLOT_DETACH_ACK_FLAG,
+        addr::OFFICETEL_ACK_FLAG
+    };
+    for (uintptr_t va : kAckFlags) {
+        int v = -1;
+        if (!SafeRead<int>(va, v)) return true; // Fail safe if unreadable
+        if (v == 0) return true;
+    }
+    return false;
+}
+
+bool CanDropItemTableIdx(int tblIdx, std::string* outReason) {
+    auto fail = [outReason](const char* r) {
+        if (outReason) *outReason = r;
+        return false;
+    };
+    if (!IsClientSupported() || !IsInWorld()) return fail("not_in_world");
+    if (tblIdx < 0 || tblIdx >= 200000) return fail("invalid_item");
+
+    PlayerState ps = ReadPlayerState();
+    if (!ps.inWorld || ps.dead || ps.hp <= 0) return fail("dead");
+    if (ps.indoor && !IsOfficetelOpen()) return fail("indoor_no_drop");
+
+    int checkDropBan = 0;
+    SafeRead<int>(addr::INV_CURSOR_MGR + 0x37234, checkDropBan);
+    if (checkDropBan != 0) {
+        uintptr_t tablePtr = 0;
+        if (SafeRead<uintptr_t>(addr::ITEM_TABLE_PTR, tablePtr) && tablePtr >= 0x10000) {
+            uint8_t banFlag = 0;
+            SafeRead<uint8_t>(tablePtr + static_cast<uintptr_t>(tblIdx) * 0x160 + 0x9C, banFlag);
+            if (banFlag != 0) return fail("item_drop_banned");
+        }
+    }
+    return true;
+}
+
+bool CanAttachToQuickSlot(int tblIdx) {
+    if (!IsClientSupported() || !IsInWorld()) return false;
+    if (tblIdx < 0 || tblIdx >= 200000) return false;
+    return CallQSlotCanAttachRaw(tblIdx);
 }
 
 bool ReadInventorySlot(int gridIdx, InvSlotInfo& outInfo) {
@@ -2495,31 +2639,66 @@ bool ReadInventorySlot(int gridIdx, InvSlotInfo& outInfo) {
     if (!SafeRead<uintptr_t>(addr::INV_MGR + 0x4A8, gridBase) || gridBase < 0x10000) return false;
 
     uintptr_t cell = gridBase + static_cast<uintptr_t>(gridIdx) * 0x160;
+    int occupied = 0;
     int count = 0;
     int tblIdx = -999;
-    if (!SafeRead<int>(cell + 0xFC, count) || !SafeRead<int>(cell + 0x108, tblIdx)) return false;
+    if (!SafeRead<int>(cell + 0x84, occupied) || !SafeRead<int>(cell + 0xFC, count) || !SafeRead<int>(cell + 0x108, tblIdx)) return false;
 
+    outInfo.container = SlotContainer::Inventory;
     outInfo.gridIdx = gridIdx;
     outInfo.serverSlot = serverSlot;
-    outInfo.count = (count > 0) ? count : 0;
-    outInfo.tblIdx = tblIdx;
-    outInfo.maxCount = 1;
-
-    if (outInfo.count > 0 && tblIdx >= 0 && tblIdx < 200000) {
-        uintptr_t tablePtr = 0;
-        if (SafeRead<uintptr_t>(addr::ITEM_TABLE_PTR, tablePtr) && tablePtr >= 0x10000) {
-            uintptr_t entry = tablePtr + static_cast<uintptr_t>(tblIdx) * 0x160;
-            uint16_t itemId = 0;
-            uint8_t maxCnt = 1;
-            SafeRead<uint16_t>(entry + 0x00, itemId);
-            if (SafeRead<uint8_t>(entry + 0xB0, maxCnt) && maxCnt >= 1) {
-                outInfo.maxCount = static_cast<int>(maxCnt);
-            }
-            outInfo.itemId = itemId;
-        }
-        outInfo.name = GetItemTableName(tblIdx);
-    }
+    outInfo.count = (occupied != 0 && count > 0) ? count : 0;
+    outInfo.tblIdx = (outInfo.count > 0) ? tblIdx : -999;
+    FillItemTableMeta(outInfo.tblIdx, outInfo);
     return true;
+}
+
+bool ReadContainerSlot(SlotContainer container, int slotIndex, InvSlotInfo& outInfo) {
+    outInfo = {};
+    if (!IsClientSupported() || !IsInWorld()) return false;
+
+    if (container == SlotContainer::Inventory) {
+        return ReadInventorySlot(slotIndex, outInfo);
+    }
+
+    SyncStackableItemMaxCount();
+
+    if (container == SlotContainer::QuickSlot) {
+        if (slotIndex < 7 || slotIndex > 10) return false;
+        uintptr_t cell = addr::QUICKSLOT_MGR + static_cast<uintptr_t>(slotIndex) * 0x160;
+        int occupied = 0;
+        int count = 0;
+        int tblIdx = -999;
+        if (!SafeRead<int>(cell + 0x460, occupied) || !SafeRead<int>(cell + 0x4D8, count) || !SafeRead<int>(cell + 0x4E4, tblIdx)) return false;
+        outInfo.container = SlotContainer::QuickSlot;
+        outInfo.gridIdx = slotIndex;
+        outInfo.serverSlot = slotIndex - 7;
+        outInfo.count = (occupied != 0 && count > 0) ? count : 0;
+        outInfo.tblIdx = (outInfo.count > 0) ? tblIdx : -999;
+        FillItemTableMeta(outInfo.tblIdx, outInfo);
+        return true;
+    }
+
+    if (container == SlotContainer::Officetel) {
+        int totalSlots = GetOfficetelSlotCount();
+        if (slotIndex < 0 || slotIndex >= totalSlots) return false;
+        uintptr_t gridBase = 0;
+        if (!SafeRead<uintptr_t>(addr::OFFICETEL_MGR + 0x18A0, gridBase) || gridBase < 0x10000) return false;
+        uintptr_t cell = gridBase + static_cast<uintptr_t>(slotIndex) * 0x160;
+        int occupied = 0;
+        int count = 0;
+        int tblIdx = -999;
+        if (!SafeRead<int>(cell + 0x84, occupied) || !SafeRead<int>(cell + 0xFC, count) || !SafeRead<int>(cell + 0x108, tblIdx)) return false;
+        outInfo.container = SlotContainer::Officetel;
+        outInfo.gridIdx = slotIndex;
+        outInfo.serverSlot = slotIndex;
+        outInfo.count = (occupied != 0 && count > 0) ? count : 0;
+        outInfo.tblIdx = (outInfo.count > 0) ? tblIdx : -999;
+        FillItemTableMeta(outInfo.tblIdx, outInfo);
+        return true;
+    }
+
+    return false;
 }
 
 bool HitTestInventorySlot(int gameX, int gameY, InvSlotInfo& outInfo) {
@@ -2544,42 +2723,147 @@ bool HitTestInventorySlot(int gameX, int gameY, InvSlotInfo& outInfo) {
     return false;
 }
 
-bool SendInventoryDetach(int gridIdx) {
-    int serverSlot = GridIdxToInvServerSlot(gridIdx);
-    if (serverSlot < 0) return false;
-    if (!IsInventoryTransferSafe(true)) return false;
-    if (IsInvPacketPending()) return false;
-    if (IsCursorHoldingItem()) return false;
+bool HitTestAnyStackSlot(int gameX, int gameY, InvSlotInfo& outInfo) {
+    outInfo = {};
+    if (!IsInWorld()) return false;
 
-    if (!SafeWrite<int>(addr::INV_MGR + 0x170, gridIdx)) return false;
-    using FnSendDetach = void(__cdecl*)(uint8_t);
-    auto fn = reinterpret_cast<FnSendDetach>(addr::FN_SEND_INV_DETACH);
-    __try {
-        fn(static_cast<uint8_t>(serverSlot));
+    // 1. Inventory (18 slots)
+    if (HitTestInventorySlot(gameX, gameY, outInfo)) {
         return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        BotLog("Exception in SendInventoryDetach(grid=%d, slot=%d)", gridIdx, serverSlot);
-        return false;
     }
+
+    // 2. Officetel Storage (when open)
+    if (IsOfficetelOpen()) {
+        int totalSlots = GetOfficetelSlotCount();
+        for (int s = 0; s < totalSlots; ++s) {
+            uintptr_t rcAddr = addr::OFFICETEL_MGR + 0x0F28 + static_cast<uintptr_t>(s) * 0x14;
+            int left = 0, top = 0, w = 0, h = 0;
+            if (!SafeRead<int>(rcAddr + 0x00, left) || !SafeRead<int>(rcAddr + 0x04, top) ||
+                !SafeRead<int>(rcAddr + 0x08, w) || !SafeRead<int>(rcAddr + 0x0C, h)) {
+                continue;
+            }
+            if (w >= 8 && h >= 8 && gameX >= left && gameX <= left + w && gameY >= top && gameY <= top + h) {
+                return ReadContainerSlot(SlotContainer::Officetel, s, outInfo);
+            }
+        }
+    }
+
+    // 3. QuickSlots 1-4 (qGridIdx 7..10)
+    int qw = 0, qh = 0;
+    if (SafeRead<int>(addr::INV_CELL_W, qw) && SafeRead<int>(addr::INV_CELL_H, qh) &&
+        qw >= 12 && qw <= 128 && qh >= 12 && qh <= 128) {
+        for (int qIdx : kValidQSlotGridIndices) {
+            uintptr_t cell = addr::QUICKSLOT_MGR + static_cast<uintptr_t>(qIdx) * 0x160;
+            int left = 0, top = 0;
+            if (!SafeRead<int>(cell + 0x49C, left) || !SafeRead<int>(cell + 0x4A0, top)) continue;
+            if (gameX >= left && gameX < left + qw && gameY >= top && gameY < top + qh) {
+                return ReadContainerSlot(SlotContainer::QuickSlot, qIdx, outInfo);
+            }
+        }
+    }
+
+    return false;
+}
+
+bool SendInventoryDetach(int gridIdx) {
+    return SendContainerDetach(SlotContainer::Inventory, gridIdx);
 }
 
 bool SendInventoryAttach(int gridIdx, bool requireInvOpen) {
-    int serverSlot = GridIdxToInvServerSlot(gridIdx);
-    if (serverSlot < 0) return false;
-    if (!IsInventoryTransferSafe(requireInvOpen)) return false;
+    return SendContainerAttach(SlotContainer::Inventory, gridIdx, requireInvOpen);
+}
+
+bool SendContainerDetach(SlotContainer container, int slotIndex) {
+    if (!IsInventoryTransferSafe(container == SlotContainer::Inventory)) return false;
+    if (IsInvPacketPending()) return false;
+    if (IsCursorHoldingItem()) return false;
+
+    if (container == SlotContainer::Inventory) {
+        int serverSlot = GridIdxToInvServerSlot(slotIndex);
+        if (serverSlot < 0) return false;
+        if (!SafeWrite<int>(addr::INV_MGR + 0x170, slotIndex)) return false;
+        using FnSendDetach = void(__cdecl*)(uint8_t);
+        auto fn = reinterpret_cast<FnSendDetach>(addr::FN_SEND_INV_DETACH);
+        __try {
+            fn(static_cast<uint8_t>(serverSlot));
+            return true;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            BotLog("Exception in SendInventoryDetach(grid=%d, slot=%d)", slotIndex, serverSlot);
+            return false;
+        }
+    }
+
+    if (container == SlotContainer::QuickSlot) {
+        if (slotIndex < 7 || slotIndex > 10) return false;
+        if (!SafeWrite<int>(addr::QUICKSLOT_MGR + 0xBC, slotIndex)) return false;
+        return CallSendQSlotDetachRaw(static_cast<uint8_t>(slotIndex - 7));
+    }
+
+    if (container == SlotContainer::Officetel) {
+        int totalSlots = GetOfficetelSlotCount();
+        if (!IsOfficetelOpen() || slotIndex < 0 || slotIndex >= totalSlots) return false;
+        if (!SafeWrite<int>(addr::OFFICETEL_MGR + 0x0EEC, slotIndex)) return false;
+        return CallSendOffiDetachRaw(static_cast<uint8_t>(slotIndex));
+    }
+
+    return false;
+}
+
+bool SendContainerAttach(SlotContainer container, int slotIndex, bool requireOpen) {
+    if (!IsInventoryTransferSafe(requireOpen && container == SlotContainer::Inventory)) return false;
     if (IsInvPacketPending()) return false;
     if (!IsCursorHoldingItem()) return false;
 
-    if (!SafeWrite<int>(addr::INV_MGR + 0x16C, gridIdx)) return false;
-    using FnSendAttach = void(__cdecl*)(uint8_t);
-    auto fn = reinterpret_cast<FnSendAttach>(addr::FN_SEND_INV_ATTACH);
-    __try {
-        fn(static_cast<uint8_t>(serverSlot));
-        return true;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        BotLog("Exception in SendInventoryAttach(grid=%d, slot=%d)", gridIdx, serverSlot);
+    if (container == SlotContainer::Inventory) {
+        int serverSlot = GridIdxToInvServerSlot(slotIndex);
+        if (serverSlot < 0) return false;
+        if (!SafeWrite<int>(addr::INV_MGR + 0x16C, slotIndex)) return false;
+        using FnSendAttach = void(__cdecl*)(uint8_t);
+        auto fn = reinterpret_cast<FnSendAttach>(addr::FN_SEND_INV_ATTACH);
+        __try {
+            fn(static_cast<uint8_t>(serverSlot));
+            return true;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            BotLog("Exception in SendInventoryAttach(grid=%d, slot=%d)", slotIndex, serverSlot);
+            return false;
+        }
+    }
+
+    if (container == SlotContainer::QuickSlot) {
+        if (slotIndex < 7 || slotIndex > 10) return false;
+        if (!SafeWrite<int>(addr::QUICKSLOT_MGR + 0xB8, slotIndex)) return false;
+        return CallSendQSlotAttachRaw(static_cast<uint8_t>(slotIndex - 7));
+    }
+
+    if (container == SlotContainer::Officetel) {
+        int totalSlots = GetOfficetelSlotCount();
+        if ((requireOpen && !IsOfficetelOpen()) || slotIndex < 0 || slotIndex >= totalSlots) return false;
+        if (!SafeWrite<int>(addr::OFFICETEL_MGR + 0x0EEC, slotIndex)) return false;
+        return CallSendOffiAttachRaw(static_cast<uint8_t>(slotIndex));
+    }
+
+    return false;
+}
+
+bool SendGroundDropAtPlayer() {
+    if (!IsInventoryTransferSafe(false)) return false;
+    if (IsInvPacketPending()) return false;
+    if (!IsCursorHoldingItem()) return false;
+
+    PlayerState ps = ReadPlayerState();
+    if (!ps.inWorld || ps.dead || ps.hp <= 0) return false;
+    if (ps.indoor && !IsOfficetelOpen()) return false;
+
+    if (!SafeWrite<uint8_t>(addr::DROP_PENDING_UI_FLAG, 1)) return false;
+    if (!SafeWrite<float>(addr::INV_CURSOR_MGR + 0x37228, ps.x)) return false;
+    if (!SafeWrite<float>(addr::INV_CURSOR_MGR + 0x3722C, ps.y)) return false;
+    if (!SafeWrite<float>(addr::INV_CURSOR_MGR + 0x37230, ps.z)) return false;
+
+    if (!CallSendGroundDropRaw(ps.x, ps.z)) {
+        BotLog("Exception in SendGroundDropAtPlayer(%.2f, %.2f)", ps.x, ps.z);
         return false;
     }
+    return true;
 }
 
 namespace {
