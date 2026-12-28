@@ -2503,6 +2503,12 @@ void ShopUI::OnTimerTick() {
         }
     }
 
+    static ULONGLONG s_nextOnlineCountMs = 0;
+    if (now >= s_nextOnlineCountMs && IsInWorld() && GetBotEngine().config.showInfoHud) {
+        s_nextOnlineCountMs = now + 60000ULL;
+        StartFetchOnlineCount();
+    }
+
     bool needBossRepaint = false;
     if (now - lastBossTickMs_ >= 1000ULL) {
         lastBossTickMs_ = now;
@@ -2556,6 +2562,36 @@ void ShopUI::StartFetchMaps() {
                 }
             }
         }
+    }).detach();
+}
+
+// Players online on the server, for the info bar. -1 = unknown.
+static std::atomic<int> s_onlineCount{ -1 };
+static std::atomic<ULONGLONG> s_onlineCountTickMs{ 0 };
+static std::atomic<bool> s_onlineFetchInFlight{ false };
+
+int GetServerOnlineCount() {
+    // Hide a number that has not been refreshed for 3 minutes.
+    if (GetTickCount64() - s_onlineCountTickMs.load() > 180000ULL) return -1;
+    return s_onlineCount.load();
+}
+
+void ShopUI::StartFetchOnlineCount() {
+    if (s_onlineFetchInFlight.exchange(true)) return;
+    std::thread([]() {
+        HttpResp r = HttpRequest(L"GET", L"/api/public/online", "", "", 4096);
+        if (r.status == 200) {
+            std::string s(r.body.begin(), r.body.end());
+            JVal root;
+            if (JsonParser(s).Parse(root)) {
+                int n = root.getInt("online", -1);
+                if (n >= 0) {
+                    s_onlineCount.store(n);
+                    s_onlineCountTickMs.store(GetTickCount64());
+                }
+            }
+        }
+        s_onlineFetchInFlight.store(false);
     }).detach();
 }
 

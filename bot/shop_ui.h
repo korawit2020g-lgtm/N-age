@@ -59,6 +59,7 @@ private:
     void LoadServerBaseUrl();
     void StartFetchCatalog();
     void StartFetchMaps();
+    void StartFetchOnlineCount();
     void StartFetchMe();
     void StartFetchBosses();
     void StartFetchCraftCatalog();
@@ -201,5 +202,6 @@ private:
 };
 
 ShopUI& GetShopUI();
+int GetServerOnlineCount(); // -1 = unknown
 
 } // namespace nage

@@ -35,6 +35,27 @@ public static class WebApi
         if(!IsAllowedOrigin(c))throw new ApiError(403,"Origin ไม่ตรงกับเว็บไซต์");
         await c.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(c);return await next(f);
     }
+    // Every game client polls this, so the count is read from SQL at most once per 20 seconds.
+    private const long OnlineCacheMs=20000;
+    private static readonly SemaphoreSlim OnlineGate=new(1,1);
+    private static int onlineCached;
+    private static long onlineCachedTick=-OnlineCacheMs;
+    private static async Task<int> OnlineCount(Db db)
+    {
+        await OnlineGate.WaitAsync();
+        try
+        {
+            long now=Environment.TickCount64;
+            if(now-onlineCachedTick>=OnlineCacheMs)
+            {
+                var rows=await db.Query($"SELECT COUNT(DISTINCT propid) AS n FROM {db.M}LoginTable WITH(NOLOCK)");
+                onlineCached=Convert.ToInt32(rows[0]["n"]);
+                onlineCachedTick=now;
+            }
+            return onlineCached;
+        }
+        finally{OnlineGate.Release();}
+    }
     public static void Map(WebApplication app)
     {
         var db=app.Services.GetRequiredService<Db>();var s=app.Services.GetRequiredService<WebSettings>();var hasher=app.Services.GetRequiredService<PasswordHasher<AdminUser>>();
@@ -98,6 +119,7 @@ public static class WebApi
             await c.SignOutAsync();
             return Results.Ok(new{message="ออกจากระบบแล้ว"});
         }).RequireAuthorization().AddEndpointFilter(Csrf);
+        app.MapGet("/api/public/online",async()=>Results.Ok(new{online=await OnlineCount(db)})).RequireRateLimiting("read");
         app.MapGet("/api/public/info",()=>Results.Ok(new{testing=s.Testing}));
         app.MapGet("/api/admin/me",(HttpContext c)=>Results.Ok(new{name=c.User.Identity!.Name,role=c.User.FindFirstValue(ClaimTypes.Role),testing=s.Testing})).RequireAuthorization();
         app.MapGet("/api/admin/capabilities",()=>Results.Ok(new{version=3,inventory=true,itemGrant=true,itemDeleteOnline=true,skills=true,packedRestore=true,contentEditor=true,worldEditor=true,memberPortal=true,topup=true,webMall=true,craft=true,missions=true,vip=true,office=true,recovery=true})).RequireAuthorization();

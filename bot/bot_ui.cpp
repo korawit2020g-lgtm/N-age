@@ -53,7 +53,7 @@ constexpr COLORREF COL_STM_BAR      = RGB(56, 192, 74);    // Classic vivid STM 
 
 constexpr int HUD_W   = 152;
 constexpr int HUD_H   = 32;
-constexpr int INFO_HUD_W = 336;
+constexpr int INFO_HUD_W = 436;
 constexpr int INFO_HUD_H = 26;
 constexpr int PANEL_W = 388;
 constexpr int PANEL_H = 492;
@@ -965,10 +965,12 @@ void BotUI::UpdateInfoHudPosition() {
     auto& cfg = GetBotEngine().config;
     int ox = cfg.infoHudOffsetX;
     int oy = cfg.infoHudOffsetY;
-    if (ox < 0 || oy < 0 || ox > cliW - INFO_HUD_W || oy > cliH - INFO_HUD_H) {
+    if (ox < 0 || oy < 0) {
         ox = 10;
         oy = 6;
     }
+    ox = std::max(0, std::min(ox, cliW - INFO_HUD_W));
+    oy = std::max(0, std::min(oy, cliH - INFO_HUD_H));
     int x = tl.x + ox;
     int y = tl.y + oy;
 
@@ -1304,6 +1306,14 @@ void BotUI::PaintInfoHud(HDC hdc, const RECT& rc) {
     } else {
         _snwprintf_s(fpsBuf, _countof(fpsBuf), _TRUNCATE, L"FPS:--");
     }
+    wchar_t onlineBuf[48];
+    const int online = GetServerOnlineCount();
+    const wchar_t* onlineLabel = nage::Tr(L"ออนไลน์", L"Online", L"在线");
+    if (online >= 0) {
+        _snwprintf_s(onlineBuf, _countof(onlineBuf), _TRUNCATE, L"%s:%d", onlineLabel, online);
+    } else {
+        _snwprintf_s(onlineBuf, _countof(onlineBuf), _TRUNCATE, L"%s:--", onlineLabel);
+    }
     COLORREF fpsCol = (fps >= 45) ? COL_LED_ON : (fps >= 25 ? COL_LED_PAUSE : (fps > 0 ? COL_LED_ALERT : COL_TEXT_MUTED));
 
     SetBkMode(mem, TRANSPARENT);
@@ -1312,13 +1322,14 @@ void BotUI::PaintInfoHud(HDC hdc, const RECT& rc) {
 
     // Reserve right widths for FPS + coord segments so map name truncates cleanly without overlap
     HFONT oldF = static_cast<HFONT>(SelectObject(mem, fontSmall_));
-    SIZE szFps = {}, szCoord = {}, szSep = {};
+    SIZE szFps = {}, szCoord = {}, szSep = {}, szOnline = {};
     const wchar_t* sep = L"  •  ";
     GetTextExtentPoint32W(mem, fpsBuf, static_cast<int>(wcslen(fpsBuf)), &szFps);
     GetTextExtentPoint32W(mem, coordBuf, static_cast<int>(wcslen(coordBuf)), &szCoord);
     GetTextExtentPoint32W(mem, sep, static_cast<int>(wcslen(sep)), &szSep);
+    GetTextExtentPoint32W(mem, onlineBuf, static_cast<int>(wcslen(onlineBuf)), &szOnline);
 
-    int maxMapW = std::max<int>(60, static_cast<int>(rightLimit - curX - szFps.cx - szCoord.cx - szSep.cx * 2));
+    int maxMapW = std::max<int>(60, static_cast<int>(rightLimit - curX - szFps.cx - szCoord.cx - szOnline.cx - szSep.cx * 3));
     SelectObject(mem, fontBold_);
     SetTextColor(mem, COL_TEXT_MAIN);
     RECT mapRc = { curX, 0, curX + maxMapW, rc.bottom };
@@ -1344,8 +1355,18 @@ void BotUI::PaintInfoHud(HDC hdc, const RECT& rc) {
     curX += szSep.cx;
 
     SetTextColor(mem, fpsCol);
-    RECT fRc = { curX, 0, rightLimit, rc.bottom };
+    RECT fRc = { curX, 0, curX + szFps.cx + 2, rc.bottom };
     DrawTextW(mem, fpsBuf, -1, &fRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    curX += szFps.cx;
+
+    SetTextColor(mem, COL_TEXT_MUTED);
+    RECT s3 = { curX, 0, curX + szSep.cx, rc.bottom };
+    DrawTextW(mem, sep, -1, &s3, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+    curX += szSep.cx;
+
+    SetTextColor(mem, online >= 0 ? COL_LED_ON : COL_TEXT_MUTED);
+    RECT oRc = { curX, 0, rightLimit, rc.bottom };
+    DrawTextW(mem, onlineBuf, -1, &oRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(mem, oldF);
 
     BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
@@ -1386,10 +1407,12 @@ LRESULT CALLBACK BotUI::InfoHudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp
         auto& cfg = GetBotEngine().config;
         int ox = cfg.infoHudOffsetX;
         int oy = cfg.infoHudOffsetY;
-        if (ox < 0 || oy < 0 || ox > cliW - INFO_HUD_W || oy > cliH - INFO_HUD_H) {
+        if (ox < 0 || oy < 0) {
             ox = 10;
             oy = 6;
         }
+        ox = std::max(0, std::min(ox, cliW - INFO_HUD_W));
+        oy = std::max(0, std::min(oy, cliH - INFO_HUD_H));
         self->infoHudDragging_ = true;
         self->infoHudDragStartOffX_ = ox;
         self->infoHudDragStartOffY_ = oy;
