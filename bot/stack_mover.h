@@ -25,6 +25,7 @@ public:
 private:
     enum class State {
         Idle = 0,
+        PromptSplit,
         Armed,
         DropConfirm,
         SendingDetach,
@@ -38,14 +39,29 @@ private:
     bool IsTransferring() const;
     void ResetToIdle(HWND hwnd);
     void FinishTransfer(HWND hwnd, const std::wstring& msg, int colorType = 1);
-    void ArmSource(const InvSlotInfo& slot);
-    void HandleIdleClick(const InvSlotInfo& clicked);
+    void ArmSource(const InvSlotInfo& slot, int splitAmount = 0);
+    void OpenSplitPrompt(HWND hwnd, const InvSlotInfo& slot, int clientX, int clientY);
+    void CloseSplitPrompt(bool restoreFocus);
+    void ConfirmSplitPrompt();
+    void ApplySplitPreset(int val);
+    void HandleIdleClick(HWND hwnd, const InvSlotInfo& clicked, bool isSplit, int clientX, int clientY);
     bool StartTransfer(HWND hwnd, const InvSlotInfo& src, const InvSlotInfo& dst);
     bool StartGroundDrop(HWND hwnd, const InvSlotInfo& src);
     bool ClientToGameCoords(HWND hwnd, int mx, int my, int& outGx, int& outGy) const;
+    static LRESULT CALLBACK SplitWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+    static LRESULT CALLBACK SplitEditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
     State state_ = State::Idle;
     bool dropMode_ = false;
+    int splitAmount_ = 0; // 0 = full-stack (ALT), > 0 = split-stack (Ctrl)
+    HWND gameHwnd_ = nullptr;
+    HWND splitWnd_ = nullptr;
+    HWND splitEdit_ = nullptr;
+    HFONT splitFont_ = nullptr;
+    HFONT splitFontBold_ = nullptr;
+    HBRUSH splitBgBrush_ = nullptr;
+    HBRUSH splitEditBrush_ = nullptr;
+    int splitMaxCount_ = 0;
     SlotContainer srcContainer_ = SlotContainer::Inventory;
     SlotContainer dstContainer_ = SlotContainer::Inventory;
     int srcGrid_ = -1;

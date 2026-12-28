@@ -309,7 +309,7 @@ void QueueOpenNativeMileageBox();
 bool ProcessPendingMileageBoxOpen();
 void RequestNativeMileageList();
 
-// Container stack-transfer, ground drop & native chat helpers (SHIFT/ALT+Click stack mover)
+// Container stack-transfer, ground drop & native chat helpers (ALT+Click stack mover / Ctrl+Click stack splitter)
 enum class SlotContainer {
     Inventory = 0,
     QuickSlot = 1,
