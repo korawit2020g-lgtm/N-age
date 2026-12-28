@@ -1,6 +1,6 @@
 {
-    "version": "2026.12.28.0106",
-    "generatedUtc": "2026-12-27T18:06:35.1069480Z",
+    "version": "2026.12.28.0906",
+    "generatedUtc": "2026-12-28T02:06:23.9609940Z",
     "fileCount": 22,
     "totalBytes": 445999231,
     "files": [
@@ -102,19 +102,19 @@
         },
         {
             "path": "N-Age-Play.exe",
-            "sha256": "16125c763f8e2da260c583c555750bdc2bdd71fda4203a51d53bc0a00fc0235f",
+            "sha256": "8f5e18a2a5fb075606ec823c23562429ded21902c31375a3d68fc67830c1884b",
             "size": 47157760,
             "url": "/patch/files/N-Age-Play.exe"
         },
         {
             "path": "N-Age-Play.normal-192.exe",
-            "sha256": "97bb7eb99353ca1fbe0580b85a6805b01139bee04d40d0727124e24d73b5aec7",
+            "sha256": "a5cc8c81b258c005ce684fe7dd5ff23548cf173e03d7a559b581caf0c76237aa",
             "size": 47157760,
             "url": "/patch/files/N-Age-Play.normal-192.exe"
         },
         {
             "path": "Nage9-Launcher.exe",
-            "sha256": "eb6823b6341e73b5f11d8818979604a37e5afee3a67f504c440db4762498ac2d",
+            "sha256": "1b3ccbe67059e95096f8330e3b2af0ec52151fafbae26f74be2ec32f7e1b272a",
             "size": 116902060,
             "url": "/patch/files/Nage9-Launcher.exe"
         },

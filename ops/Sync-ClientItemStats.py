@@ -104,15 +104,15 @@ SHERO_STRUCT_OVERRIDES = {
     13403: {"item_part": 6, "catag": 0,  "for_char": 5, "new_file": 517, "sheet": "Item08", "inv_x": 3, "inv_y": 7, "need_skill": 100, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": 0, "sell_buy": 100, "buy_price": None,    "repair": 1},
     13404: {"item_part": 6, "catag": 0,  "for_char": 5, "new_file": 517, "sheet": "Item08", "inv_x": 4, "inv_y": 8, "need_skill": 100, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": 0, "sell_buy": 100, "buy_price": None,    "repair": 1},
     13405: {"item_part": 6, "catag": 0,  "for_char": 5, "new_file": 517, "sheet": "Item08", "inv_x": 3, "inv_y": 6, "need_skill": 100, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": 0, "sell_buy": 100, "buy_price": None,    "repair": 1},
-    13471: {"item_part": 3, "catag": 1,  "for_char": 5, "new_file": 471, "sheet": "item03", "inv_x": 6, "inv_y": 5, "need_skill": 0,   "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": None, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
-    13431: {"item_part": 3, "catag": 13, "for_char": 5, "new_file": 402, "sheet": "item03", "inv_x": 6, "inv_y": 7, "need_skill": 2,   "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": None, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
-    13466: {"item_part": 3, "catag": 20, "for_char": 5, "new_file": 491, "sheet": "item12", "inv_x": 4, "inv_y": 7, "need_skill": 6,   "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": None, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
-    13439: {"item_part": 3, "catag": 25, "for_char": 5, "new_file": 511, "sheet": "item12", "inv_x": 4, "inv_y": 8, "need_skill": 7,   "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": None, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
-    26650: {"item_part": 9, "catag": None, "for_char": 5, "new_file": 520, "sheet": "item03", "inv_x": 8, "inv_y": 4, "need_skill": 100, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": None, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
-    26590: {"item_part": 1, "catag": None, "for_char": 5, "new_file": 519, "sheet": "item03", "inv_x": 8, "inv_y": 5, "need_skill": 100, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": None, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
-    26710: {"item_part": 2, "catag": None, "for_char": 5, "new_file": 521, "sheet": "item03", "inv_x": 8, "inv_y": 6, "need_skill": 100, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": None, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
-    26830: {"item_part": 8, "catag": None, "for_char": 5, "new_file": 142, "sheet": "item03", "inv_x": 8, "inv_y": 8, "need_skill": 100, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": None, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
-    26770: {"item_part": 5, "catag": None, "for_char": 5, "new_file": 522, "sheet": "item03", "inv_x": 8, "inv_y": 7, "need_skill": 100, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": None, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
+    13471: {"item_part": 3, "catag": 1,  "for_char": 5, "new_file": 471, "sheet": "item03", "inv_x": 6, "inv_y": 5, "need_skill": 0,   "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": 0, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
+    13431: {"item_part": 3, "catag": 13, "for_char": 5, "new_file": 402, "sheet": "item03", "inv_x": 6, "inv_y": 7, "need_skill": 2,   "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": 0, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
+    13466: {"item_part": 3, "catag": 20, "for_char": 5, "new_file": 489, "sheet": "item12", "inv_x": 4, "inv_y": 7, "need_skill": 6,   "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": 0, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
+    13439: {"item_part": 3, "catag": 25, "for_char": 5, "new_file": 507, "sheet": "item12", "inv_x": 4, "inv_y": 8, "need_skill": 7,   "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": 0, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
+    26650: {"item_part": 9, "catag": None, "for_char": 5, "new_file": 520, "sheet": "item03", "inv_x": 8, "inv_y": 4, "need_skill": 100, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": 0, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
+    26590: {"item_part": 1, "catag": None, "for_char": 5, "new_file": 519, "sheet": "item03", "inv_x": 8, "inv_y": 5, "need_skill": 100, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": 0, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
+    26710: {"item_part": 2, "catag": None, "for_char": 5, "new_file": 521, "sheet": "item03", "inv_x": 8, "inv_y": 6, "need_skill": 100, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": 0, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
+    26830: {"item_part": 8, "catag": None, "for_char": 5, "new_file": 142, "sheet": "item03", "inv_x": 8, "inv_y": 8, "need_skill": 100, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": 0, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
+    26770: {"item_part": 5, "catag": None, "for_char": 5, "new_file": 522, "sheet": "item03", "inv_x": 8, "inv_y": 7, "need_skill": 100, "hero_flag": 2, "upg_lvl": 7, "bcreate_upg": 0, "sell_buy": 111, "buy_price": 2000000, "repair": 1},
 }
 
 FASHION_HERO0_IDS = (33006, 33007, 33008, 33009, 36075, 36076)
@@ -121,10 +121,23 @@ BUY_PRICE_VA = 0x008D37F0     # <I
 MAXCOUNT_VA = 0x0091C96C      # <B
 REPAIR_VA = 0x00921284        # <B
 
-ICON_SYNC_IDS = set([43501, 43502, 12027, 12028, 22015, 22016, 22519, 22520, 22521])
+CORRUPT_ARMOR_RESTORE_IDS = set()
+for _lo, _hi in (
+    (15081, 15110), (15141, 15170), (15951, 15980), (16101, 16130), (16161, 16190),
+    (16941, 16970), (17061, 17090), (17091, 17120), (17121, 17150), (17151, 17180),
+    (17181, 17210), (17961, 17990), (18081, 18110), (18111, 18140), (18141, 18170),
+    (18171, 18200), (18201, 18230), (18891, 18920), (18921, 18950), (18951, 18980),
+    (18981, 19010), (19011, 19040), (19101, 19130), (19131, 19160), (19161, 19190),
+    (19191, 19220), (19221, 19250), (24841, 24870), (24881, 24910), (24921, 24950),
+    (25121, 25150), (25161, 25190), (25281, 25310), (25441, 25470), (26041, 26070),
+    (26081, 26110), (26241, 26270), (26401, 26430),
+):
+    CORRUPT_ARMOR_RESTORE_IDS.update(range(_lo, _hi + 1))
+
+ICON_SYNC_IDS = set([43501, 43502, 12027, 12028, 12867, 12868, 22015, 22016, 22519, 22520, 22521])
 ICON_SYNC_IDS.update(range(13731, 13821))
-ICON_SYNC_IDS.update(range(14061, 14091))
-ICON_SYNC_IDS.update(range(14121, 14211))
+ICON_SYNC_IDS.update(range(14061, 14211))
+ICON_SYNC_IDS.update(CORRUPT_ARMOR_RESTORE_IDS)
 
 SELL_SYNC_IDS = set(range(60001, 60861))
 PRICE_SYNC_IDS = set(range(60001, 60861)) | {12027, 12028}
@@ -132,7 +145,21 @@ MAXCOUNT_SYNC_IDS = {12027, 12028} | set(range(45501, 45517))
 REPAIR_SYNC_IDS = set(range(41507, 41519))
 UPG_LVL_SYNC_IDS = set(range(24506, 24511)) | set(range(13448, 13460))
 CATAG_SYNC_IDS = set(range(13448, 13460))
-NEED_SKILL_SYNC_IDS = set(range(13448, 13460))
+NEED_SKILL_SYNC_IDS = set(range(13448, 13460)) | CORRUPT_ARMOR_RESTORE_IDS
+FOR_CHAR_SYNC_IDS = set(CORRUPT_ARMOR_RESTORE_IDS)
+BCREATE_UPG_ZERO_IDS = {13402, 13403, 13404, 13405, 13431, 13439, 13466, 13471, 26590, 26650, 26710, 26770, 26830}
+NEWFILE_SYNC_IDS = (
+    {12868, 13439, 13466, 22015, 22016, 22518, 22519, 22520, 22521}
+    | set(range(12898, 12921))
+    | set(range(13448, 13460))
+    | set(range(13491, 13500))
+    | set(range(13501, 13551))
+    | set(range(13761, 13821))
+    | set(range(14091, 14211))
+    | set(range(15141, 15171))
+    | set(range(15951, 15981))
+    | set(range(25281, 25311))
+)
 
 # (sql_column, array_va, struct_fmt, stride, lo, hi)
 FIELDS = [
@@ -287,9 +314,10 @@ def _build_shero_display_patches():
         ("shero_plate2_0x00598B5A",     0x00598B5A, bytes.fromhex("68 E0 BD 6C 00"), _call(0x00598B5A, fn_al_brack)),
         ("shero_plate3_0x00598C99",     0x00598C99, bytes.fromhex("68 E0 BD 6C 00"), _call(0x00598C99, fn_dl_brack)),
         ("shero_plate4_0x00598D22",     0x00598D22, bytes.fromhex("68 E0 BD 6C 00"), _call(0x00598D22, fn_al_brack)),
-        # Unlock dual-wield guns for Prana without requiring Two Hand Skill (equip + attack)
+        # Unlock dual-wield guns for Prana without requiring Two Hand Skill (equip + attack + LH stat calc)
         ("dualgun_equip_0x004B5271",    0x004B5271, bytes.fromhex("83 BA 00 2C 00 00 00 7F 18"), bytes.fromhex("83 BA 00 2C 00 00 00 EB 18")),
         ("dualgun_attack_0x00533527",   0x00533527, bytes.fromhex("83 BA 00 2C 00 00 00 7F 38"), bytes.fromhex("83 BA 00 2C 00 00 00 EB 38")),
+        ("dualgun_lhstat_0x0046E981",   0x0046E981, bytes.fromhex("85 D2 74 72"),                bytes.fromhex("85 D2 90 90")),
     ]
 
 
@@ -311,9 +339,11 @@ def load_sql_csv(csv_path):
                 row[col] = val
             if "for_char" in r and r["for_char"] != "":
                 row["for_char"] = int(r["for_char"])
-            for extra_int in ("Sell_buy", "Buy_Price", "maxcount", "repair", "Inven_X", "Inven_Y", "bAddClass", "catag", "need_skill"):
+            for extra_int in ("Sell_buy", "Buy_Price", "maxcount", "repair", "Inven_X", "Inven_Y", "bAddClass", "catag", "need_skill", "bCreate_Upgrade"):
                 if extra_int in r and r[extra_int] != "":
                     row[extra_int] = int(r[extra_int])
+            if "New_File_Name" in r and r["New_File_Name"].strip().isdigit():
+                row["New_File_Name"] = int(r["New_File_Name"].strip())
             if "Item_Sheet" in r:
                 row["Item_Sheet"] = r["Item_Sheet"].strip()
             if "ItemName" in r:
@@ -608,7 +638,36 @@ def process_exe(exe_path, sql_rows, verify_only=False, sync_names=False, sync_sh
             p2_fix_changed += 1
             if not verify_only:
                 struct.pack_into("<I", buf, off, sr["need_skill"])
-    print(f"  Phase-2 workbook grade/catag {'differing' if verify_only else 'updated'}: {p2_fix_changed}")
+    for iid in sorted(FOR_CHAR_SYNC_IDS):
+        sr = sql_rows.get(iid)
+        i = id_to_i.get(iid)
+        if not sr or i is None or "for_char" not in sr:
+            continue
+        off = (FOR_CHAR_VA - IMG_BASE) + i
+        if buf[off] != sr["for_char"]:
+            p2_fix_changed += 1
+            if not verify_only:
+                buf[off] = sr["for_char"]
+    for iid in sorted(NEWFILE_SYNC_IDS):
+        sr = sql_rows.get(iid)
+        i = id_to_i.get(iid)
+        if not sr or i is None or "New_File_Name" not in sr:
+            continue
+        off = (NEWFILE_VA - IMG_BASE) + i * 4
+        if struct.unpack_from("<I", buf, off)[0] != sr["New_File_Name"]:
+            p2_fix_changed += 1
+            if not verify_only:
+                struct.pack_into("<I", buf, off, sr["New_File_Name"])
+    for iid in sorted(BCREATE_UPG_ZERO_IDS):
+        i = id_to_i.get(iid)
+        if i is None:
+            continue
+        off = (BCREATE_UPG_VA - IMG_BASE) + i
+        if buf[off] != 0:
+            p2_fix_changed += 1
+            if not verify_only:
+                buf[off] = 0
+    print(f"  Phase-2 workbook grade/catag/nf/armor {'differing' if verify_only else 'updated'}: {p2_fix_changed}")
     total_cells_changed += p2_fix_changed
 
     # Phase 2 S-Hero 9.0 structural overrides (13 items)
