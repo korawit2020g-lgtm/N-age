@@ -470,12 +470,12 @@ def process_exe(exe_path, sql_rows, verify_only=False, sync_names=False, sync_sh
                 hf_sync_changed += 1
                 if not verify_only:
                     buf[hf_base_off + i] = target_hf
-        if "upgrade_flag" in sr and "bCreate_Upgrade" in sr:
+        if "bCreate_Upgrade" in sr:
             if iid in pet_ids or iid in fashion_ids or iid in BCREATE_UPG_ZERO_IDS or (sync_shero and iid in shero_ids):
                 target_bc = 0
             else:
-                target_bc = 1 if (int(sr["upgrade_flag"]) == 1 and int(sr["bCreate_Upgrade"]) == 1) else 0
-            if buf[bc_base_off + i] != target_bc:
+                target_bc = int(sr["bCreate_Upgrade"])
+            if 0 <= target_bc <= 255 and buf[bc_base_off + i] != target_bc:
                 bc_sync_changed += 1
                 if not verify_only:
                     buf[bc_base_off + i] = target_bc
