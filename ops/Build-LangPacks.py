@@ -23,6 +23,51 @@ MSGFILE_CHUNKS = 6
 PRINTF_RE = re.compile(r"%[-+0 #]*\d*(?:\.\d+)?[hlL]?[diuoxXfFeEgGcsp%]")
 
 
+# MSGFILE.msg is read by three fgets() loops in the client (0x005649C0), one per "@end" section.
+# A line that does not fit is split in two and shifts every later message, so a skill tooltip
+# ends up using "[Coords:%s]" with an integer argument and the client crashes.
+MSGFILE_SECTION_BUFFERS = (25, 71, 151)
+NPN_NAME_MAX = 19              # 20-byte field, read with scanf("%s"): no spaces allowed
+CHATACT_MAX = 14               # 15-byte field
+NPCSP_MAX = {"/-stonpc": 69, "/-mopnpc": 59}
+NPCSP_ID_RE = re.compile(r"^//\d+ ")
+
+
+def check_client_limits(fn, lines, lang, enc):
+    """Errors for lines the client's fixed-size readers would split, truncate or overflow."""
+    errors = []
+
+    def too_long(idx, text, limit):
+        size = len(text.encode(enc))
+        if size > limit:
+            errors.append(f"{fn}:{idx} [{lang}] {size} bytes, client limit {limit} | line={text!r}")
+
+    section = 0
+    npc_limit = None
+    for idx, line in enumerate(lines):
+        if fn == "MSGFILE.msg":
+            if section == len(MSGFILE_SECTION_BUFFERS):
+                break
+            # fgets keeps the newline and a NUL inside the buffer
+            too_long(idx, line, MSGFILE_SECTION_BUFFERS[section] - 2)
+            if line.startswith("@e"):
+                section += 1
+        elif fn == "npn.msg" and "\t" in line:
+            name = line.split("\t", 1)[1]
+            too_long(idx, name, NPN_NAME_MAX)
+            if len(name.split()) != 1 or name != name.strip():
+                errors.append(f"{fn}:{idx} [{lang}] NPC name must be one word | line={line!r}")
+        elif fn == "chatact.msg" and not line.startswith("//"):
+            too_long(idx, line, CHATACT_MAX)
+        elif fn == "npcsp.msg":
+            npc_limit = NPCSP_MAX.get(line, npc_limit)
+            for text in re.findall(r"\{(.*?)\}", line):
+                too_long(idx, text, npc_limit)
+    if fn == "MSGFILE.msg" and section != len(MSGFILE_SECTION_BUFFERS):
+        errors.append(f"{fn} [{lang}] expected {len(MSGFILE_SECTION_BUFFERS)} @end markers, got {section}")
+    return errors
+
+
 def load_source_lines(fn):
     p = os.path.join(PATCH_FILES_DIR, fn)
     if not os.path.isfile(p):
@@ -183,6 +228,9 @@ def build_packs():
                             tr_line = sanitize_ascii(tr_line)
                         else:
                             tr_line = sanitize_gbk(tr_line)
+                        if fn == "npn.msg" and "\t" in tr_line:
+                            npc_id, name = tr_line.split("\t", 1)
+                            tr_line = npc_id + "\t" + "_".join(name.split())
                     errs = validate_line(fn, idx, th_line, tr_line, lang)
                     all_errors.extend(errs)
                     out_lines.append(tr_line)
@@ -193,12 +241,16 @@ def build_packs():
                             th_line.encode(enc, errors="strict")
                             out_lines.append(th_line)
                         except UnicodeEncodeError:
-                            out_lines.append("//")
+                            # npcsp.msg: the client parses the NPC number out of "//13 name"
+                            m = NPCSP_ID_RE.match(th_line) if fn == "npcsp.msg" else None
+                            out_lines.append(m.group(0) + "npc" if m else "//")
                     else:
                         out_lines.append(th_line)
 
             if len(out_lines) != len(th_lines):
                 all_errors.append(f"{fn} [{lang}] line count mismatch: {len(out_lines)} != {len(th_lines)}")
+
+            all_errors.extend(check_client_limits(fn, out_lines, lang, enc))
 
             if not all_errors:
                 payload = ("\r\n".join(out_lines) + ("\r\n" if raw_th.endswith(b"\r\n") else "")).encode(enc, errors="strict")

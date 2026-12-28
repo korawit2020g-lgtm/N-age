@@ -526,7 +526,7 @@
   },
   {
    "line": 89,
-   "en": "{Heh.. Scared now! Haha...},{Ow! Ouch! Ouch!},{I've got lots of backup, just wait, I was going easy on you...}",
+   "en": "{Heh.. Scared now! Haha...},{Ow! Ouch! Ouch!},{I've got lots of backup, I was just going easy on you...}",
    "zh": "{哼..怕了吧！哈哈...},{哎哟！好痛！好痛！},{我兄弟多得很，等着，刚才只是让着你...}"
   },
   {
@@ -561,7 +561,7 @@
   },
   {
    "line": 104,
-   "en": "{Kids need a beating to learn, right!},{Heh~ A brat like you?!},{Skipping school to play games? I'll school you myself! Haha!}",
+   "en": "{Kids need a beating to learn, right!},{Heh~ A brat like you?!},{Skipping school for games? I'll school you myself! Haha!}",
    "zh": "{小孩不打不成器，对吧！},{哼~就凭你这小鬼？！},{逃学来打游戏，我亲自教育你！哈哈！}"
   },
   {
@@ -933,7 +933,7 @@
   },
   {
    "line": 5,
-   "en": "1131\tUnreleased Character",
+   "en": "1131\tUnreleased",
    "zh": "1131\t未开放角色"
   },
   {
@@ -948,7 +948,7 @@
   },
   {
    "line": 8,
-   "en": "1142\tMedicine Deliveryman",
+   "en": "1142\tMedicine Courier",
    "zh": "1142\t药品配送员"
   },
   {
@@ -968,7 +968,7 @@
   },
   {
    "line": 12,
-   "en": "1172\tClothing Deliveryman",
+   "en": "1172\tClothing Courier",
    "zh": "1172\t服装配送员"
   },
   {
@@ -1928,7 +1928,7 @@
   },
   {
    "line": 204,
-   "en": "35601\tX-Wrathful Chain King",
+   "en": "35601\tX-Wrath Chain King",
    "zh": "35601\tX-狂怒锁链王"
   },
   {
@@ -1943,7 +1943,7 @@
   },
   {
    "line": 207,
-   "en": "35901\tX-Bloodthirsty Demon",
+   "en": "35901\tX-Bloody Demon",
    "zh": "35901\tX-嗜血魔神"
   },
   {
@@ -2228,7 +2228,7 @@
   },
   {
    "line": 264,
-   "en": "41101\tCentral Clothing Shop",
+   "en": "41101\tCentral Clothes",
    "zh": "41101\t中心城服装店"
   },
   {
