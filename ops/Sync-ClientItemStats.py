@@ -331,6 +331,9 @@ def _build_shero_display_patches():
         ("dualgun_lhstat_0x0046E981",   0x0046E981, bytes.fromhex("85 D2 74 72"),                bytes.fromhex("85 D2 90 90")),
         # Fix RH equip skipping catag switch when att_spec_flag!=0 & need_spact_no==0 (196 weapons: S-Hero, 111/118/125/126 guns, wands)
         ("rh_att_spec_equip_0x004B4E52", 0x004B4E52, bytes.fromhex("83 7D A0 00 0F 85 D1 00 00 00"), bytes.fromhex("80 7D B4 00 0F 85 D1 00 00 00")),
+        # Tooltip lineColors[20] -> lineColors[30+] stack overflow fix (0x004E8840..0x004EC7B3)
+        ("tooltip_stack_0x004E8843",     0x004E8843, bytes.fromhex("B8 E8 1C 00 00"), bytes.fromhex("B8 E8 1D 00 00")),
+        ("tooltip_memset_0x004E90CB",    0x004E90CB, bytes.fromhex("6A 50 6A 00 8D 95 28 E6 FF FF"), bytes.fromhex("6A 78 6A 00 8D 95 40 E2 FF FF")),
     ]
 
 
@@ -400,6 +403,41 @@ def process_exe(exe_path, sql_rows, verify_only=False, sync_names=False, sync_sh
                 f"  old: {old_b.hex(' ')}\n"
                 f"  new: {new_b.hex(' ')}"
             )
+
+    # Relocate tooltip lineColors[] from [ebp-0x19D8] (20 DWORDs) -> [ebp-0x1DC0] (30+ DWORDs)
+    fn_s = 0x004E8840 - IMG_BASE
+    fn_e = 0x004EC7B3 - IMG_BASE
+    fn_slice = bytes(buf[fn_s:fn_e])
+    c28 = fn_slice.count(b"\x28\xe6\xff\xff")
+    c24 = fn_slice.count(b"\x24\xe6\xff\xff")
+    c40 = fn_slice.count(b"\x40\xe2\xff\xff")
+    c3c = fn_slice.count(b"\x3c\xe2\xff\xff")
+    if (c28, c24, c40, c3c) == (0, 0, 106, 3):
+        print("  [CODE OK]        tooltip_linecolors_reloc @ 0x004E8840..0x004EC7B3 (106+3 refs, already patched)")
+    elif (c28, c24, c40, c3c) in ((105, 3, 1, 0), (106, 3, 0, 0)):
+        if verify_only:
+            code_changed += 1
+            print(f"  [CODE NEEDS PATCH] tooltip_linecolors_reloc @ 0x004E8840..0x004EC7B3 ({c28}+{c24} refs)")
+        else:
+            patched_slice = (
+                fn_slice.replace(b"\x28\xe6\xff\xff", b"\x40\xe2\xff\xff")
+                .replace(b"\x24\xe6\xff\xff", b"\x3c\xe2\xff\xff")
+            )
+            assert len(patched_slice) == len(fn_slice)
+            pc28 = patched_slice.count(b"\x28\xe6\xff\xff")
+            pc24 = patched_slice.count(b"\x24\xe6\xff\xff")
+            pc40 = patched_slice.count(b"\x40\xe2\xff\xff")
+            pc3c = patched_slice.count(b"\x3c\xe2\xff\xff")
+            assert (pc28, pc24, pc40, pc3c) == (0, 0, 106, 3), (
+                f"Post-reloc mismatch: {(pc28, pc24, pc40, pc3c)}"
+            )
+            buf[fn_s:fn_e] = patched_slice
+            code_changed += 1
+            print("  [CODE PATCHED]   tooltip_linecolors_reloc @ 0x004E8840..0x004EC7B3 (106+3 refs)")
+    else:
+        raise RuntimeError(
+            f"Unexpected tooltip_linecolors_reloc counts: c28={c28} c24={c24} c40={c40} c3c={c3c}"
+        )
 
     id_to_i = {}
     for i in range(count):
