@@ -45,5 +45,7 @@ public static class PackedCodec
     }
 }
 public sealed record InventoryChange(string Operation,string Area,int Slot,int ItemId,int Count,int? Durability,string? DestinationArea,int DestinationSlot,string EditToken,string Reason);
+public sealed record InventoryDeleteItem(string Area,int Slot,int ExpectedItemId);
+public sealed record InventoryDeleteRequest(List<InventoryDeleteItem> Items,string EditToken,string Reason);
 public sealed record SkillChange(Dictionary<string,string> BasicExp,Dictionary<string,int> Points,int? AvailablePoints,string EditToken,string Reason);
 public sealed record PackedRestore(string BackupId,string EditToken,string Reason);

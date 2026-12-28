@@ -29,7 +29,7 @@ CREATE INDEX IX_AdminAuditLog_Created ON dbo.AdminAuditLog(CreatedUtc DESC);
 IF OBJECT_ID('dbo.PackedBackups','U') IS NULL
 CREATE TABLE dbo.PackedBackups(
  BackupId varchar(32) NOT NULL PRIMARY KEY,
- CharId int NOT NULL,Scope varchar(16) NOT NULL CHECK(Scope IN('inventory','skills')),
+ CharId int NOT NULL,Scope varchar(16) NOT NULL CHECK(Scope IN('inventory','skills','equipment')),
  Actor varchar(32) NOT NULL,Reason nvarchar(250) NOT NULL,
  BeforeJson nvarchar(max) NOT NULL,AfterHash varchar(64) NOT NULL,
  RestoredFrom varchar(32) NULL,CreatedUtc datetime NOT NULL DEFAULT(GETUTCDATE())

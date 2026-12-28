@@ -12,7 +12,7 @@ public sealed partial class Db
     sealed record PackedRow(int Id,string Name,int Used,int Level,int Class,Dictionary<string,byte[]> Fields)
     {
         public string Token=>Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{Id}:{Used}:{Level}:{Class}:"+PackedCodec.Hash(Fields))));
-        public Dictionary<string,byte[]> Scope(string scope)=>(scope=="inventory"?new[]{"iitem_","titem_"}:scope=="skills"?new[]{"cskill","pskill","_skpoint"}:throw new ApiError(400,"หมวดสำรองไม่ถูกต้อง")).ToDictionary(k=>k,k=>Fields[k]);
+        public Dictionary<string,byte[]> Scope(string scope)=>(scope=="inventory"?new[]{"iitem_","titem_"}:scope=="equipment"?new[]{"eitem_","hitem_"}:scope=="skills"?new[]{"cskill","pskill","_skpoint"}:throw new ApiError(400,"หมวดสำรองไม่ถูกต้อง")).ToDictionary(k=>k,k=>Fields[k]);
     }
     const string PackedColumns="charPropID,charName,used,Lv,baseskill,skpoint,hitem_,eitem_,iitem_,titem_,cskill,pskill";
     async Task<PackedRow> ReadPacked(int id,SqlConnection c,SqlTransaction? tx=null)
@@ -67,8 +67,35 @@ public sealed partial class Db
         if(max<1||max>255||max!=Math.Truncate(max)||dur<0||dur>32767||dur!=Math.Truncate(dur))throw new ApiError(400,"ค่าตั้งต้นไอเทมไม่ตรงกับช่วงที่ native server รองรับ");
         return rows[0];
     }
+    async Task<(bool Ready,bool AccountOnline,string Reason)> EvaluateOfflineDeleteGuard(int charId,SqlConnection c,SqlTransaction? tx)
+    {
+        if(!s.GameRunning())return (true,false,"");
+        var ids=await AccountIds(c,tx,charId);
+        if(ids.Count!=1)return (false,false,"ยังยืนยันบัญชีเจ้าของไม่ได้ ต้องหยุดเซิร์ฟเวอร์เกมก่อนลบไอเท็มของตัวละครนี้");
+        using(var sessions=Cmd(c,$"SELECT propid FROM {M}LoginTable "+(tx==null?"":"WITH(TABLOCKX,HOLDLOCK)"),tx))
+        {
+            var online=await Rows(sessions);
+            if(online.Any(x=>Convert.ToInt32(x["propid"])==ids[0]))
+                return (false,true,"บัญชีนี้ออนไลน์อยู่ ให้ผู้เล่นออกจากเกมก่อนแล้วรอ 30 วินาที");
+        }
+        using var settled=Cmd(c,$"SELECT glogin,glogout,DATEDIFF(second,glogout,GETDATE()) AS elapsed FROM {G}CharInfo WHERE charPropID=@id",tx,P("@id",charId,SqlDbType.Int));
+        using var r=await settled.ExecuteReaderAsync();
+        if(!await r.ReadAsync())return (false,false,"ไม่พบตัวละคร");
+        var glogin=r["glogin"] as DateTime?;
+        var glogout=r["glogout"] as DateTime?;
+        if(glogout is null||(glogin is not null&&glogin>glogout))
+            return (false,true,"ตัวละครยังอยู่ในสถานะเข้าเกม ให้ออกจากเกมก่อนแล้วรอ 30 วินาที");
+        int elapsed=r["elapsed"] is DBNull?0:Convert.ToInt32(r["elapsed"]);
+        if(elapsed<30)
+        {
+            int wait=Math.Max(1,30-elapsed);
+            return (false,false,$"ตัวละครเพิ่งออกจากเกม กรุณารออีก {wait} วินาที แล้วกดรีเฟรชก่อนลบไอเท็ม");
+        }
+        return (true,false,"");
+    }
     async Task<object> InventoryView(PackedRow row,SqlConnection c)
     {
+        var guard=await EvaluateOfflineDeleteGuard(row.Id,c,null);
         var ids=new HashSet<int>();foreach(var a in PackedCodec.Areas.Values)for(int i=0;i<a.slots;i++){int id=PackedCodec.Word(row.Fields[a.column],i*60);if(id!=0)ids.Add(id);}
         var names=new Dictionary<int,string>();
         if(ids.Count>0)
@@ -90,9 +117,9 @@ public sealed partial class Db
                 int o=i*60,id=PackedCodec.Word(data,o);
                 slots.Add(new{slot=i,itemId=id,name=id==0?"":names.GetValueOrDefault(id,"ไม่พบชื่อใน iteminfo"),serial=PackedCodec.Dword(data,o+2).ToString(CultureInfo.InvariantCulture),durability=PackedCodec.Word(data,o+8),count=PackedCodec.Word(data,o+56),maxCount=PackedCodec.Word(data,o+58),empty=id==0});
             }
-            areas.Add(new{key,writable=key is "inventory" or "warehouse",slots});
+            areas.Add(new{key,writable=key is "inventory" or "warehouse",deletable=true,slots});
         }
-        return new{characterId=row.Id,name=row.Name,editToken=row.Token,gameRunning=s.GameRunning(),areas};
+        return new{characterId=row.Id,name=row.Name,editToken=row.Token,gameRunning=s.GameRunning(),offlineReady=guard.Ready,accountOnline=guard.AccountOnline,offlineReason=guard.Reason,areas};
     }
     public async Task<object> Inventory(int id){using var c=await Open();return await InventoryView(await ReadPacked(id,c),c);}
     async Task<List<Dictionary<string,object?>>> BasicLevels(SqlConnection c,SqlTransaction? tx=null)
@@ -133,7 +160,7 @@ public sealed partial class Db
     }
     static void MatchToken(PackedRow row,string? token)
     { if(!CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(row.Token),Encoding.ASCII.GetBytes(token??"")))throw new ApiError(409,"ข้อมูลเปลี่ยนแล้ว กรุณาโหลดใหม่");if(row.Used!=1)throw new ApiError(409,"ตัวละครไม่ได้อยู่ในสถานะใช้งาน"); }
-    async Task<string> SavePacked(SqlConnection c,SqlTransaction tx,PackedRow row,string scope,Dictionary<string,byte[]> before,Actor actor,string action,string reason,string? restoredFrom=null)
+    async Task<string> SavePacked(SqlConnection c,SqlTransaction tx,PackedRow row,string scope,Dictionary<string,byte[]> before,Actor actor,string action,string reason,string? restoredFrom=null,bool allowWhileGameRunning=false)
     {
         var after=row.Scope(scope);if(PackedCodec.Hash(before)==PackedCodec.Hash(after))throw new ApiError(400,"ยังไม่มีข้อมูลเปลี่ยนแปลง");
         var ps=new List<SqlParameter>{P("@id",row.Id,SqlDbType.Int)};var set=new List<string>();
@@ -148,18 +175,23 @@ public sealed partial class Db
         string backupId=Guid.NewGuid().ToString("N");
         using(var b=Cmd(c,$"INSERT {W}PackedBackups(BackupId,CharId,Scope,Actor,Reason,BeforeJson,AfterHash,RestoredFrom,CreatedUtc) VALUES(@b,@id,@scope,@actor,@reason,@json,@hash,@from,GETUTCDATE())",tx,P("@b",backupId,SqlDbType.VarChar,32),P("@id",row.Id,SqlDbType.Int),P("@scope",scope,SqlDbType.VarChar,16),P("@actor",actor.Name,SqlDbType.VarChar,32),P("@reason",reason,SqlDbType.NVarChar,250),P("@json",PackedCodec.Snapshot(before),SqlDbType.NVarChar,-1),P("@hash",PackedCodec.Hash(after),SqlDbType.VarChar,64),P("@from",restoredFrom,SqlDbType.VarChar,32)))await b.ExecuteNonQueryAsync();
         await Audit(c,tx,actor,action,row.Id.ToString(),reason,new{scope,hash=PackedCodec.Hash(before),data=PackedSummary(scope,before)},new{scope,hash=PackedCodec.Hash(after),data=PackedSummary(scope,after),backupId,restoredFrom});
-        if(s.GameRunning())throw new ApiError(409,"เกมเริ่มทำงานระหว่างแก้ จึงยกเลิกทั้งรายการ");return backupId;
+        if(!allowWhileGameRunning&&s.GameRunning())throw new ApiError(409,"เกมเริ่มทำงานระหว่างแก้ จึงยกเลิกทั้งรายการ");return backupId;
     }
     static object PackedSummary(string scope,Dictionary<string,byte[]> fields)
     {
         if(scope=="skills")return new{basicExp=Enumerable.Range(0,8).ToDictionary(i=>PackedCodec.BasicNames[i],i=>PackedCodec.Dword(fields["cskill"],i*4).ToString(CultureInfo.InvariantCulture)),points=Enumerable.Range(1,29).Where(i=>fields["pskill"][i-1]!=0).ToDictionary(i=>i.ToString(),i=>(int)fields["pskill"][i-1]),availablePoints=fields["_skpoint"][0]};
-        var items=new List<object>();foreach(var (column,b) in fields)for(int i=0;i<b.Length/60;i++)if(PackedCodec.Word(b,i*60)!=0)items.Add(new{area=column=="iitem_"?"inventory":"warehouse",slot=i+1,itemId=PackedCodec.Word(b,i*60),serial=PackedCodec.Dword(b,i*60+2).ToString(CultureInfo.InvariantCulture),count=PackedCodec.Word(b,i*60+56),durability=PackedCodec.Word(b,i*60+8)});return items;
+        var items=new List<object>();foreach(var (column,b) in fields){string areaName=column switch{"iitem_"=>"inventory","titem_"=>"warehouse","eitem_"=>"equipment","hitem_"=>"hand",_=>column};for(int i=0;i<b.Length/60;i++)if(PackedCodec.Word(b,i*60)!=0)items.Add(new{area=areaName,slot=i+1,itemId=PackedCodec.Word(b,i*60),serial=PackedCodec.Dword(b,i*60+2).ToString(CultureInfo.InvariantCulture),count=PackedCodec.Word(b,i*60+56),durability=PackedCodec.Word(b,i*60+8)});}return items;
     }
     static (string column,int slots) WritableArea(string? area)
     {if(area is not("inventory" or "warehouse"))throw new ApiError(400,"เลือกกระเป๋าหรือคลังส่วนตัว");return PackedCodec.Areas[area];}
     static void Slot(int slot,int count){if(slot<0||slot>=count)throw new ApiError(400,"หมายเลขช่องไม่ถูกต้อง");}
     public async Task<string> ChangeInventory(int id,InventoryChange r,Actor actor)
     {
+        if(r.Operation=="delete")
+        {
+            var res=await DeleteInventoryItems(id,new InventoryDeleteRequest([new InventoryDeleteItem(r.Area,r.Slot,r.ItemId)],r.EditToken,r.Reason),actor);
+            return (string)res.GetType().GetProperty("backupId")!.GetValue(res)!;
+        }
         Reason(r.Reason);var area=WritableArea(r.Area);using var c=await Open();using var tx=c.BeginTransaction(IsolationLevel.Serializable);
         try
         {
@@ -192,8 +224,7 @@ public sealed partial class Db
             else
             {
                 Slot(r.Slot,area.slots);int offset=r.Slot*60,itemId=PackedCodec.Word(data,offset);if(itemId==0)throw new ApiError(409,"ช่องต้นทางไม่มีไอเทม");
-                if(r.Operation=="delete")Array.Clear(data,offset,60);
-                else if(r.Operation=="edit")
+                if(r.Operation=="edit")
                 {
                     var def=await ItemDefinition(itemId,c,tx);int max=Convert.ToInt32(def["maxcount"]),dur=Convert.ToInt32(def["durability"]);
                     if(r.Count<1||r.Count>max||r.Durability is null||r.Durability<0||r.Durability>dur)throw new ApiError(400,"จำนวนหรือความทนทานเกินค่าของไอเทม");
@@ -209,6 +240,72 @@ public sealed partial class Db
                 else throw new ApiError(400,"คำสั่งไอเทมไม่ถูกต้อง");
             }
             string backup=await SavePacked(c,tx,row,"inventory",before,actor,"inventory."+r.Operation,r.Reason.Trim());tx.Commit();return backup;
+        }catch{try{tx.Rollback();}catch{}throw;}
+    }
+    public async Task<object> DeleteInventoryItems(int id,InventoryDeleteRequest r,Actor actor)
+    {
+        Reason(r.Reason);
+        if(r.Items==null||r.Items.Count<1||r.Items.Count>40)throw new ApiError(400,"กรุณาเลือกไอเท็มที่ต้องการลบ 1–40 ช่อง");
+        var seen=new HashSet<string>(StringComparer.Ordinal);
+        foreach(var it in r.Items)
+        {
+            if(string.IsNullOrEmpty(it.Area)||!PackedCodec.Areas.TryGetValue(it.Area,out var meta))
+                throw new ApiError(400,"หมวดไอเท็มไม่ถูกต้อง");
+            Slot(it.Slot,meta.slots);
+            if(!seen.Add(it.Area+":"+it.Slot))
+                throw new ApiError(400,"พบช่องไอเท็มซ้ำในรายการลบ");
+        }
+        using var c=await Open();using var tx=c.BeginTransaction(IsolationLevel.Serializable);
+        try
+        {
+            using(var lk=Cmd(c,"DECLARE @r int;EXEC @r=sys.sp_getapplock @Resource=N'NageWeb.Packed',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=5000;SELECT @r",tx))
+            {
+                if(Convert.ToInt32(await lk.ExecuteScalarAsync())<0)throw new ApiError(409,"มีผู้ดูแลกำลังแก้ข้อมูล กรุณาลองใหม่");
+            }
+            if(s.GameRunning())
+            {
+                var guard=await EvaluateOfflineDeleteGuard(id,c,tx);
+                if(!guard.Ready)throw new ApiError(409,guard.Reason);
+            }
+            var row=await ReadPacked(id,c,tx);MatchToken(row,r.EditToken);
+            bool touchInv=r.Items.Any(x=>x.Area is "inventory" or "warehouse");
+            bool touchEq=r.Items.Any(x=>x.Area is "equipment" or "hand");
+            var beforeInv=touchInv?row.Scope("inventory").ToDictionary(x=>x.Key,x=>x.Value.ToArray()):null;
+            var beforeEq=touchEq?row.Scope("equipment").ToDictionary(x=>x.Key,x=>x.Value.ToArray()):null;
+            var deleted=new List<object>(r.Items.Count);
+            foreach(var it in r.Items)
+            {
+                var meta=PackedCodec.Areas[it.Area];
+                var data=row.Fields[meta.column];
+                int offset=it.Slot*60;
+                int itemId=PackedCodec.Word(data,offset);
+                if(itemId==0)throw new ApiError(409,$"ไม่พบไอเท็มใน {it.Area} ช่อง #{it.Slot+1}");
+                if(it.ExpectedItemId>0&&itemId!=it.ExpectedItemId)
+                    throw new ApiError(409,$"ไอเท็มใน {it.Area} ช่อง #{it.Slot+1} เปลี่ยนไปแล้ว กรุณารีเฟรชหน้า");
+                deleted.Add(new
+                {
+                    area=it.Area,
+                    slot=it.Slot+1,
+                    itemId,
+                    serial=PackedCodec.Dword(data,offset+2).ToString(CultureInfo.InvariantCulture),
+                    count=PackedCodec.Word(data,offset+56),
+                    durability=PackedCodec.Word(data,offset+8)
+                });
+                Array.Clear(data,offset,60);
+            }
+            string action=r.Items.Count>1?"inventory.delete_batch":"inventory.delete";
+            var backupIds=new List<string>();
+            if(beforeInv!=null)backupIds.Add(await SavePacked(c,tx,row,"inventory",beforeInv,actor,action,r.Reason.Trim(),null,allowWhileGameRunning:true));
+            if(beforeEq!=null)backupIds.Add(await SavePacked(c,tx,row,"equipment",beforeEq,actor,action,r.Reason.Trim(),null,allowWhileGameRunning:true));
+            tx.Commit();
+            return new
+            {
+                message=$"ลบไอเท็ม {deleted.Count} ชิ้นและสำรองข้อมูลแล้ว",
+                deletedCount=deleted.Count,
+                backupId=backupIds[0],
+                backupIds,
+                deleted
+            };
         }catch{try{tx.Rollback();}catch{}throw;}
     }
     public async Task<string> ChangeSkills(int id,SkillChange r,Actor actor)
@@ -237,7 +334,7 @@ public sealed partial class Db
     }
     public Task<List<Dictionary<string,object?>>> PackedBackups(int id,string? scope=null)
     {
-        if(scope!=null&&scope is not("inventory" or "skills"))throw new ApiError(400,"หมวดสำรองไม่ถูกต้อง");
+        if(scope!=null&&scope is not("inventory" or "equipment" or "skills"))throw new ApiError(400,"หมวดสำรองไม่ถูกต้อง");
         return Query($"SELECT TOP 100 BackupId,Scope,Actor,Reason,CreatedUtc,RestoredFrom FROM {W}PackedBackups WHERE CharId=@id"+(scope==null?"":" AND Scope=@scope")+" ORDER BY CreatedUtc DESC,BackupId",P("@id",id,SqlDbType.Int),P("@scope",scope,SqlDbType.VarChar,16));
     }
     public async Task<string> RestorePacked(int id,PackedRestore r,Actor actor)
@@ -248,7 +345,7 @@ public sealed partial class Db
         {
             await ExclusivePacked(c,tx);var row=await ReadPacked(id,c,tx);MatchToken(row,r.EditToken);
             using var q=Cmd(c,$"SELECT Scope,BeforeJson,AfterHash FROM {W}PackedBackups WITH(HOLDLOCK) WHERE BackupId=@b AND CharId=@id",tx,P("@b",r.BackupId,SqlDbType.VarChar,32),P("@id",id,SqlDbType.Int));
-            var list=await Rows(q);if(list.Count!=1)throw new ApiError(404,"ไม่พบสำรองของตัวละครนี้");if(list[0]["Scope"] is not ("inventory" or "skills")||list[0]["BeforeJson"] is not string beforeJson||list[0]["AfterHash"] is not string afterHash)throw new ApiError(409,"รูปแบบสำรองไม่ถูกต้อง");string scope=(string)list[0]["Scope"]!;var before=row.Scope(scope).ToDictionary(x=>x.Key,x=>x.Value.ToArray());
+            var list=await Rows(q);if(list.Count!=1)throw new ApiError(404,"ไม่พบสำรองของตัวละครนี้");if(list[0]["Scope"] is not ("inventory" or "equipment" or "skills")||list[0]["BeforeJson"] is not string beforeJson||list[0]["AfterHash"] is not string afterHash)throw new ApiError(409,"รูปแบบสำรองไม่ถูกต้อง");string scope=(string)list[0]["Scope"]!;var before=row.Scope(scope).ToDictionary(x=>x.Key,x=>x.Value.ToArray());
             if(PackedCodec.Hash(before)!=afterHash)throw new ApiError(409,"ข้อมูลเปลี่ยนหลังรายการนี้ ต้องคืนรายการล่าสุดในหมวดเดียวกันก่อน");
             var restore=PackedCodec.ReadSnapshot(beforeJson);
             if(restore.Count!=before.Count||restore.Any(x=>!before.ContainsKey(x.Key)||x.Value.Length!=before[x.Key].Length))throw new ApiError(409,"รูปแบบสำรองไม่ตรงกับชุดนี้");
@@ -257,6 +354,12 @@ public sealed partial class Db
             {
                 var added=PackedCodec.Serials(restore.Values);added.ExceptWith(PackedCodec.Serials(before.Values));
                 if(PackedCodec.Serials([row.Fields["hitem_"],row.Fields["eitem_"]]).Overlaps(added))throw new ApiError(409,"serial ในสำรองอยู่ในมือหรืออุปกรณ์แล้ว");
+                await PreventRestoredDuplicates(c,tx,id,before,restore);
+            }
+            else if(scope=="equipment")
+            {
+                var added=PackedCodec.Serials(restore.Values);added.ExceptWith(PackedCodec.Serials(before.Values));
+                if(PackedCodec.Serials([row.Fields["iitem_"],row.Fields["titem_"]]).Overlaps(added))throw new ApiError(409,"serial ในสำรองอยู่ในกระเป๋าหรือคลังแล้ว");
                 await PreventRestoredDuplicates(c,tx,id,before,restore);
             }
             string backup=await SavePacked(c,tx,row,scope,before,actor,"packed.restore",r.Reason.Trim(),r.BackupId);tx.Commit();return backup;

@@ -13,6 +13,7 @@ function label(text,name,value='',type='text',options={}){const l=el('label',tex
 function reasonLabel(){return label('เหตุผลในการเปลี่ยน (บันทึกในประวัติ)','reason','','text',{required:true,minLength:5,maxLength:250,placeholder:'เช่น แก้ค่าสถานะตามคำร้องผู้เล่น'});}
 function formBusy(f,busy){f.querySelectorAll('button').forEach(b=>b.disabled=busy);}
 function review(title,rows,reason){return new Promise(resolve=>{const d=$('#confirm-dialog');$('#confirm-title').textContent=title;const b=$('#confirm-body');b.replaceChildren(table(['ช่อง','ก่อน','หลัง'],rows),el('p','เหตุผล: '+reason,'confirm-reason'));d.returnValue='cancel';d.addEventListener('close',()=>resolve(d.returnValue==='save'),{once:true});d.showModal();});}
+function reviewWithReason(title,rows,defaultReason='ลบไอเท็มในตัวละครตามคำสั่งแอดมิน'){return new Promise(resolve=>{const d=$('#confirm-dialog');$('#confirm-title').textContent=title;const b=$('#confirm-body');const lbl=el('label','เหตุผลในการลบ (บันทึกในประวัติ 5–250 ตัวอักษร)','confirm-reason-label');const inp=document.createElement('input');inp.type='text';inp.className='confirm-reason-input';inp.value=defaultReason;inp.required=false;inp.maxLength=250;lbl.append(inp);const err=el('div','','message');b.replaceChildren(table(['ตำแหน่ง','ไอเท็ม','รายละเอียด'],rows),lbl,err);d.returnValue='cancel';const onClose=()=>{d.removeEventListener('cancel',onCancel);const ok=d.returnValue==='save';const reason=inp.value.trim();if(!ok){resolve(null);return;}if(reason.length<5||reason.length>250){err.textContent='กรุณาระบุเหตุผล 5–250 ตัวอักษร';err.className='message show';d.showModal();return;}resolve(reason);};const onCancel=()=>{d.returnValue='cancel';};const form=d.querySelector('form');const onSubmit=e=>{if(e.submitter&&e.submitter.value==='save'){const r=inp.value.trim();if(r.length<5||r.length>250){e.preventDefault();err.textContent='กรุณาระบุเหตุผล 5–250 ตัวอักษร';err.className='message show';inp.focus();return;}}};form.addEventListener('submit',onSubmit);d.addEventListener('cancel',onCancel);d.addEventListener('close',()=>{form.removeEventListener('submit',onSubmit);onClose();},{once:true});d.showModal();setTimeout(()=>inp.focus(),30);});}
 function number(v){return Number(v??0).toLocaleString('th-TH');}
 const tabs={dashboard:['ภาพรวมเซิร์ฟเวอร์','ข้อมูลจาก SQL และสถานะโปรแกรมเกม'],accounts:['บัญชีผู้เล่น','ค้นหาไอดีและตรวจสถานะ โดยไม่แสดงรหัสผ่าน'],characters:['จัดการตัวละคร','แก้ค่ารายตัว พร้อมตรวจสถานะ offline และเก็บประวัติ'],gms:['บัญชี GM ในเกม','จัดการ NAGE.manage แยกจากบัญชีผู้ดูแลเว็บ'],users:['ผู้ดูแลเว็บไซต์','Owner จัดการทั้งหมด · Editor แก้ตัวละคร · Viewer อ่านข้อมูล'],audit:['ประวัติการเปลี่ยน','ทุกการแก้ไขบันทึกผู้ทำ เหตุผล และค่าก่อน–หลัง']};
 async function refreshStatus(){status=await api('/api/admin/status');const state=$('#game-state');state.textContent=status.gameRunning?'เกมกำลังทำงาน':'ไม่พบโปรแกรมเกมที่รันอยู่';state.className='state-pill'+(status.gameRunning?' live':'');}
@@ -235,11 +236,47 @@ async function renderCharacterSkillsTab(id,seq){
 }
 
 async function renderCharacterInventoryTab(id,seq){
-  const [inv,baks]=await Promise.all([api('/api/admin/characters/'+id+'/inventory'),me.role==='owner'?api('/api/admin/characters/'+id+'/packed-backups?scope=inventory').catch(()=>[]):Promise.resolve([])]);
+  const [inv,baks]=await Promise.all([api('/api/admin/characters/'+id+'/inventory'),me.role==='owner'?api('/api/admin/characters/'+id+'/packed-backups').catch(()=>[]):Promise.resolve([])]);
   if(seq!==navSeq)return;
-  const ro=me.role!=='owner'||inv.gameRunning;
-  if(inv.gameRunning)content.append(el('div','เซิร์ฟเวอร์เกมกำลังทำงาน: ดูไอเท็มได้ แต่ต้องหยุดเกมก่อนเสก/แก้/ลบไอเท็มในตัวละคร (หรือใช้ระบบเว็บมอลล์/กล่องของขวัญเพื่อส่งของขณะเปิดเซิร์ฟเวอร์)','info-box warning'));
-  else if(me.role!=='owner')content.append(el('div','เฉพาะสิทธิ์ Owner เท่านั้นที่เสกหรือแก้ไอเท็มได้','info-box warning'));
+  const invBaks=(Array.isArray(baks)?baks:[]).filter(b=>b.Scope==='inventory'||b.Scope==='equipment');
+  const roGrantEdit=me.role!=='owner'||inv.gameRunning;
+  const canDelete=me.role==='owner'&&Boolean(inv.offlineReady);
+  const selectedKeys=new Map();
+
+  if(me.role!=='owner'){
+    content.append(el('div','เฉพาะสิทธิ์ Owner เท่านั้นที่เสก แก้ หรือลบไอเท็มได้','info-box warning'));
+  }else if(inv.gameRunning&&inv.offlineReady){
+    const okBox=el('div',null,'info-box ok inv-status-row');
+    okBox.append(el('span','ตัวละครออฟไลน์แล้ว (>30 วินาที) สามารถลบไอเท็มในกระเป๋า / คลัง / อุปกรณ์สวมใส่ / มือ ได้ทันทีโดยไม่ต้องปิดเซิร์ฟเวอร์เกม (การเสก/แก้/ย้ายช่องยังต้องปิดเกมหรือส่งผ่านเว็บมอลล์)'),button('รีเฟรชสถานะ',()=>editCharacter(id,'inventory')));
+    content.append(okBox);
+  }else if(inv.gameRunning&&!inv.offlineReady){
+    const warnBox=el('div',null,'info-box warning inv-status-row');
+    warnBox.append(el('span','ยังไม่สามารถลบไอเท็มได้: '+(inv.offlineReason||'กรุณาออกจากเกมและรอ 30 วินาที')+' (หรือใช้ระบบเว็บมอลล์เพื่อส่งของขณะเปิดเกม)'),button('รีเฟรชสถานะ',()=>editCharacter(id,'inventory')));
+    content.append(warnBox);
+  }
+
+  const areaShort={inventory:'กระเป๋า',warehouse:'คลัง',equipment:'อุปกรณ์สวมใส่',hand:'มือ'};
+  const areaLabels={
+    inventory:'กระเป๋าหลัก (Inventory · 18 ช่อง)',
+    warehouse:'คลัง / ช่องวางกล่อง (Warehouse · 12 ช่อง)',
+    equipment:'อุปกรณ์สวมใส่ (Equipment · 9 ช่อง · ลบได้เมื่อออฟไลน์)',
+    hand:'มือ / ถือชั่วคราว (Hand · 1 ช่อง · ลบได้เมื่อออฟไลน์)'
+  };
+
+  async function runDelete(items,title,defaultReason){
+    if(!items.length)return;
+    const rows=items.map(x=>[
+      (areaShort[x.area]||x.area)+' #'+(x.slot+1),
+      '#'+x.itemId+' '+(x.name||''),
+      'จำนวน '+x.count+(x.serial?' · Serial '+x.serial:'')
+    ]);
+    const reason=await reviewWithReason(title,rows,defaultReason);
+    if(!reason)return;
+    const payload=items.map(x=>({area:x.area,slot:x.slot,expectedItemId:x.itemId}));
+    const res=await api('/api/admin/characters/'+id+'/inventory/delete','POST',{items:payload,editToken:inv.editToken,reason});
+    await editCharacter(id,'inventory');
+    message((res.message||'ลบไอเท็มเรียบร้อยแล้ว')+(res.backupId?' (Backup: '+res.backupId+')':''),true);
+  }
 
   // Grant Item panel with real icon catalog search
   const gp=panel('เสก / เพิ่มไอเท็มให้ตัวละคร (พร้อมค้นหาและรูปไอคอนจริง)','ค้นหาจากชื่อหรือ ItemID แล้วคลิกเลือกเพื่อเสกเข้ากระเป๋า (18 ช่อง) หรือคลัง/กล่อง (12 ช่อง)');
@@ -251,16 +288,16 @@ async function renderCharacterInventoryTab(id,seq){
   gp.append(searchRow,pickList);
 
   const gf=el('form'),ggrid=el('div',null,'form-grid');
-  const fItemId=label('รหัสไอเท็ม (ItemID)','itemId','','number',{min:'1',max:'65535',required:true,readOnly:ro});
-  const fCount=label('จำนวนชิ้น (แบ่งกองอัตโนมัติตาม maxcount)','count','1','number',{min:'1',max:'500',required:true,readOnly:ro});
-  const fDur=label('ความทนทาน (เว้นว่าง = ค่าเริ่มต้นของไอเท็ม)','durability','','number',{min:'0',max:'32767',readOnly:ro});
-  const fAreaLbl=el('label','ปลายทาง');const fArea=el('select');fArea.name='area';fArea.disabled=ro;
+  const fItemId=label('รหัสไอเท็ม (ItemID)','itemId','','number',{min:'1',max:'65535',required:true,readOnly:roGrantEdit});
+  const fCount=label('จำนวนชิ้น (แบ่งกองอัตโนมัติตาม maxcount)','count','1','number',{min:'1',max:'500',required:true,readOnly:roGrantEdit});
+  const fDur=label('ความทนทาน (เว้นว่าง = ค่าเริ่มต้นของไอเท็ม)','durability','','number',{min:'0',max:'32767',readOnly:roGrantEdit});
+  const fAreaLbl=el('label','ปลายทาง');const fArea=el('select');fArea.name='area';fArea.disabled=roGrantEdit;
   for(const [v,t]of [['inventory','กระเป๋าหลัก (18 ช่อง)'],['warehouse','คลัง / ช่องวางกล่อง (12 ช่อง)']]){const o=el('option',t);o.value=v;fArea.append(o);}
   fAreaLbl.append(fArea);
   ggrid.append(fItemId,fCount,fDur,fAreaLbl);
   const gSelected=el('div','ยังไม่ได้เลือกไอเท็มจากรายการค้นหา','role-note');
   gf.append(gSelected,ggrid);
-  const gfoot=el('div',null,'form-footer'),gsave=el('button','เสกไอเท็มเข้าตัวละคร','primary');gsave.type='submit';gsave.disabled=ro;
+  const gfoot=el('div',null,'form-footer'),gsave=el('button','เสกไอเท็มเข้าตัวละคร','primary');gsave.type='submit';gsave.disabled=roGrantEdit;
   gfoot.append(reasonLabel(),gsave);gf.append(gfoot);
   gp.append(gf);content.append(gp);
 
@@ -280,7 +317,7 @@ async function renderCharacterInventoryTab(id,seq){
           gSelected.replaceChildren(itemIconImg(r.ItemID),el('span',' เลือกแล้ว: #'+r.ItemID+' '+r.ItemName+' (max/กอง = '+(r.maxcount??1)+')'));
           gSelected.style.display='flex';gSelected.style.alignItems='center';gSelected.style.gap='8px';
         },'primary');
-        pickBtn.disabled=ro;
+        pickBtn.disabled=roGrantEdit;
         row.append(itemIconImg(r.ItemID),info,pickBtn);
         pickList.append(row);
       }
@@ -297,24 +334,89 @@ async function renderCharacterInventoryTab(id,seq){
       if(!await review('เสกไอเท็มให้ '+inv.name,[['ItemID', '—', itemId],['จำนวน','—',count],['ปลายทาง','—',fd.area]],fd.reason))return;
       const res=await api('/api/admin/characters/'+id+'/inventory','POST',{operation:'grant',area:fd.area,slot:-1,itemId,count,durability:dur,destinationArea:null,destinationSlot:0,editToken:inv.editToken,reason:fd.reason});
       await editCharacter(id,'inventory');message(res.message+' (Backup: '+res.backupId+')',true);
-    }catch(err){message(err.message);}finally{formBusy(gf,false);if(ro)gsave.disabled=true;}
+    }catch(err){message(err.message);}finally{formBusy(gf,false);if(roGrantEdit)gsave.disabled=true;}
   });
 
+  // Bulk delete toolbar
+  let updateBulkBar=()=>{};
+  if(canDelete){
+    const bar=el('div',null,'inv-delete-bar');
+    const barInfo=el('strong','เลือกไอเท็มสำหรับลบ: 0 ชิ้น');
+    const barActs=el('div',null,'inline-actions');
+    const bDelSelected=button('ลบไอเท็มที่เลือก',()=>runDelete(Array.from(selectedKeys.values()),'ยืนยันลบไอเท็มที่เลือก ('+selectedKeys.size+' ชิ้น) · '+inv.name,'ลบไอเท็มที่เลือกตามคำสั่งแอดมิน'),'danger-button');
+    const bClearSel=button('ล้างการเลือก',()=>{selectedKeys.clear();content.querySelectorAll('.slot-check').forEach(cb=>{cb.checked=false;});content.querySelectorAll('.slot-card.selected').forEach(c=>c.classList.remove('selected'));updateBulkBar();});
+    const bRefresh=button('รีเฟรช',()=>editCharacter(id,'inventory'));
+    bDelSelected.disabled=true;
+    bClearSel.disabled=true;
+    updateBulkBar=()=>{
+      const n=selectedKeys.size;
+      barInfo.textContent='เลือกไอเท็มสำหรับลบ: '+n+' ชิ้น (ทุกการลบจะสำรองข้อมูลใน PackedBackups อัตโนมัติ)';
+      bDelSelected.textContent=n>0?'ลบไอเท็มที่เลือก ('+n+' ชิ้น)':'ลบไอเท็มที่เลือก';
+      bDelSelected.disabled=n===0;
+      bClearSel.disabled=n===0;
+    };
+    barActs.append(bDelSelected,bClearSel,bRefresh);
+    bar.append(barInfo,barActs);
+    content.append(bar);
+  }
+
   // Render all 4 areas with real icons
-  const areaLabels={inventory:'กระเป๋าหลัก (Inventory · 18 ช่อง)',warehouse:'คลัง / ช่องวางกล่อง (Warehouse · 12 ช่อง)',equipment:'อุปกรณ์สวมใส่ (Equipment · 9 ช่อง · อ่านอย่างเดียว)',hand:'มือ / ถือชั่วคราว (Hand · 1 ช่อง · อ่านอย่างเดียว)'};
   for(const area of inv.areas){
-    const ap=panel(areaLabels[area.key]||area.key);
+    const ap=panel();
+    const filledSlots=(area.slots||[]).filter(x=>!x.empty);
+    const aHead=el('div',null,'area-head');
+    aHead.append(el('h2',areaLabels[area.key]||area.key));
+    if(canDelete&&filledSlots.length>0){
+      const aActs=el('div',null,'area-actions');
+      const bSelAll=button('เลือกทั้งหมด ('+filledSlots.length+')',()=>{
+        for(const sl of filledSlots){
+          const key=area.key+':'+sl.slot;
+          selectedKeys.set(key,{area:area.key,slot:sl.slot,itemId:sl.itemId,name:sl.name,count:sl.count,serial:sl.serial});
+        }
+        ap.querySelectorAll('.slot-check').forEach(cb=>{cb.checked=true;cb.closest('.slot-card')?.classList.add('selected');});
+        updateBulkBar();
+      });
+      const bClearArea=button('ล้างทั้งหมวดนี้ ('+filledSlots.length+' ชิ้น)',()=>{
+        const items=filledSlots.map(sl=>({area:area.key,slot:sl.slot,itemId:sl.itemId,name:sl.name,count:sl.count,serial:sl.serial}));
+        return runDelete(items,'ยืนยันล้างไอเท็มทั้งหมวด '+(areaShort[area.key]||area.key)+' ('+items.length+' ชิ้น) · '+inv.name,'ล้างไอเท็มใน'+(areaShort[area.key]||area.key)+'ตามคำสั่งแอดมิน');
+      },'danger-button');
+      aActs.append(bSelAll,bClearArea);
+      aHead.append(aActs);
+    }
+    ap.append(aHead);
+
     const grid=el('div',null,'slot-grid');
     for(const sl of area.slots){
       const card=el('div',null,'slot-card'+(sl.empty?'':' filled'));
-      const sh=el('div',null,'slot-head');sh.append(el('span','ช่อง #'+(sl.slot+1)),el('span',sl.empty?'ว่าง':'ID '+sl.itemId));
+      const sh=el('div',null,'slot-head');
+      const shLeft=el('span',null,'slot-head-left');
+      if(!sl.empty&&canDelete){
+        const cb=document.createElement('input');
+        cb.type='checkbox';
+        cb.className='slot-check';
+        cb.title='เลือกเพื่อลบ';
+        cb.addEventListener('change',()=>{
+          const key=area.key+':'+sl.slot;
+          if(cb.checked){
+            selectedKeys.set(key,{area:area.key,slot:sl.slot,itemId:sl.itemId,name:sl.name,count:sl.count,serial:sl.serial});
+            card.classList.add('selected');
+          }else{
+            selectedKeys.delete(key);
+            card.classList.remove('selected');
+          }
+          updateBulkBar();
+        });
+        shLeft.append(cb);
+      }
+      shLeft.append(el('span','ช่อง #'+(sl.slot+1)));
+      sh.append(shLeft,el('span',sl.empty?'ว่าง':'ID '+sl.itemId));
       card.append(sh);
       if(!sl.empty){
         const si=el('div',null,'slot-item');
         si.append(itemIconImg(sl.itemId),el('div',sl.name||('Item #'+sl.itemId),'slot-name'));
         card.append(si,el('div','จำนวน '+sl.count+'/'+sl.maxCount+' · ทนทาน '+sl.durability,'slot-meta'));
-        if(area.writable&&!ro){
-          const acts=el('div',null,'slot-acts');
+        const acts=el('div',null,'slot-acts');
+        if(area.writable&&!roGrantEdit){
           const bEdit=button('แก้',async()=>{
             const newCnt=prompt('จำนวนใหม่ (1–'+sl.maxCount+'):',String(sl.count));if(newCnt===null)return;
             const newDur=prompt('ความทนทานใหม่ (0–32767):',String(sl.durability));if(newDur===null)return;
@@ -331,13 +433,17 @@ async function renderCharacterInventoryTab(id,seq){
             await api('/api/admin/characters/'+id+'/inventory','POST',{operation:'move',area:area.key,slot:sl.slot,itemId:sl.itemId,count:sl.count,durability:sl.durability,destinationArea:otherArea,destinationSlot:free.slot,editToken:inv.editToken,reason});
             await editCharacter(id,'inventory');message('ย้ายไอเท็มแล้ว',true);
           });
-          const bDel=button('ลบ',async()=>{
-            const reason=prompt('ยืนยันลบ '+sl.name+' ช่อง #'+(sl.slot+1)+'? ระบุเหตุผล (5–250 ตัวอักษร):','ลบไอเท็มออกจากช่อง');if(!reason)return;
-            await api('/api/admin/characters/'+id+'/inventory','POST',{operation:'delete',area:area.key,slot:sl.slot,itemId:sl.itemId,count:sl.count,durability:sl.durability,destinationArea:null,destinationSlot:0,editToken:inv.editToken,reason});
-            await editCharacter(id,'inventory');message('ลบไอเท็มแล้ว',true);
-          },'danger-button');
-          acts.append(bEdit,bMove,bDel);card.append(acts);
+          acts.append(bEdit,bMove);
         }
+        if(canDelete){
+          const bDel=button('ลบ',()=>runDelete(
+            [{area:area.key,slot:sl.slot,itemId:sl.itemId,name:sl.name,count:sl.count,serial:sl.serial}],
+            'ยืนยันลบไอเท็ม · '+inv.name,
+            'ลบไอเท็มออกจาก'+(areaShort[area.key]||area.key)+'ตามคำสั่งแอดมิน'
+          ),'danger-button');
+          acts.append(bDel);
+        }
+        if(acts.childNodes.length>0)card.append(acts);
       }else{
         card.append(el('div','— ช่องว่าง —','subtle'));
       }
@@ -346,9 +452,9 @@ async function renderCharacterInventoryTab(id,seq){
     ap.append(grid);content.append(ap);
   }
 
-  if(baks.length){
+  if(invBaks.length){
     const bp=panel('ประวัติสำรองไอเท็ม (Packed Backups)');
-    bp.append(table(['เวลา','Backup ID','ผู้ทำ','เหตุผล','กู้คืน'],baks.slice(0,15).map(b=>[date(b.CreatedUtc),b.BackupId,b.Actor,b.Reason,button('กู้คืนชุดนี้',async()=>{
+    bp.append(table(['เวลา','หมวด','Backup ID','ผู้ทำ','เหตุผล','กู้คืน'],invBaks.slice(0,20).map(b=>[date(b.CreatedUtc),b.Scope==='equipment'?'สวมใส่/มือ':'กระเป๋า/คลัง',b.BackupId,b.Actor,b.Reason,button('กู้คืนชุดนี้',async()=>{
       if(inv.gameRunning)throw Error('ต้องหยุดเซิร์ฟเวอร์เกมก่อนกู้คืน');
       const reason=prompt('ระบุเหตุผลการกู้คืนไอเท็ม (5–250 ตัวอักษร):','กู้คืนไอเท็มก่อนหน้า');if(!reason)return;
       await api('/api/admin/characters/'+id+'/packed-restore','POST',{backupId:b.BackupId,editToken:inv.editToken,reason});
