@@ -21,7 +21,7 @@ $cmd = @"
 call "$vcvars" >nul
 cd /d "$botDir"
 cl.exe /nologo /std:c++17 /O2 /MT /EHsc /W3 /GS /guard:cf /D_CRT_SECURE_NO_WARNINGS /DUNICODE /D_UNICODE /utf-8 /LD ^
-  dllmain.cpp game_api.cpp bot_config.cpp bot_engine.cpp bot_ui.cpp shop_ui.cpp anti_cheat.cpp discord_rpc.cpp stack_mover.cpp client_i18n.cpp ^
+  dllmain.cpp game_api.cpp bot_config.cpp bot_engine.cpp bot_ui.cpp shop_ui.cpp anti_cheat.cpp discord_rpc.cpp stack_mover.cpp client_i18n.cpp restart_notice.cpp ^
   /Fe:"$outDll" /Fo:"$outDir\\" /link /DEF:"$botDir\ijl11_proxy.def" /DYNAMICBASE /NXCOMPAT /SAFESEH user32.lib gdi32.lib comctl32.lib bcrypt.lib crypt32.lib winhttp.lib gdiplus.lib ole32.lib winmm.lib
 "@
 

@@ -2,6 +2,7 @@
 #include "bot_engine.h"
 #include "bot_ui.h"
 #include "client_i18n.h"
+#include "restart_notice.h"
 #include "shop_i18n_data.h"
 #include "game_api.h"
 #include <shellapi.h>
@@ -13,6 +14,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -2504,7 +2506,7 @@ void ShopUI::OnTimerTick() {
     }
 
     static ULONGLONG s_nextOnlineCountMs = 0;
-    if (now >= s_nextOnlineCountMs && IsInWorld() && GetBotEngine().config.showInfoHud) {
+    if (now >= s_nextOnlineCountMs && IsInWorld()) {   // also carries the restart notice
         s_nextOnlineCountMs = now + 60000ULL;
         StartFetchOnlineCount();
     }
@@ -2589,6 +2591,7 @@ void ShopUI::StartFetchOnlineCount() {
                     s_onlineCount.store(n);
                     s_onlineCountTickMs.store(GetTickCount64());
                 }
+                SetRestartNotice(root.getInt("restartInSec", INT_MIN));
             }
         }
         s_onlineFetchInFlight.store(false);

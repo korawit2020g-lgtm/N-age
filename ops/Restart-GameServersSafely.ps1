@@ -5,11 +5,14 @@
 #   -Mode Test      disconnects ONE character (-CharId) and checks that it was saved; nothing is stopped
 #   -Mode Stop      logs everyone out, checks the saves, then runs the official stop
 #   -Mode Restart   same as Stop, then runs the official start
+#   -Mode Cancel    calls off a countdown that is still running
+# Stop/Restart first show a countdown banner in the game for -NoticeMinutes (default 5; 0 = no warning).
 # If a character is not confirmed as saved, the servers are NOT stopped unless -Force is given.
 [CmdletBinding()]
 param(
-    [ValidateSet('Preview','Test','Stop','Restart')][string]$Mode = 'Preview',
+    [ValidateSet('Preview','Test','Stop','Restart','Cancel')][string]$Mode = 'Preview',
     [int]$CharId = 0,
+    [ValidateRange(0,60)][int]$NoticeMinutes = 5,
     [ValidateRange(10,300)][int]$SaveTimeoutSeconds = 60,
     [switch]$Force,
     [string]$ServerPackage = 'C:\N-age\Server',
@@ -20,6 +23,7 @@ $agentPath = Join-Path $ServerPackage 'GameServer\agent_server\agent_server.exe'
 $loginPath = Join-Path $ServerPackage 'GameServer\login_server\login_server.exe'
 $manage = Join-Path $ServerPackage 'Manage-Server.ps1'
 $clientPort = 100
+$noticeFile = Join-Path $ServerPackage 'restart-notice.txt'   # the website passes this time on to the game clients
 
 if (-not ('NageTcpDrop' -as [type])) {
     Add-Type -TypeDefinition @'
@@ -40,6 +44,27 @@ public static class NageTcpDrop {
 '@
 }
 
+function Get-NoticeSecondsLeft {
+    if (-not (Test-Path -LiteralPath $noticeFile)) { return 0 }
+    $at = 0L; [void][long]::TryParse([IO.File]::ReadAllText($noticeFile).Trim(), [ref]$at)
+    [Math]::Max(0L, $at - [DateTimeOffset]::UtcNow.ToUnixTimeSeconds())
+}
+function Wait-Notice([int]$Seconds) {
+    # Announces the restart, then waits. Deleting the file (-Mode Cancel) calls it off.
+    $at = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() + $Seconds
+    [IO.File]::WriteAllText($noticeFile, "$at")
+    $done = $false; $shown = -1
+    try {
+        while (($left = $at - [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()) -gt 0) {
+            if (-not (Test-Path -LiteralPath $noticeFile)) { throw 'The countdown was cancelled. Nothing was stopped.' }
+            $minute = [int][Math]::Ceiling($left / 60)
+            if ($minute -ne $shown) { "  $minute minute(s) left"; $shown = $minute }
+            Start-Sleep -Seconds 1
+        }
+        if (-not (Test-Path -LiteralPath $noticeFile)) { throw 'The countdown was cancelled. Nothing was stopped.' }
+        $done = $true
+    } finally { if (-not $done) { Remove-Item -LiteralPath $noticeFile -Force -ErrorAction SilentlyContinue } }
+}
 function Get-ServerProcess([string]$Path) {
     @(Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Path)) -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq $Path })
 }
@@ -97,6 +122,12 @@ function Wait-CharacterSaved($Characters, [datetime]$Since, [int]$Seconds, [int]
     , $pending
 }
 
+if ($Mode -eq 'Cancel') {
+    if (Get-NoticeSecondsLeft) { Remove-Item -LiteralPath $noticeFile -Force; 'Countdown cancelled.' }
+    else { 'No countdown is running. If one just ended, the shutdown has already begun.' }
+    return
+}
+
 $agent = Get-ServerProcess $agentPath
 if ($agent.Count -ne 1) { throw "Expected one running agent_server.exe, found $($agent.Count). Nothing was changed." }
 $agent = $agent[0]
@@ -132,6 +163,11 @@ if ($Mode -eq 'Test') {
 # Stop / Restart. The official stop closes windows, so it must run in the servers' own desktop session.
 if ((Get-Process -Id $PID).SessionId -ne $agent.SessionId) { throw "Run this on the desktop session that hosts the game servers (session $($agent.SessionId)). Nothing was changed." }
 . (Join-Path $ServerPackage 'Control\Stop-Functions.ps1')
+if ($NoticeMinutes -and $online.Count) {
+    if (Get-NoticeSecondsLeft) { throw 'Another countdown is already running. Nothing was changed.' }
+    "Announcing the restart in game, $NoticeMinutes minute(s) ahead..."
+    Wait-Notice ($NoticeMinutes * 60)
+}
 $since = (Get-Date).AddSeconds(-1)
 'Closing the login server so nobody can enter...'
 foreach ($t in @(Get-NageShutdownInventory (Join-Path $ServerPackage 'GameServer') | Where-Object { $_.ExecutablePath -ieq $loginPath })) { "  $(Stop-NageVerifiedFallback $t)" }
