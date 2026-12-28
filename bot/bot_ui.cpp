@@ -240,10 +240,13 @@ BotUI& GetBotUI() {
 }
 
 void BotUI::CreateFontsAndBrushes() {
-    fontMain_  = CreateFontW(-13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, THAI_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Tahoma");
-    fontBold_  = CreateFontW(-13, 0, 0, 0, FW_BOLD,   FALSE, FALSE, FALSE, THAI_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Tahoma");
-    fontSmall_ = CreateFontW(-11, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, THAI_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Tahoma");
-    fontTitle_ = CreateFontW(-14, 0, 0, 0, FW_BOLD,   FALSE, FALSE, FALSE, THAI_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Tahoma");
+    const ClientLang lang = GetClientLang();
+    const DWORD uiCharset = (lang == ClientLang::Zh) ? GB2312_CHARSET : (lang == ClientLang::En ? ANSI_CHARSET : THAI_CHARSET);
+    const wchar_t* uiFace = (lang == ClientLang::Zh) ? L"Microsoft YaHei UI" : L"Tahoma";
+    fontMain_  = CreateFontW(-13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, uiCharset, 0, 0, CLEARTYPE_QUALITY, 0, uiFace);
+    fontBold_  = CreateFontW(-13, 0, 0, 0, FW_BOLD,   FALSE, FALSE, FALSE, uiCharset, 0, 0, CLEARTYPE_QUALITY, 0, uiFace);
+    fontSmall_ = CreateFontW(-11, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, uiCharset, 0, 0, CLEARTYPE_QUALITY, 0, uiFace);
+    fontTitle_ = CreateFontW(-14, 0, 0, 0, FW_BOLD,   FALSE, FALSE, FALSE, uiCharset, 0, 0, CLEARTYPE_QUALITY, 0, uiFace);
     brushBg_   = CreateSolidBrush(COL_BG_DEEP);
     brushCard_ = CreateSolidBrush(COL_BG_CARD);
     brushEdit_ = CreateSolidBrush(COL_BG_EDIT);

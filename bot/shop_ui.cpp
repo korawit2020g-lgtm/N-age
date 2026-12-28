@@ -2,6 +2,7 @@
 #include "bot_engine.h"
 #include "bot_ui.h"
 #include "client_i18n.h"
+#include "shop_i18n_data.h"
 #include "game_api.h"
 #include <shellapi.h>
 #include <winhttp.h>
@@ -1284,6 +1285,7 @@ void ParseBossesInto(const JVal* arr) {
         be.note = Utf8ToWide(b.getStr("note"));
         be.nextSpawnThai = Utf8ToWide(b.getStr("nextSpawnThai", "-"));
         be.secondsUntilNext = b.getInt("secondsUntilNext", -1);
+        shop_i18n::TranslateBossSchedule(be.bossId, be.bossName, be.mapName, be.note);
         if (be.bossId > 0) g_shop.bosses.push_back(std::move(be));
     }
 }
@@ -1297,6 +1299,7 @@ void ParseCraftRecipesInto(const JVal* arr, std::vector<int>& iconsOut) {
         cr.category = it.getStr("category", "etc");
         cr.title = Utf8ToWide(it.getStr("title"));
         cr.description = Utf8ToWide(it.getStr("description"));
+        shop_i18n::TranslateCraftRecipe(cr.recipeId, cr.title, cr.description);
         cr.resultItemId = it.getInt("resultItemId", 0);
         cr.resultCount = std::max(1, it.getInt("resultCount", 1));
         cr.costPoints = it.getInt("costPoints", 0);
@@ -1311,6 +1314,7 @@ void ParseCraftRecipesInto(const JVal* arr, std::vector<int>& iconsOut) {
                 be.count = std::max(1, m.getInt("count", 1));
                 be.label = Utf8ToWide(m.getStr("label"));
                 if (be.label.empty()) be.label = Utf8ToWide(m.getStr("name"));
+                shop_i18n::TranslateMaterialLabel(be.label);
                 if (be.itemId > 0) cr.materials.push_back(std::move(be));
             }
         }
@@ -1327,6 +1331,7 @@ void ParseVipPackagesInto(const JVal* arr) {
         vp.packageId = it.getInt("packageId", 0);
         vp.title = Utf8ToWide(it.getStr("title"));
         vp.description = Utf8ToWide(it.getStr("description"));
+        shop_i18n::TranslateVipPackage(vp.packageId, vp.title, vp.description);
         vp.durationDays = it.getInt("durationDays", 7);
         vp.pricePoints = it.getInt("pricePoints", 0);
         vp.mallDiscountPct = it.getInt("mallDiscountPct", 0);
@@ -1349,6 +1354,7 @@ void ParseMissionsInto(const JVal* arr) {
         me.progress = it.getInt("progress", 0);
         me.title = Utf8ToWide(it.getStr("title"));
         me.description = Utf8ToWide(it.getStr("description"));
+        shop_i18n::TranslateMission(me.missionId, me.title, me.description);
         me.rewardPoints = it.getInt("rewardPoints", 0);
         me.rewardOnlinePoints = it.getInt("rewardOnlinePoints", 0);
         me.rewardEventPoints = it.getInt("rewardEventPoints", 0);
@@ -1409,6 +1415,7 @@ void ParsePlayerStateInto(const JVal& st, std::vector<int>& iconsOut) {
             ShopInboxEntry ie;
             ie.inboxId = it.getI64("inboxId", 0);
             ie.title = Utf8ToWide(it.getStr("title"));
+            shop_i18n::TranslateInboxTitle(ie.title);
             ie.status = it.getStr("status", "pending");
             ie.targetCharName = Utf8ToWide(it.getStr("targetCharName"));
             ie.primaryItemId = it.getInt("primaryItemId", 0);
@@ -1425,6 +1432,7 @@ void ParsePlayerStateInto(const JVal& st, std::vector<int>& iconsOut) {
             e.requiredLevel = it.getInt("requiredLevel", 1);
             e.title = Utf8ToWide(it.getStr("title"));
             e.description = Utf8ToWide(it.getStr("description"));
+            shop_i18n::TranslateLevelReward(e.rewardId, e.title, e.description);
             e.bonusPoints = it.getInt("bonusPoints", 0);
             e.bonusOnlinePoints = it.getInt("bonusOnlinePoints", 0);
             e.claimed = it.getBool("claimed", false);
@@ -1441,6 +1449,7 @@ void ParsePlayerStateInto(const JVal& st, std::vector<int>& iconsOut) {
             e.tierId = it.getInt("tierId", 0);
             e.title = Utf8ToWide(it.getStr("title"));
             e.description = Utf8ToWide(it.getStr("description"));
+            shop_i18n::TranslateTopupTier(e.tierId, e.title, e.description);
             e.thresholdBaht = it.getInt("thresholdBaht", 0);
             e.bonusPoints = it.getInt("bonusPoints", 0);
             e.claimed = it.getBool("claimed", false);
@@ -1485,10 +1494,13 @@ bool ShopUI::Init(HWND gameHwnd) {
     Gdiplus::GdiplusStartupInput gsi;
     Gdiplus::GdiplusStartup(&gdipToken_, &gsi, nullptr);
 
-    fontMain_  = CreateFontW(-13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, THAI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Tahoma");
-    fontBold_  = CreateFontW(-13, 0, 0, 0, FW_BOLD,   FALSE, FALSE, FALSE, THAI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Tahoma");
-    fontSmall_ = CreateFontW(-11, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, THAI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Tahoma");
-    fontTitle_ = CreateFontW(-14, 0, 0, 0, FW_BOLD,   FALSE, FALSE, FALSE, THAI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Tahoma");
+    const ClientLang lang = GetClientLang();
+    const DWORD uiCharset = (lang == ClientLang::Zh) ? GB2312_CHARSET : (lang == ClientLang::En ? ANSI_CHARSET : THAI_CHARSET);
+    const wchar_t* uiFace = (lang == ClientLang::Zh) ? L"Microsoft YaHei UI" : L"Tahoma";
+    fontMain_  = CreateFontW(-13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, uiCharset, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, uiFace);
+    fontBold_  = CreateFontW(-13, 0, 0, 0, FW_BOLD,   FALSE, FALSE, FALSE, uiCharset, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, uiFace);
+    fontSmall_ = CreateFontW(-11, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, uiCharset, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, uiFace);
+    fontTitle_ = CreateFontW(-14, 0, 0, 0, FW_BOLD,   FALSE, FALSE, FALSE, uiCharset, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, uiFace);
     brushEdit_ = CreateSolidBrush(COL_BG_EDIT);
 
     LoadServerBaseUrl();
@@ -1857,8 +1869,11 @@ void ShopUI::PaintInvTab(HDC hdcScreen, const RECT& rc) {
     }
     SelectObject(hdc, oldF);
 
+    const ClientLang vLang = GetClientLang();
+    const DWORD vCharset = (vLang == ClientLang::Zh) ? GB2312_CHARSET : (vLang == ClientLang::En ? ANSI_CHARSET : THAI_CHARSET);
+    const wchar_t* vFace = (vLang == ClientLang::Zh) ? L"Microsoft YaHei UI" : L"Tahoma";
     HFONT vFont = CreateFontW(-12, 0, 900, 900, FW_BOLD, FALSE, FALSE, FALSE,
-        THAI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Tahoma");
+        vCharset, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, vFace);
     oldF = static_cast<HFONT>(SelectObject(hdc, vFont));
     const wchar_t* label = nage::Tr(L"คลัง Shop", L"Shop Box", L"商城仓库");
     SIZE sz = {};
@@ -2579,6 +2594,7 @@ void ShopUI::StartFetchCatalog() {
                             m.currencyType = it.getStr("currencyType", "points");
                             m.title = Utf8ToWide(it.getStr("title"));
                             m.description = Utf8ToWide(it.getStr("description"));
+                            shop_i18n::TranslateMallItem(m.mallId, m.title, m.description);
                             m.badge = Utf8ToWide(it.getStr("badge"));
                             m.pricePoints = it.getInt("pricePoints", 0);
                             m.stockLimit = it.isNullOrMissing("stockLimit") ? -1 : it.getInt("stockLimit", -1);

@@ -1,8 +1,8 @@
 {
-    "version": "2026.12.28.1606",
-    "generatedUtc": "2026-12-28T09:06:18.7792580Z",
+    "version": "2026.12.28.1621",
+    "generatedUtc": "2026-12-28T09:21:08.9537530Z",
     "fileCount": 40,
-    "totalBytes": 446366241,
+    "totalBytes": 446405153,
     "files": [
         {
             "path": "chatact.msg",
@@ -12,8 +12,8 @@
         },
         {
             "path": "ijl11.dll",
-            "sha256": "6382da7f9986cd14528b02a8bccfba042f7b081aea990b7fbeff39088c1d1187",
-            "size": 804864,
+            "sha256": "a8f38e76173da79299808c1a9c9311f4944d6a08210f6a735774eec25f7be2ac",
+            "size": 843776,
             "url": "/patch/files/ijl11.dll"
         },
         {
