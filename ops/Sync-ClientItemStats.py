@@ -329,6 +329,8 @@ def _build_shero_display_patches():
         ("dualgun_equip_0x004B5271",    0x004B5271, bytes.fromhex("83 BA 00 2C 00 00 00 7F 18"), bytes.fromhex("83 BA 00 2C 00 00 00 EB 18")),
         ("dualgun_attack_0x00533527",   0x00533527, bytes.fromhex("83 BA 00 2C 00 00 00 7F 38"), bytes.fromhex("83 BA 00 2C 00 00 00 EB 38")),
         ("dualgun_lhstat_0x0046E981",   0x0046E981, bytes.fromhex("85 D2 74 72"),                bytes.fromhex("85 D2 90 90")),
+        # Fix RH equip skipping catag switch when att_spec_flag!=0 & need_spact_no==0 (196 weapons: S-Hero, 111/118/125/126 guns, wands)
+        ("rh_att_spec_equip_0x004B4E52", 0x004B4E52, bytes.fromhex("83 7D A0 00 0F 85 D1 00 00 00"), bytes.fromhex("80 7D B4 00 0F 85 D1 00 00 00")),
     ]
 
 

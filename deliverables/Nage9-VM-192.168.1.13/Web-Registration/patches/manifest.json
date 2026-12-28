@@ -1,8 +1,8 @@
 {
-    "version": "2026.12.28.1550",
-    "generatedUtc": "2026-12-28T08:50:17.4983280Z",
+    "version": "2026.12.28.1558",
+    "generatedUtc": "2026-12-28T08:58:28.4856280Z",
     "fileCount": 40,
-    "totalBytes": 446370337,
+    "totalBytes": 446366241,
     "files": [
         {
             "path": "chatact.msg",
@@ -210,20 +210,20 @@
         },
         {
             "path": "N-Age-Play.exe",
-            "sha256": "581be552a847e0a8ca3e6db349435bb1c3ab6e5a88efa558958caa56e9d32573",
+            "sha256": "d56dded8422d2f6688d15da008d5259a6e73b9d79f1fd2b088cad0e7e10296c7",
             "size": 47157760,
             "url": "/patch/files/N-Age-Play.exe"
         },
         {
             "path": "N-Age-Play.normal-192.exe",
-            "sha256": "5d61da4df21cfa76fb274daeaa4f38c4f2d7d13f8acdb65ef98a560877ded61f",
+            "sha256": "79de0fe07c5a29239d2e3dfb2da047b4e764e513beb9b71fef43907d53328289",
             "size": 47157760,
             "url": "/patch/files/N-Age-Play.normal-192.exe"
         },
         {
             "path": "Nage9-Launcher.exe",
-            "sha256": "13b203330e5e6466610b5de4cb012076d5c8cc724eedf05e39b2f648784e502b",
-            "size": 116914348,
+            "sha256": "762780fe47fe1ff59b7bd29d5ea360b1417b89d5114280479760b6afbf667c8d",
+            "size": 116910252,
             "url": "/patch/files/Nage9-Launcher.exe"
         },
         {
