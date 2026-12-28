@@ -3,4 +3,4 @@ var app = await Bootstrap.Create(args);
 if (app is null) return;
 WebApi.Map(app);
 await app.Services.GetRequiredService<Db>().Check();
-await app.RunAsync();
+await ShutdownGuard.RunAsync(app);
