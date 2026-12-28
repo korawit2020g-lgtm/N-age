@@ -139,14 +139,25 @@ ICON_SYNC_IDS.update(range(13731, 13821))
 ICON_SYNC_IDS.update(range(14061, 14211))
 ICON_SYNC_IDS.update(CORRUPT_ARMOR_RESTORE_IDS)
 
-SELL_SYNC_IDS = set(range(60001, 60861))
+SELL_SYNC_IDS = set(range(60001, 60861)) | {
+    25196, 25516, 25556,
+    25831, 25832, 25833, 25834, 25835, 25836,
+    25871, 25872, 25873, 25874, 25875, 25876,
+    26193, 26194,
+}
 PRICE_SYNC_IDS = set(range(60001, 60861)) | {12027, 12028}
 MAXCOUNT_SYNC_IDS = {12027, 12028} | set(range(45501, 45517))
 REPAIR_SYNC_IDS = set(range(41507, 41519))
 UPG_LVL_SYNC_IDS = set(range(24506, 24511)) | set(range(13448, 13460))
 CATAG_SYNC_IDS = set(range(13448, 13460))
 NEED_SKILL_SYNC_IDS = set(range(13448, 13460)) | CORRUPT_ARMOR_RESTORE_IDS
-FOR_CHAR_SYNC_IDS = set(CORRUPT_ARMOR_RESTORE_IDS)
+FOR_CHAR_SYNC_IDS = set(CORRUPT_ARMOR_RESTORE_IDS) | {
+    33021, 33022,
+    25198, 25353, 25520, 25560, 25835, 25875,
+    26153, 26155, 26157, 26159,
+    26192, 26194,
+    26311, 26313, 26315, 26317, 26319,
+}
 BCREATE_UPG_ZERO_IDS = {13402, 13403, 13404, 13405, 13431, 13439, 13466, 13471, 26590, 26650, 26710, 26770, 26830}
 NEWFILE_SYNC_IDS = (
     {12868, 13439, 13466, 22015, 22016, 22518, 22519, 22520, 22521}
@@ -339,7 +350,7 @@ def load_sql_csv(csv_path):
                 row[col] = val
             if "for_char" in r and r["for_char"] != "":
                 row["for_char"] = int(r["for_char"])
-            for extra_int in ("Sell_buy", "Buy_Price", "maxcount", "repair", "Inven_X", "Inven_Y", "bAddClass", "catag", "need_skill", "bCreate_Upgrade"):
+            for extra_int in ("Sell_buy", "Buy_Price", "maxcount", "repair", "Inven_X", "Inven_Y", "bAddClass", "catag", "need_skill", "bCreate_Upgrade", "hero_flag", "upgrade_flag"):
                 if extra_int in r and r[extra_int] != "":
                     row[extra_int] = int(r[extra_int])
             if "New_File_Name" in r and r["New_File_Name"].strip().isdigit():
@@ -438,6 +449,37 @@ def process_exe(exe_path, sql_rows, verify_only=False, sync_names=False, sync_sh
                 buf[off] = 5
     print(f"  Unisex for_char->5 {'differing' if verify_only else 'unlocked'}: {fc_changed}")
     total_cells_changed += fc_changed
+
+    # Global hero_flag & bCreate_Upgrade parity sync from SQL (allowlisted overrides below take precedence)
+    hf_sync_changed = 0
+    bc_sync_changed = 0
+    hf_base_off = HERO_FLAG_VA - IMG_BASE
+    bc_base_off = BCREATE_UPG_VA - IMG_BASE
+    pet_ids = set(PET_STRUCT_OVERRIDES.keys())
+    shero_ids = set(SHERO_STRUCT_OVERRIDES.keys())
+    fashion_ids = set(FASHION_HERO0_IDS)
+    for iid, sr in sql_rows.items():
+        i = id_to_i.get(iid)
+        if i is None:
+            continue
+        if "hero_flag" in sr and iid not in pet_ids and iid not in fashion_ids and (not sync_shero or iid not in shero_ids):
+            target_hf = int(sr["hero_flag"])
+            if 0 <= target_hf <= 255 and buf[hf_base_off + i] != target_hf:
+                hf_sync_changed += 1
+                if not verify_only:
+                    buf[hf_base_off + i] = target_hf
+        if "upgrade_flag" in sr and "bCreate_Upgrade" in sr:
+            if iid in pet_ids or iid in fashion_ids or iid in BCREATE_UPG_ZERO_IDS or (sync_shero and iid in shero_ids):
+                target_bc = 0
+            else:
+                target_bc = 1 if (int(sr["upgrade_flag"]) == 1 and int(sr["bCreate_Upgrade"]) == 1) else 0
+            if buf[bc_base_off + i] != target_bc:
+                bc_sync_changed += 1
+                if not verify_only:
+                    buf[bc_base_off + i] = target_bc
+    print(f"  Global hero_flag {'differing' if verify_only else 'synced'}: {hf_sync_changed}")
+    print(f"  Global bCreate_Upgrade {'differing' if verify_only else 'synced'}: {bc_sync_changed}")
+    total_cells_changed += hf_sync_changed + bc_sync_changed
 
     # Allowlisted pet structural metadata overrides (13406..13409)
     struct_changed = 0
