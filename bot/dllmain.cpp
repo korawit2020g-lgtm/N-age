@@ -12,6 +12,7 @@
 #include "shop_ui.h"
 #include "anti_cheat.h"
 #include "discord_rpc.h"
+#include "stack_mover.h"
 
 #pragma comment(lib, "bcrypt.lib")
 
@@ -116,6 +117,7 @@ void EnsureOriginalIjlLoaded() {
 void TeardownOnGameThread(HWND hwnd) {
     if (InterlockedExchange(&g_shuttingDown, 1) != 0) return;
     KillTimer(hwnd, BOT_TIMER_ID);
+    nage::GetStackMover().Shutdown(hwnd);
     nage::DiscordRpc::Shutdown();
     nage::AntiCheat::Shutdown();
     nage::GetBotEngine().Stop(L"กำลังปิดเกม");
@@ -200,10 +202,15 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     }
 
     case WM_TIMER:
+        if (wp == nage::STACK_MOVE_TIMER_ID) {
+            nage::GetStackMover().OnTimerTick(hwnd);
+            return 0;
+        }
         if (wp == BOT_TIMER_ID) {
             static unsigned s_perfTick = 0;
             nage::AntiCheat::Tick();
             nage::GetBotEngine().TickOnMainThread();
+            nage::GetStackMover().OnSlowWatchdogTick(hwnd);
             if ((++s_perfTick % 5u) == 0u) {
                 nage::ApplyLagReduction(nage::GetBotEngine().config.reduceEffects);
                 nage::EnforceClientNageIniAudio();
@@ -279,9 +286,12 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         }
 
         if (msg == WM_LBUTTONDOWN) {
+            int mx = static_cast<short>(LOWORD(lp));
+            int my = static_cast<short>(HIWORD(lp));
+            if (nage::GetStackMover().OnLButtonDown(hwnd, mx, my)) {
+                return 0;
+            }
             if (isHudDragArmed()) {
-                int mx = static_cast<short>(LOWORD(lp));
-                int my = static_cast<short>(HIWORD(lp));
                 POINT gpt = {};
                 int cliW = 0, cliH = 0, scrW = 0, scrH = 0;
                 if (toGameCoords(mx, my, gpt, cliW, cliH, scrW, scrH)) {
@@ -315,6 +325,9 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         }
 
         if (msg == WM_LBUTTONUP) {
+            if (nage::GetStackMover().OnLButtonUp()) {
+                return 0;
+            }
             if (s_nativeDragGroup != nage::NativeHudGroup::None) {
                 s_nativeDragGroup = nage::NativeHudGroup::None;
                 if (GetCapture() == hwnd) ReleaseCapture();
@@ -325,6 +338,9 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         }
 
         if (msg == WM_RBUTTONDOWN) {
+            if (nage::GetStackMover().OnRButtonDown(hwnd)) {
+                return 0;
+            }
             if (isHudDragArmed()) {
                 int mx = static_cast<short>(LOWORD(lp));
                 int my = static_cast<short>(HIWORD(lp));
@@ -439,7 +455,16 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         break;
     }
 
+    case WM_SYSKEYDOWN:
+        if (wp == VK_ESCAPE && nage::GetStackMover().OnEscapeKey(hwnd)) {
+            return 0;
+        }
+        break;
+
     case WM_KEYDOWN:
+        if (wp == VK_ESCAPE && nage::GetStackMover().OnEscapeKey(hwnd)) {
+            return 0;
+        }
         if (nage::IsInWorld() && !nage::IsChatInputActive()) {
             if (wp == VK_F9) {
                 nage::GetBotEngine().Toggle();

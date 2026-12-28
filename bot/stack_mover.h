@@ -1,0 +1,61 @@
+#pragma once
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <string>
+
+namespace nage {
+
+constexpr UINT_PTR STACK_MOVE_TIMER_ID = 0x9A6F;
+constexpr UINT STACK_MOVE_TICK_MS = 25;
+constexpr DWORD STACK_MOVE_ACK_TIMEOUT_MS = 2500;
+
+class StackMover {
+public:
+    bool OnLButtonDown(HWND hwnd, int clientX, int clientY);
+    bool OnLButtonUp();
+    bool OnRButtonDown(HWND hwnd);
+    bool OnEscapeKey(HWND hwnd);
+    void OnTimerTick(HWND hwnd);
+    void OnSlowWatchdogTick(HWND hwnd);
+    void Shutdown(HWND hwnd);
+    bool IsActive() const;
+
+private:
+    enum class State {
+        Idle = 0,
+        Armed,
+        SendingDetach,
+        WaitDetachAck,
+        SendingAttach,
+        WaitAttachAck
+    };
+
+    bool IsTransferring() const;
+    void ResetToIdle(HWND hwnd);
+    void FinishTransfer(HWND hwnd, const std::wstring& msg, int colorType = 1);
+    void ArmSource(const struct InvSlotInfo& slot);
+    void HandleIdleClick(const struct InvSlotInfo& clicked);
+    bool StartTransfer(HWND hwnd, const struct InvSlotInfo& src, const struct InvSlotInfo& dst);
+    bool ClientToGameCoords(HWND hwnd, int mx, int my, int& outGx, int& outGy) const;
+
+    State state_ = State::Idle;
+    int srcGrid_ = -1;
+    int srcServerSlot_ = -1;
+    int dstGrid_ = -1;
+    int dstServerSlot_ = -1;
+    int lastAttachGrid_ = -1;
+    int srcTblIdx_ = -999;
+    int plannedCount_ = 0;
+    int movedCount_ = 0;
+    std::wstring itemName_;
+    DWORD stepStartTick_ = 0;
+    DWORD lastBusyChatTick_ = 0;
+    bool cancelRequested_ = false;
+    bool attachRetriedToSrc_ = false;
+    bool swallowNextUp_ = false;
+};
+
+StackMover& GetStackMover();
+
+} // namespace nage

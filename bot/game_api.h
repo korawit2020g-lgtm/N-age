@@ -139,6 +139,20 @@ namespace addr {
     constexpr uintptr_t FN_SEND_DETACH_MILEAGE= 0x00607590; // void __cdecl (uint16_t itemId, uint32_t idx, uint8_t invenType, uint8_t slotIndex) -> 0x2A3E
     constexpr uintptr_t FN_CDISPLAY_SET_WINRECT= 0x005602C0; // void __thiscall (CDisplay*, int x, int y)
     constexpr uintptr_t FN_PATHFIND           = 0x0060FFA0; // int __thiscall (void* pathMgr, float curX, float curZ, float dstX, float dstZ)
+
+    // Inventory Stack Transfer & Native Chat Message
+    constexpr uintptr_t INV_CELL_W            = 0x006EEC78; // int32_t: inventory cell width (game-space)
+    constexpr uintptr_t INV_CELL_H            = 0x006EEC7C; // int32_t: inventory cell height (game-space)
+    constexpr uintptr_t INV_CURSOR_MGR        = 0x023D1CEC; // +0x40 tradeActive, +0x3720C holdFlag, +0x37214 heldTblIdx
+    constexpr uintptr_t INV_MODAL_MGR         = 0x02409CA4; // +0x04 uint8_t modalFlag
+    constexpr uintptr_t INV_STALL_MGR         = 0x024016F0; // +0x15C uint8_t stallFlag
+    constexpr uintptr_t INV_GLOBAL_LOCK       = 0x00A77400; // uint8_t global UI/packet lock
+    constexpr uintptr_t INV_ATTACH_ACK_FLAG   = 0x006EEB90; // int32_t: 0 while 0x2726 (putdown) in-flight, -1 when ACKed
+    constexpr uintptr_t INV_DETACH_ACK_FLAG   = 0x006EEB94; // int32_t: 0 while 0x2727 (pickup) in-flight, -1 when ACKed
+    constexpr uintptr_t FN_SEND_INV_ATTACH    = 0x00603450; // void __cdecl (uint8_t serverSlot0to17) -> 0x2726 (cursor -> slot)
+    constexpr uintptr_t FN_SEND_INV_DETACH    = 0x006034B0; // void __cdecl (uint8_t serverSlot0to17) -> 0x2727 (slot -> cursor)
+    constexpr uintptr_t CHAT_BOX_MGR          = 0x00CE8854; // CChatBox*
+    constexpr uintptr_t FN_ADD_CHAT_MSG       = 0x00420950; // void __thiscall (void* thisPtr, const char* cp874Msg, int colorType, int extra)
 }
 
 enum class PickupResult {
@@ -279,6 +293,28 @@ bool ReadInventoryBoxAnchor(int& outBox0Left, int& outBox0Top, int& outBox0Heigh
 void QueueOpenNativeMileageBox();
 bool ProcessPendingMileageBoxOpen();
 void RequestNativeMileageList();
+
+// Inventory stack-transfer & native chat helpers (ALT+Click stack mover)
+struct InvSlotInfo {
+    int gridIdx = -1;
+    int serverSlot = -1;
+    int tblIdx = -999;
+    int count = 0;
+    int maxCount = 1;
+    uint16_t itemId = 0;
+    std::string name;
+};
+
+bool IsInventoryOpen();
+bool IsInventoryTransferSafe(bool requireInvOpen = true);
+bool IsCursorHoldingItem(int* outHeldTblIdx = nullptr);
+bool IsInvPacketPending();
+int GridIdxToInvServerSlot(int gridIdx);
+bool ReadInventorySlot(int gridIdx, InvSlotInfo& outInfo);
+bool HitTestInventorySlot(int gameX, int gameY, InvSlotInfo& outInfo);
+bool SendInventoryDetach(int gridIdx);
+bool SendInventoryAttach(int gridIdx, bool requireInvOpen = true);
+void PushClientChatMessage(const std::wstring& wideMsg, int colorType = 1);
 
 // Native Game HUD direct repositioning (HP/SP + 1-4 + STM & F1-F5 skill hotbar)
 enum class NativeHudGroup {

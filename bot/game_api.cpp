@@ -2220,4 +2220,188 @@ bool ApplyNativeHudOffsets(int mainDx, int mainDy, int skillDx, int skillDy) {
     return changed;
 }
 
+namespace {
+
+constexpr int kValidInvGridIndices[18] = {
+    9,  10, 11, 12, 13, 14,
+    17, 18, 19, 20, 21, 22,
+    25, 26, 27, 28, 29, 30
+};
+
+} // namespace
+
+bool IsInventoryOpen() {
+    if (!IsInWorld()) return false;
+    uint8_t isOpen = 0;
+    return SafeRead<uint8_t>(addr::INV_WINDOW_OPEN, isOpen) && isOpen != 0;
+}
+
+int GridIdxToInvServerSlot(int gridIdx) {
+    if (gridIdx >= 9 && gridIdx <= 14) return gridIdx - 9;
+    if (gridIdx >= 17 && gridIdx <= 22) return (gridIdx - 17) + 6;
+    if (gridIdx >= 25 && gridIdx <= 30) return (gridIdx - 25) + 12;
+    return -1;
+}
+
+bool IsInventoryTransferSafe(bool requireInvOpen) {
+    if (!IsClientSupported() || !IsInWorld()) return false;
+    if (requireInvOpen && !IsInventoryOpen()) return false;
+
+    int hp = 0;
+    int dead = 0;
+    if (!SafeRead<int>(addr::CUR_HP, hp) || hp <= 0) return false;
+    if (!SafeRead<int>(addr::LP_DEAD, dead) || dead != 0) return false;
+
+    int tradeActive = 0;
+    uint8_t modalFlag = 0;
+    uint8_t globalLock = 0;
+    uint8_t stallFlag = 0;
+    if (!SafeRead<int>(addr::INV_CURSOR_MGR + 0x40, tradeActive) || tradeActive != 0) return false;
+    if (!SafeRead<uint8_t>(addr::INV_MODAL_MGR + 0x04, modalFlag) || modalFlag != 0) return false;
+    if (!SafeRead<uint8_t>(addr::INV_GLOBAL_LOCK, globalLock) || globalLock != 0) return false;
+    if (!SafeRead<uint8_t>(addr::INV_STALL_MGR + 0x15C, stallFlag) || stallFlag != 0) return false;
+    return true;
+}
+
+bool IsCursorHoldingItem(int* outHeldTblIdx) {
+    uint8_t holdFlag = 0;
+    int heldTbl = -999;
+    SafeRead<uint8_t>(addr::INV_CURSOR_MGR + 0x3720C, holdFlag);
+    SafeRead<int>(addr::INV_CURSOR_MGR + 0x37214, heldTbl);
+    if (outHeldTblIdx) *outHeldTblIdx = heldTbl;
+    return (holdFlag != 0) || (heldTbl >= 0 && heldTbl < 200000);
+}
+
+bool IsInvPacketPending() {
+    int attachAck = -1;
+    int detachAck = -1;
+    bool okA = SafeRead<int>(addr::INV_ATTACH_ACK_FLAG, attachAck);
+    bool okD = SafeRead<int>(addr::INV_DETACH_ACK_FLAG, detachAck);
+    if (!okA || !okD) return true; // Fail safe if unreadable
+    return (attachAck == 0) || (detachAck == 0);
+}
+
+bool ReadInventorySlot(int gridIdx, InvSlotInfo& outInfo) {
+    outInfo = {};
+    int serverSlot = GridIdxToInvServerSlot(gridIdx);
+    if (serverSlot < 0) return false;
+    if (!IsClientSupported() || !IsInWorld()) return false;
+
+    SyncStackableItemMaxCount();
+
+    uintptr_t gridBase = 0;
+    if (!SafeRead<uintptr_t>(addr::INV_MGR + 0x4A8, gridBase) || gridBase < 0x10000) return false;
+
+    uintptr_t cell = gridBase + static_cast<uintptr_t>(gridIdx) * 0x160;
+    int count = 0;
+    int tblIdx = -999;
+    if (!SafeRead<int>(cell + 0xFC, count) || !SafeRead<int>(cell + 0x108, tblIdx)) return false;
+
+    outInfo.gridIdx = gridIdx;
+    outInfo.serverSlot = serverSlot;
+    outInfo.count = (count > 0) ? count : 0;
+    outInfo.tblIdx = tblIdx;
+    outInfo.maxCount = 1;
+
+    if (outInfo.count > 0 && tblIdx >= 0 && tblIdx < 200000) {
+        uintptr_t tablePtr = 0;
+        if (SafeRead<uintptr_t>(addr::ITEM_TABLE_PTR, tablePtr) && tablePtr >= 0x10000) {
+            uintptr_t entry = tablePtr + static_cast<uintptr_t>(tblIdx) * 0x160;
+            uint16_t itemId = 0;
+            uint8_t maxCnt = 1;
+            SafeRead<uint16_t>(entry + 0x00, itemId);
+            if (SafeRead<uint8_t>(entry + 0xB0, maxCnt) && maxCnt >= 1) {
+                outInfo.maxCount = static_cast<int>(maxCnt);
+            }
+            outInfo.itemId = itemId;
+        }
+        outInfo.name = GetItemTableName(tblIdx);
+    }
+    return true;
+}
+
+bool HitTestInventorySlot(int gameX, int gameY, InvSlotInfo& outInfo) {
+    outInfo = {};
+    if (!IsInventoryOpen()) return false;
+
+    uintptr_t gridBase = 0;
+    if (!SafeRead<uintptr_t>(addr::INV_MGR + 0x4A8, gridBase) || gridBase < 0x10000) return false;
+
+    int w = 0, h = 0;
+    if (!SafeRead<int>(addr::INV_CELL_W, w) || !SafeRead<int>(addr::INV_CELL_H, h)) return false;
+    if (w < 12 || w > 128 || h < 12 || h > 128) return false;
+
+    for (int gridIdx : kValidInvGridIndices) {
+        uintptr_t cell = gridBase + static_cast<uintptr_t>(gridIdx) * 0x160;
+        int left = 0, top = 0;
+        if (!SafeRead<int>(cell + 0xC0, left) || !SafeRead<int>(cell + 0xC4, top)) continue;
+        if (gameX >= left && gameX < left + w && gameY >= top && gameY < top + h) {
+            return ReadInventorySlot(gridIdx, outInfo);
+        }
+    }
+    return false;
+}
+
+bool SendInventoryDetach(int gridIdx) {
+    int serverSlot = GridIdxToInvServerSlot(gridIdx);
+    if (serverSlot < 0) return false;
+    if (!IsInventoryTransferSafe(true)) return false;
+    if (IsInvPacketPending()) return false;
+    if (IsCursorHoldingItem()) return false;
+
+    if (!SafeWrite<int>(addr::INV_MGR + 0x170, gridIdx)) return false;
+    using FnSendDetach = void(__cdecl*)(uint8_t);
+    auto fn = reinterpret_cast<FnSendDetach>(addr::FN_SEND_INV_DETACH);
+    __try {
+        fn(static_cast<uint8_t>(serverSlot));
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        BotLog("Exception in SendInventoryDetach(grid=%d, slot=%d)", gridIdx, serverSlot);
+        return false;
+    }
+}
+
+bool SendInventoryAttach(int gridIdx, bool requireInvOpen) {
+    int serverSlot = GridIdxToInvServerSlot(gridIdx);
+    if (serverSlot < 0) return false;
+    if (!IsInventoryTransferSafe(requireInvOpen)) return false;
+    if (IsInvPacketPending()) return false;
+    if (!IsCursorHoldingItem()) return false;
+
+    if (!SafeWrite<int>(addr::INV_MGR + 0x16C, gridIdx)) return false;
+    using FnSendAttach = void(__cdecl*)(uint8_t);
+    auto fn = reinterpret_cast<FnSendAttach>(addr::FN_SEND_INV_ATTACH);
+    __try {
+        fn(static_cast<uint8_t>(serverSlot));
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        BotLog("Exception in SendInventoryAttach(grid=%d, slot=%d)", gridIdx, serverSlot);
+        return false;
+    }
+}
+
+namespace {
+
+bool CallAddChatMsgRaw(const char* cp874, int colorType) {
+    using FnAddChat = void(__thiscall*)(void*, const char*, int, int);
+    auto fn = reinterpret_cast<FnAddChat>(addr::FN_ADD_CHAT_MSG);
+    __try {
+        fn(reinterpret_cast<void*>(addr::CHAT_BOX_MGR), cp874, colorType, 0);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+} // namespace
+
+void PushClientChatMessage(const std::wstring& wideMsg, int colorType) {
+    if (!IsClientSupported() || !IsInWorld() || wideMsg.empty()) return;
+    std::string cp874 = WideToAnsiCP874(wideMsg);
+    if (cp874.empty()) return;
+    if (!CallAddChatMsgRaw(cp874.c_str(), colorType)) {
+        BotLog("Exception in PushClientChatMessage");
+    }
+}
+
 } // namespace nage
