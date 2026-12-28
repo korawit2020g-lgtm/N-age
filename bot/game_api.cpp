@@ -1,4 +1,5 @@
 #include "game_api.h"
+#include "client_i18n.h"
 #include <mmsystem.h>
 #include <cmath>
 #include <cstdio>
@@ -2135,7 +2136,7 @@ void UpdateMapNameCache(int mapId, const std::wstring& name) {
 }
 
 std::wstring GetMapDisplayName(int mapId) {
-    if (mapId < 0) return L"ล็อบบี้";
+    if (mapId < 0) return Tr(L"ล็อบบี้", L"Lobby", L"大厅");
     {
         std::lock_guard<std::mutex> lk(g_mapNameMtx);
         auto it = g_mapNameCache.find(mapId);
@@ -2144,28 +2145,28 @@ std::wstring GetMapDisplayName(int mapId) {
         }
     }
     switch (mapId) {
-    case 0:  return L"Central (เมืองกลาง)";
-    case 1:  return L"Residential 1 (ที่พักอาศัย 1)";
-    case 2:  return L"Residential 2 (ที่พักอาศัย 2)";
-    case 3:  return L"Commercial (ย่านการค้า)";
-    case 4:  return L"School (โรงเรียน)";
-    case 5:  return L"Hospital (โรงพยาบาล)";
-    case 6:  return L"Prison (คุก)";
-    case 7:  return L"Underground 1 (ใต้ดิน 1)";
-    case 8:  return L"Underground 2 (ใต้ดิน 2)";
-    case 9:  return L"Forest (ป่า)";
-    case 10: return L"Beach (ชายหาด)";
-    case 11: return L"Industrial (เขตอุตสาหกรรม)";
-    case 12: return L"Airport (สนามบิน)";
-    case 13: return L"Stadium (สนามกีฬา)";
-    case 14: return L"Lab (ห้องทดลอง)";
-    case 15: return L"Cemetery (สุสาน)";
-    case 16: return L"Desert (ทะเลทราย)";
-    case 17: return L"Union Battle (สนามรบ)";
-    case 18: return L"Castle (ปราสาท)";
-    case 19: return L"Harbor (ท่าเรือ)";
-    case 20: return L"Snow Field (ทุ่งหิมะ)";
-    default: return L"แผนที่ #" + std::to_wstring(mapId);
+    case 0:  return Tr(L"Central (เมืองกลาง)", L"Central City", L"中央市");
+    case 1:  return Tr(L"Residential 1 (ที่พักอาศัย 1)", L"Residential 1", L"住宅区 1");
+    case 2:  return Tr(L"Residential 2 (ที่พักอาศัย 2)", L"Residential 2", L"住宅区 2");
+    case 3:  return Tr(L"Commercial (ย่านการค้า)", L"Commercial", L"商业区");
+    case 4:  return Tr(L"School (โรงเรียน)", L"School", L"学校");
+    case 5:  return Tr(L"Hospital (โรงพยาบาล)", L"Hospital", L"医院");
+    case 6:  return Tr(L"Prison (คุก)", L"Prison", L"监狱");
+    case 7:  return Tr(L"Underground 1 (ใต้ดิน 1)", L"Underground 1", L"地下 1");
+    case 8:  return Tr(L"Underground 2 (ใต้ดิน 2)", L"Underground 2", L"地下 2");
+    case 9:  return Tr(L"Forest (ป่า)", L"Forest", L"森林");
+    case 10: return Tr(L"Beach (ชายหาด)", L"Beach", L"海滩");
+    case 11: return Tr(L"Industrial (เขตอุตสาหกรรม)", L"Industrial", L"工业区");
+    case 12: return Tr(L"Airport (สนามบิน)", L"Airport", L"机场");
+    case 13: return Tr(L"Stadium (สนามกีฬา)", L"Stadium", L"体育馆");
+    case 14: return Tr(L"Lab (ห้องทดลอง)", L"Lab", L"研究所");
+    case 15: return Tr(L"Cemetery (สุสาน)", L"Cemetery", L"墓地");
+    case 16: return Tr(L"Desert (ทะเลทราย)", L"Desert", L"沙漠");
+    case 17: return Tr(L"Union Battle (สนามรบ)", L"Union Battle", L"盟战地图");
+    case 18: return Tr(L"Castle (ปราสาท)", L"Castle", L"城堡");
+    case 19: return Tr(L"Harbor (ท่าเรือ)", L"Harbor", L"港口");
+    case 20: return Tr(L"Snow Field (ทุ่งหิมะ)", L"Snow Field", L"雪原");
+    default: return std::wstring(Tr(L"แผนที่ #", L"Map #", L"地图 #")) + std::to_wstring(mapId);
     }
 }
 
@@ -2598,9 +2599,9 @@ bool CallAddChatMsgRaw(const char* cp874, int colorType) {
 
 void PushClientChatMessage(const std::wstring& wideMsg, int colorType) {
     if (!IsClientSupported() || !IsInWorld() || wideMsg.empty()) return;
-    std::string cp874 = WideToAnsiCP874(wideMsg);
-    if (cp874.empty()) return;
-    if (!CallAddChatMsgRaw(cp874.c_str(), colorType)) {
+    std::string ansi = WideToClientAnsi(wideMsg);
+    if (ansi.empty()) return;
+    if (!CallAddChatMsgRaw(ansi.c_str(), colorType)) {
         BotLog("Exception in PushClientChatMessage");
     }
 }

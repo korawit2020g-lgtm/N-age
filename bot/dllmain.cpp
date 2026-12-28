@@ -13,6 +13,7 @@
 #include "anti_cheat.h"
 #include "discord_rpc.h"
 #include "stack_mover.h"
+#include "client_i18n.h"
 
 #pragma comment(lib, "bcrypt.lib")
 
@@ -120,12 +121,13 @@ void TeardownOnGameThread(HWND hwnd) {
     nage::GetStackMover().Shutdown(hwnd);
     nage::DiscordRpc::Shutdown();
     nage::AntiCheat::Shutdown();
-    nage::GetBotEngine().Stop(L"กำลังปิดเกม");
+    nage::GetBotEngine().Stop(nage::Tr(L"กำลังปิดเกม", L"Closing game", L"正在关闭游戏"));
     nage::RestoreLagReduction();
     nage::GetShopUI().Shutdown();
     nage::GetBotUI().Shutdown();
     nage::ResetNativeHudTracking();
     nage::RemoveClientStabilityPatches();
+    nage::ShutdownClientI18n();
     WNDPROC orig = ExchangeOrigWndProcAtomic(nullptr);
     if (orig && hwnd && IsWindow(hwnd)) {
         SetWindowLongPtrA(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(orig));
@@ -138,6 +140,7 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
     case WM_BOT_INIT: {
         WPARAM expected = g_initNonce;
         if (expected != 0 && wp == expected && InterlockedCompareExchange(&g_botInited, 1, 0) == 0) {
+            nage::EnsureClientI18nUser32Hooks();
             nage::InstallClientStabilityPatches();
             nage::ApplyClientNageIni(hwnd, true);
             nage::AntiCheat::Init();
@@ -157,7 +160,7 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         case 2: nage::GetBotUI().SetPanelVisible(false); return 1;
         case 3: nage::GetBotUI().SelectTab(static_cast<int>(lp)); return 1;
         case 4: nage::GetBotEngine().Start(); nage::GetBotUI().RefreshFromEngine(); return 1;
-        case 5: nage::GetBotEngine().Stop(L"หยุดทำงาน"); nage::GetBotUI().RefreshFromEngine(); return 1;
+        case 5: nage::GetBotEngine().Stop(nage::Tr(L"หยุดทำงาน", L"Stopped", L"已停止")); nage::GetBotUI().RefreshFromEngine(); return 1;
         case 6: nage::GetBotEngine().ApplyPresetFullFarm(); nage::GetBotUI().RefreshFromEngine(); return 1;
         case 7: nage::GetBotEngine().ApplyPresetManualAssist(); nage::GetBotUI().RefreshFromEngine(); return 1;
         case 8: {
@@ -596,6 +599,7 @@ BOOL WINAPI DllMain(HMODULE hModule, DWORD ulReason, LPVOID) {
                 }
             }
         }
+        nage::InitClientI18nEarly();
         g_initThread = CreateThread(nullptr, 0, WatcherThreadProc, nullptr, 0, nullptr);
     } else if (ulReason == DLL_PROCESS_DETACH) {
         InterlockedExchange(&g_shuttingDown, 1);

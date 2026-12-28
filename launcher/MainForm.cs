@@ -41,11 +41,22 @@ internal sealed class MainForm : Form
     private readonly LedIndicator _ledWeb;
     private readonly LedIndicator _ledShop;
     private readonly Label _lblFooterStatus;
+    private readonly Label _lblNoticeBody;
+    private readonly Panel _noticePanel;
+    private readonly Panel _infoPlate;
     private readonly SegmentedProgressBar _progressBar;
+    private readonly NageBevelButton _btnOfflineShop;
+    private readonly NageBevelButton _btnRegister;
+    private readonly NageBevelButton _btnGuide;
+    private readonly NageBevelButton _btnSettings;
     private readonly NageBevelButton _btnRefresh;
     private readonly NageBevelButton _btnVerify;
     private readonly NageBevelButton? _btnPatch;
     private readonly NageBevelButton _btnPlayNormal;
+    private readonly NageBevelButton _btnLangTh;
+    private readonly NageBevelButton _btnLangEn;
+    private readonly NageBevelButton _btnLangZh;
+    private string _language = GameSettings.DefaultLanguage;
     private bool _isPatching;
     private bool _lastPatchFailed;
     private IReadOnlyDictionary<string, string>? _verifiedManifestHashes;
@@ -133,35 +144,49 @@ internal sealed class MainForm : Form
         Controls.Add(heroPanel);
 
         // 3. Classic Inset Notice / Patch News Console (below Hero Art)
-        var noticePanel = new Panel
+        _noticePanel = new Panel
         {
             Location = new Point(14, 326),
             Size = new Size(494, 96),
             BackColor = InsetBg
         };
-        noticePanel.Paint += (_, e) => PaintTechInsetFrame(e.Graphics, noticePanel.ClientRectangle, "ประกาศเซิร์ฟเวอร์ / SERVER NOTICE");
+        _noticePanel.Paint += (_, e) => PaintTechInsetFrame(
+            e.Graphics,
+            _noticePanel.ClientRectangle,
+            LauncherI18n.Tr(_language, "ประกาศเซิร์ฟเวอร์ / SERVER NOTICE", "SERVER NOTICE", "服务器公告 / NOTICE"));
 
-        var lblNoticeBody = new Label
+        _btnLangTh = CreateLangButton("TH", new Point(372, 2));
+        _btnLangTh.Click += (_, _) => SwitchLanguage("th");
+        _btnLangEn = CreateLangButton("EN", new Point(410, 2));
+        _btnLangEn.Click += (_, _) => SwitchLanguage("en");
+        _btnLangZh = CreateLangButton("中文", new Point(448, 2));
+        _btnLangZh.Size = new Size(42, 18);
+        _btnLangZh.Click += (_, _) => SwitchLanguage("zh");
+        _noticePanel.Controls.Add(_btnLangTh);
+        _noticePanel.Controls.Add(_btnLangEn);
+        _noticePanel.Controls.Add(_btnLangZh);
+
+        _lblNoticeBody = new Label
         {
-            Text = BuildClassicNoticeText(_config.Announcement),
+            Text = BuildClassicNoticeText(_config.Announcement, _language),
             Location = new Point(12, 27),
             Size = new Size(470, 62),
             Font = new Font("Tahoma", 8.25f, FontStyle.Regular),
             ForeColor = Color.FromArgb(212, 236, 240),
             BackColor = Color.Transparent
         };
-        noticePanel.Controls.Add(lblNoticeBody);
-        Controls.Add(noticePanel);
+        _noticePanel.Controls.Add(_lblNoticeBody);
+        Controls.Add(_noticePanel);
 
         // 4. Right Brushed-Steel Command Column (Server Info Plate + Bevel Buttons + Hero START)
-        var infoPlate = new Panel
+        _infoPlate = new Panel
         {
             Location = new Point(520, 46),
             Size = new Size(214, 64),
             BackColor = InsetBg
         };
-        infoPlate.Paint += PaintInfoPlate;
-        Controls.Add(infoPlate);
+        _infoPlate.Paint += PaintInfoPlate;
+        Controls.Add(_infoPlate);
 
         int btnX = 520;
         int btnW = 214;
@@ -169,16 +194,16 @@ internal sealed class MainForm : Form
         int gap = 8;
         int curY = 118;
 
-        var btnOfflineShop = CreateClassicButton("เปิดร้านค้าออฟไลน์  (ฝากร้านปิดจอ)", new Point(btnX, curY), new Size(btnW, btnH), ButtonTheme.SteelCyan);
-        btnOfflineShop.Name = "btnOfflineShop";
-        btnOfflineShop.Click += (_, _) => LaunchOfflineShop();
-        Controls.Add(btnOfflineShop);
+        _btnOfflineShop = CreateClassicButton("เปิดร้านค้าออฟไลน์  (ฝากร้านปิดจอ)", new Point(btnX, curY), new Size(btnW, btnH), ButtonTheme.SteelCyan);
+        _btnOfflineShop.Name = "btnOfflineShop";
+        _btnOfflineShop.Click += (_, _) => LaunchOfflineShop();
+        Controls.Add(_btnOfflineShop);
         curY += btnH + gap;
 
-        var btnRegister = CreateClassicButton("สมัครสมาชิกใหม่", new Point(btnX, curY), new Size(btnW, btnH), ButtonTheme.SteelTeal);
-        btnRegister.Name = "btnRegister";
-        btnRegister.Click += (_, _) => LaunchRegister();
-        Controls.Add(btnRegister);
+        _btnRegister = CreateClassicButton("สมัครสมาชิกใหม่", new Point(btnX, curY), new Size(btnW, btnH), ButtonTheme.SteelTeal);
+        _btnRegister.Name = "btnRegister";
+        _btnRegister.Click += (_, _) => LaunchRegister();
+        Controls.Add(_btnRegister);
         curY += btnH + gap;
 
         _btnVerify = CreateClassicButton("ตรวจสอบไฟล์เกม", new Point(btnX, curY), new Size(btnW, btnH), ButtonTheme.SteelDark);
@@ -193,22 +218,22 @@ internal sealed class MainForm : Form
             _btnPatch.Click += async (_, _) => await RunPatchUpdateAsync();
             Controls.Add(_btnPatch);
 
-            var btnGuide = CreateClassicButton("คู่มือเข้าเล่น", new Point(btnX + halfW + 6, curY), new Size(btnW - halfW - 6, 36), ButtonTheme.SteelDark);
-            btnGuide.Click += (_, _) => OpenGuideFile();
-            Controls.Add(btnGuide);
+            _btnGuide = CreateClassicButton("คู่มือเข้าเล่น", new Point(btnX + halfW + 6, curY), new Size(btnW - halfW - 6, 36), ButtonTheme.SteelDark);
+            _btnGuide.Click += (_, _) => OpenGuideFile();
+            Controls.Add(_btnGuide);
         }
         else
         {
-            var btnGuide = CreateClassicButton("คู่มือ & วิธีเข้าเล่น", new Point(btnX, curY), new Size(btnW, 36), ButtonTheme.SteelDark);
-            btnGuide.Click += (_, _) => OpenGuideFile();
-            Controls.Add(btnGuide);
+            _btnGuide = CreateClassicButton("คู่มือ & วิธีเข้าเล่น", new Point(btnX, curY), new Size(btnW, 36), ButtonTheme.SteelDark);
+            _btnGuide.Click += (_, _) => OpenGuideFile();
+            Controls.Add(_btnGuide);
         }
         curY += 36 + gap;
 
-        var btnSettings = CreateClassicButton("ตั้งค่าเกม", new Point(btnX, curY), new Size(btnW, btnH), ButtonTheme.SteelDark);
-        btnSettings.Name = "btnSettings";
-        btnSettings.Click += (_, _) => OpenSettingsDialog();
-        Controls.Add(btnSettings);
+        _btnSettings = CreateClassicButton("ตั้งค่าเกม", new Point(btnX, curY), new Size(btnW, btnH), ButtonTheme.SteelDark);
+        _btnSettings.Name = "btnSettings";
+        _btnSettings.Click += (_, _) => OpenSettingsDialog();
+        Controls.Add(_btnSettings);
 
         // Classic 2004 MMO Glossy Amber-Gold GAME START Hero Button (tight balanced alignment with left column)
         _btnPlayNormal = new NageBevelButton
@@ -251,6 +276,16 @@ internal sealed class MainForm : Form
         _btnRefresh.Click += async (_, _) => await RefreshServerStatusAsync();
         Controls.Add(_btnRefresh);
 
+        try
+        {
+            _language = GameSettingsIni.Load(_baseDir).Language;
+        }
+        catch
+        {
+            _language = GameSettings.DefaultLanguage;
+        }
+        ApplyLanguageUi();
+
         Shown += async (_, _) =>
         {
             ClientIntegrity.CleanupOldLauncherBackup(_baseDir);
@@ -259,10 +294,72 @@ internal sealed class MainForm : Form
         FormClosing += (_, _) => _probeCts?.Cancel();
     }
 
-    private static string BuildClassicNoticeText(string raw)
+    private static NageBevelButton CreateLangButton(string text, Point location) => new()
     {
-        if (string.IsNullOrWhiteSpace(raw))
-            return "• กด GAME START เพื่อเข้าเล่นเกมปกติ หรือเปิดหลายจอพร้อมกันได้\n• กด \"เปิดร้านค้าออฟไลน์\" เพื่อตั้งร้านฝากขายแล้วปิดหน้าจอได้\n• ซื้อไอเท็มพ้อยต์และดูโปรโมชั่นได้ที่ปุ่ม SHOP (F10) ภายในเกม";
+        Text = text,
+        Location = location,
+        Size = new Size(34, 18),
+        Theme = ButtonTheme.SteelDark,
+        Font = new Font("Tahoma", 7.25f, FontStyle.Bold),
+        Cursor = Cursors.Hand
+    };
+
+    private void SwitchLanguage(string lang)
+    {
+        var norm = GameSettingsIni.NormalizeLanguage(lang);
+        _language = norm;
+        try
+        {
+            var cur = GameSettingsIni.Load(_baseDir);
+            cur.Language = norm;
+            GameSettingsIni.Save(_baseDir, cur);
+        }
+        catch (Exception ex)
+        {
+            ShowError(LauncherI18n.Tr(norm, $"ไม่สามารถบันทึกไฟล์ nage.ini ได้:\n{ex.Message}", $"Failed to save nage.ini:\n{ex.Message}", $"无法保存 nage.ini:\n{ex.Message}"));
+        }
+        ApplyLanguageUi();
+        _lblFooterStatus.ForeColor = TextCyan;
+        _lblFooterStatus.Text = LauncherI18n.Tr(norm,
+            "เปลี่ยนภาษาเป็นไทยแล้ว (มีผลในเกมเมื่อเปิดเกมใหม่)",
+            "Language set to English (applies in-game on next launch)",
+            "已切换为简体中文（游戏内将在下次启动时生效）");
+    }
+
+    private void ApplyLanguageUi()
+    {
+        _btnLangTh.Theme = _language == "th" ? ButtonTheme.SteelCyan : ButtonTheme.SteelDark;
+        _btnLangEn.Theme = _language == "en" ? ButtonTheme.SteelCyan : ButtonTheme.SteelDark;
+        _btnLangZh.Theme = _language == "zh" ? ButtonTheme.SteelCyan : ButtonTheme.SteelDark;
+        _btnLangTh.Invalidate();
+        _btnLangEn.Invalidate();
+        _btnLangZh.Invalidate();
+
+        _lblNoticeBody.Text = BuildClassicNoticeText(_config.Announcement, _language);
+        _btnOfflineShop.Text = LauncherI18n.Tr(_language, "เปิดร้านค้าออฟไลน์  (ฝากร้านปิดจอ)", "Offline Shop (Auto Stall)", "离线摆摊 (关闭窗口挂摊)");
+        _btnRegister.Text = LauncherI18n.Tr(_language, "สมัครสมาชิกใหม่", "Register Account", "注册新账号");
+        _btnVerify.Text = LauncherI18n.Tr(_language, "ตรวจสอบไฟล์เกม", "Verify Game Files", "检查游戏文件");
+        if (_btnPatch is not null)
+        {
+            _btnPatch.Text = LauncherI18n.Tr(_language, "อัปเดตแพตช์", "Update Patch", "更新补丁");
+            _btnGuide.Text = LauncherI18n.Tr(_language, "คู่มือเข้าเล่น", "Guide", "游戏指南");
+        }
+        else
+        {
+            _btnGuide.Text = LauncherI18n.Tr(_language, "คู่มือ & วิธีเข้าเล่น", "Guide & How to Play", "游戏指南与说明");
+        }
+        _btnSettings.Text = LauncherI18n.Tr(_language, "ตั้งค่าเกม", "Game Settings", "游戏设置");
+        _btnPlayNormal.SubText = LauncherI18n.Tr(_language, "เข้าเกม (โหมดปกติ • เปิดหลายจอได้)", "Play (Normal • Multi-Client)", "进入游戏 (正常模式 • 支持多开)");
+        _btnRefresh.Text = LauncherI18n.Tr(_language, "รีเฟรช", "Refresh", "刷新");
+        _btnPlayNormal.Invalidate();
+        _noticePanel.Invalidate();
+        _infoPlate.Invalidate();
+    }
+
+    private static string BuildClassicNoticeText(string raw, string lang)
+    {
+        if (string.IsNullOrWhiteSpace(raw) || lang != "th")
+            return LauncherI18n.NoticeDefault(lang);
         var parts = raw.Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         return parts.Length > 1
             ? string.Join(Environment.NewLine, parts.Select(p => "• " + p))
@@ -402,7 +499,7 @@ internal sealed class MainForm : Form
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
         var r = ((Control)sender!).ClientRectangle;
 
-        PaintTechInsetFrame(g, r, "ข้อมูลเกม / GAME INFO");
+        PaintTechInsetFrame(g, r, LauncherI18n.Tr(_language, "ข้อมูลเกม / GAME INFO", "GAME INFO", "游戏信息 / INFO"));
 
         using var fKey = new Font("Tahoma", 8f, FontStyle.Regular);
         using var fVal = new Font("Tahoma", 8f, FontStyle.Bold);
@@ -410,10 +507,10 @@ internal sealed class MainForm : Form
         using var bBright = new SolidBrush(TextBright);
         using var bCyan = new SolidBrush(TextCyan);
 
-        g.DrawString("เซิร์ฟเวอร์:", fKey, bMuted, 10, 26);
-        g.DrawString("N-Station • โซน 1", fVal, bBright, 68, 26);
+        g.DrawString(LauncherI18n.Tr(_language, "เซิร์ฟเวอร์:", "Server:", "服务器:"), fKey, bMuted, 10, 26);
+        g.DrawString(LauncherI18n.Tr(_language, "N-Station • โซน 1", "N-Station • Zone 1", "N-Station • 1区"), fVal, bBright, 68, 26);
 
-        g.DrawString("เวอร์ชัน:", fKey, bMuted, 10, 43);
+        g.DrawString(LauncherI18n.Tr(_language, "เวอร์ชัน:", "Version:", "版本:"), fKey, bMuted, 10, 43);
         g.DrawString("N-Age 9.0 v3.0.0", fVal, bCyan, 68, 43);
     }
 
@@ -565,8 +662,20 @@ internal sealed class MainForm : Form
         using var dlg = new SettingsForm(_baseDir);
         if (dlg.ShowDialog(this) == DialogResult.OK)
         {
+            try
+            {
+                _language = GameSettingsIni.Load(_baseDir).Language;
+            }
+            catch
+            {
+                // Keep existing in-memory language
+            }
+            ApplyLanguageUi();
             _lblFooterStatus.ForeColor = TextCyan;
-            _lblFooterStatus.Text = "บันทึกการตั้งค่าเกมลงใน nage.ini เรียบร้อยแล้ว";
+            _lblFooterStatus.Text = LauncherI18n.Tr(_language,
+                "บันทึกการตั้งค่าเกมลงใน nage.ini เรียบร้อยแล้ว",
+                "Saved settings to nage.ini",
+                "已将设置保存至 nage.ini");
         }
     }
 

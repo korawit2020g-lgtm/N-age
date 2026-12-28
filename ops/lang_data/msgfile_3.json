@@ -1,0 +1,2186 @@
+{
+ "file": "MSGFILE.msg",
+ "chunk": 3,
+ "entries": [
+  {
+   "line": 1037,
+   "en": "Based on your qualifications,",
+   "zh": "根据规定条件，"
+  },
+  {
+   "line": 1038,
+   "en": "you will receive a Lv.1 License.",
+   "zh": "您将获得1级执照。"
+  },
+  {
+   "line": 1039,
+   "en": "However, if the applicant is a prisoner,",
+   "zh": "但如果申请人是囚犯，"
+  },
+  {
+   "line": 1040,
+   "en": "the application will be rejected.",
+   "zh": "将不予批准。"
+  },
+  {
+   "line": 1041,
+   "en": "There is also a 500-coin license fee.",
+   "zh": "另需缴纳500金币执照费。"
+  },
+  {
+   "line": 1042,
+   "en": "Would you like to apply?",
+   "zh": "确定要申请吗？"
+  },
+  {
+   "line": 1043,
+   "en": "%s has reached Lv.%d.",
+   "zh": "%s 已达到 %d 级。"
+  },
+  {
+   "line": 1045,
+   "en": "License",
+   "zh": "执照"
+  },
+  {
+   "line": 1046,
+   "en": "Lv.2 License Requirements",
+   "zh": "获取2级执照"
+  },
+  {
+   "line": 1047,
+   "en": "Fame: Normal",
+   "zh": "名声：普通"
+  },
+  {
+   "line": 1048,
+   "en": "Wealth: Grade E or above",
+   "zh": "资产等级：E以上"
+  },
+  {
+   "line": 1049,
+   "en": "Prisoner applications are not approved.",
+   "zh": "不批准囚犯的申请。"
+  },
+  {
+   "line": 1050,
+   "en": "Lv.3 License Requirements",
+   "zh": "获取3级执照"
+  },
+  {
+   "line": 1051,
+   "en": "Fame: High Lv.1",
+   "zh": "名声：高级1阶"
+  },
+  {
+   "line": 1052,
+   "en": "Wealth: Grade D or above",
+   "zh": "资产等级：D以上"
+  },
+  {
+   "line": 1053,
+   "en": "Lv.4 License Requirements",
+   "zh": "获取4级执照"
+  },
+  {
+   "line": 1054,
+   "en": "Fame: High Lv.3",
+   "zh": "名声：高级3阶"
+  },
+  {
+   "line": 1056,
+   "en": "Wealth: Grade C or above",
+   "zh": "资产等级：C以上"
+  },
+  {
+   "line": 1057,
+   "en": "Lv.5 License Requirements",
+   "zh": "获取5级执照"
+  },
+  {
+   "line": 1058,
+   "en": "Fame: High Lv.5",
+   "zh": "名声：高级5阶"
+  },
+  {
+   "line": 1059,
+   "en": "Wealth: Grade B or above",
+   "zh": "资产等级：B以上"
+  },
+  {
+   "line": 1060,
+   "en": "Lv.6 License Requirements",
+   "zh": "获取6级执照"
+  },
+  {
+   "line": 1061,
+   "en": "Fame: High Lv.7",
+   "zh": "名声：高级7阶"
+  },
+  {
+   "line": 1062,
+   "en": "Wealth: Grade A or above",
+   "zh": "资产等级：A以上"
+  },
+  {
+   "line": 1063,
+   "en": "Congratulations, %s!",
+   "zh": "恭喜你，%s！"
+  },
+  {
+   "line": 1064,
+   "en": "You received a Lv.%d License.",
+   "zh": "您已获得 %d 级执照。"
+  },
+  {
+   "line": 1065,
+   "en": "Trade item boxes or do shop part-time jobs",
+   "zh": "买卖商品箱或在商店打工"
+  },
+  {
+   "line": 1067,
+   "en": "to raise your Trade Level.",
+   "zh": "即可提升商业等级。"
+  },
+  {
+   "line": 1068,
+   "en": "Congratulations on getting your license!",
+   "zh": "恭喜获得执照！"
+  },
+  {
+   "line": 1069,
+   "en": "%s, per license regulations,",
+   "zh": "%s，根据执照规定，"
+  },
+  {
+   "line": 1070,
+   "en": "once you complete a simple procedure,",
+   "zh": "完成简单手续后，"
+  },
+  {
+   "line": 1071,
+   "en": "you can forfeit your license. Do you want to forfeit it?",
+   "zh": "即可放弃执照。确定要放弃吗？"
+  },
+  {
+   "line": 1072,
+   "en": "Please confirm again.",
+   "zh": "请再次确认。"
+  },
+  {
+   "line": 1073,
+   "en": "Are you sure you want to forfeit your license?",
+   "zh": "确定要放弃执照吗？"
+  },
+  {
+   "line": 1074,
+   "en": "License forfeited.",
+   "zh": "已放弃执照。"
+  },
+  {
+   "line": 1075,
+   "en": "Per license regulations,",
+   "zh": "根据执照规定，"
+  },
+  {
+   "line": 1076,
+   "en": "%s can forfeit the license.",
+   "zh": "%s 可以放弃执照。"
+  },
+  {
+   "line": 1078,
+   "en": "To confirm deletion, please come back here to process it.",
+   "zh": "若确认注销，请再次来此办理。"
+  },
+  {
+   "line": 1079,
+   "en": "In Bourbon City,",
+   "zh": "在波旁城，"
+  },
+  {
+   "line": 1080,
+   "en": "Lv.2 License applicants",
+   "zh": "申请2级执照者"
+  },
+  {
+   "line": 1081,
+   "en": "will gain the right to",
+   "zh": "将获得以下权限："
+  },
+  {
+   "line": 1082,
+   "en": "store items in the city.",
+   "zh": "在城内寄存物品。"
+  },
+  {
+   "line": 1083,
+   "en": "Anyone seeking a license",
+   "zh": "想要获得执照的人"
+  },
+  {
+   "line": 1084,
+   "en": "must complete our mission.",
+   "zh": "必须完成我们的任务。"
+  },
+  {
+   "line": 1085,
+   "en": "The purpose is to",
+   "zh": "目的是为了"
+  },
+  {
+   "line": 1086,
+   "en": "test your abilities",
+   "zh": "考验您的能力，"
+  },
+  {
+   "line": 1087,
+   "en": "and stabilize item prices in Bourbon City.",
+   "zh": "并稳定波旁城的物价。"
+  },
+  {
+   "line": 1089,
+   "en": "Bourbon City is out of apples.",
+   "zh": "波旁城的苹果已经卖光了。"
+  },
+  {
+   "line": 1090,
+   "en": "The shop at Big Bear Valley",
+   "zh": "大熊谷的商店"
+  },
+  {
+   "line": 1091,
+   "en": "happens to have apples in stock.",
+   "zh": "正好还有苹果。"
+  },
+  {
+   "line": 1092,
+   "en": "Please buy 1 box for me",
+   "zh": "请帮我买1箱回来，"
+  },
+  {
+   "line": 1093,
+   "en": "and deliver it within 6 hours.",
+   "zh": "并在6小时内送达。"
+  },
+  {
+   "line": 1094,
+   "en": "As I mentioned,",
+   "zh": "如我刚才所说，"
+  },
+  {
+   "line": 1095,
+   "en": "please buy 1 box of apples at the Big Bear Valley restaurant",
+   "zh": "请去大熊谷餐厅买1箱苹果，"
+  },
+  {
+   "line": 1096,
+   "en": "and deliver it within 6 hours.",
+   "zh": "并在6小时内送达。"
+  },
+  {
+   "line": 1097,
+   "en": "I'm counting on you. Hope you finish soon. Thanks!",
+   "zh": "拜托你了，祝你早日完成，谢谢！"
+  },
+  {
+   "line": 1098,
+   "en": "Mission declined. License not granted.",
+   "zh": "已拒绝任务，因此无法获得执照。"
+  },
+  {
+   "line": 1100,
+   "en": "Now an official Club.",
+   "zh": "已成为正式俱乐部。"
+  },
+  {
+   "line": 1101,
+   "en": "Now a preliminary Club.",
+   "zh": "已成为初级俱乐部。"
+  },
+  {
+   "line": 1102,
+   "en": "Item does not exist.",
+   "zh": "没有此物品。"
+  },
+  {
+   "line": 1103,
+   "en": "Server is under maintenance.",
+   "zh": "服务器正在维护中。"
+  },
+  {
+   "line": 1104,
+   "en": "You do not have permission.",
+   "zh": "您没有此权限。"
+  },
+  {
+   "line": 1105,
+   "en": "An error occurred. Please log in again.",
+   "zh": "发生错误，请重新登录。"
+  },
+  {
+   "line": 1106,
+   "en": "This item is out of stock.",
+   "zh": "此物品已售罄。"
+  },
+  {
+   "line": 1107,
+   "en": "Your Fame has changed.",
+   "zh": "您的名声已变更。"
+  },
+  {
+   "line": 1111,
+   "en": "Please use the Exit option in the main menu.",
+   "zh": "请使用主菜单中的退出功能。"
+  },
+  {
+   "line": 1112,
+   "en": "Cannot dismiss someone of higher rank.",
+   "zh": "无法罢免职位高于自己的人。"
+  },
+  {
+   "line": 1114,
+   "en": "Cannot modify yourself.",
+   "zh": "无法变更自己的信息。"
+  },
+  {
+   "line": 1115,
+   "en": "Cannot modify someone of higher rank.",
+   "zh": "无法变更职位高于自己的人。"
+  },
+  {
+   "line": 1116,
+   "en": "I am the Club HQ Secretary.",
+   "zh": "我是俱乐部总部秘书。"
+  },
+  {
+   "line": 1117,
+   "en": "Because Club HQ is severely dilapidated,",
+   "zh": "由于俱乐部总部年久失修，"
+  },
+  {
+   "line": 1118,
+   "en": "it is currently under reconstruction.",
+   "zh": "目前正在重建中。"
+  },
+  {
+   "line": 1119,
+   "en": "Official Club licenses cannot be issued right now.",
+   "zh": "因此暂无法颁发正式俱乐部执照。"
+  },
+  {
+   "line": 1120,
+   "en": "However, anyone with this handheld PC",
+   "zh": "不过拥有这台掌上电脑的人，"
+  },
+  {
+   "line": 1121,
+   "en": "probably qualifies to be a President already! ^^",
+   "zh": "应该已经具备担任会长的资格了吧 ^^"
+  },
+  {
+   "line": 1122,
+   "en": "You can register a Club via the HQ handheld PC.",
+   "zh": "可通过总部掌上电脑注册俱乐部。"
+  },
+  {
+   "line": 1123,
+   "en": "Receiving data over the network.",
+   "zh": "正在通过网络接收数据。"
+  },
+  {
+   "line": 1125,
+   "en": "Enter the Club name in the name field above",
+   "zh": "在上方名称栏输入俱乐部名称，"
+  },
+  {
+   "line": 1126,
+   "en": "to found a Club right away.",
+   "zh": "即可立即创建俱乐部。"
+  },
+  {
+   "line": 1127,
+   "en": "Welcome to the world of Clubs!",
+   "zh": "欢迎来到俱乐部的世界。"
+  },
+  {
+   "line": 1128,
+   "en": "Click the menu on the left side of the screen",
+   "zh": "点击屏幕左侧的菜单，"
+  },
+  {
+   "line": 1129,
+   "en": "to use that function.",
+   "zh": "即可使用该功能。"
+  },
+  {
+   "line": 1130,
+   "en": "Please select a menu.",
+   "zh": "请选择菜单。"
+  },
+  {
+   "line": 1131,
+   "en": "I am the Club HQ Secretary.",
+   "zh": "我是俱乐部总部秘书。"
+  },
+  {
+   "line": 1132,
+   "en": "Club HQ is undergoing a full reconstruction,",
+   "zh": "俱乐部总部正在全面重建中，"
+  },
+  {
+   "line": 1133,
+   "en": "so this function is not yet available.",
+   "zh": "因此暂无法使用此功能。"
+  },
+  {
+   "line": 1134,
+   "en": "All features will open once construction is complete.",
+   "zh": "重建完成后将全面开放。"
+  },
+  {
+   "line": 1136,
+   "en": "We will finish construction as soon as possible",
+   "zh": "我们会尽快完成重建，"
+  },
+  {
+   "line": 1137,
+   "en": "to reopen Club services.",
+   "zh": "以重新开放俱乐部服务。"
+  },
+  {
+   "line": 1138,
+   "en": "Please build up your strength in the meantime.",
+   "zh": "请大家在此期间积蓄力量。"
+  },
+  {
+   "line": 1140,
+   "en": "Your rank is too low to use this menu.",
+   "zh": "您的职位过低，无法使用此菜单。"
+  },
+  {
+   "line": 1141,
+   "en": "If you have any questions about this,",
+   "zh": "如果对此有任何疑问，"
+  },
+  {
+   "line": 1142,
+   "en": "please ask your Club President.",
+   "zh": "请咨询俱乐部会长。"
+  },
+  {
+   "line": 1143,
+   "en": "This menu is for the President/Manager.",
+   "zh": "此菜单仅限会长/管理员使用。"
+  },
+  {
+   "line": 1144,
+   "en": "Members can join or leave on their own.",
+   "zh": "成员可自行加入或退出。"
+  },
+  {
+   "line": 1145,
+   "en": "Press the button at the bottom of the screen to enter this menu.",
+   "zh": "点击屏幕下方按钮进入此菜单。"
+  },
+  {
+   "line": 1147,
+   "en": "Please select a menu.",
+   "zh": "请选择菜单。"
+  },
+  {
+   "line": 1148,
+   "en": "Press [Exit] to leave this menu.",
+   "zh": "按 [退出] 按钮离开此菜单。"
+  },
+  {
+   "line": 1149,
+   "en": "Club President-only menu.",
+   "zh": "俱乐部会长专用菜单。"
+  },
+  {
+   "line": 1150,
+   "en": "You can change member roles and nicknames.",
+   "zh": "可变更成员职责与昵称。"
+  },
+  {
+   "line": 1151,
+   "en": "Press the button at the bottom of the screen to enter this section.",
+   "zh": "点击屏幕下方按钮进入此栏目。"
+  },
+  {
+   "line": 1152,
+   "en": "Please select a category.",
+   "zh": "请选择分类。"
+  },
+  {
+   "line": 1153,
+   "en": "Press [Exit] to leave this menu.",
+   "zh": "按 [退出] 按钮离开此菜单。"
+  },
+  {
+   "line": 1154,
+   "en": "Please appoint a successor so the Club can continue.",
+   "zh": "请指定继承人，以便俱乐部继续运作。"
+  },
+  {
+   "line": 1155,
+   "en": "If no successor is appointed,",
+   "zh": "若未指定继承人，"
+  },
+  {
+   "line": 1156,
+   "en": "the Manager will automatically become President.",
+   "zh": "管理员将自动升任会长。"
+  },
+  {
+   "line": 1158,
+   "en": "Do you want to step down from your rank?",
+   "zh": "确定要辞去当前职务吗？"
+  },
+  {
+   "line": 1159,
+   "en": "This is the Leave Club menu.",
+   "zh": "这是退出俱乐部菜单。"
+  },
+  {
+   "line": 1160,
+   "en": "Press \"Yes\" to leave the Club and be removed from the list immediately.",
+   "zh": "点击\"是\"将立即退出俱乐部并从名单中移除。"
+  },
+  {
+   "line": 1161,
+   "en": "Your Fame will also decrease slightly.",
+   "zh": "名声也会略微下降。"
+  },
+  {
+   "line": 1162,
+   "en": "Please consider carefully.",
+   "zh": "请慎重考虑。"
+  },
+  {
+   "line": 1163,
+   "en": "Do you want to leave the Club?",
+   "zh": "确定要退出俱乐部吗？"
+  },
+  {
+   "line": 1164,
+   "en": "%s has left the Club.",
+   "zh": "%s 已退出俱乐部。"
+  },
+  {
+   "line": 1165,
+   "en": "Someone has requested to join the Club.",
+   "zh": "有玩家申请加入俱乐部。"
+  },
+  {
+   "line": 1166,
+   "en": "Official Club privileges granted.",
+   "zh": "已获得正式俱乐部特权。"
+  },
+  {
+   "line": 1167,
+   "en": "Official Club privileges lost.",
+   "zh": "已失去正式俱乐部特权。"
+  },
+  {
+   "line": 1169,
+   "en": "This month's official Club tax has been paid.",
+   "zh": "本月正式俱乐部税费已缴清。"
+  },
+  {
+   "line": 1170,
+   "en": "Official Club tax is 1 month overdue.",
+   "zh": "正式俱乐部税费已逾期1个月。"
+  },
+  {
+   "line": 1171,
+   "en": "Official Club tax is 2 months overdue.",
+   "zh": "正式俱乐部税费已逾期2个月。"
+  },
+  {
+   "line": 1172,
+   "en": "Official Club tax is 3 months overdue.",
+   "zh": "正式俱乐部税费已逾期3个月。"
+  },
+  {
+   "line": 1173,
+   "en": "Received an unrelated message ID.",
+   "zh": "收到无关的消息ID。"
+  },
+  {
+   "line": 1174,
+   "en": "Joined the Club.",
+   "zh": "已加入俱乐部。"
+  },
+  {
+   "line": 1175,
+   "en": "Club name already exists.",
+   "zh": "俱乐部名称重复。"
+  },
+  {
+   "line": 1176,
+   "en": "Error creating Club.",
+   "zh": "创建俱乐部时发生错误。"
+  },
+  {
+   "line": 1177,
+   "en": "Error retrieving Club info.",
+   "zh": "获取俱乐部信息时发生错误。"
+  },
+  {
+   "line": 1178,
+   "en": "Error retrieving member list.",
+   "zh": "获取成员名单时发生错误。"
+  },
+  {
+   "line": 1180,
+   "en": "Application in progress.",
+   "zh": "正在申请加入。"
+  },
+  {
+   "line": 1181,
+   "en": "Already in another Club.",
+   "zh": "已加入其他俱乐部。"
+  },
+  {
+   "line": 1182,
+   "en": "Already registered as a member.",
+   "zh": "已注册为成员。"
+  },
+  {
+   "line": 1183,
+   "en": "This Club is not registered.",
+   "zh": "该俱乐部尚未注册。"
+  },
+  {
+   "line": 1184,
+   "en": "Club not found.",
+   "zh": "未找到该俱乐部。"
+  },
+  {
+   "line": 1185,
+   "en": "Join request sent.",
+   "zh": "已发送加入申请。"
+  },
+  {
+   "line": 1186,
+   "en": "Error during registration.",
+   "zh": "注册时发生错误。"
+  },
+  {
+   "line": 1187,
+   "en": "President is online; Manager cannot proceed.",
+   "zh": "会长在线，管理员无法操作。"
+  },
+  {
+   "line": 1188,
+   "en": "Error retrieving data.",
+   "zh": "获取数据时发生错误。"
+  },
+  {
+   "line": 1189,
+   "en": "Already joined.",
+   "zh": "已加入。"
+  },
+  {
+   "line": 1191,
+   "en": "This character is already in another Club.",
+   "zh": "该角色已加入其他俱乐部。"
+  },
+  {
+   "line": 1192,
+   "en": "Error submitting request.",
+   "zh": "提交申请时发生错误。"
+  },
+  {
+   "line": 1193,
+   "en": "Request declined.",
+   "zh": "已被拒绝。"
+  },
+  {
+   "line": 1194,
+   "en": "Error declining request.",
+   "zh": "拒绝时发生错误。"
+  },
+  {
+   "line": 1195,
+   "en": "Join request accepted.",
+   "zh": "已同意加入。"
+  },
+  {
+   "line": 1196,
+   "en": "Join request was declined.",
+   "zh": "加入申请已被拒绝。"
+  },
+  {
+   "line": 1197,
+   "en": "Expelled from the Club.",
+   "zh": "已被强制踢出俱乐部。"
+  },
+  {
+   "line": 1198,
+   "en": "You must appoint a Manager before leaving.",
+   "zh": "必须先任命管理员才能退出。"
+  },
+  {
+   "line": 1199,
+   "en": "Error leaving Club.",
+   "zh": "退出时发生错误。"
+  },
+  {
+   "line": 1200,
+   "en": "Leave",
+   "zh": "退出"
+  },
+  {
+   "line": 1202,
+   "en": "Error expelling member.",
+   "zh": "强制踢出时发生错误。"
+  },
+  {
+   "line": 1203,
+   "en": "Leave Club",
+   "zh": "退出俱乐部"
+  },
+  {
+   "line": 1204,
+   "en": "Rank changed.",
+   "zh": "职位已变更。"
+  },
+  {
+   "line": 1205,
+   "en": "Failed to change rank.",
+   "zh": "变更职位失败。"
+  },
+  {
+   "line": 1206,
+   "en": "Role changed.",
+   "zh": "职责已变更。"
+  },
+  {
+   "line": 1207,
+   "en": "Rank title changed.",
+   "zh": "职位名称已变更。"
+  },
+  {
+   "line": 1208,
+   "en": "Failed to change role.",
+   "zh": "变更职责失败。"
+  },
+  {
+   "line": 1209,
+   "en": "Error changing role.",
+   "zh": "变更职责时发生错误。"
+  },
+  {
+   "line": 1210,
+   "en": "Club name cannot contain spaces.",
+   "zh": "俱乐部名称不能包含空格。"
+  },
+  {
+   "line": 1211,
+   "en": "Club name cannot contain special characters.",
+   "zh": "俱乐部名称不能包含特殊字符。"
+  },
+  {
+   "line": 1213,
+   "en": "This name cannot be used.",
+   "zh": "无法使用此名称。"
+  },
+  {
+   "line": 1214,
+   "en": "Name is too long to use.",
+   "zh": "名称过长，无法使用。"
+  },
+  {
+   "line": 1215,
+   "en": "Please enter a Club name.",
+   "zh": "请输入俱乐部名称。"
+  },
+  {
+   "line": 1216,
+   "en": "Cannot modify someone of higher rank.",
+   "zh": "无法变更职位高于自己的人。"
+  },
+  {
+   "line": 1220,
+   "en": "Durability %d%%  (%s)",
+   "zh": "耐久度 %d%%  (%s)"
+  },
+  {
+   "line": 1221,
+   "en": "Revive an unconscious teammate.",
+   "zh": "唤醒昏迷的队友。"
+  },
+  {
+   "line": 1222,
+   "en": "Unisex equippable item.",
+   "zh": "男女通用装备。"
+  },
+  {
+   "line": 1223,
+   "en": "Male only.",
+   "zh": "仅限男性穿戴。"
+  },
+  {
+   "line": 1224,
+   "en": "Female only.",
+   "zh": "仅限女性穿戴。"
+  },
+  {
+   "line": 1225,
+   "en": "%s Skill increased.",
+   "zh": "%s 技能提升。"
+  },
+  {
+   "line": 1227,
+   "en": "Accuracy +%d%%",
+   "zh": "命中率 +%d%%"
+  },
+  {
+   "line": 1228,
+   "en": "Defense +%d%%",
+   "zh": "防御力 +%d%%"
+  },
+  {
+   "line": 1229,
+   "en": "Attack +%d%%",
+   "zh": "攻击力 +%d%%"
+  },
+  {
+   "line": 1230,
+   "en": "Light Radius +%d",
+   "zh": "周围亮度 +%d"
+  },
+  {
+   "line": 1231,
+   "en": "Special Skill Duration +%d sec",
+   "zh": "特殊技能持续时间 +%d 秒"
+  },
+  {
+   "line": 1232,
+   "en": "Attack Speed +%d%%",
+   "zh": "攻击速度 +%d%%"
+  },
+  {
+   "line": 1233,
+   "en": "Stamina -%d%%",
+   "zh": "耐力 -%d%%"
+  },
+  {
+   "line": 1234,
+   "en": "Fame: %s",
+   "zh": "名声：%s"
+  },
+  {
+   "line": 1235,
+   "en": "Click to repair",
+   "zh": "点击修理"
+  },
+  {
+   "line": 1236,
+   "en": "Insufficient stats.",
+   "zh": "属性不足。"
+  },
+  {
+   "line": 1238,
+   "en": "This item does not match your character.",
+   "zh": "此物品与当前角色不符。"
+  },
+  {
+   "line": 1242,
+   "en": "Fine: %d Coins",
+   "zh": "罚款：%d 金币"
+  },
+  {
+   "line": 1243,
+   "en": "Total fine by Fame: %d Coins",
+   "zh": "按名声累计罚款：%d 金币"
+  },
+  {
+   "line": 1244,
+   "en": "Imprisoned for %d min.",
+   "zh": "监禁 %d 分钟。"
+  },
+  {
+   "line": 1245,
+   "en": "Total jail time by Fame: %d min.",
+   "zh": "按名声累计监禁：%d 分钟。"
+  },
+  {
+   "line": 1246,
+   "en": "Press \"Yes\" to pay the fine, or \"No\" to serve jail time.",
+   "zh": "点击\"是\"缴纳罚款，或点击\"否\"接受监禁。"
+  },
+  {
+   "line": 1247,
+   "en": "Imprisoned for %d min.",
+   "zh": "监禁 %d 分钟。"
+  },
+  {
+   "line": 1248,
+   "en": "Violated N-age law.",
+   "zh": "违反了 N-age 法规。"
+  },
+  {
+   "line": 1249,
+   "en": "Imprisoned for %s for %d min.",
+   "zh": "因 %s 被监禁 %d 分钟。"
+  },
+  {
+   "line": 1250,
+   "en": "Committing crimes in prison doubles your jail time.",
+   "zh": "在狱中犯罪将使监禁时间加倍。"
+  },
+  {
+   "line": 1254,
+   "en": "Please enter deposit amount.",
+   "zh": "请输入存款金额。"
+  },
+  {
+   "line": 1255,
+   "en": "Minimum deposit is 10 Coins.",
+   "zh": "最低存款10金币。"
+  },
+  {
+   "line": 1256,
+   "en": "You do not have that much money.",
+   "zh": "您携带的金币不足。"
+  },
+  {
+   "line": 1257,
+   "en": "You can carry up to 2,000,000,000 Coins.",
+   "zh": "最多可携带20亿金币。"
+  },
+  {
+   "line": 1258,
+   "en": "Carried money cannot exceed 2,000,000,000 Coins.",
+   "zh": "携带金币不能超过20亿。"
+  },
+  {
+   "line": 1259,
+   "en": "Please enter withdrawal amount.",
+   "zh": "请输入取款金额。"
+  },
+  {
+   "line": 1260,
+   "en": "Minimum withdrawal is 10 Coins.",
+   "zh": "最低取款10金币。"
+  },
+  {
+   "line": 1261,
+   "en": "Insufficient balance.",
+   "zh": "余额不足。"
+  },
+  {
+   "line": 1262,
+   "en": "Carried money cannot exceed 2,000,000,000 Coins.",
+   "zh": "携带金币不能超过20亿。"
+  },
+  {
+   "line": 1263,
+   "en": "Please enter transfer amount.",
+   "zh": "请输入转账金额。"
+  },
+  {
+   "line": 1265,
+   "en": "Minimum amount is 100 Coins.",
+   "zh": "最低金额为100金币。"
+  },
+  {
+   "line": 1266,
+   "en": "Please enter recipient Club name.",
+   "zh": "请输入收款俱乐部名称。"
+  },
+  {
+   "line": 1267,
+   "en": "Please enter recipient name.",
+   "zh": "请输入收款人名称。"
+  },
+  {
+   "line": 1268,
+   "en": "Please confirm transfer amount.",
+   "zh": "请确认转账金额。"
+  },
+  {
+   "line": 1269,
+   "en": "Cannot transfer money to yourself.",
+   "zh": "无法给自己转账。"
+  },
+  {
+   "line": 1270,
+   "en": "Not enough money to buy an Eden.",
+   "zh": "金币不足，无法购买伊甸园。"
+  },
+  {
+   "line": 1271,
+   "en": "Please select Eden size.",
+   "zh": "请选择伊甸园大小。"
+  },
+  {
+   "line": 1272,
+   "en": "You already own an Eden.",
+   "zh": "已拥有伊甸园。"
+  },
+  {
+   "line": 1273,
+   "en": "Level too low to buy an Eden.",
+   "zh": "等级不足，无法购买伊甸园。"
+  },
+  {
+   "line": 1274,
+   "en": "Please enter donation amount.",
+   "zh": "请输入捐赠金额。"
+  },
+  {
+   "line": 1276,
+   "en": "Minimum donation is 100,000 Coins.",
+   "zh": "最低捐赠10万金币。"
+  },
+  {
+   "line": 1277,
+   "en": "Stored items will be lost.",
+   "zh": "存放的物品将会消失。"
+  },
+  {
+   "line": 1278,
+   "en": "Are you sure you want to sell?",
+   "zh": "确定要出售吗？"
+  },
+  {
+   "line": 1279,
+   "en": "Can store %d items",
+   "zh": "可存放 %d 件物品"
+  },
+  {
+   "line": 1280,
+   "en": "Amount: %d Coins",
+   "zh": "金额：%d 金币"
+  },
+  {
+   "line": 1281,
+   "en": "Combat or Trade Lv.%d+",
+   "zh": "战斗或商业等级 %d 以上"
+  },
+  {
+   "line": 1282,
+   "en": "If you sell your Eden,",
+   "zh": "如果出售伊甸园，"
+  },
+  {
+   "line": 1283,
+   "en": "stored items and money",
+   "zh": "存放的物品和金币"
+  },
+  {
+   "line": 1284,
+   "en": "will be lost.",
+   "zh": "将会消失。"
+  },
+  {
+   "line": 1285,
+   "en": "You do not own an Eden yet.",
+   "zh": "尚未拥有伊甸园。"
+  },
+  {
+   "line": 1287,
+   "en": "Your Eden is not located here.",
+   "zh": "您的伊甸园不在此处。"
+  },
+  {
+   "line": 1288,
+   "en": "You already own an Eden.",
+   "zh": "已拥有伊甸园。"
+  },
+  {
+   "line": 1289,
+   "en": "Eden sale proceeds have been deposited into your bank.",
+   "zh": "出售伊甸园的款项已存入银行账户。"
+  },
+  {
+   "line": 1290,
+   "en": "Fame +%d",
+   "zh": "名声 +%d 点"
+  },
+  {
+   "line": 1294,
+   "en": "Cannot move while riding a motorcycle.",
+   "zh": "骑乘摩托时无法移动。"
+  },
+  {
+   "line": 1295,
+   "en": "Cannot move while holding an item.",
+   "zh": "手持物品时无法移动。"
+  },
+  {
+   "line": 1296,
+   "en": "Cannot move while unconscious.",
+   "zh": "昏迷时无法移动。"
+  },
+  {
+   "line": 1297,
+   "en": "City:%s",
+   "zh": "城市:%s"
+  },
+  {
+   "line": 1298,
+   "en": "Grade:C",
+   "zh": "等级:C"
+  },
+  {
+   "line": 1299,
+   "en": "Storage:20 items",
+   "zh": "可存物品:20件"
+  },
+  {
+   "line": 1301,
+   "en": "Grade:B",
+   "zh": "等级:B"
+  },
+  {
+   "line": 1302,
+   "en": "Storage:40 items",
+   "zh": "可存物品:40件"
+  },
+  {
+   "line": 1303,
+   "en": "Grade:A",
+   "zh": "等级:A"
+  },
+  {
+   "line": 1304,
+   "en": "Storage:60 items",
+   "zh": "可存物品:60件"
+  },
+  {
+   "line": 1305,
+   "en": "No item in hand.",
+   "zh": "手中没有物品。"
+  },
+  {
+   "line": 1306,
+   "en": "No item found in Eden storage box.",
+   "zh": "伊甸园储物箱中未找到物品。"
+  },
+  {
+   "line": 1307,
+   "en": "Another item is already in the box.",
+   "zh": "箱中已有其他物品。"
+  },
+  {
+   "line": 1308,
+   "en": "Already holding an item.",
+   "zh": "手中已持有物品。"
+  },
+  {
+   "line": 1309,
+   "en": "Transfer fee: %d Coins",
+   "zh": "移动费用：%d 金币"
+  },
+  {
+   "line": 1310,
+   "en": "Return to Eden?",
+   "zh": "确定要返回伊甸园吗？"
+  },
+  {
+   "line": 1312,
+   "en": "Requires a %d-Coin transfer fee.",
+   "zh": "需要 %d 金币移动费。"
+  },
+  {
+   "line": 1313,
+   "en": "Already on the same map as Eden.",
+   "zh": "与伊甸园在同一地图。"
+  },
+  {
+   "line": 1314,
+   "en": "Not currently changing maps.",
+   "zh": "当前未处于切换地图状态。"
+  },
+  {
+   "line": 1315,
+   "en": "Not on the Office Building map.",
+   "zh": "不在办公大楼所在地图。"
+  },
+  {
+   "line": 1319,
+   "en": "License level too low to proceed.",
+   "zh": "执照等级过低，无法操作。"
+  },
+  {
+   "line": 1320,
+   "en": "A license is required to buy.",
+   "zh": "需要持有执照才能购买。"
+  },
+  {
+   "line": 1321,
+   "en": "Inventory space is full.",
+   "zh": "空间已满。"
+  },
+  {
+   "line": 1322,
+   "en": "Out of stock. Restocking in 45 min, please wait.",
+   "zh": "已售罄，45分钟后补货，请稍候。"
+  },
+  {
+   "line": 1323,
+   "en": "Insufficient money.",
+   "zh": "金币不足。"
+  },
+  {
+   "line": 1324,
+   "en": "Cannot carry more than %d Coins.",
+   "zh": "携带金币不能超过 %d。"
+  },
+  {
+   "line": 1326,
+   "en": "Prisoner",
+   "zh": "囚犯"
+  },
+  {
+   "line": 1327,
+   "en": "Cannot apply for part-time work.",
+   "zh": "无法申请打工。"
+  },
+  {
+   "line": 1328,
+   "en": "Part-time job canceled.",
+   "zh": "已取消打工。"
+  },
+  {
+   "line": 1329,
+   "en": "Cannot haggle at the Clothing Shop.",
+   "zh": "服装店无法砍价。"
+  },
+  {
+   "line": 1330,
+   "en": "Cannot haggle at the Bike Shop.",
+   "zh": "摩托店无法砍价。"
+  },
+  {
+   "line": 1331,
+   "en": "%s, our shop is out of %s.",
+   "zh": "%s，我们店缺 %s 了。"
+  },
+  {
+   "line": 1332,
+   "en": "Please pick up 1 box from the Office.",
+   "zh": "请帮忙去办公室拿1箱过来。"
+  },
+  {
+   "line": 1333,
+   "en": "We will pay you the delivery fee.",
+   "zh": "我们会支付运费。"
+  },
+  {
+   "line": 1334,
+   "en": "Part-time job in progress.",
+   "zh": "正在打工中。"
+  },
+  {
+   "line": 1335,
+   "en": "No part-time jobs available right now.",
+   "zh": "目前没有打工任务。"
+  },
+  {
+   "line": 1338,
+   "en": "Prisoners cannot do part-time jobs.",
+   "zh": "囚犯无法打工。"
+  },
+  {
+   "line": 1339,
+   "en": "Cannot repair before reaching 15%.",
+   "zh": "未达15%无法修理。"
+  },
+  {
+   "line": 1340,
+   "en": "License level too low to trade.",
+   "zh": "执照等级未达要求，无法交易。"
+  },
+  {
+   "line": 1341,
+   "en": "Not enough money to trade.",
+   "zh": "金币不足，无法交易。"
+  },
+  {
+   "line": 1342,
+   "en": "Cannot sell items here.",
+   "zh": "此处无法出售物品。"
+  },
+  {
+   "line": 1343,
+   "en": "Cannot sell items just haggled from the shop.",
+   "zh": "无法出售刚与商店砍价购得的商品。"
+  },
+  {
+   "line": 1344,
+   "en": "Hiring part-time workers.",
+   "zh": "正在招募打工人员。"
+  },
+  {
+   "line": 1345,
+   "en": "If interested, press the Part-Time button.",
+   "zh": "如有意请点击打工按钮。"
+  },
+  {
+   "line": 1346,
+   "en": "No suitable temporary jobs available.",
+   "zh": "没有合适的临时工作。"
+  },
+  {
+   "line": 1347,
+   "en": "Hiring workers.",
+   "zh": "正在招聘员工。"
+  },
+  {
+   "line": 1349,
+   "en": "Part-time job started.",
+   "zh": "已开始打工。"
+  },
+  {
+   "line": 1350,
+   "en": "License holders",
+   "zh": "持有执照者"
+  },
+  {
+   "line": 1351,
+   "en": "will earn Trade EXP.",
+   "zh": "可获得商业经验值。"
+  },
+  {
+   "line": 1352,
+   "en": "Inquire about licenses at the Office.",
+   "zh": "执照事宜请至办公室咨询。"
+  },
+  {
+   "line": 1353,
+   "en": "No part-time jobs left.",
+   "zh": "已无剩余打工任务。"
+  },
+  {
+   "line": 1354,
+   "en": "The Office is also out of stock.",
+   "zh": "办公室也没有库存了。"
+  },
+  {
+   "line": 1355,
+   "en": "Please apply again next time.",
+   "zh": "请下次再来申请。"
+  },
+  {
+   "line": 1356,
+   "en": "Shop not found.",
+   "zh": "未找到商店。"
+  },
+  {
+   "line": 1357,
+   "en": "Item not found.",
+   "zh": "未找到物品。"
+  },
+  {
+   "line": 1358,
+   "en": "Item data not found.",
+   "zh": "未找到物品信息。"
+  },
+  {
+   "line": 1360,
+   "en": "You are not ready for the next step.",
+   "zh": "您尚未准备好进入下一步。"
+  },
+  {
+   "line": 1361,
+   "en": "Another item is already packed inside.",
+   "zh": "里面已装有其他物品。"
+  },
+  {
+   "line": 1362,
+   "en": "This belongs to another shop.",
+   "zh": "这是其他商店的物品。"
+  },
+  {
+   "line": 1363,
+   "en": "Please deliver this box to the restaurant staff. Thanks!",
+   "zh": "请把这箱商品交给餐厅员工，谢谢！"
+  },
+  {
+   "line": 1364,
+   "en": "Take this item box",
+   "zh": "请将这箱商品"
+  },
+  {
+   "line": 1365,
+   "en": "to the restaurant staff.",
+   "zh": "交给餐厅员工即可。"
+  },
+  {
+   "line": 1366,
+   "en": "Sorry, out of stock.",
+   "zh": "抱歉，商品已售罄。"
+  },
+  {
+   "line": 1367,
+   "en": "Really sorry about that.",
+   "zh": "实在抱歉。"
+  },
+  {
+   "line": 1368,
+   "en": "Sorry, out of stock.",
+   "zh": "抱歉，商品已售罄。"
+  },
+  {
+   "line": 1369,
+   "en": "Thank you, %s.",
+   "zh": "谢谢你，%s。"
+  },
+  {
+   "line": 1371,
+   "en": "Paid %d Coins delivery fee as agreed.",
+   "zh": "已按约定支付运费 %d 金币。"
+  },
+  {
+   "line": 1372,
+   "en": "Haggling started.",
+   "zh": "开始砍价。"
+  },
+  {
+   "line": 1373,
+   "en": "Please select a price to haggle.",
+   "zh": "请选择要砍价的金额。"
+  },
+  {
+   "line": 1374,
+   "en": "Running out of time!",
+   "zh": "时间所剩不多！"
+  },
+  {
+   "line": 1375,
+   "en": "Please decide immediately.",
+   "zh": "请立即决定。"
+  },
+  {
+   "line": 1376,
+   "en": "Shopkeeper",
+   "zh": "店主"
+  },
+  {
+   "line": 1377,
+   "en": "declined the trade.",
+   "zh": "拒绝了交易。"
+  },
+  {
+   "line": 1378,
+   "en": "Your Trade Skill",
+   "zh": "您的商业技能"
+  },
+  {
+   "line": 1379,
+   "en": "will decrease.",
+   "zh": "将会下降。"
+  },
+  {
+   "line": 1380,
+   "en": "Try again next time.",
+   "zh": "下次再试吧。"
+  },
+  {
+   "line": 1382,
+   "en": "Because the trade was declined,",
+   "zh": "由于拒绝了交易，"
+  },
+  {
+   "line": 1383,
+   "en": "the deal failed.",
+   "zh": "交易未能成功。"
+  },
+  {
+   "line": 1384,
+   "en": "Trade failed.",
+   "zh": "交易已失败。"
+  },
+  {
+   "line": 1385,
+   "en": "Trade succeeded.",
+   "zh": "交易成功。"
+  },
+  {
+   "line": 1386,
+   "en": "Another action",
+   "zh": "其他操作"
+  },
+  {
+   "line": 1387,
+   "en": "is in progress.",
+   "zh": "正在进行中。"
+  },
+  {
+   "line": 1388,
+   "en": "Item slot",
+   "zh": "物品栏"
+  },
+  {
+   "line": 1389,
+   "en": "is full.",
+   "zh": "已满。"
+  },
+  {
+   "line": 1390,
+   "en": "No data found",
+   "zh": "未找到数据"
+  },
+  {
+   "line": 1391,
+   "en": "related to the item.",
+   "zh": "与该物品相关的。"
+  },
+  {
+   "line": 1393,
+   "en": "Cannot put items",
+   "zh": "禁止将物品"
+  },
+  {
+   "line": 1394,
+   "en": "into the box.",
+   "zh": "放入箱中。"
+  },
+  {
+   "line": 1395,
+   "en": "Insufficient permissions.",
+   "zh": "权限不足。"
+  },
+  {
+   "line": 1396,
+   "en": "Insufficient stock.",
+   "zh": "库存不足。"
+  },
+  {
+   "line": 1400,
+   "en": "Heart Pill cannot be used in normal state.",
+   "zh": "强心剂无法在正常状态下使用。"
+  },
+  {
+   "line": 1401,
+   "en": "Place the box in the box slot.",
+   "zh": "将箱子放入箱槽中。"
+  },
+  {
+   "line": 1402,
+   "en": "Cannot put this item into the box.",
+   "zh": "无法将此物品放入箱中。"
+  },
+  {
+   "line": 1403,
+   "en": "Only items of the same type can be placed.",
+   "zh": "只能放入同种物品。"
+  },
+  {
+   "line": 1404,
+   "en": "Cannot confirm during a trade.",
+   "zh": "交易过程中无法确认。"
+  },
+  {
+   "line": 1405,
+   "en": "Only full item boxes can be placed.",
+   "zh": "只能放置整箱商品。"
+  },
+  {
+   "line": 1407,
+   "en": "Cannot trade in this state.",
+   "zh": "当前状态下无法交易。"
+  },
+  {
+   "line": 1408,
+   "en": "(To trade, please turn off [Decline Trade] mode.)",
+   "zh": "（如需交易，请关闭[拒绝交易]模式）"
+  },
+  {
+   "line": 1409,
+   "en": "Cannot open boxes indoors.",
+   "zh": "室内无法打开箱子。"
+  },
+  {
+   "line": 1410,
+   "en": "Empty",
+   "zh": "空"
+  },
+  {
+   "line": 1414,
+   "en": "Increases Attack",
+   "zh": "提升攻击力"
+  },
+  {
+   "line": 1415,
+   "en": "Increases Defense",
+   "zh": "提升防御力"
+  },
+  {
+   "line": 1416,
+   "en": "Increases Speed",
+   "zh": "提升速度"
+  },
+  {
+   "line": 1417,
+   "en": "Attacks distant enemies",
+   "zh": "攻击远程敌人"
+  },
+  {
+   "line": 1418,
+   "en": "Attacks surrounding enemies at once",
+   "zh": "同时攻击周围敌人"
+  },
+  {
+   "line": 1419,
+   "en": "Reflects damage back to enemies",
+   "zh": "将伤害反弹给敌人"
+  },
+  {
+   "line": 1421,
+   "en": "Paralyzes the enemy",
+   "zh": "使敌人麻痹"
+  },
+  {
+   "line": 1422,
+   "en": "Counterattack",
+   "zh": "反击"
+  },
+  {
+   "line": 1423,
+   "en": "Counters enemy combo attacks",
+   "zh": "反击敌人的连续攻击"
+  },
+  {
+   "line": 1424,
+   "en": "Please select a Fist Skill.",
+   "zh": "请选择拳法技能。"
+  },
+  {
+   "line": 1425,
+   "en": "Yes is <%s>",
+   "zh": "Yes 为 <%s>"
+  },
+  {
+   "line": 1426,
+   "en": "No is <%s>",
+   "zh": "No 为 <%s>"
+  },
+  {
+   "line": 1427,
+   "en": "Already have a Fist Skill.",
+   "zh": "已拥有拳法技能。"
+  },
+  {
+   "line": 1428,
+   "en": "Increases Attack",
+   "zh": "提升攻击力"
+  },
+  {
+   "line": 1429,
+   "en": "Increases Defense",
+   "zh": "提升防御力"
+  },
+  {
+   "line": 1430,
+   "en": "Pierces enemies in a line",
+   "zh": "穿透攻击同一直线上的敌人"
+  },
+  {
+   "line": 1432,
+   "en": "Knocks down surrounding enemies",
+   "zh": "击倒周围敌人"
+  },
+  {
+   "line": 1433,
+   "en": "Attacks distant enemies",
+   "zh": "攻击远程敌人"
+  },
+  {
+   "line": 1434,
+   "en": "Deals a heavy strike to an enemy",
+   "zh": "重击敌人"
+  },
+  {
+   "line": 1435,
+   "en": "Attacks surrounding enemies at once",
+   "zh": "同时攻击周围敌人"
+  },
+  {
+   "line": 1436,
+   "en": "Continuously attacks the same enemy",
+   "zh": "连续攻击同一敌人"
+  },
+  {
+   "line": 1437,
+   "en": "Deals a heavy strike to distant enemies",
+   "zh": "重击远程敌人"
+  },
+  {
+   "line": 1438,
+   "en": "Deals a heavy omnidirectional attack",
+   "zh": "向四周同时发动重击"
+  },
+  {
+   "line": 1439,
+   "en": "Please select a Weapon Skill.",
+   "zh": "请选择武器技能。"
+  },
+  {
+   "line": 1440,
+   "en": "Item (%s) is damaged.",
+   "zh": "物品 (%s) 已损坏。"
+  },
+  {
+   "line": 1441,
+   "en": "Force exit?",
+   "zh": "确定要强制退出吗？"
+  },
+  {
+   "line": 1443,
+   "en": "Cannot exit the game while unconscious.",
+   "zh": "昏迷时无法退出游戏。"
+  },
+  {
+   "line": 1444,
+   "en": "Exit N-age Zone 1?",
+   "zh": "确定要退出 N-age 1区吗？"
+  },
+  {
+   "line": 1445,
+   "en": "%s joined the party.",
+   "zh": "%s 已加入队伍。"
+  },
+  {
+   "line": 1446,
+   "en": "Forming party.",
+   "zh": "正在组队。"
+  },
+  {
+   "line": 1447,
+   "en": "Press [Cancel] to cancel the party invite.",
+   "zh": "按 [取消] 撤销组队邀请。"
+  },
+  {
+   "line": 1448,
+   "en": "Can only be used on unconscious members.",
+   "zh": "仅可用于昏迷的队员。"
+  },
+  {
+   "line": 1449,
+   "en": "Cannot revive within 10 meters.",
+   "zh": "10米内无法复活。"
+  },
+  {
+   "line": 1450,
+   "en": "Cannot use on yourself.",
+   "zh": "无法对自己使用。"
+  },
+  {
+   "line": 1451,
+   "en": "Cannot proceed.",
+   "zh": "无法执行操作。"
+  },
+  {
+   "line": 1452,
+   "en": "Must be Lv.5+ to form a party.",
+   "zh": "需达到5级才能组队。"
+  },
+  {
+   "line": 1455,
+   "en": "Cannot form a party while on probation.",
+   "zh": "缓刑期间无法组队。"
+  },
+  {
+   "line": 1456,
+   "en": "Cannot form a party in prison.",
+   "zh": "监狱内无法组队。"
+  },
+  {
+   "line": 1457,
+   "en": "Busy with another action.",
+   "zh": "正在进行其他操作。"
+  },
+  {
+   "line": 1458,
+   "en": "Must be Lv.5+ to form a party.",
+   "zh": "需达到5级才能组队。"
+  },
+  {
+   "line": 1459,
+   "en": "Already joined.",
+   "zh": "已加入。"
+  },
+  {
+   "line": 1460,
+   "en": "Player not found.",
+   "zh": "未找到对方。"
+  },
+  {
+   "line": 1461,
+   "en": "Party not found.",
+   "zh": "未找到队伍。"
+  },
+  {
+   "line": 1462,
+   "en": "Party is full.",
+   "zh": "队伍人数已满。"
+  },
+  {
+   "line": 1463,
+   "en": "The other player declined to join.",
+   "zh": "对方拒绝加入。"
+  },
+  {
+   "line": 1464,
+   "en": "Not a member.",
+   "zh": "不是成员。"
+  },
+  {
+   "line": 1466,
+   "en": "Not an assistant.",
+   "zh": "不是助手。"
+  },
+  {
+   "line": 1467,
+   "en": "Prisoners cannot form a party.",
+   "zh": "囚犯无法组队。"
+  },
+  {
+   "line": 1468,
+   "en": "The other player declined the party invite.",
+   "zh": "对方拒绝入队。"
+  },
+  {
+   "line": 1469,
+   "en": "Requires a Heart Pill to rescue.",
+   "zh": "需要使用强心剂才能救助。"
+  },
+  {
+   "line": 1470,
+   "en": "Hold the revival item in hand and click again.",
+   "zh": "请手持恢复道具再次点击。"
+  },
+  {
+   "line": 1471,
+   "en": "Server error while forming party.",
+   "zh": "组队时服务器发生错误。"
+  },
+  {
+   "line": 1472,
+   "en": "%s invited you to a party. Join?",
+   "zh": "%s 邀请您组队，是否加入？"
+  },
+  {
+   "line": 1473,
+   "en": "%s joined the party.",
+   "zh": "%s 已加入队伍。"
+  },
+  {
+   "line": 1474,
+   "en": "Party invite canceled.",
+   "zh": "组队邀请已取消。"
+  },
+  {
+   "line": 1475,
+   "en": "Party disbanded.",
+   "zh": "队伍已解散。"
+  },
+  {
+   "line": 1477,
+   "en": "%s left the party.",
+   "zh": "%s 已离开队伍。"
+  },
+  {
+   "line": 1478,
+   "en": "Party member %s is unconscious.",
+   "zh": "队员 %s 已昏迷。"
+  },
+  {
+   "line": 1479,
+   "en": "%s has recovered.",
+   "zh": "%s 已苏醒。"
+  },
+  {
+   "line": 1480,
+   "en": "Leave Party",
+   "zh": "退出队伍"
+  },
+  {
+   "line": 1484,
+   "en": "Official Club tax is collected on the 1st of every month.",
+   "zh": "每月1日征收正式俱乐部税。"
+  },
+  {
+   "line": 1485,
+   "en": "Each member pays 20,000 Coins.",
+   "zh": "每位成员缴纳2万金币。"
+  },
+  {
+   "line": 1486,
+   "en": "Member revival pill cannot be used in normal state.",
+   "zh": "唤醒昏迷队员的药物无法在正常状态下使用。"
+  },
+  {
+   "line": 1487,
+   "en": "Cannot connect to server.",
+   "zh": "无法连接服务器。"
+  },
+  {
+   "line": 1488,
+   "en": "Cannot use the bulletin board in prison.",
+   "zh": "监狱内无法使用公告栏。"
+  },
+  {
+   "line": 1489,
+   "en": "Holding an item in hand.",
+   "zh": "手中正持有物品。"
+  },
+  {
+   "line": 1491,
+   "en": "Do you want to end?",
+   "zh": "确定要结束吗？"
+  },
+  {
+   "line": 1492,
+   "en": "Cannot exit while holding an item.",
+   "zh": "手持物品时无法退出。"
+  },
+  {
+   "line": 1493,
+   "en": "Must join a party before using a Heart Pill.",
+   "zh": "必须先入队才能使用强心剂。"
+  },
+  {
+   "line": 1494,
+   "en": "Cannot drop items in the room.",
+   "zh": "无法在房间内丢弃物品。"
+  },
+  {
+   "line": 1495,
+   "en": "Cannot board the bus in character select mode.",
+   "zh": "选择角色模式下无法乘车。"
+  },
+  {
+   "line": 1496,
+   "en": "Select destination stop. Fare: 1000 Coins.",
+   "zh": "请选择目的站，车费1000金币。"
+  },
+  {
+   "line": 1497,
+   "en": "Select destination stop. Fare: 500 Coins.",
+   "zh": "请选择目的站，车费500金币。"
+  },
+  {
+   "line": 1498,
+   "en": "Not enough money for the bus.",
+   "zh": "金币不足，无法乘车。"
+  },
+  {
+   "line": 1499,
+   "en": "Bus departs in %d min.",
+   "zh": "巴士将在 %d 分钟后发车。"
+  },
+  {
+   "line": 1500,
+   "en": "Ready to board. Please click a stop.",
+   "zh": "可以上车了，请点击站点。"
+  },
+  {
+   "line": 1502,
+   "en": "The bus has departed.",
+   "zh": "巴士已发车。"
+  },
+  {
+   "line": 1503,
+   "en": "Cannot sit in character select mode.",
+   "zh": "选择角色模式下无法坐下。"
+  },
+  {
+   "line": 1504,
+   "en": "Cannot use ATM in character select mode.",
+   "zh": "选择角色模式下无法使用ATM。"
+  },
+  {
+   "line": 1505,
+   "en": "Please select a destination area.",
+   "zh": "请选择目标区域。"
+  },
+  {
+   "line": 1506,
+   "en": "Cost:%d Coins",
+   "zh": "费用:%d 金币"
+  },
+  {
+   "line": 1507,
+   "en": "Required License:Lv.%d+",
+   "zh": "需要执照:%d级以上"
+  },
+  {
+   "line": 1508,
+   "en": "or Combat Lv.:%d+",
+   "zh": "或战斗等级:%d级以上"
+  },
+  {
+   "line": 1509,
+   "en": "Do you want to move?",
+   "zh": "确定要移动吗？"
+  },
+  {
+   "line": 1510,
+   "en": "Not enough money to move.",
+   "zh": "金币不足，无法移动。"
+  },
+  {
+   "line": 1511,
+   "en": "Insufficient stats to move.",
+   "zh": "属性不足，无法移动。"
+  },
+  {
+   "line": 1513,
+   "en": "Fist Skill increased.",
+   "zh": "拳法技能提升。"
+  },
+  {
+   "line": 1514,
+   "en": "Fist Skill decreased.",
+   "zh": "拳法技能下降。"
+  },
+  {
+   "line": 1515,
+   "en": "Blocking increased.",
+   "zh": "格挡提升。"
+  },
+  {
+   "line": 1516,
+   "en": "Blocking decreased.",
+   "zh": "格挡下降。"
+  },
+  {
+   "line": 1517,
+   "en": "Weapon Skill increased.",
+   "zh": "武器技能提升。"
+  },
+  {
+   "line": 1518,
+   "en": "Weapon Skill decreased.",
+   "zh": "武器技能下降。"
+  },
+  {
+   "line": 1519,
+   "en": "Accuracy increased.",
+   "zh": "命中率提升。"
+  },
+  {
+   "line": 1520,
+   "en": "Accuracy decreased.",
+   "zh": "命中率下降。"
+  },
+  {
+   "line": 1521,
+   "en": "Trade Skill increased.",
+   "zh": "商业技能提升。"
+  },
+  {
+   "line": 1522,
+   "en": "Trade Skill decreased.",
+   "zh": "商业技能下降。"
+  },
+  {
+   "line": 1524,
+   "en": "Luck increased.",
+   "zh": "幸运提升。"
+  },
+  {
+   "line": 1525,
+   "en": "Luck decreased.",
+   "zh": "幸运下降。"
+  },
+  {
+   "line": 1526,
+   "en": "HP recovered.",
+   "zh": "HP已恢复。"
+  },
+  {
+   "line": 1527,
+   "en": "Prisoners cannot apply.",
+   "zh": "囚犯无法提交申请。"
+  },
+  {
+   "line": 1528,
+   "en": "Bus stop not found.",
+   "zh": "未找到巴士站。"
+  },
+  {
+   "line": 1529,
+   "en": "Bus stop list not found.",
+   "zh": "未找到巴士站列表。"
+  },
+  {
+   "line": 1530,
+   "en": "Map not found.",
+   "zh": "未找到地图。"
+  },
+  {
+   "line": 1531,
+   "en": "Cannot move while holding an item.",
+   "zh": "手持物品时无法移动。"
+  },
+  {
+   "line": 1532,
+   "en": "Cannot move while driving or riding a vehicle.",
+   "zh": "驾驶或乘坐载具时无法移动。"
+  },
+  {
+   "line": 1533,
+   "en": "The bus has departed.",
+   "zh": "巴士已发车。"
+  },
+  {
+   "line": 1535,
+   "en": "Cannot board the bus while unconscious.",
+   "zh": "昏迷时无法乘坐巴士。"
+  },
+  {
+   "line": 1536,
+   "en": "Server error handling bus.",
+   "zh": "处理巴士时服务器发生错误。"
+  },
+  {
+   "line": 1537,
+   "en": "Congrats! You received a Lv.2 License.",
+   "zh": "恭喜，已获得2级执照。"
+  },
+  {
+   "line": 1538,
+   "en": "Congrats! You reached Lv.2.",
+   "zh": "恭喜，已达到2级。"
+  },
+  {
+   "line": 1539,
+   "en": "License",
+   "zh": "执照"
+  },
+  {
+   "line": 1540,
+   "en": "Mission completed.",
+   "zh": "任务完成。"
+  },
+  {
+   "line": 1541,
+   "en": "Received Lv.2 License.",
+   "zh": "已获得2级执照。"
+  },
+  {
+   "line": 1542,
+   "en": "Time's up. Mission canceled.",
+   "zh": "时间已到，任务已取消。"
+  },
+  {
+   "line": 1543,
+   "en": "You must start over.",
+   "zh": "必须重新开始。"
+  },
+  {
+   "line": 1544,
+   "en": "Sorry, 6 hours have passed. Please try again next time.",
+   "zh": "抱歉，已过6小时，请下次再试。"
+  }
+ ]
+}

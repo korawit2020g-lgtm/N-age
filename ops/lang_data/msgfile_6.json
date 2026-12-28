@@ -1,0 +1,2171 @@
+{
+ "file": "MSGFILE.msg",
+ "chunk": 6,
+ "entries": [
+  {
+   "line": 2567,
+   "en": "Enter friend description.",
+   "zh": "请输入好友备注。"
+  },
+  {
+   "line": 2568,
+   "en": "(Max 8 characters)",
+   "zh": "(最多8个字符)"
+  },
+  {
+   "line": 2569,
+   "en": "%s wants to add you",
+   "zh": "%s请求添加您"
+  },
+  {
+   "line": 2571,
+   "en": "as a friend.",
+   "zh": "为好友。"
+  },
+  {
+   "line": 2572,
+   "en": "1. Allow friend requests",
+   "zh": "1. 允许添加好友"
+  },
+  {
+   "line": 2573,
+   "en": "2. Block friend requests",
+   "zh": "2. 拒绝添加好友"
+  },
+  {
+   "line": 2574,
+   "en": "Target player is offline.",
+   "zh": "对方当前不在线。"
+  },
+  {
+   "line": 2575,
+   "en": "Friend list limit (50) reached.",
+   "zh": "已超过50人上限。"
+  },
+  {
+   "line": 2576,
+   "en": "Player is busy. Try again later.",
+   "zh": "对方正忙，请稍后再试。"
+  },
+  {
+   "line": 2577,
+   "en": "Failed to set invisible mode.",
+   "zh": "设置隐身失败。"
+  },
+  {
+   "line": 2578,
+   "en": "Failed to save friend list.",
+   "zh": "保存好友列表出错。"
+  },
+  {
+   "line": 2579,
+   "en": "Declined friend request.",
+   "zh": "拒绝了好友请求。"
+  },
+  {
+   "line": 2580,
+   "en": "Set Invisible",
+   "zh": "设置隐身"
+  },
+  {
+   "line": 2582,
+   "en": "Combat Lv. too low to sell over 2 items.",
+   "zh": "战斗等级过低，最多只能出售2件道具。"
+  },
+  {
+   "line": 2583,
+   "en": "Cannot sell more than 10 items.",
+   "zh": "最多只能出售10件道具。"
+  },
+  {
+   "line": 2584,
+   "en": "No items to sell. Cannot open shop.",
+   "zh": "没有待售道具，无法开设个人商店。"
+  },
+  {
+   "line": 2585,
+   "en": "Bought from %s: %s for %d.",
+   "zh": "从%s购买%s，支付%d。"
+  },
+  {
+   "line": 2586,
+   "en": "%s bought %s. You received %d.",
+   "zh": "%s购买了%s，您获得%d。"
+  },
+  {
+   "line": 2587,
+   "en": "View %s's personal shop?",
+   "zh": "是否查看%s的个人商店？"
+  },
+  {
+   "line": 2588,
+   "en": "Exceeds max sellable items.",
+   "zh": "超出可出售道具数量。"
+  },
+  {
+   "line": 2589,
+   "en": "Cannot sell equipped items.",
+   "zh": "无法出售已装备的道具。"
+  },
+  {
+   "line": 2590,
+   "en": "Cannot sell items in quick slots.",
+   "zh": "无法出售快捷栏中的道具。"
+  },
+  {
+   "line": 2591,
+   "en": "No items in inventory.",
+   "zh": "背包中没有道具。"
+  },
+  {
+   "line": 2593,
+   "en": "No items in trade window.",
+   "zh": "交易窗口中没有道具。"
+  },
+  {
+   "line": 2594,
+   "en": "Cannot register duplicate items.",
+   "zh": "无法重复登记相同道具。"
+  },
+  {
+   "line": 2595,
+   "en": "Cannot sell rental items.",
+   "zh": "无法出售租赁道具。"
+  },
+  {
+   "line": 2596,
+   "en": "Cannot place item in this slot.",
+   "zh": "此栏位无法放入道具。"
+  },
+  {
+   "line": 2597,
+   "en": "Another item is in the slot.",
+   "zh": "背包栏位中已有其他道具。"
+  },
+  {
+   "line": 2598,
+   "en": "This item is sold out.",
+   "zh": "该道具已售罄。"
+  },
+  {
+   "line": 2599,
+   "en": "Cannot place item in this slot.",
+   "zh": "无法将物品放入此栏位。"
+  },
+  {
+   "line": 2600,
+   "en": "Not enough money.",
+   "zh": "金钱不足。"
+  },
+  {
+   "line": 2601,
+   "en": "Personal shop not found.",
+   "zh": "未找到个人商店。"
+  },
+  {
+   "line": 2602,
+   "en": "Shop visitor limit reached.",
+   "zh": "商店人数已满。"
+  },
+  {
+   "line": 2604,
+   "en": "Outside personal shop zone.",
+   "zh": "您所在位置不在可摆摊区域。"
+  },
+  {
+   "line": 2605,
+   "en": "The other player is busy.",
+   "zh": "对方正忙。"
+  },
+  {
+   "line": 2606,
+   "en": "Money limit exceeded.",
+   "zh": "金钱超出上限。"
+  },
+  {
+   "line": 2607,
+   "en": "Player closed their personal shop.",
+   "zh": "对方已关闭个人商店。"
+  },
+  {
+   "line": 2608,
+   "en": "It's too soon for us to be friends~",
+   "zh": "我们俩……现在做朋友还太早呢~"
+  },
+  {
+   "line": 2609,
+   "en": "Unregistered user.",
+   "zh": "未注册的用户。"
+  },
+  {
+   "line": 2610,
+   "en": "Buy %s for %s?",
+   "zh": "确认购买%s（价格：%s）吗？"
+  },
+  {
+   "line": 2611,
+   "en": "Friend request sent.",
+   "zh": "已发送好友请求。"
+  },
+  {
+   "line": 2612,
+   "en": "Please enter selling price.",
+   "zh": "请输入出售价格。"
+  },
+  {
+   "line": 2613,
+   "en": "Personal shop closed.",
+   "zh": "个人商店已关闭。"
+  },
+  {
+   "line": 2615,
+   "en": "Cannot open shop while riding.",
+   "zh": "骑乘车辆或滑板时无法摆摊。"
+  },
+  {
+   "line": 2616,
+   "en": "Personal shop opened.",
+   "zh": "个人商店已开启。"
+  },
+  {
+   "line": 2617,
+   "en": "Failed to add item to inventory.",
+   "zh": "放入背包时出错。"
+  },
+  {
+   "line": 2618,
+   "en": "Select a friend and click Add (Hotkey: F).",
+   "zh": "选择好友后点击添加好友按钮（快捷键：F）。"
+  },
+  {
+   "line": 2619,
+   "en": "[Finding Friends]",
+   "zh": "[查找好友]"
+  },
+  {
+   "line": 2620,
+   "en": "1. Press F to open Friend window.",
+   "zh": "1. 按F打开好友窗口"
+  },
+  {
+   "line": 2621,
+   "en": "2. Click a player and",
+   "zh": "2. 点击目标玩家后"
+  },
+  {
+   "line": 2622,
+   "en": "press Add Friend.",
+   "zh": "点击添加好友按钮"
+  },
+  {
+   "line": 2623,
+   "en": "3. Once accepted,",
+   "zh": "3. 对方同意后"
+  },
+  {
+   "line": 2624,
+   "en": "both are added to each other's list.",
+   "zh": "双方将互相加入好友列表"
+  },
+  {
+   "line": 2626,
+   "en": "* Type \"/friend Name\" in chat to",
+   "zh": "* 在聊天框输入“/好友 角色名”即可"
+  },
+  {
+   "line": 2627,
+   "en": "send a friend request.",
+   "zh": "发送好友请求"
+  },
+  {
+   "line": 2628,
+   "en": "[Personal Shop]",
+   "zh": "[个人商店]"
+  },
+  {
+   "line": 2629,
+   "en": "1. Press hotkey (O)",
+   "zh": "1. 按快捷键(O)"
+  },
+  {
+   "line": 2630,
+   "en": "to open Settings.",
+   "zh": "打开设置窗口"
+  },
+  {
+   "line": 2631,
+   "en": "2. Under Personal Shop,",
+   "zh": "2. 在个人商店栏中"
+  },
+  {
+   "line": 2632,
+   "en": "click Open.",
+   "zh": "点击Open按钮"
+  },
+  {
+   "line": 2633,
+   "en": "3. Place items to sell.",
+   "zh": "3. 放入要出售的道具"
+  },
+  {
+   "line": 2634,
+   "en": "4. Set price and shop title",
+   "zh": "4. 设定价格并填写招牌信息"
+  },
+  {
+   "line": 2635,
+   "en": "to open your shop.",
+   "zh": "即可开启个人商店"
+  },
+  {
+   "line": 2637,
+   "en": "Select a character first.",
+   "zh": "请先选择角色后再点击此按钮。"
+  },
+  {
+   "line": 2638,
+   "en": "Select a friend from the list first.",
+   "zh": "请先从列表中选择好友后再点击此按钮。"
+  },
+  {
+   "line": 2639,
+   "en": "Cannot block and unblock at once.",
+   "zh": "无法同时屏蔽和取消屏蔽。"
+  },
+  {
+   "line": 2640,
+   "en": "Cannot open shop in Club Arena.",
+   "zh": "无法在俱乐部赛场内开设个人商店。"
+  },
+  {
+   "line": 2641,
+   "en": "Cannot sell boxed items.",
+   "zh": "无法整箱出售道具。"
+  },
+  {
+   "line": 2642,
+   "en": "Cannot PK while shop is open.",
+   "zh": "摆摊时无法进行PK。"
+  },
+  {
+   "line": 2643,
+   "en": "Total money would exceed carry limit.",
+   "zh": "出售后总金额将超出携带上限。"
+  },
+  {
+   "line": 2644,
+   "en": "Register or cancel couple status.",
+   "zh": "可登记或解除情侣关系。"
+  },
+  {
+   "line": 2645,
+   "en": "Enter partner's character name.",
+   "zh": "请输入想要成为情侣的角色名。"
+  },
+  {
+   "line": 2646,
+   "en": "Cancel registered couple status?",
+   "zh": "确认解除已登记的情侣关系吗？"
+  },
+  {
+   "line": 2648,
+   "en": "%s invites you to be a couple.",
+   "zh": "%s邀请您登记为情侣。"
+  },
+  {
+   "line": 2649,
+   "en": "Accept?",
+   "zh": "是否接受？"
+  },
+  {
+   "line": 2650,
+   "en": "Registering, please wait...",
+   "zh": "正在登记，请稍候……"
+  },
+  {
+   "line": 2651,
+   "en": "Couple registration complete!",
+   "zh": "情侣登记成功！"
+  },
+  {
+   "line": 2652,
+   "en": "Couple invitation declined.",
+   "zh": "对方拒绝了情侣邀请。"
+  },
+  {
+   "line": 2653,
+   "en": "Couple relationship ended.",
+   "zh": "已解除情侣关系。"
+  },
+  {
+   "line": 2654,
+   "en": "Partner not found.",
+   "zh": "未找到对方。"
+  },
+  {
+   "line": 2655,
+   "en": "Couple Ring required.",
+   "zh": "没有情侣戒指。"
+  },
+  {
+   "line": 2656,
+   "en": "You already have a partner!",
+   "zh": "您已经有情侣了，别花心哦。"
+  },
+  {
+   "line": 2657,
+   "en": "Target already has a partner.",
+   "zh": "对方已经有情侣了。"
+  },
+  {
+   "line": 2659,
+   "en": "Invalid name.",
+   "zh": "名称无效。"
+  },
+  {
+   "line": 2660,
+   "en": "Target is not logged in.",
+   "zh": "对方尚未登录。"
+  },
+  {
+   "line": 2661,
+   "en": "No couple registered.",
+   "zh": "尚未登记情侣。"
+  },
+  {
+   "line": 2662,
+   "en": "Cannot move while stunned or asleep.",
+   "zh": "麻痹或睡眠状态下无法移动。"
+  },
+  {
+   "line": 2663,
+   "en": "Cannot warp during Club Match.",
+   "zh": "参加俱乐部比赛时无法传送。"
+  },
+  {
+   "line": 2664,
+   "en": "Cannot warp inside Club Arena.",
+   "zh": "俱乐部赛场内无法传送。"
+  },
+  {
+   "line": 2665,
+   "en": "Cannot warp while holding an item.",
+   "zh": "持有道具时无法传送。"
+  },
+  {
+   "line": 2666,
+   "en": "Partner is inside a building.",
+   "zh": "对方在建筑物内。"
+  },
+  {
+   "line": 2667,
+   "en": "You are inside a building.",
+   "zh": "您当前在建筑物内。"
+  },
+  {
+   "line": 2668,
+   "en": "Tianya Haige Leader[%s]: %s",
+   "zh": "天涯海阁会长公告[%s]: %s"
+  },
+  {
+   "line": 2670,
+   "en": "Cannot warp inside prison.",
+   "zh": "监狱内无法传送。"
+  },
+  {
+   "line": 2671,
+   "en": "Cannot bring partner to prison~",
+   "zh": "进监狱可不能带伴侣一起哦~"
+  },
+  {
+   "line": 2672,
+   "en": "You are now a couple with %s.",
+   "zh": "您已与%s成为情侣。"
+  },
+  {
+   "line": 2673,
+   "en": "Please type '/couplemove'.",
+   "zh": "请输入“/情侣移动”。"
+  },
+  {
+   "line": 2674,
+   "en": "Durability decreases on each use.",
+   "zh": "每次使用都会消耗耐久度。"
+  },
+  {
+   "line": 2675,
+   "en": "Please reconfirm match time.",
+   "zh": "请再次确认比赛时间。"
+  },
+  {
+   "line": 2676,
+   "en": "#NAME?",
+   "zh": "#NAME?"
+  },
+  {
+   "line": 2677,
+   "en": "#NAME?",
+   "zh": "#NAME?"
+  },
+  {
+   "line": 2678,
+   "en": "Accept to select match time.",
+   "zh": "点击接受进入比赛时间选择界面。"
+  },
+  {
+   "line": 2679,
+   "en": "- Warning!! Declining lowers Fame.",
+   "zh": "- 注意！！拒绝将扣除声望"
+  },
+  {
+   "line": 2681,
+   "en": "Not enough Wish Baskets.",
+   "zh": "许愿篮不足，无法兑换。"
+  },
+  {
+   "line": 2682,
+   "en": "Wish Basket Exchange",
+   "zh": "许愿篮兑换窗口"
+  },
+  {
+   "line": 2683,
+   "en": "1. Exchange 10 Wish Baskets",
+   "zh": "1. 使用10个许愿篮兑换道具"
+  },
+  {
+   "line": 2684,
+   "en": "2. Exchange 20 Wish Baskets",
+   "zh": "2. 使用20个许愿篮兑换道具"
+  },
+  {
+   "line": 2685,
+   "en": "Select amount to exchange",
+   "zh": "请选择要兑换的数量"
+  },
+  {
+   "line": 2686,
+   "en": "and click Confirm.",
+   "zh": "然后点击确认按钮。"
+  },
+  {
+   "line": 2687,
+   "en": "Inventory slot is empty.",
+   "zh": "背包栏位为空。"
+  },
+  {
+   "line": 2688,
+   "en": "Invalid item.",
+   "zh": "道具无效。"
+  },
+  {
+   "line": 2689,
+   "en": "Not enough Wish Baskets.",
+   "zh": "许愿篮不足，无法兑换。"
+  },
+  {
+   "line": 2690,
+   "en": "Thanks for joining! Reward sent to inventory.",
+   "zh": "感谢参与活动，奖励已放入背包。"
+  },
+  {
+   "line": 2692,
+   "en": "Challenger has Clubhouse; no normal match.",
+   "zh": "挑战方拥有会所，无法进行普通俱乐部赛。"
+  },
+  {
+   "line": 2693,
+   "en": "Defender has Clubhouse; no normal match.",
+   "zh": "应战方拥有会所，无法进行普通俱乐部赛。"
+  },
+  {
+   "line": 2694,
+   "en": "Unavailable for Combat Lv.50+ / Trade Lv.19+.",
+   "zh": "战斗50级以上及商业19级以上无法使用。"
+  },
+  {
+   "line": 2695,
+   "en": "This item is already active.",
+   "zh": "该道具正在使用中。"
+  },
+  {
+   "line": 2696,
+   "en": "Usable only while knocked out.",
+   "zh": "仅在昏迷状态下可使用此道具。"
+  },
+  {
+   "line": 2697,
+   "en": "NPCs will not attack first.",
+   "zh": "所有NPC不会主动攻击。"
+  },
+  {
+   "line": 2698,
+   "en": "Increases Hit Rate.",
+   "zh": "提高命中率。"
+  },
+  {
+   "line": 2699,
+   "en": "Increases Evasion Rate.",
+   "zh": "提高闪避率。"
+  },
+  {
+   "line": 2700,
+   "en": "No EXP loss on defeat.",
+   "zh": "不会损失经验值。"
+  },
+  {
+   "line": 2701,
+   "en": "Clubhouse not found.",
+   "zh": "未找到俱乐部会所。"
+  },
+  {
+   "line": 2703,
+   "en": "Shop does not belong to Clubhouse.",
+   "zh": "此商店不属于俱乐部会所。"
+  },
+  {
+   "line": 2704,
+   "en": "This Clubhouse is unavailable.",
+   "zh": "此俱乐部会所当前不可用。"
+  },
+  {
+   "line": 2705,
+   "en": "Invalid command.",
+   "zh": "指令无效。"
+  },
+  {
+   "line": 2706,
+   "en": "Character not found.",
+   "zh": "未找到相关角色。"
+  },
+  {
+   "line": 2707,
+   "en": "No club.",
+   "zh": "没有加入俱乐部。"
+  },
+  {
+   "line": 2708,
+   "en": "No shop.",
+   "zh": "没有商店。"
+  },
+  {
+   "line": 2709,
+   "en": "Cannot equip while preparing skill.",
+   "zh": "准备技能时无法装备道具。"
+  },
+  {
+   "line": 2710,
+   "en": "Congrats! %s upgraded to %s!",
+   "zh": "恭喜！%s升级获得了%s！"
+  },
+  {
+   "line": 2711,
+   "en": "You have items in your Gift Box.",
+   "zh": "礼物箱中有待领取道具。"
+  },
+  {
+   "line": 2712,
+   "en": "Click Gift Box to check.",
+   "zh": "请点击礼物箱查看。"
+  },
+  {
+   "line": 2714,
+   "en": "Modify Fee: %s Gold",
+   "zh": "改造费用：%s金币"
+  },
+  {
+   "line": 2715,
+   "en": "Insert 1 item at full (100%) durability to modify.",
+   "zh": "放入1件100%耐久度的道具进行改造。"
+  },
+  {
+   "line": 2716,
+   "en": "Check money and click button.",
+   "zh": "确认金钱后点击按钮。"
+  },
+  {
+   "line": 2717,
+   "en": "(Item may break during modification)",
+   "zh": "(改造过程中道具可能会损坏)"
+  },
+  {
+   "line": 2718,
+   "en": "Modifying...",
+   "zh": "正在改造……"
+  },
+  {
+   "line": 2719,
+   "en": "This item cannot be modified.",
+   "zh": "该道具无法改造。"
+  },
+  {
+   "line": 2720,
+   "en": "Please click Confirm.",
+   "zh": "请点击确认按钮。"
+  },
+  {
+   "line": 2721,
+   "en": "Modifiable item slot",
+   "zh": "可改造道具栏"
+  },
+  {
+   "line": 2722,
+   "en": "Only +3 or higher items allowed.",
+   "zh": "仅限放入+3及以上的道具。"
+  },
+  {
+   "line": 2723,
+   "en": "Modification failed! Item broke.",
+   "zh": "抱歉，改造失败，道具已损坏。"
+  },
+  {
+   "line": 2725,
+   "en": "Paid %s Gold.",
+   "zh": "已支付%s金币。"
+  },
+  {
+   "line": 2726,
+   "en": "Modification succeeded!",
+   "zh": "改造成功！"
+  },
+  {
+   "line": 2727,
+   "en": "Error occurred. Cannot modify now (%d).",
+   "zh": "出现异常，暂时无法改造(%d)。"
+  },
+  {
+   "line": 2728,
+   "en": "Use to teleport to %s.",
+   "zh": "使用后将传送至%s。"
+  },
+  {
+   "line": 2729,
+   "en": "Single use only",
+   "zh": "限使用1次"
+  },
+  {
+   "line": 2730,
+   "en": "Teleport Card",
+   "zh": "传送卡"
+  },
+  {
+   "line": 2731,
+   "en": "Use Teleport Card?",
+   "zh": "是否使用传送卡？"
+  },
+  {
+   "line": 2732,
+   "en": "Map entry conditions not met.",
+   "zh": "不符合地图进出条件，无法使用。"
+  },
+  {
+   "line": 2733,
+   "en": "Cannot modify rental items.",
+   "zh": "无法改造租赁道具。"
+  },
+  {
+   "line": 2734,
+   "en": "Requires full (100%) durability to modify.",
+   "zh": "仅可改造耐久度100%的道具。"
+  },
+  {
+   "line": 2736,
+   "en": "Purchased \"%s\".",
+   "zh": "已购买“%s”。"
+  },
+  {
+   "line": 2737,
+   "en": "Unequip vehicle before teleporting.",
+   "zh": "使用传送卡前请先卸下骑乘装备。"
+  },
+  {
+   "line": 2738,
+   "en": "Press 1 to accept Field PK challenge.",
+   "zh": "按1接受其他俱乐部的野外PK挑战。"
+  },
+  {
+   "line": 2739,
+   "en": "Press 2 to challenge another club.",
+   "zh": "按2向其他俱乐部发起挑战。"
+  },
+  {
+   "line": 2740,
+   "en": "1. Join Field PK",
+   "zh": "1. 参加野外PK"
+  },
+  {
+   "line": 2741,
+   "en": "2. Challenge club to Field PK!",
+   "zh": "2. 向其他俱乐部发起野外PK！"
+  },
+  {
+   "line": 2742,
+   "en": "* Unavailable if target is already challenged.",
+   "zh": "* 若对方已接受其他俱乐部挑战，则无法发起PK。"
+  },
+  {
+   "line": 2743,
+   "en": "Club %s requests Field PK with Club %s.",
+   "zh": "俱乐部%s向俱乐部%s发起野外PK。"
+  },
+  {
+   "line": 2744,
+   "en": "Club %s declined Field PK from Club %s.",
+   "zh": "俱乐部%s拒绝了俱乐部%s的野外PK挑战。"
+  },
+  {
+   "line": 2745,
+   "en": "Club %s and Club %s started Field PK.",
+   "zh": "俱乐部%s与俱乐部%s开始了野外PK。"
+  },
+  {
+   "line": 2747,
+   "en": "Club %s and Club %s ended Field PK.",
+   "zh": "俱乐部%s与俱乐部%s结束了野外PK。"
+  },
+  {
+   "line": 2748,
+   "en": "Cannot send new challenge during Field PK.",
+   "zh": "野外PK期间无法再次发起PK挑战。"
+  },
+  {
+   "line": 2749,
+   "en": "Field PK challenge sent.",
+   "zh": "已发送野外PK挑战。"
+  },
+  {
+   "line": 2750,
+   "en": "1. No Field PK challenges",
+   "zh": "1. 暂无野外PK挑战"
+  },
+  {
+   "line": 2751,
+   "en": "No clubs challenging for Field PK.",
+   "zh": "没有发起野外PK的俱乐部。"
+  },
+  {
+   "line": 2752,
+   "en": "Cannot challenge your own club.",
+   "zh": "无法向自己的俱乐部发起野外PK。"
+  },
+  {
+   "line": 2753,
+   "en": "...Mist Island...",
+   "zh": "……迷雾岛……"
+  },
+  {
+   "line": 2754,
+   "en": "It has fallen into chaos...",
+   "zh": "那里正陷入一片混乱……"
+  },
+  {
+   "line": 2755,
+   "en": "Yet if you can reach it,",
+   "zh": "但如果您能抵达那里，"
+  },
+  {
+   "line": 2756,
+   "en": "the fruits of our research",
+   "zh": "我们研究成果的结晶"
+  },
+  {
+   "line": 2758,
+   "en": "in human bio-engineering",
+   "zh": "人类生物工程技术"
+  },
+  {
+   "line": 2759,
+   "en": "will greatly enhance your growth...",
+   "zh": "将帮助您获得巨大成长……"
+  },
+  {
+   "line": 2760,
+   "en": "You look quite courageous.",
+   "zh": "您看起来非常勇敢，"
+  },
+  {
+   "line": 2761,
+   "en": "Surely you can conquer Mist Island...",
+   "zh": "一定能通关迷雾岛……"
+  },
+  {
+   "line": 2762,
+   "en": "How about it? Dare to take the challenge?",
+   "zh": "怎么样？想不想挑战一次？"
+  },
+  {
+   "line": 2763,
+   "en": "[Mist Island Intro]",
+   "zh": "[迷雾岛介绍]"
+  },
+  {
+   "line": 2764,
+   "en": "Long ago, Mist Island",
+   "zh": "很久以前，迷雾岛"
+  },
+  {
+   "line": 2765,
+   "en": "was cut off from the mainland",
+   "zh": "与大陆隔绝开来"
+  },
+  {
+   "line": 2766,
+   "en": "as a bio-engineering research island...",
+   "zh": "成为了一座生物工程研究岛……"
+  },
+  {
+   "line": 2767,
+   "en": "The creatures we worked hard to create",
+   "zh": "我们倾注心血研究的生物"
+  },
+  {
+   "line": 2769,
+   "en": "have rebelled,",
+   "zh": "突然发动了叛乱"
+  },
+  {
+   "line": 2770,
+   "en": "causing the chaos seen today...",
+   "zh": "才导致了如今的混乱……"
+  },
+  {
+   "line": 2771,
+   "en": "How to reach Mist Island...",
+   "zh": "前往迷雾岛的方法"
+  },
+  {
+   "line": 2772,
+   "en": "Only I know... hehe...",
+   "zh": "只有我知道……嘻嘻……"
+  },
+  {
+   "line": 2773,
+   "en": "[Entry Requirements]",
+   "zh": "[进出条件]"
+  },
+  {
+   "line": 2774,
+   "en": "With Combat Lv. 31 ~ 200,",
+   "zh": "若战斗等级在31 ~ 200之间"
+  },
+  {
+   "line": 2775,
+   "en": "you may enter the quest zone",
+   "zh": "即可进入符合您等级的"
+  },
+  {
+   "line": 2776,
+   "en": "matching your level on Mist Island...",
+   "zh": "迷雾岛任务区域……"
+  },
+  {
+   "line": 2777,
+   "en": "But Mist Island is full of traps,",
+   "zh": "但迷雾岛布满了陷阱"
+  },
+  {
+   "line": 2778,
+   "en": "so not just anyone can enter freely!",
+   "zh": "不能让任何人随便进入！"
+  },
+  {
+   "line": 2780,
+   "en": "When Quest Gauge reaches 100%,",
+   "zh": "若任务能量条达到100%"
+  },
+  {
+   "line": 2781,
+   "en": "pay a small fee to enter...",
+   "zh": "只需支付少量费用即可进入……"
+  },
+  {
+   "line": 2782,
+   "en": "Otherwise, a high entry fee is required,",
+   "zh": "否则需要支付高额入场费"
+  },
+  {
+   "line": 2783,
+   "en": "and it's very expensive... hehe!",
+   "zh": "那可是非常贵的哦……嘻嘻！"
+  },
+  {
+   "line": 2784,
+   "en": "[Quest Guide]",
+   "zh": "[任务流程]"
+  },
+  {
+   "line": 2785,
+   "en": "Mist Island is in deep chaos,",
+   "zh": "迷雾岛正陷入极度混乱"
+  },
+  {
+   "line": 2786,
+   "en": "so you cannot stay there long...",
+   "zh": "无法在那里久留……"
+  },
+  {
+   "line": 2787,
+   "en": "Upon entering, quickly defeat",
+   "zh": "进入迷雾岛后，必须尽快消灭"
+  },
+  {
+   "line": 2788,
+   "en": "the A.I. Bio-Human behind the chaos",
+   "zh": "引发混乱的A.I.改造人"
+  },
+  {
+   "line": 2789,
+   "en": "as fast as possible...",
+   "zh": "越快越好……"
+  },
+  {
+   "line": 2791,
+   "en": "Inside the lab, clear multiple stages",
+   "zh": "进入实验室后需通过多个关卡"
+  },
+  {
+   "line": 2792,
+   "en": "to reach the A.I. Bio-Human.",
+   "zh": "才能见到A.I.改造人。"
+  },
+  {
+   "line": 2793,
+   "en": "Let me explain briefly!",
+   "zh": "我来简单说明一下！"
+  },
+  {
+   "line": 2794,
+   "en": "[ Round %d ]",
+   "zh": "[ 第 %d 轮 ]"
+  },
+  {
+   "line": 2795,
+   "en": "Time Limit: 10 min",
+   "zh": "时间限制：10分钟"
+  },
+  {
+   "line": 2796,
+   "en": "Mission: Charge Energy",
+   "zh": "任务：充能"
+  },
+  {
+   "line": 2797,
+   "en": "Note: The more batteries charged,",
+   "zh": "注意：充能的电池越多"
+  },
+  {
+   "line": 2798,
+   "en": "the more bonus time you gain.",
+   "zh": "在原有时限基础上增加的时间就越多"
+  },
+  {
+   "line": 2799,
+   "en": "Mission: Enter next stage within 10 min",
+   "zh": "任务：10分钟内进入下一关"
+  },
+  {
+   "line": 2800,
+   "en": "Note: Door locks 2 min after entry.",
+   "zh": "注意：进入2分钟后大门将自动关闭"
+  },
+  {
+   "line": 2802,
+   "en": "After 2 min, you must",
+   "zh": "超过2分钟后必须"
+  },
+  {
+   "line": 2803,
+   "en": "break down the door.",
+   "zh": "打破大门进入"
+  },
+  {
+   "line": 2804,
+   "en": "Note: Depending on your class,",
+   "zh": "注意：根据职业特性"
+  },
+  {
+   "line": 2805,
+   "en": "you may be blessed or cursed.",
+   "zh": "可能会获得祝福或诅咒"
+  },
+  {
+   "line": 2806,
+   "en": "Mission: Defeat all enemies + destroy",
+   "zh": "任务：消灭所有敌人 + 摧毁"
+  },
+  {
+   "line": 2807,
+   "en": "the A.I. Bio-Human!",
+   "zh": "A.I.改造人！"
+  },
+  {
+   "line": 2808,
+   "en": "[Challenge! Mist Island]",
+   "zh": "[挑战！迷雾岛]"
+  },
+  {
+   "line": 2809,
+   "en": "Please select an entry zone",
+   "zh": "请选择进出区域"
+  },
+  {
+   "line": 2810,
+   "en": "matching your Combat Lv.",
+   "zh": "以匹配您的战斗等级"
+  },
+  {
+   "line": 2811,
+   "en": "Combat Lv. requirement not met!",
+   "zh": "战斗等级不符合条件！"
+  },
+  {
+   "line": 2813,
+   "en": "Cannot enter selected zone.",
+   "zh": "无法进入所选区域。"
+  },
+  {
+   "line": 2814,
+   "en": "[ Challenge Zone %d! ]",
+   "zh": "[ 挑战区域%d！ ]"
+  },
+  {
+   "line": 2815,
+   "en": "Quest Entry",
+   "zh": "任务入场"
+  },
+  {
+   "line": 2816,
+   "en": "When Quest Gauge (Q) is",
+   "zh": "当任务窗口(Q)中的能量条"
+  },
+  {
+   "line": 2817,
+   "en": "at 100%, pay a small fee",
+   "zh": "达到100%时，仅需支付少量费用"
+  },
+  {
+   "line": 2818,
+   "en": "to enter.",
+   "zh": "即可进入。"
+  },
+  {
+   "line": 2819,
+   "en": "Paid Entry",
+   "zh": "付费入场"
+  },
+  {
+   "line": 2820,
+   "en": "If under 100%, pay a higher fee",
+   "zh": "若未满100%，支付高额费用"
+  },
+  {
+   "line": 2821,
+   "en": "to enter.",
+   "zh": "方可进入。"
+  },
+  {
+   "line": 2822,
+   "en": "[Quest Entry Failed]",
+   "zh": "[任务入场失败]"
+  },
+  {
+   "line": 2824,
+   "en": "In your selected zone,",
+   "zh": "在您所选等级的区域中"
+  },
+  {
+   "line": 2825,
+   "en": "another party is already inside,",
+   "zh": "已有其他人开始任务"
+  },
+  {
+   "line": 2826,
+   "en": "or your entry fee is insufficient.",
+   "zh": "或入场费用不足。"
+  },
+  {
+   "line": 2827,
+   "en": "Check zone status first",
+   "zh": "请先确认各区域状态"
+  },
+  {
+   "line": 2828,
+   "en": "and prepare enough money",
+   "zh": "并准备好足够费用"
+  },
+  {
+   "line": 2829,
+   "en": "before trying again.",
+   "zh": "然后再试。"
+  },
+  {
+   "line": 2830,
+   "en": "Your Quest Gauge is not full.",
+   "zh": "您的任务能量条不足。"
+  },
+  {
+   "line": 2831,
+   "en": "Quest Entry failed.",
+   "zh": "任务入场失败。"
+  },
+  {
+   "line": 2832,
+   "en": "Choose Paid Entry or wait",
+   "zh": "请选择付费入场或等待"
+  },
+  {
+   "line": 2833,
+   "en": "until Quest Gauge reaches 100%",
+   "zh": "任务能量条充至100%"
+  },
+  {
+   "line": 2835,
+   "en": "and try again.",
+   "zh": "然后再试。"
+  },
+  {
+   "line": 2836,
+   "en": "[Quest Entry] Zone %d",
+   "zh": "[任务入场] 区域%d"
+  },
+  {
+   "line": 2837,
+   "en": "With Quest Entry, once gauge (Q)",
+   "zh": "选择任务入场时，窗口(Q)能量条"
+  },
+  {
+   "line": 2838,
+   "en": "reaches 100%, pay a small fee",
+   "zh": "满100%后支付少量费用"
+  },
+  {
+   "line": 2839,
+   "en": "to enter.",
+   "zh": "即可进入。"
+  },
+  {
+   "line": 2840,
+   "en": "Entry Fee: %s Gold",
+   "zh": "入场费：%s金币"
+  },
+  {
+   "line": 2841,
+   "en": "During event, each entry costs the above",
+   "zh": "活动期间，每次入场支付上述费用"
+  },
+  {
+   "line": 2842,
+   "en": "and resets the Quest Gauge.",
+   "zh": "且任务能量条将被重置。"
+  },
+  {
+   "line": 2843,
+   "en": "Confirm [Quest Entry]?",
+   "zh": "确认选择[任务入场]吗？"
+  },
+  {
+   "line": 2844,
+   "en": "[Paid Entry] Zone %d",
+   "zh": "[付费入场] 区域%d"
+  },
+  {
+   "line": 2846,
+   "en": "Paid Entry requires no Quest Gauge.",
+   "zh": "付费入场无需消耗任务能量。"
+  },
+  {
+   "line": 2847,
+   "en": "Simply pay the entry fee",
+   "zh": "只需支付入场费"
+  },
+  {
+   "line": 2848,
+   "en": "to enter.",
+   "zh": "即可进入。"
+  },
+  {
+   "line": 2849,
+   "en": "During event, pay only the fee above.",
+   "zh": "活动期间仅需支付上述入场费。"
+  },
+  {
+   "line": 2850,
+   "en": "Confirm [Paid Entry]?",
+   "zh": "确认选择[付费入场]吗？"
+  },
+  {
+   "line": 2851,
+   "en": "[Quest Status] Zone %d",
+   "zh": "[查看任务状态] 区域%d"
+  },
+  {
+   "line": 2852,
+   "en": "This zone is currently",
+   "zh": "当前该区域"
+  },
+  {
+   "line": 2853,
+   "en": "in Round %d.",
+   "zh": "正在进行第%d轮任务。"
+  },
+  {
+   "line": 2854,
+   "en": "Please try again later.",
+   "zh": "请稍后再试。"
+  },
+  {
+   "line": 2855,
+   "en": "Entry restricted due to severe weather.",
+   "zh": "今日区域天气恶劣，限制进出。"
+  },
+  {
+   "line": 2857,
+   "en": "Available",
+   "zh": "可进入"
+  },
+  {
+   "line": 2858,
+   "en": "[View Rankings]",
+   "zh": "[查看排名]"
+  },
+  {
+   "line": 2859,
+   "en": "Zone %d Overall Rankings",
+   "zh": "区域%d综合排名"
+  },
+  {
+   "line": 2860,
+   "en": "Top 3 rankings shown only.",
+   "zh": "仅显示前3名。"
+  },
+  {
+   "line": 2861,
+   "en": "Rank %d: %s (Score: %d)",
+   "zh": "第%d名：%s (积分：%d)"
+  },
+  {
+   "line": 2862,
+   "en": "For full ranking details,",
+   "zh": "有关排名的更多详情"
+  },
+  {
+   "line": 2863,
+   "en": "please visit our website.",
+   "zh": "请查看官方网站。"
+  },
+  {
+   "line": 2864,
+   "en": "[Congrats] Quest EXP awarded!",
+   "zh": "[恭喜] 获得任务经验值！"
+  },
+  {
+   "line": 2865,
+   "en": "Total Time %2d:%2d",
+   "zh": "总用时 %2d:%2d"
+  },
+  {
+   "line": 2866,
+   "en": "Round %d Time %2d:%2d",
+   "zh": "第%d轮 用时 %2d:%2d"
+  },
+  {
+   "line": 2868,
+   "en": "Good effort! Reward paid.",
+   "zh": "感谢努力，已发放奖励金。"
+  },
+  {
+   "line": 2869,
+   "en": "Prep Time %2d:%2d",
+   "zh": "准备时间 %2d:%2d"
+  },
+  {
+   "line": 2870,
+   "en": "Charged %d Energy Batteries.",
+   "zh": "成功充能%d个能量电池。"
+  },
+  {
+   "line": 2871,
+   "en": "[Paid Entry Failed]",
+   "zh": "[付费入场失败]"
+  },
+  {
+   "line": 2872,
+   "en": "Start! Round %d",
+   "zh": "开始！第%d轮"
+  },
+  {
+   "line": 2873,
+   "en": "Round %d ended.",
+   "zh": "第%d轮结束。"
+  },
+  {
+   "line": 2874,
+   "en": "Battery charging failed.",
+   "zh": "能量电池充能失败。"
+  },
+  {
+   "line": 2875,
+   "en": "Blessed Classes: %s, %s",
+   "zh": "受祝福职业：%s, %s"
+  },
+  {
+   "line": 2876,
+   "en": "Cursed Classes: %s, %s",
+   "zh": "受诅咒职业：%s, %s"
+  },
+  {
+   "line": 2877,
+   "en": "Round %d Quest failed.",
+   "zh": "第%d轮任务失败。"
+  },
+  {
+   "line": 2879,
+   "en": "Quest Complete!",
+   "zh": "任务成功！"
+  },
+  {
+   "line": 2880,
+   "en": "Mist Island crisis cleared! EXP awarded.",
+   "zh": "成功化解迷雾岛危机，获得经验值。"
+  },
+  {
+   "line": 2881,
+   "en": "Cannot attack while carrying a battery.",
+   "zh": "持有能量电池时无法攻击。"
+  },
+  {
+   "line": 2882,
+   "en": "Can only carry 1 battery at a time.",
+   "zh": "每次只能携带1个能量电池。"
+  },
+  {
+   "line": 2883,
+   "en": "Clear! Round %d",
+   "zh": "通关！第%d轮"
+  },
+  {
+   "line": 2884,
+   "en": "Zone 5 is not open yet.",
+   "zh": "区域5尚未开放。"
+  },
+  {
+   "line": 2885,
+   "en": "Select a zone to view rankings.",
+   "zh": "请选择要查看排名的区域。"
+  },
+  {
+   "line": 2886,
+   "en": "Combat Lv.31+ required for Mist Island.",
+   "zh": "需战斗等级31级以上方可进出迷雾岛。"
+  },
+  {
+   "line": 2887,
+   "en": "Item cannot be used on Mist Island.",
+   "zh": "无法在迷雾岛使用此道具。"
+  },
+  {
+   "line": 2888,
+   "en": "[Rename Character]",
+   "zh": "[角色改名]"
+  },
+  {
+   "line": 2890,
+   "en": "Welcome to Character Rename.",
+   "zh": "欢迎使用角色改名系统。"
+  },
+  {
+   "line": 2891,
+   "en": "No special characters allowed.",
+   "zh": "新名称不能包含特殊字符。"
+  },
+  {
+   "line": 2892,
+   "en": "Max 8 Chinese or 16 English chars.",
+   "zh": "中文最多8字，英文最多16字母。"
+  },
+  {
+   "line": 2893,
+   "en": "Character Name: %s",
+   "zh": "角色名称：%s"
+  },
+  {
+   "line": 2894,
+   "en": "[Rename Failed]",
+   "zh": "[角色改名失败]"
+  },
+  {
+   "line": 2895,
+   "en": "The character name you entered",
+   "zh": "您输入的角色名称"
+  },
+  {
+   "line": 2896,
+   "en": "is already in use.",
+   "zh": "已被他人使用。"
+  },
+  {
+   "line": 2897,
+   "en": "Character rename failed.",
+   "zh": "角色改名失败。"
+  },
+  {
+   "line": 2898,
+   "en": "Enter new character name.",
+   "zh": "请输入新角色名称。"
+  },
+  {
+   "line": 2899,
+   "en": "Contains special characters.",
+   "zh": "包含特殊字符。"
+  },
+  {
+   "line": 2901,
+   "en": "Exceeds character limit.",
+   "zh": "超出字数限制。"
+  },
+  {
+   "line": 2902,
+   "en": "[Confirm Rename]",
+   "zh": "[确认角色改名]"
+  },
+  {
+   "line": 2903,
+   "en": "Your new name is shown above.",
+   "zh": "您提交的新角色名称如上所示。"
+  },
+  {
+   "line": 2904,
+   "en": "Confirm using this character name?",
+   "zh": "确认使用该角色名称吗？"
+  },
+  {
+   "line": 2905,
+   "en": "[Rename Complete]",
+   "zh": "[角色改名完成]"
+  },
+  {
+   "line": 2906,
+   "en": "No 'Name Change Card' in inventory.",
+   "zh": "背包中没有“改名卡”。"
+  },
+  {
+   "line": 2907,
+   "en": "N-Age Website",
+   "zh": "N-Age官网"
+  },
+  {
+   "line": 2908,
+   "en": "Item Mall",
+   "zh": "道具商城"
+  },
+  {
+   "line": 2909,
+   "en": "No equipping or riding.",
+   "zh": "禁止穿戴装备与骑乘。"
+  },
+  {
+   "line": 2910,
+   "en": "Current Best Record!",
+   "zh": "当前最高纪录！"
+  },
+  {
+   "line": 2912,
+   "en": "Quest Clear! Time Left - %d : %d",
+   "zh": "任务成功！剩余时间 - %d : %d"
+  },
+  {
+   "line": 2913,
+   "en": "Updated: %d-%d-%d %d:%d",
+   "zh": "更新日期：%d-%d-%d %d:%d"
+  },
+  {
+   "line": 2914,
+   "en": "%s entered Zone %d.",
+   "zh": "%s已进入区域%d。"
+  },
+  {
+   "line": 2915,
+   "en": "Zone %d has %d waiting.",
+   "zh": "区域%d已有%d人等待。"
+  },
+  {
+   "line": 2916,
+   "en": "%d brave warriors",
+   "zh": "%d名勇士"
+  },
+  {
+   "line": 2917,
+   "en": "challenged Mist Island Zone %d.",
+   "zh": "已挑战迷雾岛区域%d。"
+  },
+  {
+   "line": 2918,
+   "en": "cleared the crisis in Zone %d!",
+   "zh": "已成功化解区域%d的危机！"
+  },
+  {
+   "line": 2919,
+   "en": "Cannot enter Mist Island holding a battery.",
+   "zh": "持有能量电池时无法进入迷雾岛。"
+  },
+  {
+   "line": 2920,
+   "en": "Cannot enter Mist Island holding a battery.",
+   "zh": "持有能量电池时无法进入迷雾岛。"
+  },
+  {
+   "line": 2921,
+   "en": "Cannot enter commands during PK.",
+   "zh": "PK期间无法输入指令。"
+  },
+  {
+   "line": 2923,
+   "en": "Rental item (%s) expired.",
+   "zh": "租赁道具(%s)已到期。"
+  },
+  {
+   "line": 2924,
+   "en": "Teleport Card",
+   "zh": "传送卡"
+  },
+  {
+   "line": 2925,
+   "en": "Use Teleport Card to warp?",
+   "zh": "是否使用传送卡进行移动？"
+  },
+  {
+   "line": 2926,
+   "en": "Your license is Lv.2 or higher.",
+   "zh": "您的执照等级为2级以上。"
+  },
+  {
+   "line": 2927,
+   "en": "You have no Teleport Card.",
+   "zh": "您没有传送卡。"
+  },
+  {
+   "line": 2928,
+   "en": "Level requirement not met for Crystal Cave 2F.",
+   "zh": "等级不符合进入水晶洞穴2层的条件。"
+  },
+  {
+   "line": 2929,
+   "en": "Congratulations!",
+   "zh": "恭喜您！"
+  },
+  {
+   "line": 2930,
+   "en": "You met the event level goal!",
+   "zh": "您的等级已达到活动要求！"
+  },
+  {
+   "line": 2931,
+   "en": "Claim your reward in Eden.",
+   "zh": "请前往伊甸园领取奖励。"
+  },
+  {
+   "line": 2932,
+   "en": "Event level goal not yet reached.",
+   "zh": "您的等级尚未达到活动要求。"
+  },
+  {
+   "line": 2934,
+   "en": "Reward claim period has ended.",
+   "zh": "已过奖励领取日期。"
+  },
+  {
+   "line": 2935,
+   "en": "Inventory is full.",
+   "zh": "背包已满。"
+  },
+  {
+   "line": 2936,
+   "en": "Too many players in queue.",
+   "zh": "排队等待人数过多。"
+  },
+  {
+   "line": 2937,
+   "en": "Cannot change rank during Field PK.",
+   "zh": "野外PK期间无法变更职位。"
+  },
+  {
+   "line": 2938,
+   "en": "Cannot expel member during Field PK.",
+   "zh": "野外PK期间无法踢出俱乐部成员。"
+  },
+  {
+   "line": 2939,
+   "en": "Cannot leave club during Field PK.",
+   "zh": "野外PK期间无法退出俱乐部。"
+  },
+  {
+   "line": 2940,
+   "en": "Cannot accept applicants during Field PK.",
+   "zh": "野外PK期间无法接受入团申请。"
+  },
+  {
+   "line": 2941,
+   "en": "Target club is in Field PK.",
+   "zh": "对方俱乐部正在进行野外PK。"
+  },
+  {
+   "line": 2942,
+   "en": "Club is in Field PK; cannot apply.",
+   "zh": "该俱乐部正在进行野外PK，无法申请加入。"
+  },
+  {
+   "line": 2943,
+   "en": "Racing Mode (Hotkey: Backspace)",
+   "zh": "赛车模式（快捷键：Backspace）"
+  },
+  {
+   "line": 2945,
+   "en": "Free trial period ended. Disconnecting.",
+   "zh": "免费试用期已结束，即将断开连接。"
+  },
+  {
+   "line": 2946,
+   "en": "Congrats on leveling up!",
+   "zh": "恭喜您升级！"
+  },
+  {
+   "line": 2947,
+   "en": "Next-tier free access unlocked.",
+   "zh": "即日起可享受下一阶段的免费体验资格。"
+  },
+  {
+   "line": 2948,
+   "en": "See official website for details.",
+   "zh": "详情请查看官方网站。"
+  },
+  {
+   "line": 2949,
+   "en": "[Change Nickname]",
+   "zh": "[更改昵称]"
+  },
+  {
+   "line": 2950,
+   "en": "Change nickname at the Police Station.",
+   "zh": "可在警察局更改昵称。"
+  },
+  {
+   "line": 2951,
+   "en": "Contains inappropriate words.",
+   "zh": "包含不当词汇。"
+  },
+  {
+   "line": 2952,
+   "en": "Nickname: %s",
+   "zh": "昵称：%s"
+  },
+  {
+   "line": 2953,
+   "en": "[Cannot Change Nickname]",
+   "zh": "[无法更改昵称]"
+  },
+  {
+   "line": 2954,
+   "en": "No 'Nickname Change' item in inventory.",
+   "zh": "背包中没有“昵称更改卡”。"
+  },
+  {
+   "line": 2956,
+   "en": "Please enter again.",
+   "zh": "请重新输入。"
+  },
+  {
+   "line": 2957,
+   "en": "Desired new nickname",
+   "zh": "想要更改的新昵称"
+  },
+  {
+   "line": 2958,
+   "en": "Special chars and spaces allowed.",
+   "zh": "昵称可使用特殊字符及空格。"
+  },
+  {
+   "line": 2959,
+   "en": "Max 8 Chinese or 16 English chars.",
+   "zh": "最多8个中文字符或16个英文字母。"
+  },
+  {
+   "line": 2960,
+   "en": "[Nickname Changed]",
+   "zh": "[昵称更改完成]"
+  },
+  {
+   "line": 2961,
+   "en": "Equip Ticker in the Special slot.",
+   "zh": "请将广播器装备在Special栏位。"
+  },
+  {
+   "line": 2962,
+   "en": "<<Live Event in Progress...>>",
+   "zh": "<<精彩活动进行中……>>"
+  },
+  {
+   "line": 2963,
+   "en": "Cannot equip while in a vehicle.",
+   "zh": "乘车时无法装备此道具。"
+  },
+  {
+   "line": 2964,
+   "en": "Cannot equip during community event.",
+   "zh": "参加社区活动时无法装备此道具。"
+  },
+  {
+   "line": 2965,
+   "en": "Pet dismissed.",
+   "zh": "已取消召唤宠物。"
+  },
+  {
+   "line": 2967,
+   "en": "Same-type pet already summoned.",
+   "zh": "已有相同属性的宠物。"
+  },
+  {
+   "line": 2968,
+   "en": "Item (%s) consumed upon use.",
+   "zh": "道具(%s)使用后已消耗。"
+  },
+  {
+   "line": 2969,
+   "en": "Ticker broadcast received.",
+   "zh": "已成功接收广播信息。"
+  },
+  {
+   "line": 2970,
+   "en": "Anti-aggro effect has expired.",
+   "zh": "防主动攻击效果已结束。"
+  },
+  {
+   "line": 2971,
+   "en": "Hit Rate returned to normal.",
+   "zh": "命中率已恢复正常。"
+  },
+  {
+   "line": 2972,
+   "en": "Evasion Rate returned to normal.",
+   "zh": "闪避率已恢复正常。"
+  },
+  {
+   "line": 2973,
+   "en": "EXP will be lost upon knockout.",
+   "zh": "昏迷时将会损失经验值。"
+  },
+  {
+   "line": 2974,
+   "en": "Fame EXP gain boosted temporarily.",
+   "zh": "临时提升声望经验获取。"
+  },
+  {
+   "line": 2975,
+   "en": "Fame EXP boost has expired.",
+   "zh": "声望经验加成效果已结束。"
+  },
+  {
+   "line": 2976,
+   "en": "Combat Skill EXP boosted temporarily.",
+   "zh": "临时提升战斗技能经验获取。"
+  },
+  {
+   "line": 2978,
+   "en": "Combat Skill EXP boost expired.",
+   "zh": "战斗技能经验加成效果已结束。"
+  },
+  {
+   "line": 2979,
+   "en": "Evasion Skill EXP boosted temporarily.",
+   "zh": "临时提升闪避技能经验获取。"
+  },
+  {
+   "line": 2980,
+   "en": "Evasion Skill EXP boost expired.",
+   "zh": "闪避技能经验加成效果已结束。"
+  },
+  {
+   "line": 2981,
+   "en": "Fame is maxed out; cannot donate further.",
+   "zh": "声望已达上限，无法继续捐赠。"
+  },
+  {
+   "line": 2982,
+   "en": "Check Armor and Left Hand slots.",
+   "zh": "请检查护甲与左手栏位。"
+  },
+  {
+   "line": 2990,
+   "en": "Hardware acceleration unsupported. Check settings or GPU drivers.",
+   "zh": "不支持硬件加速，请重新设置或正确安装显卡驱动。"
+  },
+  {
+   "line": 2993,
+   "en": "Behave well. Offenses during probation incur double penalty.",
+   "zh": "请友善待人。缓刑期间违规将受到双倍惩罚。"
+  },
+  {
+   "line": 2996,
+   "en": "Obtain a license first to raise Trade Lv. and Trade Skill.",
+   "zh": "若想提升商业等级与商业技能，需先取得执照。"
+  },
+  {
+   "line": 2997,
+   "en": "Ask at the Office. Check Help (H) for Office coordinates.",
+   "zh": "详情请至事务所咨询，可在帮助菜单(H)中查看坐标。"
+  },
+  {
+   "line": 3001,
+   "en": "To read notices, check the on-screen notice board.",
+   "zh": "如需查看公告，请留意屏幕上的公告栏消息。"
+  },
+  {
+   "line": 3002,
+   "en": "See official website for more info.",
+   "zh": "更多说明请查看官方网站。"
+  },
+  {
+   "line": 3003,
+   "en": "Get a license at the Office to raise Trade Skill.",
+   "zh": "若想提升商业技能，请先到事务所领取执照。"
+  },
+  {
+   "line": 3004,
+   "en": "An application fee is required for the license.",
+   "zh": "申请执照需支付申请费用。"
+  },
+  {
+   "line": 3005,
+   "en": "With a license, work part-time at restaurants to earn money.",
+   "zh": "拥有执照后，可在餐厅打工赚取收入。"
+  },
+  {
+   "line": 3006,
+   "en": "Congrats, you won a prize! Check the event page on our website.",
+   "zh": "恭喜您获得奖励！详情请查看官网活动页面。"
+  },
+  {
+   "line": 3007,
+   "en": "This is Eden.",
+   "zh": "这里是伊甸园。"
+  },
+  {
+   "line": 3009,
+   "en": "Lv.2 requires Trade Lv.10, Trade Skill 8, and Luck 4+.",
+   "zh": "升至2级需商业等级10、商业技能8及幸运4以上。"
+  },
+  {
+   "line": 3010,
+   "en": "Your level exceeds the [%s] Help Quest limit.",
+   "zh": "您的等级已超出援助任务[%s说明]的条件限制。"
+  },
+  {
+   "line": 3011,
+   "en": " Only players with Combat Lv. %s can take this quest.",
+   "zh": " 仅限战斗等级%s的玩家接取此任务。"
+  },
+  {
+   "line": 3012,
+   "en": "Detonate the SP-draining dark orb before it fades to damage foes.",
+   "zh": "发射吸收SP的暗黑球后，在消失前引爆可对敌人造成伤害。"
+  },
+  {
+   "line": 3013,
+   "en": " Puts target to sleep briefly. Wakes on Purify or hit.",
+   "zh": " 使目标暂时睡眠，使用净化或受击时解除。"
+  },
+  {
+   "line": 3014,
+   "en": "Creates a semicircular magnetic field, dealing damage and stun.",
+   "zh": " 在攻击范围内生成半圆形磁场，造成伤害并使其麻痹。"
+  },
+  {
+   "line": 3015,
+   "en": "Teleports you and up to 8 nearby players to another map's respawn.",
+   "zh": " 与周围最多8名玩家一同传送至其他地图的重生点。"
+  },
+  {
+   "line": 3016,
+   "en": "Teleports you and up to 8 nearby players to a spot on this map.",
+   "zh": " 与周围最多8名玩家一同传送至当前地图的指定地点。"
+  },
+  {
+   "line": 3017,
+   "en": "In a party, reduces skill damage taken by nearby members.",
+   "zh": " 组队时，降低范围内队友受到的技能伤害。"
+  },
+  {
+   "line": 3018,
+   "en": "(Merchant class: thrives via shops; fights like a Fighter)",
+   "zh": "（通过经营商店致富的商人职业，战斗技能与格斗家相同）"
+  },
+  {
+   "line": 3020,
+   "en": " Summons earth spikes, damaging enemies in range.",
+   "zh": " 从地面召唤岩石突刺，对范围内敌人造成伤害。"
+  },
+  {
+   "line": 3021,
+   "en": " Rapidly shoots one target for high damage (1.5x hits dual-wielding).",
+   "zh": " 连续射击同一目标造成高额伤害（双手攻击次数增至1.5倍）。"
+  },
+  {
+   "line": 3022,
+   "en": " Rapidly shoots one target for lethal damage (1.5x hits dual-wielding).",
+   "zh": " 连续射击同一目标造成致命伤害（双手攻击次数增至1.5倍）。"
+  },
+  {
+   "line": 3023,
+   "en": " Slows target's attack and move speed. Cleansable via Purify.",
+   "zh": " 降低目标的攻击与移动速度，可使用净化解除麻痹。"
+  },
+  {
+   "line": 3024,
+   "en": "Entry requires Combat Lv.%d+, Trade Lv.%d+, or Clubhouse club.",
+   "zh": "战斗等级%d以上、商业等级%d以上或拥有会所的俱乐部成员方可进入。"
+  },
+  {
+   "line": 3026,
+   "en": "- Club %s will reply within 2 days with match time if accepted.",
+   "zh": "- 俱乐部%s将在2天内回复是否应战，应战时将同时通知比赛时间。"
+  },
+  {
+   "line": 3027,
+   "en": "Select a menu below for detailed Club Match guide.",
+   "zh": "请选择下方菜单查看详细的俱乐部比赛说明。"
+  },
+  {
+   "line": 3028,
+   "en": "Cannot challenge a club with a lower Clubhouse tier.",
+   "zh": "无法挑战会所等级低于己方的俱乐部。"
+  },
+  {
+   "line": 3029,
+   "en": "#NAME?",
+   "zh": "#NAME?"
+  },
+  {
+   "line": 3031,
+   "en": "#NAME?",
+   "zh": "#NAME?"
+  },
+  {
+   "line": 3032,
+   "en": "Winning attackers get a 3-day cooldown from matches.",
+   "zh": "获胜的进攻方将进入3天休战期，期间无法发起或接受比赛。"
+  },
+  {
+   "line": 3034,
+   "en": "Entry requires Combat Lv.%d+ or Clubhouse membership.",
+   "zh": "战斗等级%d以上或拥有会所的俱乐部成员方可进入。"
+  },
+  {
+   "line": 3035,
+   "en": "Field PK request pending. Wait for reply before sending another.",
+   "zh": "您已向其他俱乐部发出野外PK申请，请等待对方回复后再试。"
+  },
+  {
+   "line": 3036,
+   "en": "Target club is already challenged or in Field PK.",
+   "zh": "目标俱乐部已被其他俱乐部挑战，或正在进行野外PK。"
+  },
+  {
+   "line": 3037,
+   "en": "Decline your pending challenge before challenging another club.",
+   "zh": "您已收到挑战，需先拒绝后才能挑战其他俱乐部。"
+  },
+  {
+   "line": 3038,
+   "en": "You conquered Mist Island's chaos! Gained %I64d EXP.",
+   "zh": "您成功平息了迷雾岛的混乱，获得%I64d经验值。"
+  },
+  {
+   "line": 3039,
+   "en": "Bring ground Energy Batteries to charge the central power core.",
+   "zh": "将地面出现的能量电池带到中央能源处充能。"
+  },
+  {
+   "line": 3040,
+   "en": "Charge at least 30 batteries within 10 min or quest fails.",
+   "zh": "必须在10分钟内充能至少30个能量电池，否则任务失败。"
+  },
+  {
+   "line": 3042,
+   "en": "All move speeds are affected, except ESP user levitation.",
+   "zh": "除超能力者的浮空外，所有移动速度都将受到影响。"
+  },
+  {
+   "line": 3043,
+   "en": "Once Stage 2 starts, all members must pass within 2 min.",
+   "zh": "第2关开始后，所有成员必须在2分钟内通过。"
+  },
+  {
+   "line": 3044,
+   "en": "If the exit locks, break the door before stage timer hits 0.",
+   "zh": "若出口大门关闭，请在关卡时间归零前打破大门通过。"
+  },
+  {
+   "line": 3045,
+   "en": "If even 1 member fails to pass, the quest fails.",
+   "zh": "只要有1名成员未能通过，任务即告失败。"
+  },
+  {
+   "line": 3046,
+   "en": "Stage 3 randomly picks blessed and cursed classes.",
+   "zh": "第3关将随机选出受祝福与受诅咒的职业。"
+  },
+  {
+   "line": 3047,
+   "en": "Blessed classes gain ATK; cursed classes lose ATK.",
+   "zh": "受祝福的职业攻击力提升，受诅咒的职业攻击力下降。"
+  },
+  {
+   "line": 3048,
+   "en": "Break through the door within 10 min.",
+   "zh": "请在10分钟内打破大门通过。"
+  },
+  {
+   "line": 3049,
+   "en": "Failing to break the door in 10 min fails the quest.",
+   "zh": "若未能在10分钟内打破大门，任务将失败。"
+  },
+  {
+   "line": 3050,
+   "en": "Final Mist Island stage! Defeat the A.I. Bio-Human and all foes.",
+   "zh": "这是迷雾岛最后一关，消灭A.I.改造人与所有敌人。"
+  },
+  {
+   "line": 3051,
+   "en": "Defeat the A.I. Bio-Human and all foes in time to clear.",
+   "zh": "在限定时间内消灭A.I.改造人与所有敌人即可完成全部任务。"
+  },
+  {
+   "line": 3053,
+   "en": "Clearing all stages grants massive EXP and Fame.",
+   "zh": "完成全部任务后将获得海量经验值与声望。"
+  },
+  {
+   "line": 3054,
+   "en": "I am Bourbon Police. Your new character name is registered.",
+   "zh": "我是波本市警察，已为您登记新角色名。"
+  },
+  {
+   "line": 3055,
+   "en": "Buy a 'Name Change Card' into inventory and retry.",
+   "zh": "请购买“改名卡”放入背包后重试。"
+  },
+  {
+   "line": 3056,
+   "en": "Pick an option and click \"Yes\" for a random reward.",
+   "zh": "从各选项中选择并点击“是”，即可获得随机奖励。"
+  },
+  {
+   "line": 3057,
+   "en": "Buy a 'Name Change Card', keep it in inventory, and retry.",
+   "zh": "请购买“改名卡”并确认在背包中，然后再次申请改名。"
+  },
+  {
+   "line": 3058,
+   "en": "I am Liberty Land Police. Your new title is approved.",
+   "zh": "我是自由之地警察，已认证您的新称号。"
+  }
+ ]
+}

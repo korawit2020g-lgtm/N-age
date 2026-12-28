@@ -25,18 +25,36 @@ internal sealed class SettingsForm : Form
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
     private readonly string _baseDir;
+    private readonly Label _lblTitle;
+    private readonly Panel _displayPanel;
+    private readonly Label _lblLang;
+    private readonly ComboBox _cmbLanguage;
+    private readonly Label _lblRes;
     private readonly ComboBox _cmbResolution;
+    private readonly Label _lblMode;
     private readonly ComboBox _cmbWindowMode;
+    private readonly Panel _audioPanel;
     private readonly CheckBox _chkSound;
     private readonly CheckBox _chkMusic;
     private readonly CheckBox _chkVsync;
     private readonly Label _lblNote;
+    private readonly SettingsBevelButton _btnSave;
+    private readonly SettingsBevelButton _btnDefaults;
+    private readonly SettingsBevelButton _btnCancel;
+    private bool _loadingSettings;
 
-    private static readonly (int Mode, string Label)[] DisplayModes =
+    private static readonly (string Code, string Label)[] LanguageOptions =
     [
-        (GameSettings.ModeWindowed, "หน้าต่าง (Windowed)"),
-        (GameSettings.ModeBorderless, "ไร้ขอบ (Borderless)"),
-        (GameSettings.ModeFullscreen, "เต็มจอ (Fullscreen เต็มหน้าจอ)")
+        ("th", "ไทย (Thai)"),
+        ("en", "English"),
+        ("zh", "简体中文 (Chinese)")
+    ];
+
+    private static readonly int[] DisplayModeValues =
+    [
+        GameSettings.ModeWindowed,
+        GameSettings.ModeBorderless,
+        GameSettings.ModeFullscreen
     ];
 
     public SettingsForm(string baseDir)
@@ -44,7 +62,7 @@ internal sealed class SettingsForm : Form
         _baseDir = baseDir;
 
         Text = "ตั้งค่าเกม (NDSettings)";
-        ClientSize = new Size(440, 370);
+        ClientSize = new Size(440, 408);
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
@@ -64,7 +82,7 @@ internal sealed class SettingsForm : Form
         titleBar.Paint += PaintTitleBar;
         titleBar.MouseDown += DragWindow_MouseDown;
 
-        var lblTitle = new Label
+        _lblTitle = new Label
         {
             Text = "ตั้งค่าเกม  ::  NDSettings (N-Station)",
             Location = new Point(12, 8),
@@ -73,8 +91,8 @@ internal sealed class SettingsForm : Form
             ForeColor = TextBright,
             BackColor = Color.Transparent
         };
-        lblTitle.MouseDown += DragWindow_MouseDown;
-        titleBar.Controls.Add(lblTitle);
+        _lblTitle.MouseDown += DragWindow_MouseDown;
+        titleBar.Controls.Add(_lblTitle);
 
         var btnCloseX = new SettingsBevelButton
         {
@@ -93,28 +111,61 @@ internal sealed class SettingsForm : Form
         titleBar.Controls.Add(btnCloseX);
         Controls.Add(titleBar);
 
-        // Display settings panel
-        var displayPanel = new Panel
+        // Display & language settings panel
+        _displayPanel = new Panel
         {
             Location = new Point(14, 44),
-            Size = new Size(412, 118),
+            Size = new Size(412, 152),
             BackColor = InsetBg
         };
-        displayPanel.Paint += (_, e) => PaintInsetSection(e.Graphics, displayPanel.ClientRectangle, "การแสดงผลหน้าจอ (DISPLAY)");
+        _displayPanel.Paint += (_, e) => PaintInsetSection(
+            e.Graphics,
+            _displayPanel.ClientRectangle,
+            LauncherI18n.Tr(SelectedLanguageCode(), "การแสดงผลและภาษา (DISPLAY & LANGUAGE)", "DISPLAY & LANGUAGE", "显示与语言 (DISPLAY & LANGUAGE)"));
 
-        var lblRes = new Label
+        _lblLang = new Label
         {
-            Text = "ความละเอียดหน้าจอ:",
+            Text = "ภาษา (Language):",
             Location = new Point(14, 34),
             Size = new Size(140, 20),
             ForeColor = TextCyan,
             BackColor = Color.Transparent
         };
-        displayPanel.Controls.Add(lblRes);
+        _displayPanel.Controls.Add(_lblLang);
+
+        _cmbLanguage = new ComboBox
+        {
+            Location = new Point(160, 31),
+            Size = new Size(234, 24),
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(14, 30, 35),
+            ForeColor = TextBright,
+            Font = new Font("Tahoma", 8.75f, FontStyle.Regular)
+        };
+        foreach (var item in LanguageOptions)
+        {
+            _cmbLanguage.Items.Add(item.Label);
+        }
+        _cmbLanguage.SelectedIndexChanged += (_, _) =>
+        {
+            if (!_loadingSettings) ApplyLanguageStrings();
+        };
+        _displayPanel.Controls.Add(_cmbLanguage);
+
+        _lblRes = new Label
+        {
+            Text = "ความละเอียดหน้าจอ:",
+            Location = new Point(14, 72),
+            Size = new Size(140, 20),
+            ForeColor = TextCyan,
+            BackColor = Color.Transparent
+        };
+        _displayPanel.Controls.Add(_lblRes);
 
         _cmbResolution = new ComboBox
         {
-            Location = new Point(160, 31),
+            Location = new Point(160, 69),
             Size = new Size(234, 24),
             DropDownStyle = ComboBoxStyle.DropDownList,
             FlatStyle = FlatStyle.Flat,
@@ -126,21 +177,21 @@ internal sealed class SettingsForm : Form
         {
             _cmbResolution.Items.Add(res);
         }
-        displayPanel.Controls.Add(_cmbResolution);
+        _displayPanel.Controls.Add(_cmbResolution);
 
-        var lblMode = new Label
+        _lblMode = new Label
         {
             Text = "โหมดแสดงผล:",
-            Location = new Point(14, 74),
+            Location = new Point(14, 110),
             Size = new Size(140, 20),
             ForeColor = TextCyan,
             BackColor = Color.Transparent
         };
-        displayPanel.Controls.Add(lblMode);
+        _displayPanel.Controls.Add(_lblMode);
 
         _cmbWindowMode = new ComboBox
         {
-            Location = new Point(160, 71),
+            Location = new Point(160, 107),
             Size = new Size(234, 24),
             DropDownStyle = ComboBoxStyle.DropDownList,
             FlatStyle = FlatStyle.Flat,
@@ -148,37 +199,40 @@ internal sealed class SettingsForm : Form
             ForeColor = TextBright,
             Font = new Font("Tahoma", 8.75f, FontStyle.Regular)
         };
-        foreach (var item in DisplayModes)
+        foreach (var modeVal in DisplayModeValues)
         {
-            _cmbWindowMode.Items.Add(item.Label);
+            _cmbWindowMode.Items.Add(LauncherI18n.DisplayModeLabel("th", modeVal));
         }
         _cmbWindowMode.SelectedIndexChanged += (_, _) => UpdateModeUiHint();
-        displayPanel.Controls.Add(_cmbWindowMode);
+        _displayPanel.Controls.Add(_cmbWindowMode);
 
-        Controls.Add(displayPanel);
+        Controls.Add(_displayPanel);
 
         // Audio & graphics panel
-        var audioPanel = new Panel
+        _audioPanel = new Panel
         {
-            Location = new Point(14, 172),
+            Location = new Point(14, 206),
             Size = new Size(412, 120),
             BackColor = InsetBg
         };
-        audioPanel.Paint += (_, e) => PaintInsetSection(e.Graphics, audioPanel.ClientRectangle, "เสียงและกราฟิก (AUDIO & GRAPHICS)");
+        _audioPanel.Paint += (_, e) => PaintInsetSection(
+            e.Graphics,
+            _audioPanel.ClientRectangle,
+            LauncherI18n.Tr(SelectedLanguageCode(), "เสียงและกราฟิก (AUDIO & GRAPHICS)", "AUDIO & GRAPHICS", "音频与图像 (AUDIO & GRAPHICS)"));
 
         _chkSound = CreateStyledCheckBox("เปิดเสียงเอฟเฟกต์ในเกม (Sound FX)", new Point(16, 30));
         _chkMusic = CreateStyledCheckBox("เปิดเพลงพื้นหลัง (BGM)", new Point(16, 58));
         _chkVsync = CreateStyledCheckBox("เปิด VSync (ล็อกเฟรมตามจอ — วิ่งลื่น ไม่กระตุก)", new Point(16, 86));
 
-        audioPanel.Controls.Add(_chkSound);
-        audioPanel.Controls.Add(_chkMusic);
-        audioPanel.Controls.Add(_chkVsync);
-        Controls.Add(audioPanel);
+        _audioPanel.Controls.Add(_chkSound);
+        _audioPanel.Controls.Add(_chkMusic);
+        _audioPanel.Controls.Add(_chkVsync);
+        Controls.Add(_audioPanel);
 
         _lblNote = new Label
         {
             Text = "บันทึกการตั้งค่าลงในไฟล์ nage.ini ภายในโฟลเดอร์เกม",
-            Location = new Point(16, 298),
+            Location = new Point(16, 332),
             Size = new Size(408, 18),
             ForeColor = TextMuted,
             BackColor = Color.Transparent,
@@ -187,43 +241,43 @@ internal sealed class SettingsForm : Form
         Controls.Add(_lblNote);
 
         // Action buttons
-        var btnSave = new SettingsBevelButton
+        _btnSave = new SettingsBevelButton
         {
             Text = "บันทึกการตั้งค่า",
-            Location = new Point(14, 322),
+            Location = new Point(14, 358),
             Size = new Size(168, 34),
             IsPrimary = true,
             Font = new Font("Tahoma", 8.75f, FontStyle.Bold),
             Cursor = Cursors.Hand
         };
-        btnSave.Click += (_, _) => SaveAndClose();
-        Controls.Add(btnSave);
+        _btnSave.Click += (_, _) => SaveAndClose();
+        Controls.Add(_btnSave);
 
-        var btnDefaults = new SettingsBevelButton
+        _btnDefaults = new SettingsBevelButton
         {
             Text = "คืนค่าเริ่มต้น",
-            Location = new Point(190, 322),
+            Location = new Point(190, 358),
             Size = new Size(116, 34),
             Font = new Font("Tahoma", 8.5f, FontStyle.Bold),
             Cursor = Cursors.Hand
         };
-        btnDefaults.Click += (_, _) => ApplySettingsToControls(new GameSettings());
-        Controls.Add(btnDefaults);
+        _btnDefaults.Click += (_, _) => ApplySettingsToControls(new GameSettings());
+        Controls.Add(_btnDefaults);
 
-        var btnCancel = new SettingsBevelButton
+        _btnCancel = new SettingsBevelButton
         {
             Text = "ยกเลิก",
-            Location = new Point(314, 322),
+            Location = new Point(314, 358),
             Size = new Size(112, 34),
             Font = new Font("Tahoma", 8.5f, FontStyle.Bold),
             Cursor = Cursors.Hand
         };
-        btnCancel.Click += (_, _) =>
+        _btnCancel.Click += (_, _) =>
         {
             DialogResult = DialogResult.Cancel;
             Close();
         };
-        Controls.Add(btnCancel);
+        Controls.Add(_btnCancel);
 
         // Hidden/invisible standard button hookup for Esc cancel
         KeyPreview = true;
@@ -262,40 +316,88 @@ internal sealed class SettingsForm : Form
         }
     }
 
+    private string SelectedLanguageCode()
+    {
+        var idx = _cmbLanguage.SelectedIndex;
+        return idx >= 0 && idx < LanguageOptions.Length ? LanguageOptions[idx].Code : GameSettings.DefaultLanguage;
+    }
+
+    private void ApplyLanguageStrings()
+    {
+        var lang = SelectedLanguageCode();
+        Text = LauncherI18n.Tr(lang, "ตั้งค่าเกม (NDSettings)", "Game Settings (NDSettings)", "游戏设置 (NDSettings)");
+        _lblTitle.Text = LauncherI18n.Tr(lang, "ตั้งค่าเกม  ::  NDSettings (N-Station)", "GAME SETTINGS  ::  NDSettings (N-Station)", "游戏设置  ::  NDSettings (N-Station)");
+        _lblLang.Text = LauncherI18n.Tr(lang, "ภาษา (Language):", "Language:", "游戏语言 (Language):");
+        _lblRes.Text = LauncherI18n.Tr(lang, "ความละเอียดหน้าจอ:", "Resolution:", "分辨率:");
+        _lblMode.Text = LauncherI18n.Tr(lang, "โหมดแสดงผล:", "Display Mode:", "显示模式:");
+        _chkSound.Text = LauncherI18n.Tr(lang, "เปิดเสียงเอฟเฟกต์ในเกม (Sound FX)", "Enable Sound FX", "开启游戏音效 (Sound FX)");
+        _chkMusic.Text = LauncherI18n.Tr(lang, "เปิดเพลงพื้นหลัง (BGM)", "Enable Music (BGM)", "开启背景音乐 (BGM)");
+        _chkVsync.Text = LauncherI18n.Tr(lang, "เปิด VSync (ล็อกเฟรมตามจอ — วิ่งลื่น ไม่กระตุก)", "Enable VSync (Smooth frame pacing)", "开启 VSync 垂直同步 (流畅防卡顿)");
+        _btnSave.Text = LauncherI18n.Tr(lang, "บันทึกการตั้งค่า", "Save Settings", "保存设置");
+        _btnDefaults.Text = LauncherI18n.Tr(lang, "คืนค่าเริ่มต้น", "Defaults", "恢复默认");
+        _btnCancel.Text = LauncherI18n.Tr(lang, "ยกเลิก", "Cancel", "取消");
+
+        int curModeIdx = _cmbWindowMode.SelectedIndex;
+        _cmbWindowMode.BeginUpdate();
+        _cmbWindowMode.Items.Clear();
+        foreach (var modeVal in DisplayModeValues)
+        {
+            _cmbWindowMode.Items.Add(LauncherI18n.DisplayModeLabel(lang, modeVal));
+        }
+        _cmbWindowMode.SelectedIndex = curModeIdx >= 0 && curModeIdx < DisplayModeValues.Length ? curModeIdx : 0;
+        _cmbWindowMode.EndUpdate();
+
+        _displayPanel.Invalidate();
+        _audioPanel.Invalidate();
+        UpdateModeUiHint();
+    }
+
     private void ApplySettingsToControls(GameSettings settings)
     {
-        var normalized = GameSettingsIni.Normalize(settings);
-        var resIdx = _cmbResolution.Items.IndexOf(normalized.Resolution);
-        _cmbResolution.SelectedIndex = resIdx >= 0 ? resIdx : 1;
+        _loadingSettings = true;
+        try
+        {
+            var normalized = GameSettingsIni.Normalize(settings);
+            var langIdx = Array.FindIndex(LanguageOptions, l => l.Code == normalized.Language);
+            _cmbLanguage.SelectedIndex = langIdx >= 0 ? langIdx : 0;
 
-        var modeIdx = Array.FindIndex(DisplayModes, m => m.Mode == normalized.WindowMode);
-        _cmbWindowMode.SelectedIndex = modeIdx >= 0 ? modeIdx : 0;
+            var resIdx = _cmbResolution.Items.IndexOf(normalized.Resolution);
+            _cmbResolution.SelectedIndex = resIdx >= 0 ? resIdx : 1;
 
-        _chkSound.Checked = normalized.Sound;
-        _chkMusic.Checked = normalized.Music;
-        _chkVsync.Checked = normalized.Vsync;
-        UpdateModeUiHint();
+            var modeIdx = Array.IndexOf(DisplayModeValues, normalized.WindowMode);
+            _cmbWindowMode.SelectedIndex = modeIdx >= 0 ? modeIdx : 0;
+
+            _chkSound.Checked = normalized.Sound;
+            _chkMusic.Checked = normalized.Music;
+            _chkVsync.Checked = normalized.Vsync;
+        }
+        finally
+        {
+            _loadingSettings = false;
+        }
+        ApplyLanguageStrings();
     }
 
     private void UpdateModeUiHint()
     {
+        var lang = SelectedLanguageCode();
         var modeIdx = _cmbWindowMode.SelectedIndex;
-        var mode = modeIdx >= 0 && modeIdx < DisplayModes.Length
-            ? DisplayModes[modeIdx].Mode
+        var mode = modeIdx >= 0 && modeIdx < DisplayModeValues.Length
+            ? DisplayModeValues[modeIdx]
             : GameSettings.ModeWindowed;
         bool isFullscreen = mode == GameSettings.ModeFullscreen;
         _cmbResolution.Enabled = !isFullscreen;
         _lblNote.Text = isFullscreen
-            ? "โหมดเต็มจอจะขยายเต็มความละเอียดจออัตโนมัติ (รองรับ F9/F10)"
-            : "บันทึกการตั้งค่าลงในไฟล์ nage.ini ภายในโฟลเดอร์เกม";
+            ? LauncherI18n.Tr(lang, "โหมดเต็มจอจะขยายเต็มความละเอียดจออัตโนมัติ (เปลี่ยนภาษามีผลเมื่อเปิดเกมใหม่)", "Fullscreen stretches to monitor size (language applies on next launch)", "全屏自动适配显示器分辨率（切换语言将在下次启动生效）")
+            : LauncherI18n.Tr(lang, "บันทึกลง nage.ini (การเปลี่ยนภาษาในเกมมีผลเมื่อเปิดเกมรอบถัดไป)", "Saved to nage.ini (in-game language applies on next launch)", "保存至 nage.ini（游戏内语言将在下次启动时生效）");
     }
 
     private GameSettings ReadSettingsFromControls()
     {
         var resolution = _cmbResolution.SelectedItem as string ?? GameSettings.DefaultResolution;
         var modeIdx = _cmbWindowMode.SelectedIndex;
-        var windowMode = modeIdx >= 0 && modeIdx < DisplayModes.Length
-            ? DisplayModes[modeIdx].Mode
+        var windowMode = modeIdx >= 0 && modeIdx < DisplayModeValues.Length
+            ? DisplayModeValues[modeIdx]
             : GameSettings.ModeWindowed;
 
         return new GameSettings
@@ -304,7 +406,8 @@ internal sealed class SettingsForm : Form
             WindowMode = windowMode,
             Sound = _chkSound.Checked,
             Music = _chkMusic.Checked,
-            Vsync = _chkVsync.Checked
+            Vsync = _chkVsync.Checked,
+            Language = SelectedLanguageCode()
         };
     }
 

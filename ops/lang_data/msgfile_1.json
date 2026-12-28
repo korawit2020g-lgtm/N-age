@@ -1,0 +1,2186 @@
+{
+ "file": "MSGFILE.msg",
+ "chunk": 1,
+ "entries": [
+  {
+   "line": 3,
+   "en": "Bank Notice",
+   "zh": "银行通知"
+  },
+  {
+   "line": 4,
+   "en": "Hello",
+   "zh": "你好"
+  },
+  {
+   "line": 5,
+   "en": "Hospital",
+   "zh": "医院"
+  },
+  {
+   "line": 9,
+   "en": "Connection Ended",
+   "zh": "连接中断"
+  },
+  {
+   "line": 10,
+   "en": "Beginner's Guide",
+   "zh": "新手指南"
+  },
+  {
+   "line": 14,
+   "en": "Decline",
+   "zh": "拒绝"
+  },
+  {
+   "line": 15,
+   "en": "Delete",
+   "zh": "删除"
+  },
+  {
+   "line": 16,
+   "en": "Untradable",
+   "zh": "不可交易"
+  },
+  {
+   "line": 17,
+   "en": "Tradable",
+   "zh": "可交易"
+  },
+  {
+   "line": 18,
+   "en": "Help",
+   "zh": "帮助"
+  },
+  {
+   "line": 20,
+   "en": "Notice",
+   "zh": "公告"
+  },
+  {
+   "line": 21,
+   "en": "Alert",
+   "zh": "提示"
+  },
+  {
+   "line": 22,
+   "en": "Broadcast",
+   "zh": "全部公告"
+  },
+  {
+   "line": 23,
+   "en": "Rename",
+   "zh": "改名"
+  },
+  {
+   "line": 24,
+   "en": "Club Channel",
+   "zh": "俱乐部频道"
+  },
+  {
+   "line": 25,
+   "en": "Request to Join",
+   "zh": "申请加入"
+  },
+  {
+   "line": 26,
+   "en": "Move",
+   "zh": "移动"
+  },
+  {
+   "line": 27,
+   "en": "Decline",
+   "zh": "拒绝"
+  },
+  {
+   "line": 28,
+   "en": "Delete",
+   "zh": "删除"
+  },
+  {
+   "line": 29,
+   "en": "PK",
+   "zh": "PK"
+  },
+  {
+   "line": 31,
+   "en": "Challenge",
+   "zh": "挑战"
+  },
+  {
+   "line": 32,
+   "en": "Combat",
+   "zh": "战斗"
+  },
+  {
+   "line": 33,
+   "en": "Party Channel",
+   "zh": "队伍频道"
+  },
+  {
+   "line": 34,
+   "en": "Bow",
+   "zh": "鞠躬"
+  },
+  {
+   "line": 35,
+   "en": "Greet",
+   "zh": "打招呼"
+  },
+  {
+   "line": 36,
+   "en": "Agree",
+   "zh": "同意"
+  },
+  {
+   "line": 37,
+   "en": "Shake Head",
+   "zh": "摇头"
+  },
+  {
+   "line": 38,
+   "en": "Laugh",
+   "zh": "大笑"
+  },
+  {
+   "line": 39,
+   "en": "Cry",
+   "zh": "哭泣"
+  },
+  {
+   "line": 40,
+   "en": "Angry",
+   "zh": "生气"
+  },
+  {
+   "line": 42,
+   "en": "Shy",
+   "zh": "害羞"
+  },
+  {
+   "line": 43,
+   "en": "Cheer",
+   "zh": "欢呼"
+  },
+  {
+   "line": 44,
+   "en": "Clap",
+   "zh": "鼓掌"
+  },
+  {
+   "line": 45,
+   "en": "Dance",
+   "zh": "跳舞"
+  },
+  {
+   "line": 46,
+   "en": "Shocked",
+   "zh": "惊讶"
+  },
+  {
+   "line": 47,
+   "en": "Tired",
+   "zh": "疲倦"
+  },
+  {
+   "line": 48,
+   "en": "Hungry",
+   "zh": "饥饿"
+  },
+  {
+   "line": 49,
+   "en": "Full",
+   "zh": "饱足"
+  },
+  {
+   "line": 50,
+   "en": "Yawn",
+   "zh": "打哈欠"
+  },
+  {
+   "line": 51,
+   "en": "Beg",
+   "zh": "乞求"
+  },
+  {
+   "line": 53,
+   "en": "Scared",
+   "zh": "害怕"
+  },
+  {
+   "line": 54,
+   "en": "Confident",
+   "zh": "自信"
+  },
+  {
+   "line": 55,
+   "en": "Bring It On",
+   "zh": "放马过来"
+  },
+  {
+   "line": 56,
+   "en": "Scissors",
+   "zh": "剪刀"
+  },
+  {
+   "line": 57,
+   "en": "Rock",
+   "zh": "石头"
+  },
+  {
+   "line": 58,
+   "en": "Paper",
+   "zh": "布"
+  },
+  {
+   "line": 59,
+   "en": "Deep Bow",
+   "zh": "行大礼"
+  },
+  {
+   "line": 60,
+   "en": "Take Photo",
+   "zh": "拍照"
+  },
+  {
+   "line": 61,
+   "en": "Smile",
+   "zh": "微笑"
+  },
+  {
+   "line": 62,
+   "en": "Kiss",
+   "zh": "亲吻"
+  },
+  {
+   "line": 64,
+   "en": "Hug",
+   "zh": "拥抱"
+  },
+  {
+   "line": 65,
+   "en": "Shake Hands",
+   "zh": "握手"
+  },
+  {
+   "line": 66,
+   "en": "Bourbon City",
+   "zh": "波本市"
+  },
+  {
+   "line": 67,
+   "en": "Big Bear Valley",
+   "zh": "大熊谷"
+  },
+  {
+   "line": 68,
+   "en": "Oblivion City 1",
+   "zh": "遗忘之城1"
+  },
+  {
+   "line": 69,
+   "en": "Oblivion City 2",
+   "zh": "遗忘之城2"
+  },
+  {
+   "line": 70,
+   "en": "Liberty Land",
+   "zh": "自由之地"
+  },
+  {
+   "line": 71,
+   "en": "Abandoned City",
+   "zh": "废城"
+  },
+  {
+   "line": 72,
+   "en": "KISS",
+   "zh": "KISS"
+  },
+  {
+   "line": 76,
+   "en": "Message Board",
+   "zh": "留言板"
+  },
+  {
+   "line": 78,
+   "en": "Event Board",
+   "zh": "活动公告栏"
+  },
+  {
+   "line": 79,
+   "en": "Notice",
+   "zh": "公告"
+  },
+  {
+   "line": 83,
+   "en": "Request Bail",
+   "zh": "申请保释"
+  },
+  {
+   "line": 84,
+   "en": "Lost Motorcycle",
+   "zh": "摩托车丢失"
+  },
+  {
+   "line": 85,
+   "en": "Name: %s",
+   "zh": "名称: %s"
+  },
+  {
+   "line": 86,
+   "en": "Bail: %d",
+   "zh": "保释金: %d"
+  },
+  {
+   "line": 90,
+   "en": "Price: %s",
+   "zh": "价格: %s"
+  },
+  {
+   "line": 91,
+   "en": "Repairable",
+   "zh": "可修理"
+  },
+  {
+   "line": 92,
+   "en": "Unrepairable",
+   "zh": "不可修理"
+  },
+  {
+   "line": 96,
+   "en": "Manager",
+   "zh": "管理员"
+  },
+  {
+   "line": 98,
+   "en": "Assistant",
+   "zh": "助理"
+  },
+  {
+   "line": 99,
+   "en": "Member",
+   "zh": "成员"
+  },
+  {
+   "line": 100,
+   "en": "Male",
+   "zh": "男"
+  },
+  {
+   "line": 101,
+   "en": "Female",
+   "zh": "女"
+  },
+  {
+   "line": 105,
+   "en": "Outcast",
+   "zh": "被遗弃者"
+  },
+  {
+   "line": 106,
+   "en": "Lower Class Lv.8",
+   "zh": "下层8级"
+  },
+  {
+   "line": 107,
+   "en": "Lower Class Lv.7",
+   "zh": "下层7级"
+  },
+  {
+   "line": 108,
+   "en": "Lower Class Lv.6",
+   "zh": "下层6级"
+  },
+  {
+   "line": 109,
+   "en": "Lower Class Lv.5",
+   "zh": "下层5级"
+  },
+  {
+   "line": 110,
+   "en": "Lower Class Lv.4",
+   "zh": "下层4级"
+  },
+  {
+   "line": 112,
+   "en": "Lower Class Lv.3",
+   "zh": "下层3级"
+  },
+  {
+   "line": 113,
+   "en": "Lower Class Lv.2",
+   "zh": "下层2级"
+  },
+  {
+   "line": 114,
+   "en": "Lower Class Lv.1",
+   "zh": "下层1级"
+  },
+  {
+   "line": 115,
+   "en": "Commoner",
+   "zh": "普通市民"
+  },
+  {
+   "line": 116,
+   "en": "Upper Class Lv.1",
+   "zh": "上层1级"
+  },
+  {
+   "line": 117,
+   "en": "Upper Class Lv.2",
+   "zh": "上层2级"
+  },
+  {
+   "line": 118,
+   "en": "Upper Class Lv.3",
+   "zh": "上层3级"
+  },
+  {
+   "line": 119,
+   "en": "Upper Class Lv.4",
+   "zh": "上层4级"
+  },
+  {
+   "line": 120,
+   "en": "Upper Class Lv.5",
+   "zh": "上层5级"
+  },
+  {
+   "line": 121,
+   "en": "Upper Class Lv.6",
+   "zh": "上层6级"
+  },
+  {
+   "line": 123,
+   "en": "Upper Class Lv.7",
+   "zh": "上层7级"
+  },
+  {
+   "line": 124,
+   "en": "Upper Class Lv.8",
+   "zh": "上层8级"
+  },
+  {
+   "line": 125,
+   "en": "Noble",
+   "zh": "尊贵之人"
+  },
+  {
+   "line": 126,
+   "en": "Fame",
+   "zh": "声望"
+  },
+  {
+   "line": 127,
+   "en": "Box",
+   "zh": "箱子"
+  },
+  {
+   "line": 128,
+   "en": "Price",
+   "zh": "价格"
+  },
+  {
+   "line": 129,
+   "en": "Bonus Attack",
+   "zh": "攻击力加成"
+  },
+  {
+   "line": 130,
+   "en": "Bonus Defense",
+   "zh": "防御力加成"
+  },
+  {
+   "line": 131,
+   "en": "Durability",
+   "zh": "耐久度"
+  },
+  {
+   "line": 132,
+   "en": "Required Stats",
+   "zh": "所需属性"
+  },
+  {
+   "line": 134,
+   "en": "Bonus Stats",
+   "zh": "属性加成"
+  },
+  {
+   "line": 135,
+   "en": "Repair Cost",
+   "zh": "修理费"
+  },
+  {
+   "line": 137,
+   "en": "1. Key Controls",
+   "zh": "1. 按键说明"
+  },
+  {
+   "line": 138,
+   "en": "Attack ",
+   "zh": "攻击 "
+  },
+  {
+   "line": 139,
+   "en": "Move ",
+   "zh": "移动 "
+  },
+  {
+   "line": 140,
+   "en": "Rotate Camera ",
+   "zh": "转动视角 "
+  },
+  {
+   "line": 141,
+   "en": "Use Item ",
+   "zh": "使用道具 "
+  },
+  {
+   "line": 142,
+   "en": "Sit (Fast Recovery)",
+   "zh": "坐下(快速恢复)"
+  },
+  {
+   "line": 143,
+   "en": "Revive",
+   "zh": "复活"
+  },
+  {
+   "line": 145,
+   "en": "Exit Game",
+   "zh": "退出游戏"
+  },
+  {
+   "line": 146,
+   "en": "Start",
+   "zh": "开始"
+  },
+  {
+   "line": 147,
+   "en": "Item Quick Slot",
+   "zh": "道具快捷栏"
+  },
+  {
+   "line": 148,
+   "en": "Use Skill",
+   "zh": "使用技能"
+  },
+  {
+   "line": 149,
+   "en": "Switch Skill Bar",
+   "zh": "切换技能栏"
+  },
+  {
+   "line": 150,
+   "en": "Switch Selected Skill",
+   "zh": "切换已选技能"
+  },
+  {
+   "line": 151,
+   "en": "Screenshot",
+   "zh": "截图"
+  },
+  {
+   "line": 152,
+   "en": "Unassigned",
+   "zh": "未指定"
+  },
+  {
+   "line": 153,
+   "en": "Zoom Out",
+   "zh": "拉远视角"
+  },
+  {
+   "line": 154,
+   "en": "Zoom In",
+   "zh": "拉近视角"
+  },
+  {
+   "line": 156,
+   "en": "Hide Menu",
+   "zh": "隐藏菜单"
+  },
+  {
+   "line": 157,
+   "en": "2. Emotes ",
+   "zh": "2. 交流动作 "
+  },
+  {
+   "line": 158,
+   "en": "/kiss TargetID",
+   "zh": "/亲吻 目标ID"
+  },
+  {
+   "line": 159,
+   "en": "/hug TargetID",
+   "zh": "/拥抱 目标ID"
+  },
+  {
+   "line": 160,
+   "en": "/hand TargetID",
+   "zh": "/握手 目标ID"
+  },
+  {
+   "line": 161,
+   "en": "/PK TargetID",
+   "zh": "/PK 目标ID"
+  },
+  {
+   "line": 162,
+   "en": "/rock",
+   "zh": "/石头"
+  },
+  {
+   "line": 163,
+   "en": "/scissors",
+   "zh": "/剪刀"
+  },
+  {
+   "line": 164,
+   "en": "/paper",
+   "zh": "/布"
+  },
+  {
+   "line": 165,
+   "en": "/tired",
+   "zh": "/疲倦"
+  },
+  {
+   "line": 167,
+   "en": "/hungry",
+   "zh": "/饥饿"
+  },
+  {
+   "line": 168,
+   "en": "/full",
+   "zh": "/饱足"
+  },
+  {
+   "line": 169,
+   "en": "/shock",
+   "zh": "/惊讶"
+  },
+  {
+   "line": 170,
+   "en": "/yawn",
+   "zh": "/打哈欠"
+  },
+  {
+   "line": 171,
+   "en": "/beg",
+   "zh": "/乞求"
+  },
+  {
+   "line": 172,
+   "en": "/scared",
+   "zh": "/害怕"
+  },
+  {
+   "line": 173,
+   "en": "/confident",
+   "zh": "/自信"
+  },
+  {
+   "line": 174,
+   "en": "/comeon",
+   "zh": "/放马过来"
+  },
+  {
+   "line": 175,
+   "en": "/bow",
+   "zh": "/鞠躬"
+  },
+  {
+   "line": 176,
+   "en": "/greet",
+   "zh": "/打招呼"
+  },
+  {
+   "line": 178,
+   "en": "/agree",
+   "zh": "/同意"
+  },
+  {
+   "line": 179,
+   "en": "/shake",
+   "zh": "/摇头"
+  },
+  {
+   "line": 180,
+   "en": "/laugh",
+   "zh": "/大笑"
+  },
+  {
+   "line": 181,
+   "en": "/cry",
+   "zh": "/哭泣"
+  },
+  {
+   "line": 182,
+   "en": "/angry",
+   "zh": "/生气"
+  },
+  {
+   "line": 183,
+   "en": "/cheer",
+   "zh": "/欢呼"
+  },
+  {
+   "line": 184,
+   "en": "/shy",
+   "zh": "/害羞"
+  },
+  {
+   "line": 185,
+   "en": "/clap",
+   "zh": "/鼓掌"
+  },
+  {
+   "line": 186,
+   "en": "/dance",
+   "zh": "/跳舞"
+  },
+  {
+   "line": 187,
+   "en": "/photo",
+   "zh": "/拍照"
+  },
+  {
+   "line": 189,
+   "en": "/join ClubName",
+   "zh": "/申请加入 俱乐部名"
+  },
+  {
+   "line": 190,
+   "en": "/deepbow",
+   "zh": "/行大礼"
+  },
+  {
+   "line": 191,
+   "en": "3. Bourbon Coords ",
+   "zh": "3. 波本坐标 "
+  },
+  {
+   "line": 192,
+   "en": "4. Liberty Coords ",
+   "zh": "4. 自由之地坐标 "
+  },
+  {
+   "line": 193,
+   "en": "5. Lotto Coords ",
+   "zh": "5. 乐透城坐标 "
+  },
+  {
+   "line": 194,
+   "en": "Restaurant",
+   "zh": "餐厅"
+  },
+  {
+   "line": 195,
+   "en": "Office ",
+   "zh": "事务所 "
+  },
+  {
+   "line": 196,
+   "en": "Weapon Shop ",
+   "zh": "武器店 "
+  },
+  {
+   "line": 197,
+   "en": "Police Station ",
+   "zh": "警察局 "
+  },
+  {
+   "line": 198,
+   "en": "Bank ",
+   "zh": "银行 "
+  },
+  {
+   "line": 200,
+   "en": "Pharmacy ",
+   "zh": "药店 "
+  },
+  {
+   "line": 201,
+   "en": "Eden ",
+   "zh": "伊甸园 "
+  },
+  {
+   "line": 202,
+   "en": "Hospital ",
+   "zh": "医院 "
+  },
+  {
+   "line": 203,
+   "en": "Big Bear Valley ",
+   "zh": "大熊谷 "
+  },
+  {
+   "line": 204,
+   "en": "Fountain Plaza ",
+   "zh": "喷泉广场 "
+  },
+  {
+   "line": 205,
+   "en": "Clock Tower ",
+   "zh": "钟楼 "
+  },
+  {
+   "line": 206,
+   "en": "Clothing Shop ",
+   "zh": "服装店 "
+  },
+  {
+   "line": 207,
+   "en": "Wedding Plaza ",
+   "zh": "婚礼广场 "
+  },
+  {
+   "line": 208,
+   "en": "Motorcycle Shop ",
+   "zh": "摩托店 "
+  },
+  {
+   "line": 209,
+   "en": "Oblivion Forest ",
+   "zh": "遗忘森林 "
+  },
+  {
+   "line": 211,
+   "en": "Station ",
+   "zh": "车站 "
+  },
+  {
+   "line": 215,
+   "en": "Assault ",
+   "zh": "殴打他人 "
+  },
+  {
+   "line": 216,
+   "en": "Premeditated Murder ",
+   "zh": "故意杀人 "
+  },
+  {
+   "line": 217,
+   "en": "Theft ",
+   "zh": "盗窃 "
+  },
+  {
+   "line": 218,
+   "en": "Aggravated Theft ",
+   "zh": "特殊盗窃 "
+  },
+  {
+   "line": 219,
+   "en": "Public Indecency ",
+   "zh": "公共场所猥亵 "
+  },
+  {
+   "line": 220,
+   "en": "Obstruction of Justice ",
+   "zh": "妨碍司法 "
+  },
+  {
+   "line": 221,
+   "en": "Illegal Profiteering ",
+   "zh": "非法牟利 "
+  },
+  {
+   "line": 222,
+   "en": "Disturbing Peace ",
+   "zh": "扰乱治安 "
+  },
+  {
+   "line": 223,
+   "en": "Defamation ",
+   "zh": "诽谤 "
+  },
+  {
+   "line": 225,
+   "en": "Indecent Act ",
+   "zh": "猥亵行为 "
+  },
+  {
+   "line": 226,
+   "en": "Assaulting Officer ",
+   "zh": "袭警 "
+  },
+  {
+   "line": 227,
+   "en": "Offensive Name ",
+   "zh": "不雅名称 "
+  },
+  {
+   "line": 228,
+   "en": "Disrupting Game Order ",
+   "zh": "破坏游戏秩序 "
+  },
+  {
+   "line": 229,
+   "en": "Stolen Goods ",
+   "zh": "窝藏赃物 "
+  },
+  {
+   "line": 230,
+   "en": "Failure to Report ",
+   "zh": "知情不报 "
+  },
+  {
+   "line": 231,
+   "en": "Divorce Violation ",
+   "zh": "违反离婚规定 "
+  },
+  {
+   "line": 232,
+   "en": "Aggravated Assault ",
+   "zh": "特殊伤害 "
+  },
+  {
+   "line": 233,
+   "en": "Severe Assault",
+   "zh": "严重伤害"
+  },
+  {
+   "line": 234,
+   "en": "Congratulations",
+   "zh": "恭喜"
+  },
+  {
+   "line": 238,
+   "en": "10 Slots (Rank C) ",
+   "zh": "10格(C级) "
+  },
+  {
+   "line": 239,
+   "en": "20 Slots (Rank B) ",
+   "zh": "20格(B级) "
+  },
+  {
+   "line": 240,
+   "en": "30 Slots (Rank A)",
+   "zh": "30格(A级)"
+  },
+  {
+   "line": 244,
+   "en": "Prison",
+   "zh": "监狱"
+  },
+  {
+   "line": 245,
+   "en": "Station Front",
+   "zh": "车站前"
+  },
+  {
+   "line": 246,
+   "en": "Construction Site",
+   "zh": "施工区"
+  },
+  {
+   "line": 247,
+   "en": "Police Station",
+   "zh": "警察局"
+  },
+  {
+   "line": 248,
+   "en": "Bio Airport",
+   "zh": "生物机场"
+  },
+  {
+   "line": 249,
+   "en": "Night Street Junction",
+   "zh": "夜街路口"
+  },
+  {
+   "line": 250,
+   "en": "Night Street Crossroads",
+   "zh": "夜街十字路口"
+  },
+  {
+   "line": 252,
+   "en": "Liberty Square",
+   "zh": "自由广场"
+  },
+  {
+   "line": 253,
+   "en": "Platform Entrance",
+   "zh": "站台入口"
+  },
+  {
+   "line": 254,
+   "en": "End",
+   "zh": "终点"
+  },
+  {
+   "line": 255,
+   "en": "Bus Stop",
+   "zh": "公交站"
+  },
+  {
+   "line": 256,
+   "en": "Train Station",
+   "zh": "火车站"
+  },
+  {
+   "line": 257,
+   "en": "Destination",
+   "zh": "目的地"
+  },
+  {
+   "line": 258,
+   "en": "Level",
+   "zh": "等级"
+  },
+  {
+   "line": 259,
+   "en": "Lotto City",
+   "zh": "乐透城"
+  },
+  {
+   "line": 260,
+   "en": "Entrance",
+   "zh": "入口"
+  },
+  {
+   "line": 261,
+   "en": "Square",
+   "zh": "广场"
+  },
+  {
+   "line": 263,
+   "en": "Clubhouse",
+   "zh": "俱乐部会所"
+  },
+  {
+   "line": 264,
+   "en": "Small",
+   "zh": "小"
+  },
+  {
+   "line": 265,
+   "en": "Medium",
+   "zh": "中"
+  },
+  {
+   "line": 266,
+   "en": "Large",
+   "zh": "大"
+  },
+  {
+   "line": 270,
+   "en": "Character Stats",
+   "zh": "角色属性"
+  },
+  {
+   "line": 271,
+   "en": "STR, Attack",
+   "zh": "力量,攻击力"
+  },
+  {
+   "line": 272,
+   "en": "INT, Trade",
+   "zh": "智力,商业力"
+  },
+  {
+   "line": 273,
+   "en": "AGI, Defense",
+   "zh": "敏捷,防御力"
+  },
+  {
+   "line": 274,
+   "en": "Stamina",
+   "zh": "体力"
+  },
+  {
+   "line": 275,
+   "en": "Special Power",
+   "zh": "特殊能力"
+  },
+  {
+   "line": 277,
+   "en": "Admin",
+   "zh": "管理员"
+  },
+  {
+   "line": 278,
+   "en": "Ad",
+   "zh": "广告"
+  },
+  {
+   "line": 279,
+   "en": "Combat Skill",
+   "zh": "战斗技能"
+  },
+  {
+   "line": 280,
+   "en": "Weapon Skill",
+   "zh": "武器技能"
+  },
+  {
+   "line": 281,
+   "en": "Trade Skill",
+   "zh": "商业技能"
+  },
+  {
+   "line": 284,
+   "en": "Chairman",
+   "zh": "会长"
+  },
+  {
+   "line": 286,
+   "en": "Moon Bay Love Land",
+   "zh": "月湾爱境"
+  },
+  {
+   "line": 287,
+   "en": "Harbor",
+   "zh": "港口"
+  },
+  {
+   "line": 288,
+   "en": "Airport",
+   "zh": "机场"
+  },
+  {
+   "line": 289,
+   "en": "Tunnel Front",
+   "zh": "隧道前"
+  },
+  {
+   "line": 291,
+   "en": "New Airport",
+   "zh": "新机场"
+  },
+  {
+   "line": 292,
+   "en": "Restricted Military Zone",
+   "zh": "军事禁区"
+  },
+  {
+   "line": 293,
+   "en": "Moon Bay Love Land",
+   "zh": "月湾爱境"
+  },
+  {
+   "line": 294,
+   "en": "Fisherman's Pier",
+   "zh": "渔民码头"
+  },
+  {
+   "line": 295,
+   "en": "Black Market Merchant",
+   "zh": "黑市商人"
+  },
+  {
+   "line": 296,
+   "en": "Oblivion Forest",
+   "zh": "遗忘森林"
+  },
+  {
+   "line": 297,
+   "en": "Central City",
+   "zh": "中央城"
+  },
+  {
+   "line": 299,
+   "en": "Please select",
+   "zh": "请选择"
+  },
+  {
+   "line": 300,
+   "en": "player to trade with",
+   "zh": "要交易的玩家"
+  },
+  {
+   "line": 301,
+   "en": "Please select",
+   "zh": "请选择"
+  },
+  {
+   "line": 302,
+   "en": "player to party with",
+   "zh": "要组队的玩家"
+  },
+  {
+   "line": 304,
+   "en": "Deposit",
+   "zh": "存款"
+  },
+  {
+   "line": 305,
+   "en": "Withdraw",
+   "zh": "取款"
+  },
+  {
+   "line": 306,
+   "en": "Club Deposit",
+   "zh": "存入俱乐部资金"
+  },
+  {
+   "line": 307,
+   "en": "Club Withdraw",
+   "zh": "取出俱乐部资金"
+  },
+  {
+   "line": 308,
+   "en": "Transfer",
+   "zh": "转账"
+  },
+  {
+   "line": 309,
+   "en": "Donate to Club",
+   "zh": "捐献给俱乐部"
+  },
+  {
+   "line": 310,
+   "en": "Buy Eden",
+   "zh": "购买伊甸币"
+  },
+  {
+   "line": 311,
+   "en": "Sell Eden",
+   "zh": "出售伊甸币"
+  },
+  {
+   "line": 312,
+   "en": "Charity Donation",
+   "zh": "慈善捐款"
+  },
+  {
+   "line": 313,
+   "en": "Close",
+   "zh": "关闭"
+  },
+  {
+   "line": 315,
+   "en": "20 Slots",
+   "zh": "20格"
+  },
+  {
+   "line": 316,
+   "en": "40 Slots",
+   "zh": "40格"
+  },
+  {
+   "line": 317,
+   "en": "60 Slots",
+   "zh": "60格"
+  },
+  {
+   "line": 318,
+   "en": "Confirm",
+   "zh": "确认"
+  },
+  {
+   "line": 319,
+   "en": "Close",
+   "zh": "关闭"
+  },
+  {
+   "line": 320,
+   "en": "Buy Club Computer",
+   "zh": "购买俱乐部电脑"
+  },
+  {
+   "line": 321,
+   "en": "Get License",
+   "zh": "领取许可证"
+  },
+  {
+   "line": 322,
+   "en": "Buy Weapons",
+   "zh": "购买武器"
+  },
+  {
+   "line": 323,
+   "en": "Cancel License",
+   "zh": "注销许可证"
+  },
+  {
+   "line": 324,
+   "en": "Register Club Match",
+   "zh": "报名俱乐部战"
+  },
+  {
+   "line": 326,
+   "en": "Request Shop Mgmt",
+   "zh": "申请商店管理权"
+  },
+  {
+   "line": 327,
+   "en": "Register Official Club",
+   "zh": "申请正式俱乐部"
+  },
+  {
+   "line": 328,
+   "en": "Part-Time Job",
+   "zh": "打工"
+  },
+  {
+   "line": 329,
+   "en": "Close",
+   "zh": "关闭"
+  },
+  {
+   "line": 330,
+   "en": "Confirm",
+   "zh": "确认"
+  },
+  {
+   "line": 331,
+   "en": "Cancel",
+   "zh": "取消"
+  },
+  {
+   "line": 332,
+   "en": "Apply",
+   "zh": "申请"
+  },
+  {
+   "line": 333,
+   "en": "Cancel Request",
+   "zh": "取消申请"
+  },
+  {
+   "line": 334,
+   "en": "Buy Item",
+   "zh": "购买道具"
+  },
+  {
+   "line": 335,
+   "en": "Buy Box",
+   "zh": "购买箱子"
+  },
+  {
+   "line": 337,
+   "en": "Sell Item",
+   "zh": "出售道具"
+  },
+  {
+   "line": 338,
+   "en": "Sell Box",
+   "zh": "出售箱子"
+  },
+  {
+   "line": 339,
+   "en": "Repair Item",
+   "zh": "修理道具"
+  },
+  {
+   "line": 340,
+   "en": "Haggle",
+   "zh": "讨价还价"
+  },
+  {
+   "line": 341,
+   "en": "Part-Time Job",
+   "zh": "打工"
+  },
+  {
+   "line": 342,
+   "en": "Exit Window",
+   "zh": "退出窗口"
+  },
+  {
+   "line": 343,
+   "en": "Shop Inventory",
+   "zh": "商店商品"
+  },
+  {
+   "line": 344,
+   "en": "Total Amount",
+   "zh": "总金额"
+  },
+  {
+   "line": 345,
+   "en": "Total Quantity",
+   "zh": "总数量"
+  },
+  {
+   "line": 346,
+   "en": "Repair Cost",
+   "zh": "修理费"
+  },
+  {
+   "line": 348,
+   "en": "Close Window",
+   "zh": "关闭窗口"
+  },
+  {
+   "line": 349,
+   "en": "Confirm",
+   "zh": "确认"
+  },
+  {
+   "line": 350,
+   "en": "Weapon Shop",
+   "zh": "武器店"
+  },
+  {
+   "line": 351,
+   "en": "Restaurant",
+   "zh": "餐厅"
+  },
+  {
+   "line": 352,
+   "en": "Black Market Trade",
+   "zh": "黑市交易"
+  },
+  {
+   "line": 353,
+   "en": "Clothing Shop",
+   "zh": "服装店"
+  },
+  {
+   "line": 354,
+   "en": "Pharmacy",
+   "zh": "药店"
+  },
+  {
+   "line": 355,
+   "en": "Motorcycle",
+   "zh": "摩托车"
+  },
+  {
+   "line": 356,
+   "en": " (Buy)",
+   "zh": " (购买)"
+  },
+  {
+   "line": 357,
+   "en": " (Sell)",
+   "zh": " (出售)"
+  },
+  {
+   "line": 359,
+   "en": " (Repair)",
+   "zh": " (修理)"
+  },
+  {
+   "line": 360,
+   "en": " (Haggle)",
+   "zh": " (讨价还价)"
+  },
+  {
+   "line": 361,
+   "en": "Confirm",
+   "zh": "确认"
+  },
+  {
+   "line": 362,
+   "en": "Yes",
+   "zh": "是"
+  },
+  {
+   "line": 363,
+   "en": "No",
+   "zh": "否"
+  },
+  {
+   "line": 364,
+   "en": "Confirm",
+   "zh": "确认"
+  },
+  {
+   "line": 365,
+   "en": "Balance",
+   "zh": "余额"
+  },
+  {
+   "line": 366,
+   "en": "Amount",
+   "zh": "金额"
+  },
+  {
+   "line": 367,
+   "en": "Fee",
+   "zh": "手续费"
+  },
+  {
+   "line": 370,
+   "en": "Recipient",
+   "zh": "收款人"
+  },
+  {
+   "line": 371,
+   "en": "Club Name",
+   "zh": "俱乐部名称"
+  },
+  {
+   "line": 372,
+   "en": "Club Shared Weapon Shop",
+   "zh": "俱乐部共享武器店"
+  },
+  {
+   "line": 374,
+   "en": "Chanovi Village",
+   "zh": "查诺维村"
+  },
+  {
+   "line": 375,
+   "en": "Rebirth Cave",
+   "zh": "重生洞穴"
+  },
+  {
+   "line": 376,
+   "en": "Silent Cave",
+   "zh": "寂静洞穴"
+  },
+  {
+   "line": 377,
+   "en": "Secret Zone",
+   "zh": "秘密区域"
+  },
+  {
+   "line": 378,
+   "en": "/notice",
+   "zh": "/公告"
+  },
+  {
+   "line": 379,
+   "en": "/club",
+   "zh": "/俱乐部频道"
+  },
+  {
+   "line": 380,
+   "en": "/party",
+   "zh": "/队伍频道"
+  },
+  {
+   "line": 382,
+   "en": "Message Board",
+   "zh": "留言板"
+  },
+  {
+   "line": 383,
+   "en": "Visitor List",
+   "zh": "访客名单"
+  },
+  {
+   "line": 384,
+   "en": "House Sign",
+   "zh": "门牌"
+  },
+  {
+   "line": 385,
+   "en": "Delete",
+   "zh": "删除"
+  },
+  {
+   "line": 386,
+   "en": "Register",
+   "zh": "登记"
+  },
+  {
+   "line": 387,
+   "en": "Cancel",
+   "zh": "取消"
+  },
+  {
+   "line": 388,
+   "en": "Golden Coast",
+   "zh": "黄金海岸"
+  },
+  {
+   "line": 389,
+   "en": "Rose Garden",
+   "zh": "玫瑰园"
+  },
+  {
+   "line": 390,
+   "en": "Peony Garden",
+   "zh": "牡丹园"
+  },
+  {
+   "line": 391,
+   "en": "Eternal Sun",
+   "zh": "永恒太阳"
+  },
+  {
+   "line": 393,
+   "en": "Tulip",
+   "zh": "郁金香"
+  },
+  {
+   "line": 394,
+   "en": "Emerald Tower",
+   "zh": "翡翠塔"
+  },
+  {
+   "line": 395,
+   "en": "Violet",
+   "zh": "紫罗兰"
+  },
+  {
+   "line": 396,
+   "en": "Above the Peak",
+   "zh": "峰顶之上"
+  },
+  {
+   "line": 397,
+   "en": "Sky-Sea Tower",
+   "zh": "天海塔"
+  },
+  {
+   "line": 398,
+   "en": "Black Hawk Tribe",
+   "zh": "黑鹰族"
+  },
+  {
+   "line": 399,
+   "en": "Mystic Woods",
+   "zh": "迷雾森林"
+  },
+  {
+   "line": 400,
+   "en": "Crime Points",
+   "zh": "犯罪值"
+  },
+  {
+   "line": 401,
+   "en": "Current Level",
+   "zh": "当前等级"
+  },
+  {
+   "line": 402,
+   "en": "Next Level",
+   "zh": "下一等级"
+  },
+  {
+   "line": 404,
+   "en": "Combat Exp",
+   "zh": "战斗经验"
+  },
+  {
+   "line": 405,
+   "en": "Trade Exp",
+   "zh": "商业经验"
+  },
+  {
+   "line": 406,
+   "en": "Buy Clubhouse",
+   "zh": "购买俱乐部会所"
+  },
+  {
+   "line": 407,
+   "en": "Sell Clubhouse",
+   "zh": "出售俱乐部会所"
+  },
+  {
+   "line": 408,
+   "en": "Straight Kick",
+   "zh": "直踢"
+  },
+  {
+   "line": 409,
+   "en": "Spiral Spin",
+   "zh": "螺旋踢"
+  },
+  {
+   "line": 410,
+   "en": "Gut Strike",
+   "zh": "腹部突袭"
+  },
+  {
+   "line": 411,
+   "en": "Double Spiral Kick",
+   "zh": "双螺旋踢"
+  },
+  {
+   "line": 412,
+   "en": "Spin Kick",
+   "zh": "回旋踢"
+  },
+  {
+   "line": 413,
+   "en": "Double Strike",
+   "zh": "双重攻击"
+  },
+  {
+   "line": 415,
+   "en": "Stinger Strike",
+   "zh": "毒刺突袭"
+  },
+  {
+   "line": 416,
+   "en": "Shadow Dance Kick",
+   "zh": "幻影舞踢"
+  },
+  {
+   "line": 417,
+   "en": "Soaring Dragon Dance",
+   "zh": "飞龙狂舞"
+  },
+  {
+   "line": 418,
+   "en": "Straight Slash",
+   "zh": "直斩"
+  },
+  {
+   "line": 419,
+   "en": "Double Straight Slash",
+   "zh": "二连直斩"
+  },
+  {
+   "line": 420,
+   "en": "Ocean Needle",
+   "zh": "沧海银针"
+  },
+  {
+   "line": 421,
+   "en": "Crashing Wave",
+   "zh": "狂涛怒浪"
+  },
+  {
+   "line": 422,
+   "en": "Stone Splitter",
+   "zh": "劈石斩"
+  },
+  {
+   "line": 423,
+   "en": "Sea Hawk Spin",
+   "zh": "苍鹰旋海"
+  },
+  {
+   "line": 424,
+   "en": "Mirage",
+   "zh": "幻影"
+  },
+  {
+   "line": 426,
+   "en": "Ocean Vortex Counter",
+   "zh": "海旋反击"
+  },
+  {
+   "line": 427,
+   "en": "Tsunami",
+   "zh": "海啸"
+  },
+  {
+   "line": 428,
+   "en": "Righteous Aura",
+   "zh": "浩然正气"
+  },
+  {
+   "line": 429,
+   "en": "Side Kick",
+   "zh": "侧踢"
+  },
+  {
+   "line": 430,
+   "en": "Whirlwind Kick",
+   "zh": "旋风踢"
+  },
+  {
+   "line": 431,
+   "en": "Zen Fist",
+   "zh": "禅定拳"
+  },
+  {
+   "line": 432,
+   "en": "Frenzy Roar",
+   "zh": "狂怒咆哮"
+  },
+  {
+   "line": 433,
+   "en": "True Strike",
+   "zh": "真实一击"
+  },
+  {
+   "line": 434,
+   "en": "Falling Hawk",
+   "zh": "落鹰击"
+  },
+  {
+   "line": 435,
+   "en": "Tai Chi Dance",
+   "zh": "太极舞"
+  },
+  {
+   "line": 437,
+   "en": "Supreme Tai Chi",
+   "zh": "太极独尊"
+  },
+  {
+   "line": 438,
+   "en": "Straight Slash",
+   "zh": "直斩"
+  },
+  {
+   "line": 439,
+   "en": "Cross Slash",
+   "zh": "横斩"
+  },
+  {
+   "line": 440,
+   "en": "Crescent Moon",
+   "zh": "新月斩"
+  },
+  {
+   "line": 441,
+   "en": "Half Moon",
+   "zh": "半月斩"
+  },
+  {
+   "line": 442,
+   "en": "Full Moon",
+   "zh": "满月斩"
+  },
+  {
+   "line": 443,
+   "en": "Wild Moon Earthshaker",
+   "zh": "狂月震地"
+  },
+  {
+   "line": 444,
+   "en": "Wild Moon Soar",
+   "zh": "狂月飞天"
+  },
+  {
+   "line": 445,
+   "en": "Wild Moon Eclipse",
+   "zh": "狂月吞日"
+  },
+  {
+   "line": 446,
+   "en": "Wild Moon Dance",
+   "zh": "狂月乱舞"
+  },
+  {
+   "line": 448,
+   "en": "Rapid Punch",
+   "zh": "快拳"
+  },
+  {
+   "line": 449,
+   "en": "Back Attack",
+   "zh": "背后突袭"
+  },
+  {
+   "line": 450,
+   "en": "Rising Dragon",
+   "zh": "升龙击"
+  },
+  {
+   "line": 451,
+   "en": "Combo Kick",
+   "zh": "连环踢"
+  },
+  {
+   "line": 452,
+   "en": "Backspin Counter",
+   "zh": "回身反击"
+  },
+  {
+   "line": 453,
+   "en": "Phoenix Wings Soar",
+   "zh": "凤翼冲天"
+  },
+  {
+   "line": 454,
+   "en": "Garuda Spreads Wings",
+   "zh": "大鹏展翅"
+  },
+  {
+   "line": 455,
+   "en": "Twin Phoenix Strike",
+   "zh": "双凤齐击"
+  },
+  {
+   "line": 456,
+   "en": "Aerial Phoenix Strike",
+   "zh": "飞凤空袭"
+  },
+  {
+   "line": 457,
+   "en": "Straight Slash",
+   "zh": "直斩"
+  },
+  {
+   "line": 459,
+   "en": "Cross Slash",
+   "zh": "横斩"
+  },
+  {
+   "line": 460,
+   "en": "Sweep Thousand Armies",
+   "zh": "横扫千军"
+  },
+  {
+   "line": 461,
+   "en": "Eight-Way Garuda Plumes",
+   "zh": "八方鹏羽"
+  },
+  {
+   "line": 462,
+   "en": "Path of Death",
+   "zh": "死亡之路"
+  },
+  {
+   "line": 463,
+   "en": "Mid-Sky Moon Gaze",
+   "zh": "天心赏月"
+  },
+  {
+   "line": 464,
+   "en": "Dark Mist Veils Sky",
+   "zh": "黑雾蔽天"
+  },
+  {
+   "line": 465,
+   "en": "White Night Falls",
+   "zh": "白夜降临"
+  },
+  {
+   "line": 466,
+   "en": "White Night Light",
+   "zh": "白夜之光"
+  },
+  {
+   "line": 467,
+   "en": "Snake Strike",
+   "zh": "蛇击"
+  },
+  {
+   "line": 468,
+   "en": "Viper Kick",
+   "zh": "毒蛇踢"
+  },
+  {
+   "line": 470,
+   "en": "Snake Dance Kick",
+   "zh": "蛇舞踢"
+  },
+  {
+   "line": 471,
+   "en": "Viper Fang",
+   "zh": "毒蛇之牙"
+  },
+  {
+   "line": 472,
+   "en": "Viper Kiss",
+   "zh": "毒蛇之吻"
+  },
+  {
+   "line": 473,
+   "en": "Radiant Viper",
+   "zh": "灵蛇炫光"
+  },
+  {
+   "line": 474,
+   "en": "Snake Combo Kick",
+   "zh": "连环蛇踢"
+  },
+  {
+   "line": 475,
+   "en": "Shadow Snake Storm",
+   "zh": "蛇影风暴"
+  },
+  {
+   "line": 476,
+   "en": "Deadly Serpent",
+   "zh": "致命毒蛇"
+  },
+  {
+   "line": 477,
+   "en": "Straight Slash",
+   "zh": "直斩"
+  },
+  {
+   "line": 478,
+   "en": "Cross Slash",
+   "zh": "横斩"
+  },
+  {
+   "line": 479,
+   "en": "Thousand-Mile Fragrance",
+   "zh": "千里飘香"
+  },
+  {
+   "line": 481,
+   "en": "Crimson Peak Flame",
+   "zh": "丹顶烈焰"
+  },
+  {
+   "line": 482,
+   "en": "Spring Orchid",
+   "zh": "迎春兰"
+  },
+  {
+   "line": 483,
+   "en": "First Spring Breeze",
+   "zh": "初春风拂"
+  },
+  {
+   "line": 484,
+   "en": "Spring Blossom Mirror",
+   "zh": "春花映水"
+  },
+  {
+   "line": 485,
+   "en": "Drifting Orchid Scent",
+   "zh": "兰香幽幽"
+  },
+  {
+   "line": 486,
+   "en": "Heart-Stirring Orchid",
+   "zh": "幽兰动心"
+  },
+  {
+   "line": 487,
+   "en": "Crime Points",
+   "zh": "犯罪值"
+  },
+  {
+   "line": 488,
+   "en": "Challenge Club",
+   "zh": "申请俱乐部战"
+  },
+  {
+   "line": 489,
+   "en": "Accept Club Match",
+   "zh": "接受俱乐部战"
+  },
+  {
+   "line": 490,
+   "en": "Club Ranking",
+   "zh": "俱乐部排名"
+  },
+  {
+   "line": 492,
+   "en": "Accept",
+   "zh": "接受"
+  },
+  {
+   "line": 493,
+   "en": "Decline",
+   "zh": "拒绝"
+  },
+  {
+   "line": 494,
+   "en": "Join",
+   "zh": "加入"
+  },
+  {
+   "line": 495,
+   "en": "Club Match",
+   "zh": "俱乐部战"
+  },
+  {
+   "line": 496,
+   "en": "Upgrade",
+   "zh": "升级"
+  },
+  {
+   "line": 497,
+   "en": "Upgradeable",
+   "zh": "可升级"
+  },
+  {
+   "line": 498,
+   "en": "Hero",
+   "zh": "英雄"
+  },
+  {
+   "line": 499,
+   "en": "Charity Fund Info",
+   "zh": "公益基金信息"
+  },
+  {
+   "line": 500,
+   "en": "Donate to Charity Fund",
+   "zh": "捐献公益基金"
+  },
+  {
+   "line": 501,
+   "en": "Sin City Prison Entrance",
+   "zh": "罪恶之城监狱入口"
+  },
+  {
+   "line": 503,
+   "en": "Party Leader",
+   "zh": "队长"
+  },
+  {
+   "line": 504,
+   "en": "Combat Exp %d%% Left",
+   "zh": "战斗经验剩余%d%%"
+  },
+  {
+   "line": 505,
+   "en": "Trade Exp %d%% Left",
+   "zh": "商业经验剩余%d%%"
+  },
+  {
+   "line": 506,
+   "en": "Hero Dance",
+   "zh": "英雄之舞"
+  },
+  {
+   "line": 507,
+   "en": "Club Arena",
+   "zh": "俱乐部竞技场"
+  },
+  {
+   "line": 508,
+   "en": "Event Item",
+   "zh": "活动道具"
+  },
+  {
+   "line": 509,
+   "en": "Reset Skill Points",
+   "zh": "重置技能点"
+  },
+  {
+   "line": 510,
+   "en": "Deposit Item",
+   "zh": "存放道具"
+  },
+  {
+   "line": 511,
+   "en": "Cancel Quest",
+   "zh": "放弃任务"
+  },
+  {
+   "line": 512,
+   "en": "Fixed",
+   "zh": "固定"
+  },
+  {
+   "line": 514,
+   "en": "Invisible",
+   "zh": "隐身"
+  },
+  {
+   "line": 515,
+   "en": "Life Imprisonment",
+   "zh": "永久监禁"
+  },
+  {
+   "line": 516,
+   "en": "Next",
+   "zh": "下一步"
+  },
+  {
+   "line": 517,
+   "en": "No",
+   "zh": "否"
+  },
+  {
+   "line": 518,
+   "en": "Allied Club",
+   "zh": "同盟俱乐部"
+  },
+  {
+   "line": 519,
+   "en": "Hostile Club",
+   "zh": "敌对俱乐部"
+  },
+  {
+   "line": 520,
+   "en": "/clubchat",
+   "zh": "/俱乐部聊天"
+  }
+ ]
+}

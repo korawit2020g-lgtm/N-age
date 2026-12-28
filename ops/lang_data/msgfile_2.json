@@ -1,0 +1,2186 @@
+{
+ "file": "MSGFILE.msg",
+ "chunk": 2,
+ "entries": [
+  {
+   "line": 521,
+   "en": "Club Chat",
+   "zh": "俱乐部聊天"
+  },
+  {
+   "line": 522,
+   "en": "Flame Desert",
+   "zh": "火焰沙漠"
+  },
+  {
+   "line": 523,
+   "en": "Quest Window (Key: Q)",
+   "zh": "任务窗口(按键:Q)"
+  },
+  {
+   "line": 525,
+   "en": "At %s Restaurant",
+   "zh": "在%s餐厅"
+  },
+  {
+   "line": 526,
+   "en": "At %s Weapon Shop",
+   "zh": "在%s武器店"
+  },
+  {
+   "line": 527,
+   "en": "At %s Pharmacy",
+   "zh": "在%s药店"
+  },
+  {
+   "line": 528,
+   "en": "At %s Clothing Shop",
+   "zh": "在%s服装店"
+  },
+  {
+   "line": 529,
+   "en": "[Coords:%s]",
+   "zh": "[坐标:%s]"
+  },
+  {
+   "line": 530,
+   "en": "Screen",
+   "zh": "屏幕"
+  },
+  {
+   "line": 531,
+   "en": " - Range %dm",
+   "zh": " - 距离 %dm"
+  },
+  {
+   "line": 532,
+   "en": " - Cooldown %d sec",
+   "zh": " - 冷却时间 %d 秒"
+  },
+  {
+   "line": 533,
+   "en": "Learn Skill",
+   "zh": "学习技能"
+  },
+  {
+   "line": 534,
+   "en": "Skill not unlocked",
+   "zh": "技能尚未开启"
+  },
+  {
+   "line": 536,
+   "en": " - Radius %dm",
+   "zh": " - 半径 %dm"
+  },
+  {
+   "line": 537,
+   "en": "General Chat",
+   "zh": "普通聊天"
+  },
+  {
+   "line": 538,
+   "en": "Whisper",
+   "zh": "密语"
+  },
+  {
+   "line": 539,
+   "en": "Party Channel",
+   "zh": "队伍频道"
+  },
+  {
+   "line": 540,
+   "en": "Club Channel",
+   "zh": "俱乐部频道"
+  },
+  {
+   "line": 541,
+   "en": "Move Speed",
+   "zh": "移动速度"
+  },
+  {
+   "line": 542,
+   "en": "Attack Speed",
+   "zh": "攻击速度"
+  },
+  {
+   "line": 543,
+   "en": "Evasion Rate",
+   "zh": "闪避率"
+  },
+  {
+   "line": 544,
+   "en": "Skill Effect",
+   "zh": "技能效果"
+  },
+  {
+   "line": 545,
+   "en": "Success Rate",
+   "zh": "成功率"
+  },
+  {
+   "line": 547,
+   "en": "Fixed Durability",
+   "zh": "固定耐久度"
+  },
+  {
+   "line": 548,
+   "en": "Max HP",
+   "zh": "最大HP"
+  },
+  {
+   "line": 549,
+   "en": "Max SP",
+   "zh": "最大SP"
+  },
+  {
+   "line": 550,
+   "en": "Total Skill Points",
+   "zh": "总技能点数"
+  },
+  {
+   "line": 551,
+   "en": "Decreased",
+   "zh": "降低"
+  },
+  {
+   "line": 552,
+   "en": "Increased",
+   "zh": "提高"
+  },
+  {
+   "line": 553,
+   "en": "Increase",
+   "zh": "增加"
+  },
+  {
+   "line": 554,
+   "en": "Decrease",
+   "zh": "减少"
+  },
+  {
+   "line": 555,
+   "en": "Attack Power",
+   "zh": "攻击力"
+  },
+  {
+   "line": 556,
+   "en": "Defense",
+   "zh": "防御力"
+  },
+  {
+   "line": 558,
+   "en": "Effect on Use",
+   "zh": "使用效果"
+  },
+  {
+   "line": 559,
+   "en": "Evasion Bonus : %d%%",
+   "zh": "闪避加成 : %d%%"
+  },
+  {
+   "line": 560,
+   "en": "For Heroes",
+   "zh": "英雄专用"
+  },
+  {
+   "line": 561,
+   "en": "Focus Power",
+   "zh": "聚气"
+  },
+  {
+   "line": 562,
+   "en": "Sky Guard Aura",
+   "zh": "天护真气"
+  },
+  {
+   "line": 563,
+   "en": "Whirlwind",
+   "zh": "疾风"
+  },
+  {
+   "line": 564,
+   "en": "High Energy Wave",
+   "zh": "高能波动"
+  },
+  {
+   "line": 565,
+   "en": "Dragon Wind",
+   "zh": "龙风"
+  },
+  {
+   "line": 566,
+   "en": "Hundred Shatter Fist",
+   "zh": "百裂神拳"
+  },
+  {
+   "line": 567,
+   "en": "Paralyze",
+   "zh": "麻痹"
+  },
+  {
+   "line": 569,
+   "en": "Fate Shift",
+   "zh": "逆转命运"
+  },
+  {
+   "line": 570,
+   "en": "Frenzy Reversal",
+   "zh": "狂潮逆转"
+  },
+  {
+   "line": 571,
+   "en": "Piercing Thrust",
+   "zh": "贯穿刺击"
+  },
+  {
+   "line": 572,
+   "en": "Flame Wind Wheel",
+   "zh": "烈风火轮"
+  },
+  {
+   "line": 573,
+   "en": "Wind Blade",
+   "zh": "风刃"
+  },
+  {
+   "line": 574,
+   "en": "Hurricane Fury",
+   "zh": "飓风之怒"
+  },
+  {
+   "line": 575,
+   "en": "Seven-Star Combo",
+   "zh": "七星连击"
+  },
+  {
+   "line": 576,
+   "en": "Hellfire",
+   "zh": "炼狱之火"
+  },
+  {
+   "line": 577,
+   "en": "Nine-Direction Lightning",
+   "zh": "九方雷霆"
+  },
+  {
+   "line": 578,
+   "en": "Personal Info",
+   "zh": "个人信息"
+  },
+  {
+   "line": 580,
+   "en": "Inventory",
+   "zh": "物品栏"
+  },
+  {
+   "line": 581,
+   "en": "GPS",
+   "zh": "GPS"
+  },
+  {
+   "line": 582,
+   "en": "Skill",
+   "zh": "技能"
+  },
+  {
+   "line": 583,
+   "en": "Party Mode",
+   "zh": "组队模式"
+  },
+  {
+   "line": 584,
+   "en": "Buy Shop Items",
+   "zh": "购买商店物品"
+  },
+  {
+   "line": 585,
+   "en": "Bulk Purchase",
+   "zh": "批量购买物品"
+  },
+  {
+   "line": 586,
+   "en": "Quick Repair",
+   "zh": "快速修理"
+  },
+  {
+   "line": 587,
+   "en": "Left Click",
+   "zh": "鼠标左键"
+  },
+  {
+   "line": 588,
+   "en": "Right Click",
+   "zh": "鼠标右键"
+  },
+  {
+   "line": 589,
+   "en": " (GPS: S)",
+   "zh": " (GPS: S)"
+  },
+  {
+   "line": 591,
+   "en": "Repeat Chat",
+   "zh": "重复发言"
+  },
+  {
+   "line": 592,
+   "en": "Repeat Shout",
+   "zh": "重复公告"
+  },
+  {
+   "line": 593,
+   "en": "Cancel Repeat",
+   "zh": "取消重复发言"
+  },
+  {
+   "line": 594,
+   "en": "Bus Stop",
+   "zh": "公交车站"
+  },
+  {
+   "line": 595,
+   "en": "-Quest Reward-",
+   "zh": "-任务奖励-"
+  },
+  {
+   "line": 596,
+   "en": "Unconscious",
+   "zh": "昏迷"
+  },
+  {
+   "line": 597,
+   "en": "Fighter",
+   "zh": "格斗家"
+  },
+  {
+   "line": 598,
+   "en": "Weapon User",
+   "zh": "武器手"
+  },
+  {
+   "line": 599,
+   "en": "ESPer",
+   "zh": "超能者"
+  },
+  {
+   "line": 600,
+   "en": "Gunner",
+   "zh": "神枪手"
+  },
+  {
+   "line": 602,
+   "en": "When [Hero]",
+   "zh": "成为[英雄]时"
+  },
+  {
+   "line": 603,
+   "en": "Crystal Cave 1",
+   "zh": "水晶洞穴1"
+  },
+  {
+   "line": 604,
+   "en": "Crystal Cave 2",
+   "zh": "水晶洞穴2"
+  },
+  {
+   "line": 605,
+   "en": "Sin City 1",
+   "zh": "罪恶之城1"
+  },
+  {
+   "line": 606,
+   "en": "Sin City 2",
+   "zh": "罪恶之城2"
+  },
+  {
+   "line": 607,
+   "en": "Sin City 3",
+   "zh": "罪恶之城3"
+  },
+  {
+   "line": 608,
+   "en": "Flame Desert",
+   "zh": "火焰沙漠"
+  },
+  {
+   "line": 609,
+   "en": "Select Shop",
+   "zh": "选择商店"
+  },
+  {
+   "line": 610,
+   "en": "Select Item",
+   "zh": "选择项目"
+  },
+  {
+   "line": 611,
+   "en": "Adjust Shop Tax Rate",
+   "zh": "调整商店税率"
+  },
+  {
+   "line": 613,
+   "en": "Clubhouse",
+   "zh": "俱乐部会所"
+  },
+  {
+   "line": 614,
+   "en": "Match Rules",
+   "zh": "比赛规则"
+  },
+  {
+   "line": 615,
+   "en": "Win / Loss",
+   "zh": "胜 / 负"
+  },
+  {
+   "line": 616,
+   "en": "Notes",
+   "zh": "注意事项"
+  },
+  {
+   "line": 617,
+   "en": "Challenge Limits",
+   "zh": "挑战限制"
+  },
+  {
+   "line": 618,
+   "en": "Select Match Time",
+   "zh": "选择比赛时间"
+  },
+  {
+   "line": 619,
+   "en": "Match Entry Fee",
+   "zh": "参赛费用"
+  },
+  {
+   "line": 620,
+   "en": "Clubhouse Siege",
+   "zh": "俱乐部会所争夺战"
+  },
+  {
+   "line": 621,
+   "en": "When Declaring Match",
+   "zh": "宣战时"
+  },
+  {
+   "line": 622,
+   "en": "When Accepting Match",
+   "zh": "应战时"
+  },
+  {
+   "line": 624,
+   "en": "Next",
+   "zh": "下一步"
+  },
+  {
+   "line": 625,
+   "en": "[Enter Match]",
+   "zh": "[报名参赛]"
+  },
+  {
+   "line": 626,
+   "en": "[Accept Match]",
+   "zh": "[接受比赛]"
+  },
+  {
+   "line": 627,
+   "en": "[Match Type]",
+   "zh": "[比赛类型]"
+  },
+  {
+   "line": 628,
+   "en": "[Reference Info]",
+   "zh": "[参考信息]"
+  },
+  {
+   "line": 629,
+   "en": "Sky Tower President Board",
+   "zh": "天空塔会长公告栏"
+  },
+  {
+   "line": 630,
+   "en": "[Challenge Terms]",
+   "zh": "[挑战条件]"
+  },
+  {
+   "line": 631,
+   "en": "- 17:00 : Club Match",
+   "zh": "- 17点 : 俱乐部赛"
+  },
+  {
+   "line": 632,
+   "en": "- 19:00 : Clubhouse Siege",
+   "zh": "- 19点 : 会所争夺战"
+  },
+  {
+   "line": 633,
+   "en": "- 21:00 : Clubhouse Siege",
+   "zh": "- 21点 : 会所争夺战"
+  },
+  {
+   "line": 635,
+   "en": "Notes",
+   "zh": "注意事项"
+  },
+  {
+   "line": 636,
+   "en": "1. On Victory",
+   "zh": "1. 获胜时"
+  },
+  {
+   "line": 637,
+   "en": "2. On Defeat",
+   "zh": "2. 战败时"
+  },
+  {
+   "line": 638,
+   "en": "Quest",
+   "zh": "任务"
+  },
+  {
+   "line": 639,
+   "en": "Delete Friend",
+   "zh": "删除好友"
+  },
+  {
+   "line": 640,
+   "en": "Leave Friend Note",
+   "zh": "给好友留言"
+  },
+  {
+   "line": 641,
+   "en": "Add Friend",
+   "zh": "添加好友"
+  },
+  {
+   "line": 642,
+   "en": "Friends",
+   "zh": "好友"
+  },
+  {
+   "line": 643,
+   "en": "Direct Trade",
+   "zh": "个人交易"
+  },
+  {
+   "line": 644,
+   "en": "Desert Fort 1",
+   "zh": "沙漠要塞1"
+  },
+  {
+   "line": 646,
+   "en": "Desert Fort 2",
+   "zh": "沙漠要塞2"
+  },
+  {
+   "line": 647,
+   "en": "Desert Fort 3",
+   "zh": "沙漠要塞3"
+  },
+  {
+   "line": 648,
+   "en": "/friend <Name>",
+   "zh": "/好友 好友名称"
+  },
+  {
+   "line": 649,
+   "en": "Befriend",
+   "zh": "结交好友"
+  },
+  {
+   "line": 650,
+   "en": "Personal Shop",
+   "zh": "个人商店"
+  },
+  {
+   "line": 651,
+   "en": "Open in Settings (O)",
+   "zh": "在设置(O)中开启"
+  },
+  {
+   "line": 652,
+   "en": "Count : %d",
+   "zh": "数量 : %d"
+  },
+  {
+   "line": 653,
+   "en": "President Notice",
+   "zh": "会长公告"
+  },
+  {
+   "line": 654,
+   "en": "GM Notice",
+   "zh": "GM公告"
+  },
+  {
+   "line": 655,
+   "en": "Register Couple",
+   "zh": "登记情侣"
+  },
+  {
+   "line": 657,
+   "en": "Break Up Couple",
+   "zh": "解除情侣"
+  },
+  {
+   "line": 658,
+   "en": "Teleport to Partner",
+   "zh": "传送至伴侣"
+  },
+  {
+   "line": 659,
+   "en": "[Notes]",
+   "zh": "[注意事项]"
+  },
+  {
+   "line": 660,
+   "en": "Exchange Wish Basket",
+   "zh": "兑换许愿篮"
+  },
+  {
+   "line": 661,
+   "en": "BOSS Room",
+   "zh": "BOSS房"
+  },
+  {
+   "line": 662,
+   "en": "Desert Fort Hall",
+   "zh": "沙漠要塞大厅"
+  },
+  {
+   "line": 663,
+   "en": "Receive Item",
+   "zh": "领取物品"
+  },
+  {
+   "line": 664,
+   "en": "Illegal Trade",
+   "zh": "非法交易"
+  },
+  {
+   "line": 665,
+   "en": "Modify",
+   "zh": "改造"
+  },
+  {
+   "line": 666,
+   "en": "Warp Ticket",
+   "zh": "传送券"
+  },
+  {
+   "line": 668,
+   "en": "[ Accept ]",
+   "zh": "[ 接受 ]"
+  },
+  {
+   "line": 669,
+   "en": "[ Decline ]",
+   "zh": "[ 拒绝 ]"
+  },
+  {
+   "line": 670,
+   "en": "[ Challenge ]",
+   "zh": "[ 挑战 ]"
+  },
+  {
+   "line": 671,
+   "en": "Outdoor Club PK",
+   "zh": "户外俱乐部PK赛"
+  },
+  {
+   "line": 672,
+   "en": "Desert Lab 1",
+   "zh": "沙漠研究所1"
+  },
+  {
+   "line": 673,
+   "en": "Desert Lab 2",
+   "zh": "沙漠研究所2"
+  },
+  {
+   "line": 674,
+   "en": "Desert Lab 3",
+   "zh": "沙漠研究所3"
+  },
+  {
+   "line": 675,
+   "en": "Guide",
+   "zh": "介绍"
+  },
+  {
+   "line": 676,
+   "en": "View Rankings",
+   "zh": "查看排名"
+  },
+  {
+   "line": 677,
+   "en": "Enter/Exit",
+   "zh": "进出"
+  },
+  {
+   "line": 679,
+   "en": "View Quest Status",
+   "zh": "查看任务状态"
+  },
+  {
+   "line": 680,
+   "en": "Entry Requirements",
+   "zh": "进入条件说明"
+  },
+  {
+   "line": 681,
+   "en": "How to Proceed",
+   "zh": "流程说明"
+  },
+  {
+   "line": 682,
+   "en": "Back",
+   "zh": "返回"
+  },
+  {
+   "line": 683,
+   "en": "Challenge Zone %d!",
+   "zh": "挑战第%d区！"
+  },
+  {
+   "line": 684,
+   "en": "Enter Quest",
+   "zh": "进入任务"
+  },
+  {
+   "line": 685,
+   "en": "Pay Entry Fee",
+   "zh": "付费进入"
+  },
+  {
+   "line": 686,
+   "en": "Gas Station",
+   "zh": "加油站"
+  },
+  {
+   "line": 687,
+   "en": "Prev Page",
+   "zh": "上一页"
+  },
+  {
+   "line": 688,
+   "en": "Next Page",
+   "zh": "下一页"
+  },
+  {
+   "line": 690,
+   "en": "Dr.K.",
+   "zh": "K博士"
+  },
+  {
+   "line": 691,
+   "en": "Bio-Human A.I.",
+   "zh": "仿生人A.I."
+  },
+  {
+   "line": 692,
+   "en": "Quest Failed",
+   "zh": "任务失败"
+  },
+  {
+   "line": 693,
+   "en": "Confirm Zone %d",
+   "zh": "确认第%d区"
+  },
+  {
+   "line": 694,
+   "en": "Rename Character",
+   "zh": "更改角色名"
+  },
+  {
+   "line": 695,
+   "en": "Confirm Again",
+   "zh": "再次确认"
+  },
+  {
+   "line": 696,
+   "en": "Central City",
+   "zh": "中央城"
+  },
+  {
+   "line": 697,
+   "en": "Central Park",
+   "zh": "中央公园"
+  },
+  {
+   "line": 698,
+   "en": "Central Square",
+   "zh": "中央广场"
+  },
+  {
+   "line": 699,
+   "en": "Map Name",
+   "zh": "地图名称"
+  },
+  {
+   "line": 701,
+   "en": "Combat Level",
+   "zh": "战斗等级"
+  },
+  {
+   "line": 702,
+   "en": "Trade Level",
+   "zh": "商业等级"
+  },
+  {
+   "line": 703,
+   "en": "Entry Restriction",
+   "zh": "进出限制"
+  },
+  {
+   "line": 704,
+   "en": "End Time",
+   "zh": "结束时间"
+  },
+  {
+   "line": 705,
+   "en": "Mage Capsule",
+   "zh": "法师胶囊"
+  },
+  {
+   "line": 706,
+   "en": "Power Capsule",
+   "zh": "力量胶囊"
+  },
+  {
+   "line": 707,
+   "en": "Doctor Capsule",
+   "zh": "博士胶囊"
+  },
+  {
+   "line": 708,
+   "en": "Exp Card 20%",
+   "zh": "20%经验卡"
+  },
+  {
+   "line": 709,
+   "en": "Combat Exp Card 20%",
+   "zh": "20%战斗经验卡"
+  },
+  {
+   "line": 710,
+   "en": "Defense Exp Card 20%",
+   "zh": "20%防御经验卡"
+  },
+  {
+   "line": 712,
+   "en": "Money Capsule",
+   "zh": "金钱胶囊"
+  },
+  {
+   "line": 713,
+   "en": "2x Fame Exp Card",
+   "zh": "2倍声望经验卡"
+  },
+  {
+   "line": 714,
+   "en": "2x Exp Card",
+   "zh": "2倍经验卡"
+  },
+  {
+   "line": 715,
+   "en": "Central Camp",
+   "zh": "中央营地"
+  },
+  {
+   "line": 716,
+   "en": "Store",
+   "zh": "商店"
+  },
+  {
+   "line": 717,
+   "en": "Claim Event Item",
+   "zh": "领取活动物品"
+  },
+  {
+   "line": 718,
+   "en": "Quest Ended",
+   "zh": "任务结束"
+  },
+  {
+   "line": 719,
+   "en": "Pico Gem A",
+   "zh": "皮科宝石A"
+  },
+  {
+   "line": 720,
+   "en": "Pico Gem B",
+   "zh": "皮科宝石B"
+  },
+  {
+   "line": 721,
+   "en": "Change Title",
+   "zh": "更改称号"
+  },
+  {
+   "line": 723,
+   "en": "Exp Ticket 20% (3h)",
+   "zh": "20%经验券3小时"
+  },
+  {
+   "line": 724,
+   "en": "Exp Ticket 50%",
+   "zh": "50%经验券"
+  },
+  {
+   "line": 725,
+   "en": "Combat Exp Ticket 50%",
+   "zh": "50%战斗经验券"
+  },
+  {
+   "line": 726,
+   "en": "4x Fame Exp Ticket",
+   "zh": "4倍声望经验券"
+  },
+  {
+   "line": 727,
+   "en": "Defense Exp Ticket 50%",
+   "zh": "50%防御经验券"
+  },
+  {
+   "line": 728,
+   "en": "Ticker",
+   "zh": "滚动公告"
+  },
+  {
+   "line": 729,
+   "en": "Combat Exp 20%",
+   "zh": "20%战斗经验"
+  },
+  {
+   "line": 730,
+   "en": "Exp",
+   "zh": "经验"
+  },
+  {
+   "line": 731,
+   "en": "2x Fame Exp",
+   "zh": "2倍声望经验"
+  },
+  {
+   "line": 732,
+   "en": "Defense Exp 20%",
+   "zh": "20%防御经验"
+  },
+  {
+   "line": 743,
+   "en": "Thank you for using N-age Bank.",
+   "zh": "感谢使用N-age银行服务。"
+  },
+  {
+   "line": 744,
+   "en": "Agree to the following terms to use the bank:",
+   "zh": "同意以下条款即可使用银行："
+  },
+  {
+   "line": 745,
+   "en": "1. Counterfeit and illicit funds will be seized.",
+   "zh": "1. 伪钞及非法所得将被没收。"
+  },
+  {
+   "line": 746,
+   "en": "2. ATM transfer and withdrawal fees may vary slightly.",
+   "zh": "2. ATM转账和取款手续费可能会有微调。"
+  },
+  {
+   "line": 747,
+   "en": "3. For damages from natural disasters or server issues,",
+   "zh": "3. 因自然灾害或服务器故障造成的损失，"
+  },
+  {
+   "line": 748,
+   "en": "the bank assumes no liability.",
+   "zh": "本银行概不负责。"
+  },
+  {
+   "line": 749,
+   "en": "Medical fee: %d coins",
+   "zh": "治疗费 %d 金币"
+  },
+  {
+   "line": 750,
+   "en": "Do you want treatment?",
+   "zh": "是否接受治疗？"
+  },
+  {
+   "line": 751,
+   "en": "Contact the bank for Eden trading.",
+   "zh": "请到银行办理伊甸交易。"
+  },
+  {
+   "line": 752,
+   "en": "Press F11 to go to the hospital.",
+   "zh": "按 F11 前往医院。"
+  },
+  {
+   "line": 754,
+   "en": "Cannot move.",
+   "zh": "无法移动。"
+  },
+  {
+   "line": 755,
+   "en": "Please hold the key in your left hand.",
+   "zh": "请用左手拿着钥匙。"
+  },
+  {
+   "line": 756,
+   "en": "Invalid key.",
+   "zh": "钥匙不正确。"
+  },
+  {
+   "line": 757,
+   "en": "No motorcycles allowed in the hospital.",
+   "zh": "医院内禁止骑摩托车。"
+  },
+  {
+   "line": 758,
+   "en": "This building is not open yet.",
+   "zh": "该建筑尚未开放。"
+  },
+  {
+   "line": 759,
+   "en": "Sight Range Lv. 2",
+   "zh": "视野等级 2"
+  },
+  {
+   "line": 760,
+   "en": "Sight Range Lv. 3",
+   "zh": "视野等级 3"
+  },
+  {
+   "line": 761,
+   "en": "Sight Range Lv. 4",
+   "zh": "视野等级 4"
+  },
+  {
+   "line": 762,
+   "en": "Sight Range Lv. 5",
+   "zh": "视野等级 5"
+  },
+  {
+   "line": 763,
+   "en": "Sight Range Lv. 1",
+   "zh": "视野等级 1"
+  },
+  {
+   "line": 765,
+   "en": "No skill selected.",
+   "zh": "尚未选择技能。"
+  },
+  {
+   "line": 766,
+   "en": "Insufficient energy.",
+   "zh": "能量不足。"
+  },
+  {
+   "line": 767,
+   "en": "Cannot reuse the same special skill.",
+   "zh": "无法重复使用同一特殊技能。"
+  },
+  {
+   "line": 768,
+   "en": "Weapon too weak for this special skill.",
+   "zh": "武器等级过低，无法使用此特殊技能。"
+  },
+  {
+   "line": 769,
+   "en": "Cannot use special skills in prison.",
+   "zh": "监狱内无法使用特殊技能。"
+  },
+  {
+   "line": 770,
+   "en": "Cannot use special skills indoors.",
+   "zh": "室内无法使用特殊技能。"
+  },
+  {
+   "line": 771,
+   "en": "Cannot use special skills while paralyzed or KO'd.",
+   "zh": "麻痹或昏迷时无法使用特殊技能。"
+  },
+  {
+   "line": 772,
+   "en": "Cannot use special skills while sitting.",
+   "zh": "坐下时无法使用特殊技能。"
+  },
+  {
+   "line": 773,
+   "en": "Cannot use special skills. Dismount first.",
+   "zh": "无法使用特殊技能，请先下车。"
+  },
+  {
+   "line": 774,
+   "en": "Special skill is not ready yet.",
+   "zh": "特殊技能尚在冷却中。"
+  },
+  {
+   "line": 776,
+   "en": "Defense Down removed.",
+   "zh": "防御力降低状态已解除。"
+  },
+  {
+   "line": 777,
+   "en": "Accuracy Down removed.",
+   "zh": "命中率降低状态已解除。"
+  },
+  {
+   "line": 778,
+   "en": "Attack Down removed.",
+   "zh": "攻击力降低状态已解除。"
+  },
+  {
+   "line": 779,
+   "en": "Target weapon durability debuff removed.",
+   "zh": "目标武器耐久降低状态已解除。"
+  },
+  {
+   "line": 780,
+   "en": "Accuracy Up removed.",
+   "zh": "命中率提升状态已解除。"
+  },
+  {
+   "line": 781,
+   "en": "Block Up removed.",
+   "zh": "格挡提升状态已解除。"
+  },
+  {
+   "line": 782,
+   "en": "Defense Up removed.",
+   "zh": "防御力提升状态已解除。"
+  },
+  {
+   "line": 783,
+   "en": "Attack Up removed.",
+   "zh": "攻击力提升状态已解除。"
+  },
+  {
+   "line": 784,
+   "en": "Paralysis removed.",
+   "zh": "麻痹状态已解除。"
+  },
+  {
+   "line": 785,
+   "en": "Speed Up removed.",
+   "zh": "速度提升状态已解除。"
+  },
+  {
+   "line": 787,
+   "en": "Put down the held item before moving.",
+   "zh": "移动前请先放下手中的物品。"
+  },
+  {
+   "line": 788,
+   "en": "Cannot pass with a pillion passenger.",
+   "zh": "后座有乘客时无法通过。"
+  },
+  {
+   "line": 789,
+   "en": "Requires Combat Lv. 10+ or Trade Lv. 5+.",
+   "zh": "需要战斗等级10以上或商业等级5以上方可进入。"
+  },
+  {
+   "line": 790,
+   "en": "Cannot enter this area.",
+   "zh": "无法进入该区域。"
+  },
+  {
+   "line": 791,
+   "en": "Requires Combat Lv. 20+ or Trade Lv. 10+.",
+   "zh": "需要战斗等级20以上或商业等级10以上方可进入。"
+  },
+  {
+   "line": 792,
+   "en": "Requires Combat Lv. 60+ or Trade Lv. 20+.",
+   "zh": "需要战斗等级60以上或商业等级20以上方可进入。"
+  },
+  {
+   "line": 793,
+   "en": "What are you sneaking around doing there~",
+   "zh": "在那里偷偷摸摸干什么呢~"
+  },
+  {
+   "line": 794,
+   "en": "This emote is not allowed in prison.",
+   "zh": "监狱内禁止使用此动作。"
+  },
+  {
+   "line": 795,
+   "en": "Cannot move while paralyzed.",
+   "zh": "麻痹状态下无法移动。"
+  },
+  {
+   "line": 796,
+   "en": "Prisoners do not have this privilege.",
+   "zh": "囚犯没有此权限。"
+  },
+  {
+   "line": 798,
+   "en": "Cannot do this. Please select the opposite sex.",
+   "zh": "无法执行此操作，请选择异性。"
+  },
+  {
+   "line": 799,
+   "en": "Too far from the target.",
+   "zh": "距离目标太远。"
+  },
+  {
+   "line": 800,
+   "en": "Please look gently into each other's eyes.",
+   "zh": "请温柔地注视对方。"
+  },
+  {
+   "line": 801,
+   "en": "Not enough height.",
+   "zh": "高度不足。"
+  },
+  {
+   "line": 802,
+   "en": "Incorrect direction.",
+   "zh": "方向不正确。"
+  },
+  {
+   "line": 803,
+   "en": "Please sit nicely side by side.",
+   "zh": "请友好地并肩坐在一起。"
+  },
+  {
+   "line": 804,
+   "en": "Invalid posture.",
+   "zh": "姿势不正确。"
+  },
+  {
+   "line": 805,
+   "en": "Choose your partner wisely.",
+   "zh": "好好选择搭档吧。"
+  },
+  {
+   "line": 809,
+   "en": "Welcome to N-AGE",
+   "zh": "欢迎来到 N-AGE"
+  },
+  {
+   "line": 810,
+   "en": "Loading map data, please wait %d %%",
+   "zh": "正在加载地图数据，请稍候 %d %%"
+  },
+  {
+   "line": 812,
+   "en": "Disconnected from server.",
+   "zh": "与服务器的连接已断开。"
+  },
+  {
+   "line": 813,
+   "en": "Failed to enter building.",
+   "zh": "进入建筑失败。"
+  },
+  {
+   "line": 814,
+   "en": "Failed to exit building.",
+   "zh": "离开建筑失败。"
+  },
+  {
+   "line": 815,
+   "en": "Your armor needs repair.",
+   "zh": "防具需要修理。"
+  },
+  {
+   "line": 816,
+   "en": "Armor durability at %d%%.",
+   "zh": "防具耐久度剩余 %d%%。"
+  },
+  {
+   "line": 817,
+   "en": "Your weapon needs repair.",
+   "zh": "武器需要修理。"
+  },
+  {
+   "line": 818,
+   "en": "Weapon durability at %d%%.",
+   "zh": "武器耐久度剩余 %d%%。"
+  },
+  {
+   "line": 819,
+   "en": "Counter special skill succeeded.",
+   "zh": "特殊技能反击成功。"
+  },
+  {
+   "line": 820,
+   "en": "Welcome to N-age Zone 1",
+   "zh": "欢迎来到 N-age 第1区"
+  },
+  {
+   "line": 821,
+   "en": "Press H for Help.",
+   "zh": "按 H 查看游戏指南。"
+  },
+  {
+   "line": 823,
+   "en": "See announcements for more tips.",
+   "zh": "更多指南请查看公告。"
+  },
+  {
+   "line": 824,
+   "en": "Requirements not met or declined.",
+   "zh": "条件不足或对方拒绝。"
+  },
+  {
+   "line": 828,
+   "en": "Blacklist > %s    %s",
+   "zh": "黑名单 > %s    %s"
+  },
+  {
+   "line": 829,
+   "en": "Blacklist > %s",
+   "zh": "黑名单 > %s"
+  },
+  {
+   "line": 830,
+   "en": "This name cannot be used.",
+   "zh": "无法使用此名称。"
+  },
+  {
+   "line": 831,
+   "en": "No need to change name.",
+   "zh": "无需更改名称。"
+  },
+  {
+   "line": 832,
+   "en": "Name contains spaces.",
+   "zh": "名称包含空格。"
+  },
+  {
+   "line": 833,
+   "en": "Name cannot contain special characters.",
+   "zh": "名称不能包含特殊字符。"
+  },
+  {
+   "line": 834,
+   "en": "Name is too long.",
+   "zh": "名称过长。"
+  },
+  {
+   "line": 835,
+   "en": "Please enter a name.",
+   "zh": "请输入名称。"
+  },
+  {
+   "line": 837,
+   "en": "Cannot trade in this state.",
+   "zh": "当前状态下无法交易。"
+  },
+  {
+   "line": 838,
+   "en": "Trading is available in this state.",
+   "zh": "当前状态下可以交易。"
+  },
+  {
+   "line": 839,
+   "en": "License level too low to broadcast.",
+   "zh": "许可证等级不足，无法发送广播。"
+  },
+  {
+   "line": 840,
+   "en": "Not enough coins to broadcast.",
+   "zh": "金币不足，无法发送广播。"
+  },
+  {
+   "line": 841,
+   "en": "Invalid club name.",
+   "zh": "俱乐部名称无效。"
+  },
+  {
+   "line": 842,
+   "en": "Already joined a club.",
+   "zh": "已加入俱乐部。"
+  },
+  {
+   "line": 843,
+   "en": "Error occurred during registration.",
+   "zh": "注册过程中发生错误。"
+  },
+  {
+   "line": 844,
+   "en": "Added %s to blacklist.",
+   "zh": "已将 %s 加入黑名单。"
+  },
+  {
+   "line": 845,
+   "en": "Already registered.",
+   "zh": "已注册。"
+  },
+  {
+   "line": 846,
+   "en": "Removed %s from blacklist.",
+   "zh": "已将 %s 移出黑名单。"
+  },
+  {
+   "line": 848,
+   "en": "Not registered yet.",
+   "zh": "尚未注册。"
+  },
+  {
+   "line": 849,
+   "en": "Cannot PK in a prison cell.",
+   "zh": "牢房内无法PK。"
+  },
+  {
+   "line": 850,
+   "en": "Sending PK request.",
+   "zh": "正在发送PK请求。"
+  },
+  {
+   "line": 851,
+   "en": "Already in PK. Cannot send request.",
+   "zh": "正在PK中，无法发送请求。"
+  },
+  {
+   "line": 852,
+   "en": "Cannot PK in prison.",
+   "zh": "监狱内无法PK。"
+  },
+  {
+   "line": 853,
+   "en": "Cannot PK in character select mode.",
+   "zh": "角色选择模式下无法PK。"
+  },
+  {
+   "line": 854,
+   "en": "Cannot chat with people outside prison.",
+   "zh": "无法与监狱外的人聊天。"
+  },
+  {
+   "line": 855,
+   "en": "%s is not nearby.",
+   "zh": "%s 不在附近。"
+  },
+  {
+   "line": 856,
+   "en": "Level 5+ required to whisper.",
+   "zh": "需要等级5以上才能密语。"
+  },
+  {
+   "line": 857,
+   "en": "The player is blocking whispers.",
+   "zh": "对方拒绝接收密语。"
+  },
+  {
+   "line": 859,
+   "en": "Target is unconscious. Cannot request PK.",
+   "zh": "对方已昏迷，无法发起PK请求。"
+  },
+  {
+   "line": 860,
+   "en": "Too far away. Cannot request PK.",
+   "zh": "距离太远，无法发起PK请求。"
+  },
+  {
+   "line": 861,
+   "en": "Unknown map name.",
+   "zh": "未知的地图名称。"
+  },
+  {
+   "line": 862,
+   "en": "%s wants to duel you. Accept?",
+   "zh": "%s 想与你决斗，是否接受？"
+  },
+  {
+   "line": 863,
+   "en": "PK enabled with %s.",
+   "zh": "可以与 %s 进行PK。"
+  },
+  {
+   "line": 864,
+   "en": "%s declined your duel.",
+   "zh": "%s 拒绝了你的决斗请求。"
+  },
+  {
+   "line": 865,
+   "en": "Do you want to stop fighting?",
+   "zh": "是否停止战斗？"
+  },
+  {
+   "line": 866,
+   "en": "Combat started.",
+   "zh": "战斗开始。"
+  },
+  {
+   "line": 867,
+   "en": "PK ended.",
+   "zh": "PK结束。"
+  },
+  {
+   "line": 868,
+   "en": "This name is already taken.",
+   "zh": "该名称已被使用。"
+  },
+  {
+   "line": 870,
+   "en": "Please close the window and try again.",
+   "zh": "请关闭窗口后重试。"
+  },
+  {
+   "line": 871,
+   "en": "Club Notice > Manager",
+   "zh": "俱乐部公告 > 管理员"
+  },
+  {
+   "line": 872,
+   "en": "Club Notice > President",
+   "zh": "俱乐部公告 > 会长"
+  },
+  {
+   "line": 873,
+   "en": "%s has blocked whispers.",
+   "zh": "%s 已开启拒绝密语。"
+  },
+  {
+   "line": 874,
+   "en": "%s has unblocked whispers.",
+   "zh": "%s 已取消拒绝密语。"
+  },
+  {
+   "line": 875,
+   "en": "Player is offline. Cannot whisper.",
+   "zh": "该玩家离线，无法发送密语。"
+  },
+  {
+   "line": 876,
+   "en": "Cannot whisper to a prisoner.",
+   "zh": "无法向囚犯发送密语。"
+  },
+  {
+   "line": 877,
+   "en": "Whispers are currently blocked.",
+   "zh": "当前处于拒绝密语状态。"
+  },
+  {
+   "line": 878,
+   "en": "%s sent you a whisper.",
+   "zh": "%s 发来一条密语。"
+  },
+  {
+   "line": 879,
+   "en": "Do you want to kiss?",
+   "zh": "要亲吻吗？"
+  },
+  {
+   "line": 881,
+   "en": "Do you want to hug?",
+   "zh": "要拥抱吗？"
+  },
+  {
+   "line": 882,
+   "en": "Do you want to hold hands?",
+   "zh": "要牵手吗？"
+  },
+  {
+   "line": 883,
+   "en": "[%s] Online Broadcast:%s",
+   "zh": "[%s] 在线广播:%s"
+  },
+  {
+   "line": 884,
+   "en": "[%s] Online Notice: %s",
+   "zh": "[%s] 在线公告: %s"
+  },
+  {
+   "line": 885,
+   "en": "[%s] Global Notice:%s",
+   "zh": "[%s] 全服公告:%s"
+  },
+  {
+   "line": 886,
+   "en": "Broadcast sent.",
+   "zh": "广播发送成功。"
+  },
+  {
+   "line": 887,
+   "en": "Server not found.",
+   "zh": "未找到服务器。"
+  },
+  {
+   "line": 888,
+   "en": "Target map not found.",
+   "zh": "未找到目标地图。"
+  },
+  {
+   "line": 889,
+   "en": "Global notice sent.",
+   "zh": "全服公告发送成功。"
+  },
+  {
+   "line": 890,
+   "en": "Notice sent.",
+   "zh": "公告发送成功。"
+  },
+  {
+   "line": 894,
+   "en": "Oh no! Please drag one item at a time.",
+   "zh": "哎呀！请逐个拖拽。"
+  },
+  {
+   "line": 895,
+   "en": "Saved as screen%04d.jpg.",
+   "zh": "已保存为 screen%04d.jpg。"
+  },
+  {
+   "line": 896,
+   "en": "Please dismount and remount.",
+   "zh": "请下车后重新上车。"
+  },
+  {
+   "line": 900,
+   "en": "Do you want to go to the hospital?",
+   "zh": "是否前往医院？"
+  },
+  {
+   "line": 903,
+   "en": "Cannot ride a motorcycle in character select.",
+   "zh": "角色选择模式下无法骑摩托车。"
+  },
+  {
+   "line": 904,
+   "en": "Carried coins cannot exceed %d.",
+   "zh": "携带金币不能超过 %d。"
+  },
+  {
+   "line": 908,
+   "en": "Picked up '%s'.",
+   "zh": "拾取了 '%s'。"
+  },
+  {
+   "line": 909,
+   "en": "Placed '%s' in quickslot.",
+   "zh": "已将 '%s' 放入快捷栏。"
+  },
+  {
+   "line": 910,
+   "en": "Received '%s'.",
+   "zh": "获得了 '%s'。"
+  },
+  {
+   "line": 911,
+   "en": "Received '%s'.",
+   "zh": "获得了 '%s'。"
+  },
+  {
+   "line": 915,
+   "en": "Adjusting scene lighting, please wait.",
+   "zh": "正在调整场景光照数据，请稍候。"
+  },
+  {
+   "line": 918,
+   "en": "Not in original.",
+   "zh": "原文中无此项。"
+  },
+  {
+   "line": 919,
+   "en": "Level 5+ required.",
+   "zh": "需要等级5以上。"
+  },
+  {
+   "line": 920,
+   "en": "Only a GM can delete.",
+   "zh": "仅限 GM 可以删除。"
+  },
+  {
+   "line": 921,
+   "en": "Only a GM can edit.",
+   "zh": "仅限 GM 可以修改。"
+  },
+  {
+   "line": 922,
+   "en": "Only a GM can reply.",
+   "zh": "仅限 GM 可以回复。"
+  },
+  {
+   "line": 923,
+   "en": "Only a GM can post notices.",
+   "zh": "仅限 GM 可以发布公告。"
+  },
+  {
+   "line": 924,
+   "en": "Please enter a title.",
+   "zh": "请输入标题。"
+  },
+  {
+   "line": 925,
+   "en": "Please enter content.",
+   "zh": "请输入内容。"
+  },
+  {
+   "line": 926,
+   "en": "Please enter a password.",
+   "zh": "请输入密码。"
+  },
+  {
+   "line": 928,
+   "en": "Category not found.",
+   "zh": "未找到该分类。"
+  },
+  {
+   "line": 929,
+   "en": "No other categories.",
+   "zh": "没有其他分类。"
+  },
+  {
+   "line": 930,
+   "en": "Failed to post on board.",
+   "zh": "留言板发布失败。"
+  },
+  {
+   "line": 931,
+   "en": "Incorrect password.",
+   "zh": "密码不正确。"
+  },
+  {
+   "line": 935,
+   "en": "Need assistance?",
+   "zh": "需要帮助吗？"
+  },
+  {
+   "line": 936,
+   "en": "Only official club presidents can post bail.",
+   "zh": "仅正式俱乐部会长可申请保释。"
+  },
+  {
+   "line": 937,
+   "en": "That is not a motorcycle key ^^",
+   "zh": "这不是摩托车钥匙 ^^"
+  },
+  {
+   "line": 938,
+   "en": "Fee required: %d0,000 coins.",
+   "zh": "需要支付 %d万 金币手续费。"
+  },
+  {
+   "line": 939,
+   "en": "Report a missing motorcycle?",
+   "zh": "要申报摩托车丢失吗？"
+  },
+  {
+   "line": 940,
+   "en": "Motorcycle recovery fee applies by law.",
+   "zh": "摩托车追回将依法收取费用。"
+  },
+  {
+   "line": 942,
+   "en": "Motorcycle key required to report missing.",
+   "zh": "需要持有摩托车钥匙才能申报丢失。"
+  },
+  {
+   "line": 943,
+   "en": "Durability too low to repair.",
+   "zh": "耐久度过低，无法修理。"
+  },
+  {
+   "line": 944,
+   "en": "Not enough coins to repair.",
+   "zh": "金币不足，无法修理。"
+  },
+  {
+   "line": 945,
+   "en": "Enter the member's name to bail out,",
+   "zh": "请输入要保释的成员名称，"
+  },
+  {
+   "line": 946,
+   "en": "then press the Submit button.",
+   "zh": "然后点击提交申请按钮。"
+  },
+  {
+   "line": 947,
+   "en": "Do you want to post bail?",
+   "zh": "确定要保释吗？"
+  },
+  {
+   "line": 948,
+   "en": "Motorcycle found! Claim it at the police station.",
+   "zh": "已找到摩托车，请到警察局门口领取。"
+  },
+  {
+   "line": 949,
+   "en": "Motorcycle key not found.",
+   "zh": "未找到摩托车钥匙。"
+  },
+  {
+   "line": 950,
+   "en": "Not enough coins.",
+   "zh": "金币不足。"
+  },
+  {
+   "line": 951,
+   "en": "Item not found.",
+   "zh": "未找到物品。"
+  },
+  {
+   "line": 953,
+   "en": "Prisoner not found.",
+   "zh": "未找到该囚犯。"
+  },
+  {
+   "line": 954,
+   "en": "You are not the club president.",
+   "zh": "你不是俱乐部会长。"
+  },
+  {
+   "line": 955,
+   "en": "The prisoner is not your club member.",
+   "zh": "申请保释的囚犯不是你的成员。"
+  },
+  {
+   "line": 956,
+   "en": "Bail request processed.",
+   "zh": "保释申请已处理。"
+  },
+  {
+   "line": 960,
+   "en": "Inventory is full.",
+   "zh": "物品栏已满。"
+  },
+  {
+   "line": 961,
+   "en": "Out of stock.",
+   "zh": "商品已售罄。"
+  },
+  {
+   "line": 962,
+   "en": "Not registered as an official club yet.",
+   "zh": "尚未注册为正式俱乐部。"
+  },
+  {
+   "line": 963,
+   "en": "Registered as an official club.",
+   "zh": "已注册为正式俱乐部。"
+  },
+  {
+   "line": 964,
+   "en": "Only the president can register.",
+   "zh": "仅会长可以注册。"
+  },
+  {
+   "line": 965,
+   "en": "President needs Fame 2 or higher.",
+   "zh": "会长声望需达到2以上。"
+  },
+  {
+   "line": 967,
+   "en": "Because %S is a prisoner,",
+   "zh": "由于 %S 是囚犯，"
+  },
+  {
+   "line": 968,
+   "en": "the license cannot be approved.",
+   "zh": "因此无法批准许可证。"
+  },
+  {
+   "line": 969,
+   "en": "Not enough coins for the license.",
+   "zh": "金币不足，无法申请许可证。"
+  },
+  {
+   "line": 970,
+   "en": "Earn coins by working part-time at a restaurant.",
+   "zh": "可通过在餐厅打工赚取金币。"
+  },
+  {
+   "line": 971,
+   "en": "Ask the shop manager for details.",
+   "zh": "详情请咨询店长。"
+  },
+  {
+   "line": 972,
+   "en": "Fame is too low.",
+   "zh": "声望未达标。"
+  },
+  {
+   "line": 973,
+   "en": "Trade Skill below 8.",
+   "zh": "商业技能未达到8。"
+  },
+  {
+   "line": 974,
+   "en": "Trade Level below 10.",
+   "zh": "商业等级未达到10。"
+  },
+  {
+   "line": 975,
+   "en": "Trade Skill below 25.",
+   "zh": "商业技能未达到25。"
+  },
+  {
+   "line": 976,
+   "en": "Trade Level below 25.",
+   "zh": "商业等级未达到25。"
+  },
+  {
+   "line": 978,
+   "en": "Financial grade below D.",
+   "zh": "财务等级未达到D。"
+  },
+  {
+   "line": 979,
+   "en": "Fame below Advanced Lv. 1.",
+   "zh": "声望未达到高级1级。"
+  },
+  {
+   "line": 980,
+   "en": "Trade Skill below 50.",
+   "zh": "商业技能未达到50。"
+  },
+  {
+   "line": 981,
+   "en": "Trade Level below 45.",
+   "zh": "商业等级未达到45。"
+  },
+  {
+   "line": 982,
+   "en": "Financial grade below C.",
+   "zh": "财务等级未达到C。"
+  },
+  {
+   "line": 983,
+   "en": "Fame below Advanced Lv. 3.",
+   "zh": "声望未达到高级3级。"
+  },
+  {
+   "line": 984,
+   "en": "Trade Skill below 75.",
+   "zh": "商业技能未达到75。"
+  },
+  {
+   "line": 985,
+   "en": "Trade Level below 65.",
+   "zh": "商业等级未达到65。"
+  },
+  {
+   "line": 986,
+   "en": "Financial grade below B.",
+   "zh": "财务等级未达到B。"
+  },
+  {
+   "line": 987,
+   "en": "Fame below Advanced Lv. 5.",
+   "zh": "声望未达到高级5级。"
+  },
+  {
+   "line": 990,
+   "en": "Trade Skill below 95.",
+   "zh": "商业技能未达到95。"
+  },
+  {
+   "line": 991,
+   "en": "Trade Level below 90.",
+   "zh": "商业等级未达到90。"
+  },
+  {
+   "line": 992,
+   "en": "Financial grade below A.",
+   "zh": "财务等级未达到A。"
+  },
+  {
+   "line": 993,
+   "en": "Fame below Advanced Lv. 7.",
+   "zh": "声望未达到高级7级。"
+  },
+  {
+   "line": 994,
+   "en": "You can apply for Lv. %d license next time.",
+   "zh": "下次可再次申请 %d 级许可证。"
+  },
+  {
+   "line": 995,
+   "en": "Sorry, no need to apply right now.",
+   "zh": "很遗憾，目前无需提交申请。"
+  },
+  {
+   "line": 996,
+   "en": "Please come back next time.",
+   "zh": "请下次再来。"
+  },
+  {
+   "line": 997,
+   "en": "Sorry.",
+   "zh": "抱歉。"
+  },
+  {
+   "line": 998,
+   "en": "The license officer left early,",
+   "zh": "许可证管理员提前下班了，"
+  },
+  {
+   "line": 999,
+   "en": "so applications are closed right now.",
+   "zh": "目前无法受理许可证申请。"
+  },
+  {
+   "line": 1001,
+   "en": "No license.",
+   "zh": "没有许可证。"
+  },
+  {
+   "line": 1002,
+   "en": "Not activated yet.",
+   "zh": "尚未开启。"
+  },
+  {
+   "line": 1003,
+   "en": "You already have this item.",
+   "zh": "已拥有此物品。"
+  },
+  {
+   "line": 1004,
+   "en": "Only official club presidents can buy this.",
+   "zh": "仅正式俱乐部会长可购买。"
+  },
+  {
+   "line": 1005,
+   "en": "Click OK to return to menu.",
+   "zh": "点击确定返回菜单。"
+  },
+  {
+   "line": 1006,
+   "en": "Not enough space to receive item.",
+   "zh": "空间不足，无法领取物品。"
+  },
+  {
+   "line": 1007,
+   "en": "To become an official club,",
+   "zh": "成为正式俱乐部"
+  },
+  {
+   "line": 1008,
+   "en": "the requirements are:",
+   "zh": "需要满足以下条件："
+  },
+  {
+   "line": 1009,
+   "en": "- Requirements -",
+   "zh": "- 条件 -"
+  },
+  {
+   "line": 1010,
+   "en": "1. Members: 30 or more",
+   "zh": "1. 成员: 30人以上"
+  },
+  {
+   "line": 1012,
+   "en": "2. President: Fame Lv. 2 or higher",
+   "zh": "2. 会长: 声望2级以上"
+  },
+  {
+   "line": 1013,
+   "en": "3. Club bank balance must be positive",
+   "zh": "3. 俱乐部银行账户余额必须为正"
+  },
+  {
+   "line": 1014,
+   "en": "Congratulations!",
+   "zh": "恭喜！"
+  },
+  {
+   "line": 1015,
+   "en": "You are now registered as an official club.",
+   "zh": "你已成功注册为正式俱乐部。"
+  },
+  {
+   "line": 1016,
+   "en": "Keep up the good work!",
+   "zh": "继续努力！"
+  },
+  {
+   "line": 1017,
+   "en": "Become the best club in N-age!",
+   "zh": "祝你成为 N-age 最强的俱乐部！"
+  },
+  {
+   "line": 1018,
+   "en": "Price: %d coins",
+   "zh": "价格 %d 金币"
+  },
+  {
+   "line": 1019,
+   "en": "This item is used",
+   "zh": "这是用于"
+  },
+  {
+   "line": 1020,
+   "en": "for founding a starter club.",
+   "zh": "创建初级俱乐部的物品。"
+  },
+  {
+   "line": 1021,
+   "en": "Do you want to buy it?",
+   "zh": "是否购买？"
+  },
+  {
+   "line": 1023,
+   "en": "Purchased.",
+   "zh": "已购买。"
+  },
+  {
+   "line": 1024,
+   "en": "Click the PDA on the right side of the screen,",
+   "zh": "点击屏幕右侧的掌上电脑，"
+  },
+  {
+   "line": 1025,
+   "en": "then name your club",
+   "zh": "然后设置俱乐部名称"
+  },
+  {
+   "line": 1026,
+   "en": "to complete registration.",
+   "zh": "即可完成注册。"
+  },
+  {
+   "line": 1027,
+   "en": "Obtained a new license!",
+   "zh": "获得了新许可证！"
+  },
+  {
+   "line": 1028,
+   "en": "A license lowers cargo box prices",
+   "zh": "许可证可以更便宜地购买货物箱，"
+  },
+  {
+   "line": 1029,
+   "en": "and lets you haggle based on your skill.",
+   "zh": "并可根据能力进行议价。"
+  },
+  {
+   "line": 1030,
+   "en": "At higher license levels,",
+   "zh": "当许可证等级提高时，"
+  },
+  {
+   "line": 1031,
+   "en": "you gain tax exemption",
+   "zh": "还将获得免税特权"
+  },
+  {
+   "line": 1032,
+   "en": "or the right to open a shop!",
+   "zh": "或开店资格！"
+  },
+  {
+   "line": 1034,
+   "en": "Hello!",
+   "zh": "你好！"
+  },
+  {
+   "line": 1035,
+   "en": "%s is qualified",
+   "zh": "%s 符合条件"
+  },
+  {
+   "line": 1036,
+   "en": "to receive a license.",
+   "zh": "可以领取许可证。"
+  }
+ ]
+}

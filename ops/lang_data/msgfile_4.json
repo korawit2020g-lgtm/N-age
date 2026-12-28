@@ -1,0 +1,2186 @@
+{
+ "file": "MSGFILE.msg",
+ "chunk": 4,
+ "entries": [
+  {
+   "line": 1546,
+   "en": "Quest not found.",
+   "zh": "未找到任务。"
+  },
+  {
+   "line": 1547,
+   "en": "Quest not found.",
+   "zh": "未找到任务。"
+  },
+  {
+   "line": 1548,
+   "en": "Quest already started.",
+   "zh": "任务已开始。"
+  },
+  {
+   "line": 1549,
+   "en": "Quest already ended.",
+   "zh": "任务已结束。"
+  },
+  {
+   "line": 1550,
+   "en": "Quest not started yet.",
+   "zh": "任务尚未开始。"
+  },
+  {
+   "line": 1551,
+   "en": "Required skill level is too low or insufficient.",
+   "zh": "所需技能等级过低或不足。"
+  },
+  {
+   "line": 1552,
+   "en": "License level is insufficient.",
+   "zh": "许可证等级不足。"
+  },
+  {
+   "line": 1553,
+   "en": "Insufficient reputation.",
+   "zh": "声望不足。"
+  },
+  {
+   "line": 1554,
+   "en": "Insufficient funds.",
+   "zh": "资金不足。"
+  },
+  {
+   "line": 1555,
+   "en": "Invalid date.",
+   "zh": "日期无效。"
+  },
+  {
+   "line": 1557,
+   "en": "Invalid time.",
+   "zh": "时间无效。"
+  },
+  {
+   "line": 1558,
+   "en": "Invalid map.",
+   "zh": "地图无效。"
+  },
+  {
+   "line": 1559,
+   "en": "Invalid location.",
+   "zh": "位置无效。"
+  },
+  {
+   "line": 1560,
+   "en": "Invalid NPC name.",
+   "zh": "NPC名称无效。"
+  },
+  {
+   "line": 1561,
+   "en": "Invalid quest conditions.",
+   "zh": "任务条件无效。"
+  },
+  {
+   "line": 1562,
+   "en": "Quest time limit exceeded.",
+   "zh": "已超过任务时限。"
+  },
+  {
+   "line": 1563,
+   "en": "Server error while processing quest.",
+   "zh": "处理任务时服务器出错。"
+  },
+  {
+   "line": 1564,
+   "en": "Trade partner not found.",
+   "zh": "未找到交易对象。"
+  },
+  {
+   "line": 1565,
+   "en": "Trade partner is too far away.",
+   "zh": "交易对象距离过远。"
+  },
+  {
+   "line": 1566,
+   "en": "Not currently trading.",
+   "zh": "未在进行交易。"
+  },
+  {
+   "line": 1568,
+   "en": "Item not found in inventory.",
+   "zh": "背包中没有该物品。"
+  },
+  {
+   "line": 1569,
+   "en": "Item not found in trade window.",
+   "zh": "交易窗口中没有该物品。"
+  },
+  {
+   "line": 1570,
+   "en": "Placing item in trade window.",
+   "zh": "正在向交易窗口放入物品。"
+  },
+  {
+   "line": 1571,
+   "en": "Another item is already in that slot.",
+   "zh": "该格中已有其他物品。"
+  },
+  {
+   "line": 1572,
+   "en": "The slot to remove the item from is empty.",
+   "zh": "要取出的物品栏位为空。"
+  },
+  {
+   "line": 1573,
+   "en": "The other player has trade disabled.",
+   "zh": "对方处于拒绝交易状态。"
+  },
+  {
+   "line": 1574,
+   "en": "You currently have trade disabled.",
+   "zh": "当前处于拒绝交易状态。"
+  },
+  {
+   "line": 1575,
+   "en": "Trade partner's inventory is full.",
+   "zh": "对方背包已满。"
+  },
+  {
+   "line": 1576,
+   "en": "Hospital for reviving when knocked out.",
+   "zh": "昏迷后进行治疗的场所。"
+  },
+  {
+   "line": 1577,
+   "en": "Office for part-time jobs, trade licenses, and club affairs.",
+   "zh": "办理打工、营业执照及俱乐部事务的场所。"
+  },
+  {
+   "line": 1579,
+   "en": "Bank for personal deposits.",
+   "zh": "个人存款场所。"
+  },
+  {
+   "line": 1580,
+   "en": "Police station for prisoners and lost motorcycles.",
+   "zh": "处理囚犯及找回丢失摩托车的场所。"
+  },
+  {
+   "line": 1581,
+   "en": "Station to travel to other cities.",
+   "zh": "前往其他城市的车站。"
+  },
+  {
+   "line": 1582,
+   "en": "Outdoor wedding plaza.",
+   "zh": "露天婚礼广场。"
+  },
+  {
+   "line": 1583,
+   "en": "Meeting plaza.",
+   "zh": "聚会广场。"
+  },
+  {
+   "line": 1584,
+   "en": "Pass through this tunnel to reach Big Bear Valley.",
+   "zh": "穿过此隧道前往大熊谷。"
+  },
+  {
+   "line": 1585,
+   "en": "Food Shop",
+   "zh": "食品店"
+  },
+  {
+   "line": 1586,
+   "en": "Potion Shop",
+   "zh": "药水店"
+  },
+  {
+   "line": 1587,
+   "en": "Clothing, Accessories & Armor Shop",
+   "zh": "服装、饰品及防具店"
+  },
+  {
+   "line": 1588,
+   "en": "Weapon Shop",
+   "zh": "武器店"
+  },
+  {
+   "line": 1590,
+   "en": "Motorcycle Sales & Repair Shop",
+   "zh": "摩托车销售与维修店"
+  },
+  {
+   "line": 1591,
+   "en": "Small clubhouse for an official club.",
+   "zh": "正式俱乐部的小型会所。"
+  },
+  {
+   "line": 1592,
+   "en": "Medium clubhouse for an official club.",
+   "zh": "正式俱乐部的中型会所。"
+  },
+  {
+   "line": 1593,
+   "en": "Station to travel to other cities.",
+   "zh": "前往其他城市的车站。"
+  },
+  {
+   "line": 1594,
+   "en": "Path to Big Bear Valley",
+   "zh": "前往大熊谷的道路"
+  },
+  {
+   "line": 1595,
+   "en": "Path to Forgotten City 1",
+   "zh": "前往遗忘之城1的道路"
+  },
+  {
+   "line": 1596,
+   "en": "Entrance to Abandoned City",
+   "zh": "废弃之城入口"
+  },
+  {
+   "line": 1600,
+   "en": "Connected to server.",
+   "zh": "已连接服务器。"
+  },
+  {
+   "line": 1601,
+   "en": "Logged into server.",
+   "zh": "已登录服务器。"
+  },
+  {
+   "line": 1602,
+   "en": "Unable to log into server.",
+   "zh": "无法登录服务器。"
+  },
+  {
+   "line": 1604,
+   "en": "Connecting to server...",
+   "zh": "正在连接服务器..."
+  },
+  {
+   "line": 1605,
+   "en": "Unable to connect to server.",
+   "zh": "无法连接服务器。"
+  },
+  {
+   "line": 1606,
+   "en": "Please check your ID and password.",
+   "zh": "请检查账号和密码。"
+  },
+  {
+   "line": 1607,
+   "en": "Invalid version. Please use the latest launcher.",
+   "zh": "版本无效，请使用最新客户端。"
+  },
+  {
+   "line": 1608,
+   "en": "No response from server.",
+   "zh": "服务器无响应。"
+  },
+  {
+   "line": 1609,
+   "en": "Loading character data, please wait %d %%",
+   "zh": "正在加载角色数据，请稍候 %d %%"
+  },
+  {
+   "line": 1610,
+   "en": "Cannot log in with the selected character.",
+   "zh": "无法使用所选角色进入游戏。"
+  },
+  {
+   "line": 1611,
+   "en": "Delete this character? (y/n)",
+   "zh": "确定要删除角色吗？(y/n)"
+  },
+  {
+   "line": 1612,
+   "en": "Cannot delete the selected character.",
+   "zh": "无法删除所选角色。"
+  },
+  {
+   "line": 1613,
+   "en": "Please select a character.",
+   "zh": "请选择角色。"
+  },
+  {
+   "line": 1615,
+   "en": "Unable to create character.",
+   "zh": "无法创建角色。"
+  },
+  {
+   "line": 1616,
+   "en": "Please select a map.",
+   "zh": "请选择地图。"
+  },
+  {
+   "line": 1617,
+   "en": "Character created.",
+   "zh": "角色创建成功。"
+  },
+  {
+   "line": 1618,
+   "en": "Failed to create character.",
+   "zh": "角色创建失败。"
+  },
+  {
+   "line": 1619,
+   "en": "Duplicate name.",
+   "zh": "名称重复。"
+  },
+  {
+   "line": 1620,
+   "en": "Contains unsupported characters. Please change the name.",
+   "zh": "包含不支持的字符，请更换名称。"
+  },
+  {
+   "line": 1621,
+   "en": "Please enter a name.",
+   "zh": "请输入名称。"
+  },
+  {
+   "line": 1622,
+   "en": "This name cannot be used.",
+   "zh": "无法使用该名称。"
+  },
+  {
+   "line": 1623,
+   "en": "Unable to enter the game.",
+   "zh": "无法进入游戏。"
+  },
+  {
+   "line": 1624,
+   "en": "Connecting to N-age Main Server Zone 1...",
+   "zh": "正在连接 N-age 主服务器 1 区..."
+  },
+  {
+   "line": 1626,
+   "en": "Please allocate DEX/INT/STR so the total equals 55.",
+   "zh": "请将 DEX/INT/STR 总和分配至 55。"
+  },
+  {
+   "line": 1627,
+   "en": "Please select a class.",
+   "zh": "请选择职业。"
+  },
+  {
+   "line": 1628,
+   "en": " [ Cancel : Esc ]",
+   "zh": " [ 取消 : Esc ]"
+  },
+  {
+   "line": 1632,
+   "en": "Bourbon is a picturesque city.",
+   "zh": "波旁是一座美丽的城市。"
+  },
+  {
+   "line": 1633,
+   "en": "Eight avenues run across the entire city.",
+   "zh": "八条大道纵横贯穿整座城市。"
+  },
+  {
+   "line": 1634,
+   "en": "Eastern and Western cultures in the city",
+   "zh": "城市中的东西方文化"
+  },
+  {
+   "line": 1635,
+   "en": "blend seamlessly together,",
+   "zh": "相互交融，"
+  },
+  {
+   "line": 1636,
+   "en": "enriching one another",
+   "zh": "相辅相成，"
+  },
+  {
+   "line": 1637,
+   "en": "for balanced and steady growth,",
+   "zh": "使城市得以均衡稳健地发展，"
+  },
+  {
+   "line": 1638,
+   "en": "becoming",
+   "zh": "最终成为"
+  },
+  {
+   "line": 1640,
+   "en": "a thriving metropolis.",
+   "zh": "一座繁荣兴盛的城市。"
+  },
+  {
+   "line": 1641,
+   "en": "Coming soon.",
+   "zh": "即将开放。"
+  },
+  {
+   "line": 1642,
+   "en": "Libertyland, a modern city",
+   "zh": "自由之城，一座现代化的都市"
+  },
+  {
+   "line": 1643,
+   "en": "with advanced urban planning and quality living.",
+   "zh": "规划超前，是高品质生活的中心。"
+  },
+  {
+   "line": 1644,
+   "en": "Skyscrapers stand alongside tree-lined streets,",
+   "zh": "高楼大厦与林荫绿树交错相映，"
+  },
+  {
+   "line": 1645,
+   "en": "connected by high-speed rail and highways.",
+   "zh": "高速铁路与高速公路一应俱全。"
+  },
+  {
+   "line": 1646,
+   "en": "Every district makes ideal use of its space,",
+   "zh": "城市空间布局合理，"
+  },
+  {
+   "line": 1647,
+   "en": "and beside the upscale residential quarter",
+   "zh": "高档住宅区旁"
+  },
+  {
+   "line": 1648,
+   "en": "lies a vast forest park,",
+   "zh": "坐落着一片广阔的森林公园，"
+  },
+  {
+   "line": 1649,
+   "en": "fully embodying a modern metropolis.",
+   "zh": "充分展现了现代化都市的独特魅力。"
+  },
+  {
+   "line": 1652,
+   "en": "Lotto City Entrance",
+   "zh": "乐透城入口"
+  },
+  {
+   "line": 1653,
+   "en": "Airport to Central City (Coming Soon)",
+   "zh": "前往中央城的机场（即将开放）"
+  },
+  {
+   "line": 1654,
+   "en": "Lotto Central Plaza",
+   "zh": "乐透城中央广场"
+  },
+  {
+   "line": 1655,
+   "en": "Romantic Beach of Lotto City",
+   "zh": "乐透城浪漫海滩"
+  },
+  {
+   "line": 1656,
+   "en": "Amount: %s Coins",
+   "zh": "金额：%s 金币"
+  },
+  {
+   "line": 1657,
+   "en": "Eden can only be purchased in basic residential zones.",
+   "zh": "仅可在基础居住区购买伊甸。"
+  },
+  {
+   "line": 1658,
+   "en": "Various items can be bought and sold here.",
+   "zh": "可在此买卖各种物品。"
+  },
+  {
+   "line": 1659,
+   "en": "Big Bear Valley Entrance",
+   "zh": "大熊谷入口"
+  },
+  {
+   "line": 1660,
+   "en": "Forgotten Forest Entrance",
+   "zh": "遗忘森林入口"
+  },
+  {
+   "line": 1661,
+   "en": "Forgotten City 2 Entrance",
+   "zh": "遗忘之城2入口"
+  },
+  {
+   "line": 1662,
+   "en": "Central City Entrance (Coming Soon)",
+   "zh": "中央城入口（即将开放）"
+  },
+  {
+   "line": 1664,
+   "en": "Cannot perform this action in prison.",
+   "zh": "无法在监狱中执行此操作。"
+  },
+  {
+   "line": 1665,
+   "en": "Only the Club Leader or Manager can use this.",
+   "zh": "仅限俱乐部会长/管理员使用。"
+  },
+  {
+   "line": 1666,
+   "en": "The shop is currently full of buyers.",
+   "zh": "商店购买人数已满。"
+  },
+  {
+   "line": 1667,
+   "en": "Only items at full durability (100%) can be packed.",
+   "zh": "仅可装入耐久度为100%的物品。"
+  },
+  {
+   "line": 1669,
+   "en": "Enter recipient name",
+   "zh": "输入接收者名称"
+  },
+  {
+   "line": 1670,
+   "en": "Whisper message",
+   "zh": "密语消息"
+  },
+  {
+   "line": 1671,
+   "en": "Friends List",
+   "zh": "好友列表"
+  },
+  {
+   "line": 1672,
+   "en": "Temporary Area",
+   "zh": "临时区域"
+  },
+  {
+   "line": 1673,
+   "en": "Select from previously entered recipients",
+   "zh": "可从曾输入过的对象中选择"
+  },
+  {
+   "line": 1674,
+   "en": "9 Recent Chat Partners",
+   "zh": "9位最近聊天对象"
+  },
+  {
+   "line": 1675,
+   "en": "Selectable",
+   "zh": "可选择"
+  },
+  {
+   "line": 1676,
+   "en": "Chat Channel Options",
+   "zh": "聊天频道选项"
+  },
+  {
+   "line": 1678,
+   "en": "How to Play (Hotkey: H)",
+   "zh": "游戏指南 (快捷键:H)"
+  },
+  {
+   "line": 1679,
+   "en": "Character Info (Hotkey: C)",
+   "zh": "个人资料 (快捷键:C)"
+  },
+  {
+   "line": 1680,
+   "en": "Equipment (Hotkey: T)",
+   "zh": "装备 (快捷键:T)"
+  },
+  {
+   "line": 1681,
+   "en": "Skills (Hotkey: S)",
+   "zh": "技能 (快捷键:S)"
+  },
+  {
+   "line": 1682,
+   "en": "Inventory (Hotkey: I)",
+   "zh": "物品 (快捷键:I)"
+  },
+  {
+   "line": 1683,
+   "en": "Party Mode (Hotkey: P)",
+   "zh": "组队模式 (快捷键:P)"
+  },
+  {
+   "line": 1684,
+   "en": "GPS (Hotkey: M)",
+   "zh": "GPS (快捷键:M)"
+  },
+  {
+   "line": 1685,
+   "en": "Message Board",
+   "zh": "留言板"
+  },
+  {
+   "line": 1686,
+   "en": "System Settings (Hotkey: O)",
+   "zh": "系统设置 (快捷键:O)"
+  },
+  {
+   "line": 1687,
+   "en": "Adjust system settings and open a personal shop.",
+   "zh": "调整系统设置并开设个人商店。"
+  },
+  {
+   "line": 1688,
+   "en": "Land Deed",
+   "zh": "地契"
+  },
+  {
+   "line": 1689,
+   "en": "License",
+   "zh": "许可证"
+  },
+  {
+   "line": 1690,
+   "en": "Club Laptop",
+   "zh": "俱乐部笔记本"
+  },
+  {
+   "line": 1692,
+   "en": "Name: Quick Item Slot",
+   "zh": "名称：快捷物品栏"
+  },
+  {
+   "line": 1693,
+   "en": "Usage: Drag items from inventory to equip.",
+   "zh": "用法：从背包拖入物品。"
+  },
+  {
+   "line": 1694,
+   "en": "Hotkeys: Press 1, 2, 3, 4 to use slotted items.",
+   "zh": "快捷键：按数字 1,2,3,4 使用对应栏位物品。"
+  },
+  {
+   "line": 1695,
+   "en": "The number on an item shows its quantity in inventory.",
+   "zh": "物品上的数字表示背包中的持有数量。"
+  },
+  {
+   "line": 1696,
+   "en": "HP",
+   "zh": "HP值"
+  },
+  {
+   "line": 1698,
+   "en": "SP",
+   "zh": "SP值"
+  },
+  {
+   "line": 1699,
+   "en": "Stamina",
+   "zh": "体力值"
+  },
+  {
+   "line": 1700,
+   "en": "Part-time jobs are available at shops in Bourbon and Libertyland.",
+   "zh": "可在波旁和自由之城的商店打工。"
+  },
+  {
+   "line": 1701,
+   "en": "Every 100,000 Coins grants +1 Reputation.",
+   "zh": "每10万金币增加1点声望。"
+  },
+  {
+   "line": 1702,
+   "en": "Please do not exceed your bank balance.",
+   "zh": "请勿超过银行存款余额。"
+  },
+  {
+   "line": 1704,
+   "en": "Buy Item: Left-click to set quantity, right-click to confirm.",
+   "zh": "购买物品：左键选择数量，右键确认购买。"
+  },
+  {
+   "line": 1705,
+   "en": "Boxes can be purchased.",
+   "zh": "可购买箱子。"
+  },
+  {
+   "line": 1706,
+   "en": "A license is required to buy boxed goods.",
+   "zh": "需要许可证才能整箱购买商品。"
+  },
+  {
+   "line": 1707,
+   "en": "By license level (Lv.1: Trade boxed food shop goods,",
+   "zh": "按许可证等级（1级：整箱买卖食品店商品，"
+  },
+  {
+   "line": 1708,
+   "en": "Lv.2: Trade boxed potion shop goods).",
+   "zh": "2级：整箱买卖药水店商品）。"
+  },
+  {
+   "line": 1710,
+   "en": "License Lv.2 allows broadcasting.",
+   "zh": "2级许可证可使用广播功能。"
+  },
+  {
+   "line": 1711,
+   "en": "Licenses can be obtained at the Office.",
+   "zh": "可在事务所领取许可证。"
+  },
+  {
+   "line": 1712,
+   "en": "Right-click to sell immediately without extra confirmation.",
+   "zh": "右键点击即可直接出售，无需再次确认。"
+  },
+  {
+   "line": 1713,
+   "en": "Selling Boxed Goods",
+   "zh": "整箱商品出售"
+  },
+  {
+   "line": 1714,
+   "en": "Requires a license.",
+   "zh": "需要许可证。"
+  },
+  {
+   "line": 1716,
+   "en": "Part-time jobs are available at shops in Bourbon and Libertyland.",
+   "zh": "可在波旁和自由之城的商店打工。"
+  },
+  {
+   "line": 1717,
+   "en": "(Collect goods at the Office)",
+   "zh": "(可前往事务所领取商品)"
+  },
+  {
+   "line": 1719,
+   "en": "Box Slot",
+   "zh": "箱子栏位"
+  },
+  {
+   "line": 1720,
+   "en": "Buy empty boxes or boxed items",
+   "zh": "可从商店购买空箱或"
+  },
+  {
+   "line": 1721,
+   "en": "from shops.",
+   "zh": "装有物品的箱子。"
+  },
+  {
+   "line": 1723,
+   "en": "How to use an empty box: Drag items from inventory",
+   "zh": "空箱用法：将背包中的物品拖入"
+  },
+  {
+   "line": 1724,
+   "en": "into the empty box (durability must be 100%,",
+   "zh": "空箱内（仅限100%耐久度，"
+  },
+  {
+   "line": 1725,
+   "en": "and all items in a box must be the same type).",
+   "zh": "同一箱内须为同种物品）。"
+  },
+  {
+   "line": 1727,
+   "en": "Repair Item",
+   "zh": "修理物品"
+  },
+  {
+   "line": 1728,
+   "en": "Haggle to buy items at a lower price.",
+   "zh": "可通过砍价以更低价格购买物品。"
+  },
+  {
+   "line": 1729,
+   "en": "Note: Outcome affects Commerce Skill and Luck.",
+   "zh": "注意：成败会增减商业技能与幸运值。"
+  },
+  {
+   "line": 1730,
+   "en": "(May be tough at first; please",
+   "zh": "(初期可能较难，请通过打工或"
+  },
+  {
+   "line": 1731,
+   "en": "raise your skills via part-time jobs or combat and retry.)",
+   "zh": "战斗提升技能后再试)"
+  },
+  {
+   "line": 1736,
+   "en": "Central City",
+   "zh": "中央城"
+  },
+  {
+   "line": 1739,
+   "en": "Central City is the \"Sun City\" born alongside post-era humanity.",
+   "zh": "中央城是与后世人类一同诞生的“太阳之城”。"
+  },
+  {
+   "line": 1740,
+   "en": "It generates 70 percent of all energy used in the N-age world.",
+   "zh": "其能源产量占整个 N-age 世界消耗量的70%。"
+  },
+  {
+   "line": 1741,
+   "en": "Every building is interconnected like a living organism.",
+   "zh": "所有建筑如生命体般彼此相连。"
+  },
+  {
+   "line": 1743,
+   "en": "Unlike ordinary cities, Central is the hub of N-age technology,",
+   "zh": "中央城不同于普通城市，是 N-age 科技的汇聚中心，"
+  },
+  {
+   "line": 1744,
+   "en": "serving as the very heart and core of the N-age world.",
+   "zh": "犹如 N-age 世界的心脏与核心。"
+  },
+  {
+   "line": 1746,
+   "en": "It also guards all the secrets of the N-age world,",
+   "zh": "同时还保存着 N-age 世界的所有秘密，"
+  },
+  {
+   "line": 1747,
+   "en": "making it a city shrouded in mystery.",
+   "zh": "是一座充满神秘色彩的城市。"
+  },
+  {
+   "line": 1751,
+   "en": "Wherever you are and whenever it may be, never forget:",
+   "zh": "无论何时何地，切记一点："
+  },
+  {
+   "line": 1752,
+   "en": " \"To lose Central City is to lose the entire world\"!!!",
+   "zh": " “失去中央城，便等于失去整个世界”！！！"
+  },
+  {
+   "line": 1756,
+   "en": "Bourbon City",
+   "zh": "波旁城"
+  },
+  {
+   "line": 1758,
+   "en": "Bourbon was the first built of the 5 \"Basic Residential Zones\".",
+   "zh": "波旁是五大“基础居住区”中最早建成的城市。"
+  },
+  {
+   "line": 1759,
+   "en": "With Korean-style buildings, wide streets, and friendly locals,",
+   "zh": "韩式风格建筑、宽阔的街道以及友善的居民，"
+  },
+  {
+   "line": 1760,
+   "en": "it is the ideal starting place for newcomers to N-age.",
+   "zh": "使其成为 N-age 世界新手的最佳落脚点。"
+  },
+  {
+   "line": 1763,
+   "en": "Yet all along,",
+   "zh": "但一直以来，"
+  },
+  {
+   "line": 1764,
+   "en": "Bourbon has also been home to N-age's largest dark syndicate.",
+   "zh": "波旁也是 N-age 世界最大黑暗势力的据点。"
+  },
+  {
+   "line": 1766,
+   "en": "Long ago, they drove out the native inhabitants",
+   "zh": "很久以前，他们驱逐了原住民，"
+  },
+  {
+   "line": 1767,
+   "en": "and claimed the city as their own.",
+   "zh": "并将这座城市据为己有。"
+  },
+  {
+   "line": 1769,
+   "en": "As long as they remain, Bourbon will know no true peace.",
+   "zh": "只要他们一天不除，波旁就难有真正的安宁。"
+  },
+  {
+   "line": 1770,
+   "en": "May your resolve bring peace back to this city.",
+   "zh": "愿你坚定的信念能为这座城市重归和平。"
+  },
+  {
+   "line": 1785,
+   "en": "Libertyland",
+   "zh": "自由之城"
+  },
+  {
+   "line": 1787,
+   "en": "A clean city brimming with exotic charm.",
+   "zh": "一座整洁且充满异域风情的城市。"
+  },
+  {
+   "line": 1788,
+   "en": "If you seek freshness and boundless freedom, this city is for you.",
+   "zh": "若你向往清新与无拘无束的自由，这里正适合你。"
+  },
+  {
+   "line": 1790,
+   "en": "This city was built by a people known as the Sanchuan tribe.",
+   "zh": "这座城市由被称为三川族的人们所建。"
+  },
+  {
+   "line": 1791,
+   "en": "Legend says they once lived in nearby Bourbon,",
+   "zh": "据说他们曾居住在邻近的波旁城，"
+  },
+  {
+   "line": 1792,
+   "en": "until greedy outsiders seized their homeland.",
+   "zh": "但故土却被贪婪的外来者侵占。"
+  },
+  {
+   "line": 1793,
+   "en": "The new city they poured their hearts into building",
+   "zh": "后来他们倾注心血重建的新家园，"
+  },
+  {
+   "line": 1794,
+   "en": "is none other than \"Libertyland\".",
+   "zh": "便是“自由之城”。"
+  },
+  {
+   "line": 1797,
+   "en": "If this last city falls too, what will become of the Sanchuan?",
+   "zh": "若这最后的家园再次沦陷，三川族人将何去何从？"
+  },
+  {
+   "line": 1798,
+   "en": "They urgently need the strength to defend their city.",
+   "zh": "他们急需能够守护这座城市的力量。"
+  },
+  {
+   "line": 1799,
+   "en": "Now is the time for the brave and just to step forward.",
+   "zh": "此刻正需要勇敢而正义之士伸出援手。"
+  },
+  {
+   "line": 1800,
+   "en": "They need you, one blessed with both courage and wisdom.",
+   "zh": "他们需要兼具勇气与智慧的你。"
+  },
+  {
+   "line": 1801,
+   "en": "Hurry to Lotto City--all the secrets converge there.",
+   "zh": "速去乐透城，一切秘密都汇集于此。"
+  },
+  {
+   "line": 1802,
+   "en": "If anyone can uncover the truth, it is you!",
+   "zh": "如果是你，一定能找到答案！"
+  },
+  {
+   "line": 1804,
+   "en": "Stormland",
+   "zh": "风暴之地"
+  },
+  {
+   "line": 1806,
+   "en": "Stormland has always been the homeland of warriors!",
+   "zh": "风暴之地永远是武者的故乡！"
+  },
+  {
+   "line": 1808,
+   "en": "It is a haven for those seeking the pinnacle of martial arts.",
+   "zh": "它是追寻绝世武艺之人的庇护所。"
+  },
+  {
+   "line": 1809,
+   "en": "Yet remember: visible strength is not everything.",
+   "zh": "但切记，眼前所见的力量并非全部。"
+  },
+  {
+   "line": 1811,
+   "en": "Many of the special skills known today",
+   "zh": "人们熟知的许多特殊技能之法，"
+  },
+  {
+   "line": 1812,
+   "en": "were passed down by brave Stormland warriors from the 7-Year War.",
+   "zh": "皆传承自七年战争中英勇的风暴之地武者。"
+  },
+  {
+   "line": 1813,
+   "en": "Yet those special skills were not all they possessed.",
+   "zh": "然而这些特殊技能并非他们的全部。"
+  },
+  {
+   "line": 1814,
+   "en": "They trained relentlessly throughout their lives;",
+   "zh": "他们毕生刻苦修炼，"
+  },
+  {
+   "line": 1815,
+   "en": "countless arts, techniques, and powers remain unknown to us.",
+   "zh": "仍有许多我们未知的武艺、技法与力量。"
+  },
+  {
+   "line": 1817,
+   "en": "Yet since when, no one knows, Stormland has been losing its power.",
+   "zh": "可不知从何时起，风暴之地正渐渐失去力量。"
+  },
+  {
+   "line": 1819,
+   "en": "None know the cause; only the decline continues.",
+   "zh": "无人知晓缘由，唯有衰败仍在延续。"
+  },
+  {
+   "line": 1820,
+   "en": "May you be the one to unravel the mystery of this decline...",
+   "zh": "希望你能成为解开这衰败之谜的人……"
+  },
+  {
+   "line": 1823,
+   "en": "Lotto City",
+   "zh": "乐透城"
+  },
+  {
+   "line": 1825,
+   "en": "Lotto is the last military stronghold and a scenic coastal city.",
+   "zh": "乐透城是最后的军事要塞，也是一座风景秀丽的海滨城市。"
+  },
+  {
+   "line": 1826,
+   "en": "Police guard against threats within; the Lotto Army holds off foes without.",
+   "zh": "警察抵御城内之敌，乐透军则抗击城外之敌。"
+  },
+  {
+   "line": 1827,
+   "en": "Yet there remains an enemy they cannot withstand:",
+   "zh": "然而仍有一股他们无法抵挡的势力，"
+  },
+  {
+   "line": 1828,
+   "en": "the Tally Committee.",
+   "zh": "那便是塔利委员会。"
+  },
+  {
+   "line": 1829,
+   "en": "From the past 7-Year War and the War of Roses,",
+   "zh": "从昔日的七年战争与玫瑰战争中，"
+  },
+  {
+   "line": 1831,
+   "en": "people learned how terrifying the Tally Committee truly is.",
+   "zh": "世人便深知塔利委员会的可怕。"
+  },
+  {
+   "line": 1832,
+   "en": "They seized \"Central City\" and reduced two other cities to ashes.",
+   "zh": "他们占领了“中央城”，并将另外两座城市化为火海。"
+  },
+  {
+   "line": 1833,
+   "en": "None know what, where, or when they will strike next.",
+   "zh": "无人知晓他们将在何时、何地、采取何种行动。"
+  },
+  {
+   "line": 1835,
+   "en": "Recently, the Tally Committee has grown active once more.",
+   "zh": "近来塔利委员会动作频频，"
+  },
+  {
+   "line": 1836,
+   "en": "Many fear another war will soon break out.",
+   "zh": "人们预感不久之后战火必将重燃。"
+  },
+  {
+   "line": 1838,
+   "en": "If Lotto falls, the entire N-age world will be in peril.",
+   "zh": "若乐透城沦陷，N-age 世界必将陷入危机。"
+  },
+  {
+   "line": 1840,
+   "en": "Mist Island",
+   "zh": "迷雾岛"
+  },
+  {
+   "line": 1843,
+   "en": "The only island city in the N-age world",
+   "zh": "N-age 世界中唯一的海岛城市，"
+  },
+  {
+   "line": 1844,
+   "en": "and the pinnacle center of life sciences.",
+   "zh": "也是生命科学的最高殿堂。"
+  },
+  {
+   "line": 1845,
+   "en": "For centuries, they have striven to unlock the secrets of the human body.",
+   "zh": "数百年来，他们一直致力于揭开人体的奥秘。"
+  },
+  {
+   "line": 1847,
+   "en": "Unlike Stormland,",
+   "zh": "这里与风暴之地不同，"
+  },
+  {
+   "line": 1848,
+   "en": "they study the secrets of the human body through science,",
+   "zh": "他们以科学手段探索人体的奥秘，"
+  },
+  {
+   "line": 1850,
+   "en": "earning the title \"The Other Homeland of Warriors\".",
+   "zh": "因此又被称为“另一座武者故乡”。"
+  },
+  {
+   "line": 1851,
+   "en": "Yet at some unknown time, the city was cut off",
+   "zh": "可不知从何时起，这座城市与外界断绝了联系，"
+  },
+  {
+   "line": 1852,
+   "en": "by a massive whirlpool between the mainland and the island.",
+   "zh": "因为大陆与海岛之间出现了一个巨大的漩涡。"
+  },
+  {
+   "line": 1854,
+   "en": "Countless people have tried to solve this crisis,",
+   "zh": "无数人曾试图解决这一难题，"
+  },
+  {
+   "line": 1855,
+   "en": "yet to this day, many remain stranded on the island...",
+   "zh": "但至今仍有许多人被困在岛上……"
+  },
+  {
+   "line": 1857,
+   "en": "Cannot equip a motorcycle helmet and 2002 Glasses together.",
+   "zh": "摩托车头盔与2002眼镜无法同时佩戴。"
+  },
+  {
+   "line": 1858,
+   "en": "Cannot whisper to yourself.",
+   "zh": "无法给自己发送密语。"
+  },
+  {
+   "line": 1859,
+   "en": "You do not have a clubhouse yet.",
+   "zh": "您尚未拥有会所。"
+  },
+  {
+   "line": 1860,
+   "en": "Please enter the player name to invite.",
+   "zh": "请输入要邀请的玩家名称。"
+  },
+  {
+   "line": 1861,
+   "en": "Please select a name to remove.",
+   "zh": "请选择要删除的名称。"
+  },
+  {
+   "line": 1862,
+   "en": "No clubhouses remaining for purchase.",
+   "zh": "已无剩余可购买的会所。"
+  },
+  {
+   "line": 1863,
+   "en": "Maximum number of invited guests reached.",
+   "zh": "可邀请人数已满。"
+  },
+  {
+   "line": 1864,
+   "en": "Name not found.",
+   "zh": "未找到该名称。"
+  },
+  {
+   "line": 1866,
+   "en": "You have not been invited by the club.",
+   "zh": "您尚未收到该俱乐部的邀请。"
+  },
+  {
+   "line": 1867,
+   "en": "No clubhouse in your current area.",
+   "zh": "您当前所在区域没有会所。"
+  },
+  {
+   "line": 1868,
+   "en": "You are neither a club member nor on the guest list.",
+   "zh": "您既非俱乐部成员，也不在访客名单中。"
+  },
+  {
+   "line": 1869,
+   "en": "You are not an invited member.",
+   "zh": "您不是受邀成员。"
+  },
+  {
+   "line": 1870,
+   "en": "Please enter your password.",
+   "zh": "请输入密码。"
+  },
+  {
+   "line": 1871,
+   "en": "Password required to remove the Leader or Manager.",
+   "zh": "缺少密码，无法删除会长和管理员。"
+  },
+  {
+   "line": 1872,
+   "en": "Cannot reply to notices.",
+   "zh": "无法回复公告。"
+  },
+  {
+   "line": 1873,
+   "en": "Only the Leader and Manager can use this.",
+   "zh": "仅限会长和管理员使用。"
+  },
+  {
+   "line": 1874,
+   "en": "Clubhouse action completed.",
+   "zh": "会所操作已完成。"
+  },
+  {
+   "line": 1875,
+   "en": "Invalid special skill ID.",
+   "zh": "特殊技能 ID 无效。"
+  },
+  {
+   "line": 1877,
+   "en": "Invalid skill ID.",
+   "zh": "技能 ID 无效。"
+  },
+  {
+   "line": 1878,
+   "en": "No skill points available.",
+   "zh": "没有可分配的技能点。"
+  },
+  {
+   "line": 1879,
+   "en": "This skill has reached max level.",
+   "zh": "该技能已达最高等级。"
+  },
+  {
+   "line": 1880,
+   "en": "Insufficient reputation.",
+   "zh": "声望不足。"
+  },
+  {
+   "line": 1881,
+   "en": "Already own a clubhouse.",
+   "zh": "已拥有会所。"
+  },
+  {
+   "line": 1882,
+   "en": "Basic clubs cannot purchase this.",
+   "zh": "初级俱乐部无法购买。"
+  },
+  {
+   "line": 1883,
+   "en": "Your crime points: %d",
+   "zh": "您的犯罪值为 %d"
+  },
+  {
+   "line": 1884,
+   "en": "Reflect on your deeds here.",
+   "zh": "在此好好反省吧。"
+  },
+  {
+   "line": 1885,
+   "en": "Always be considerate of others.",
+   "zh": "时刻多为他人着想。"
+  },
+  {
+   "line": 1886,
+   "en": "At 250 crime points, you face a life sentence.",
+   "zh": "犯罪值达到250将被判终身监禁。"
+  },
+  {
+   "line": 1888,
+   "en": "Live an honest life from now on.",
+   "zh": "今后请正正当当地生活。"
+  },
+  {
+   "line": 1889,
+   "en": " Fist Skill Lv.%d+",
+   "zh": " 拳术技能 %d 级以上"
+  },
+  {
+   "line": 1890,
+   "en": " Weapon Skill Lv.%d+",
+   "zh": " 武器技能 %d 级以上"
+  },
+  {
+   "line": 1891,
+   "en": " - Skill Attack Bonus : %d",
+   "zh": " - 技能攻击力加成 : %d"
+  },
+  {
+   "line": 1892,
+   "en": " - Duration : %d sec",
+   "zh": " - 持续时间 : %d 秒"
+  },
+  {
+   "line": 1893,
+   "en": " - SP Cost : %d",
+   "zh": " - 消耗 SP : %d"
+  },
+  {
+   "line": 1894,
+   "en": " - Skill Defense Bonus : %d",
+   "zh": " - 技能防御力加成 : %d"
+  },
+  {
+   "line": 1895,
+   "en": " - Move Speed +%d%%",
+   "zh": " - 移动速度提升 %d%%"
+  },
+  {
+   "line": 1896,
+   "en": " - Attack Range: 5m",
+   "zh": " - 攻击距离 5 米"
+  },
+  {
+   "line": 1897,
+   "en": " - Area Attack (Surrounding)",
+   "zh": " - 周围范围攻击"
+  },
+  {
+   "line": 1899,
+   "en": " - Skill Attack : %d",
+   "zh": " - 技能攻击力 : %d"
+  },
+  {
+   "line": 1900,
+   "en": " - Paralyze Duration: %d sec",
+   "zh": " - 麻痹持续 %d 秒"
+  },
+  {
+   "line": 1901,
+   "en": " - Success Rate: %d%%",
+   "zh": " - 成功几率 %d%%"
+  },
+  {
+   "line": 1902,
+   "en": " - Reflects %d%% damage back to attacker",
+   "zh": " - 将 %d%% 伤害反弹给敌人"
+  },
+  {
+   "line": 1903,
+   "en": " - Attack Range: 3m",
+   "zh": " - 攻击距离 3 米"
+  },
+  {
+   "line": 1904,
+   "en": " - Knockdown Duration: %d sec",
+   "zh": " - 击倒持续 %d 秒"
+  },
+  {
+   "line": 1905,
+   "en": " - Attack Range: 10m",
+   "zh": " - 攻击距离 10 米"
+  },
+  {
+   "line": 1906,
+   "en": " - Attack Range: 2m",
+   "zh": " - 攻击距离 2 米"
+  },
+  {
+   "line": 1907,
+   "en": " - Attack Range: 7m",
+   "zh": " - 攻击距离 7 米"
+  },
+  {
+   "line": 1908,
+   "en": " Temporarily increases Attack Power.",
+   "zh": " 暂时提升攻击力。"
+  },
+  {
+   "line": 1910,
+   "en": " Temporarily increases Defense.",
+   "zh": " 暂时提升防御力。"
+  },
+  {
+   "line": 1911,
+   "en": " Temporarily increases Movement Speed.",
+   "zh": " 暂时提升移动速度。"
+  },
+  {
+   "line": 1912,
+   "en": " Attacks a distant enemy.",
+   "zh": " 攻击远距离敌人。"
+  },
+  {
+   "line": 1913,
+   "en": " Attacks all surrounding enemies at once.",
+   "zh": " 同时攻击周围敌人。"
+  },
+  {
+   "line": 1914,
+   "en": " Deals a heavy strike to the enemy.",
+   "zh": " 对敌人发动强力攻击。"
+  },
+  {
+   "line": 1915,
+   "en": " Temporarily paralyzes the enemy.",
+   "zh": " 使敌人暂时陷入麻痹。"
+  },
+  {
+   "line": 1916,
+   "en": " Reflects damage back to the enemy.",
+   "zh": " 将伤害反弹给敌人。"
+  },
+  {
+   "line": 1917,
+   "en": " Chance to trigger Hundred-Breaker Fist on normal attacks.",
+   "zh": " 普通攻击时有几率触发百裂神拳。"
+  },
+  {
+   "line": 1918,
+   "en": " Pierces enemies ahead within 3m.",
+   "zh": " 穿透攻击前方 3 米内的敌人。"
+  },
+  {
+   "line": 1919,
+   "en": "Knocks down surrounding enemies.",
+   "zh": "击倒周围敌人。"
+  },
+  {
+   "line": 1921,
+   "en": "Attacks a distant enemy.",
+   "zh": "攻击远距离敌人。"
+  },
+  {
+   "line": 1922,
+   "en": "Deals a fierce blow to the enemy.",
+   "zh": "对敌人发动猛烈攻击。"
+  },
+  {
+   "line": 1923,
+   "en": "Attacks all surrounding enemies at once.",
+   "zh": "同时攻击周围敌人。"
+  },
+  {
+   "line": 1924,
+   "en": "Delivers continuous strikes to the target.",
+   "zh": "对同一目标发动连续攻击。"
+  },
+  {
+   "line": 1925,
+   "en": "Deals a heavy blow to a distant enemy.",
+   "zh": "对远距离敌人发动强力攻击。"
+  },
+  {
+   "line": 1926,
+   "en": "Deals heavy damage to enemies in all directions.",
+   "zh": "对四周敌人发动强力攻击。"
+  },
+  {
+   "line": 1927,
+   "en": "(Official clubs pay tax on the 1st of each real month)",
+   "zh": "(正式俱乐部于现实每月1日缴税)"
+  },
+  {
+   "line": 1928,
+   "en": "(Merchants can only use Fighter skills in combat)",
+   "zh": "(商人在战斗中仅可使用格斗家技能)"
+  },
+  {
+   "line": 1929,
+   "en": "Club Leader Position",
+   "zh": "俱乐部会长职位"
+  },
+  {
+   "line": 1930,
+   "en": "Only official clubs can purchase a clubhouse.",
+   "zh": "仅限正式俱乐部可购买会所。"
+  },
+  {
+   "line": 1932,
+   "en": "You already own a clubhouse.",
+   "zh": "您已购买过会所。"
+  },
+  {
+   "line": 1933,
+   "en": "Selling deletes the message board and visitor list.",
+   "zh": "出售后留言板与访客名单将会清除。"
+  },
+  {
+   "line": 1934,
+   "en": "Confirm selling your current clubhouse?",
+   "zh": "确认出售当前拥有的会所吗？"
+  },
+  {
+   "line": 1935,
+   "en": "You do not own a clubhouse yet.",
+   "zh": "您尚未拥有会所。"
+  },
+  {
+   "line": 1936,
+   "en": "You cannot purchase a clubhouse yet.",
+   "zh": "您暂时无法购买会所。"
+  },
+  {
+   "line": 1937,
+   "en": "Replies are only allowed on the general message board.",
+   "zh": "仅可在普通留言板回复。"
+  },
+  {
+   "line": 1938,
+   "en": "Need %d more reputation.",
+   "zh": "还差 %d 点声望。"
+  },
+  {
+   "line": 1939,
+   "en": "Club %s has acquired Clubhouse %s.",
+   "zh": "%s 俱乐部已获得 %s 会所。"
+  },
+  {
+   "line": 1940,
+   "en": "Club %s has returned Clubhouse %s to the Office.",
+   "zh": "%s 俱乐部已将 %s 会所退还事务所。"
+  },
+  {
+   "line": 1941,
+   "en": "Club %s had Clubhouse %s repossessed.",
+   "zh": "%s 俱乐部的 %s 会所已被收回。"
+  },
+  {
+   "line": 1943,
+   "en": "Clubhouse %s is now available for sale.",
+   "zh": "%s 会所现可交易。"
+  },
+  {
+   "line": 1944,
+   "en": "Press \"~\" to lock the camera.",
+   "zh": "按“~”键锁定视角。"
+  },
+  {
+   "line": 1945,
+   "en": "Warriors cannot equip Fighter gear.",
+   "zh": "武者无法装备格斗家装备。"
+  },
+  {
+   "line": 1946,
+   "en": "Fighters cannot equip Warrior weapons.",
+   "zh": "格斗家无法装备武者武器。"
+  },
+  {
+   "line": 1947,
+   "en": "Too many players in queue. Please try again later.",
+   "zh": "排队连接人数过多，请稍后再试。"
+  },
+  {
+   "line": 1948,
+   "en": "Not an official club.",
+   "zh": "非正式俱乐部。"
+  },
+  {
+   "line": 1949,
+   "en": "You are not a member of a competing club.",
+   "zh": "您不是参赛俱乐部的成员。"
+  },
+  {
+   "line": 1950,
+   "en": "The Club Leader has not entered yet.",
+   "zh": "俱乐部会长尚未入场。"
+  },
+  {
+   "line": 1951,
+   "en": "NCA participants are full.",
+   "zh": "NCA 参赛人数已满。"
+  },
+  {
+   "line": 1952,
+   "en": "Changing map...",
+   "zh": "正在切换地图..."
+  },
+  {
+   "line": 1954,
+   "en": "Match started - Just Do It!",
+   "zh": "比赛开始 - Just Do It!"
+  },
+  {
+   "line": 1955,
+   "en": "Club %s has challenged Club %s!",
+   "zh": "%s 俱乐部向 %s 俱乐部发起了挑战！"
+  },
+  {
+   "line": 1956,
+   "en": "Check your Club Laptop for details.",
+   "zh": "请在俱乐部笔记本中查看详情。"
+  },
+  {
+   "line": 1957,
+   "en": "Club %s accepted the challenge from Club %s.",
+   "zh": "%s 俱乐部接受了 %s 俱乐部的挑战。"
+  },
+  {
+   "line": 1958,
+   "en": "Club %s declined the challenge from Club %s.",
+   "zh": "%s 俱乐部拒绝了 %s 俱乐部的挑战。"
+  },
+  {
+   "line": 1959,
+   "en": "Guess they were too scared to fight!",
+   "zh": "看来是吓得不敢应战了！"
+  },
+  {
+   "line": 1960,
+   "en": "30 minutes remaining until match start.",
+   "zh": "距离比赛开始还有30分钟。"
+  },
+  {
+   "line": 1961,
+   "en": "Both Club Leaders must enter before members can join.",
+   "zh": "双方会长入场后，成员方可入场。"
+  },
+  {
+   "line": 1962,
+   "en": "Club %s vs. Club %s starts in 5 minutes.",
+   "zh": "%s 俱乐部与 %s 俱乐部的比赛将于5分钟后开始。"
+  },
+  {
+   "line": 1963,
+   "en": "- Unable to join the match -",
+   "zh": "- 无法参加比赛 -"
+  },
+  {
+   "line": 1965,
+   "en": "Club %s won with a score of %d : %d.",
+   "zh": "%s 俱乐部以 %d : %d 的比分获胜。"
+  },
+  {
+   "line": 1966,
+   "en": "Returning to starting city in 5 minutes.",
+   "zh": "5分钟后将返回起始城市。"
+  },
+  {
+   "line": 1967,
+   "en": "Club Leader has entered.",
+   "zh": "俱乐部会长已入场。"
+  },
+  {
+   "line": 1968,
+   "en": "Members can now enter.",
+   "zh": "成员现在可以入场了。"
+  },
+  {
+   "line": 1969,
+   "en": "Club %s: %d pts",
+   "zh": "%s 俱乐部：%d 分"
+  },
+  {
+   "line": 1970,
+   "en": "#NAME?",
+   "zh": "#NAME?"
+  },
+  {
+   "line": 1971,
+   "en": "#NAME?",
+   "zh": "#NAME?"
+  },
+  {
+   "line": 1972,
+   "en": "#NAME?",
+   "zh": "#NAME?"
+  },
+  {
+   "line": 1973,
+   "en": "Club %s Leader %s has challenged you!",
+   "zh": "%s 俱乐部会长 %s 向您发起了挑战！"
+  },
+  {
+   "line": 1974,
+   "en": "#NAME?",
+   "zh": "#NAME?"
+  },
+  {
+   "line": 1976,
+   "en": "Accept the challenge? If declined,",
+   "zh": "是否接受挑战？若拒绝，"
+  },
+  {
+   "line": 1977,
+   "en": "your club will suffer the rule penalty.",
+   "zh": "您的俱乐部将按规则受到处罚。"
+  },
+  {
+   "line": 1978,
+   "en": "Open your Club Laptop to view.",
+   "zh": "打开俱乐部笔记本查看。"
+  },
+  {
+   "line": 1979,
+   "en": "You must decide at least 30 minutes",
+   "zh": "必须在比赛开始前至少30分钟"
+  },
+  {
+   "line": 1980,
+   "en": "before match start. Unaccepted challenges",
+   "zh": "做出决定，若未接受挑战"
+  },
+  {
+   "line": 1981,
+   "en": "will count as declined.",
+   "zh": "将视为拒绝。"
+  },
+  {
+   "line": 1982,
+   "en": "No other club has challenged yours.",
+   "zh": "没有其他俱乐部向我方发起挑战。"
+  },
+  {
+   "line": 1983,
+   "en": "Cannot challenge your own club.",
+   "zh": "无法向自己的俱乐部发起挑战。"
+  },
+  {
+   "line": 1984,
+   "en": "Please challenge another club.",
+   "zh": "请向其他俱乐部发起挑战。"
+  },
+  {
+   "line": 1985,
+   "en": "- Club Match Challenge -",
+   "zh": "- 俱乐部对战挑战 -"
+  },
+  {
+   "line": 1987,
+   "en": "Enter rival club name:",
+   "zh": "输入对手俱乐部名称："
+  },
+  {
+   "line": 1988,
+   "en": "Entry fee depends on the defender's clubhouse level.",
+   "zh": "报名费取决于应战方的会所等级。"
+  },
+  {
+   "line": 1989,
+   "en": "Match formats and rules vary.",
+   "zh": "比赛模式与规则各不相同。"
+  },
+  {
+   "line": 1990,
+   "en": "See <Help> at the bottom of the menu for rules.",
+   "zh": "请在菜单下方<帮助>中查看规则。"
+  },
+  {
+   "line": 1991,
+   "en": "[Challenge Rules]",
+   "zh": "[挑战规则]"
+  },
+  {
+   "line": 1992,
+   "en": "Challenge sent to Club %s.",
+   "zh": "已向 %s 俱乐部发送挑战。"
+  },
+  {
+   "line": 1993,
+   "en": "#NAME?",
+   "zh": "#NAME?"
+  },
+  {
+   "line": 1994,
+   "en": "Within 2 days, Club %s",
+   "zh": "2天内，%s 俱乐部"
+  },
+  {
+   "line": 1995,
+   "en": "will accept or decline our challenge.",
+   "zh": "将决定接受或拒绝我方挑战。"
+  },
+  {
+   "line": 1996,
+   "en": "Our club has challenged Club %s.",
+   "zh": "我方俱乐部已向 %s 俱乐部发送挑战。"
+  },
+  {
+   "line": 1998,
+   "en": "Challenge",
+   "zh": "挑战"
+  },
+  {
+   "line": 1999,
+   "en": "If the rival Leader accepts at the Office,",
+   "zh": "若对方会长在事务所接受挑战，"
+  },
+  {
+   "line": 2000,
+   "en": "Club %s Leader",
+   "zh": "%s 俱乐部会长"
+  },
+  {
+   "line": 2001,
+   "en": "has challenged our club.",
+   "zh": "已向我方俱乐部发起挑战。"
+  },
+  {
+   "line": 2002,
+   "en": "If our club accepts at the Office,",
+   "zh": "若我方俱乐部在事务所接受挑战，"
+  },
+  {
+   "line": 2003,
+   "en": "Starts %d/%d (0:00 if schedule is full).",
+   "zh": "将于 %d 月 %d 日开始，若排期已满则于当日0点开始。"
+  },
+  {
+   "line": 2004,
+   "en": "The match against Club %s",
+   "zh": "与 %s 俱乐部的比赛"
+  },
+  {
+   "line": 2005,
+   "en": "will start on %d/%d at %d:00.",
+   "zh": "将于 %d 月 %d 日 %d 点开始。"
+  },
+  {
+   "line": 2006,
+   "en": "Join the match with /join",
+   "zh": "使用 /join 参加比赛"
+  },
+  {
+   "line": 2007,
+   "en": "5 min before start - Members cannot enter -",
+   "zh": "赛前5分钟 - 成员无法入场 -"
+  },
+  {
+   "line": 2009,
+   "en": "Match in progress...",
+   "zh": "比赛进行中..."
+  },
+  {
+   "line": 2010,
+   "en": "Club %s and Club %s",
+   "zh": "%s 俱乐部与 %s 俱乐部"
+  },
+  {
+   "line": 2011,
+   "en": "match has started. Eligible members may join.",
+   "zh": "比赛已开始，相关成员可以入场。"
+  },
+  {
+   "line": 2012,
+   "en": "How to join: /join",
+   "zh": "入场指令：/join"
+  },
+  {
+   "line": 2013,
+   "en": "Match has started. Eligible members may join.",
+   "zh": "比赛已开始，相关成员可以入场。"
+  },
+  {
+   "line": 2014,
+   "en": "Club match in progress.",
+   "zh": "俱乐部对战进行中。"
+  },
+  {
+   "line": 2015,
+   "en": "The match has ended.",
+   "zh": "比赛已结束。"
+  },
+  {
+   "line": 2016,
+   "en": "Join the club match?",
+   "zh": "是否参加俱乐部对战？"
+  },
+  {
+   "line": 2017,
+   "en": "Rival Leader has not accepted the challenge yet.",
+   "zh": "对方会长尚未接受挑战。"
+  },
+  {
+   "line": 2018,
+   "en": "Our Club Leader has not accepted the challenge yet.",
+   "zh": "我方会长尚未接受挑战。"
+  },
+  {
+   "line": 2020,
+   "en": "Cannot enter within 5 minutes before match start.",
+   "zh": "赛前5分钟内无法入场。"
+  },
+  {
+   "line": 2021,
+   "en": "Cannot enter while a match is in progress.",
+   "zh": "比赛进行中无法入场。"
+  },
+  {
+   "line": 2022,
+   "en": "Cannot enter after the match has ended.",
+   "zh": "比赛结束后无法入场。"
+  },
+  {
+   "line": 2023,
+   "en": "Already joined.",
+   "zh": "已入场。"
+  },
+  {
+   "line": 2024,
+   "en": "Cannot enter at this time.",
+   "zh": "当前暂无法入场。"
+  },
+  {
+   "line": 2025,
+   "en": "Your club is not participating in this match.",
+   "zh": "您的俱乐部未参加此场比赛。"
+  },
+  {
+   "line": 2026,
+   "en": "Cannot apply from inside a building.",
+   "zh": "无法在建筑物内申请。"
+  },
+  {
+   "line": 2027,
+   "en": "The winning club takes the entry fee!",
+   "zh": "获胜俱乐部将获得比赛报名费！"
+  },
+  {
+   "line": 2028,
+   "en": "All participating members gain +10 Reputation.",
+   "zh": "所有参赛成员声望+10。"
+  },
+  {
+   "line": 2029,
+   "en": "Club Rank: +1",
+   "zh": "俱乐部排名：+1"
+  },
+  {
+   "line": 2031,
+   "en": "The losing club forfeits the entry fee!",
+   "zh": "战败俱乐部将损失比赛报名费！"
+  },
+  {
+   "line": 2032,
+   "en": "All participating members lose -10 Reputation.",
+   "zh": "所有参赛成员声望-10。"
+  },
+  {
+   "line": 2033,
+   "en": "Club Rank: -1",
+   "zh": "俱乐部排名：-1"
+  },
+  {
+   "line": 2034,
+   "en": "Opponents can be attacked once the countdown ends.",
+   "zh": "倒计时结束后方可攻击对方成员。"
+  },
+  {
+   "line": 2035,
+   "en": "The club match ends 1 hour after starting.",
+   "zh": "俱乐部对战在开始1小时后结束。"
+  },
+  {
+   "line": 2036,
+   "en": "- Scoring by Club Rank -",
+   "zh": "- 按俱乐部职位计分规则 -"
+  },
+  {
+   "line": 2037,
+   "en": "The higher your rank, the more points",
+   "zh": "您的职位越高，击败对手时"
+  },
+  {
+   "line": 2038,
+   "en": "you earn for defeating an opponent.",
+   "zh": "获得的分数就越多。"
+  },
+  {
+   "line": 2039,
+   "en": "Entering the rival's safe zone grants 1 point.",
+   "zh": "进入对方安全区可得1分。"
+  },
+  {
+   "line": 2042,
+   "en": "Only the Club Leader can apply.",
+   "zh": "仅限俱乐部会长申请。"
+  },
+  {
+   "line": 2043,
+   "en": "Only official clubs can apply.",
+   "zh": "仅限正式俱乐部申请。"
+  },
+  {
+   "line": 2044,
+   "en": "PK is disabled during the match.",
+   "zh": "比赛期间无法进行PK。"
+  },
+  {
+   "line": 2045,
+   "en": "Already participating in a match.",
+   "zh": "已在参赛中。"
+  },
+  {
+   "line": 2046,
+   "en": "Already entered.",
+   "zh": "已处于入场状态。"
+  },
+  {
+   "line": 2047,
+   "en": "Challenge sent!",
+   "zh": "已发出挑战！"
+  },
+  {
+   "line": 2048,
+   "en": "Club match starts %d/%d at %d:00!",
+   "zh": "俱乐部对战将于 %d 月 %d 日 %d 点开始！"
+  },
+  {
+   "line": 2049,
+   "en": "Club %s forfeited because the Leader did not enter.",
+   "zh": "%s 俱乐部因会长未入场而被判弃权负。"
+  },
+  {
+   "line": 2050,
+   "en": "Type /join to enter the club match arena.",
+   "zh": "输入 /join 进入俱乐部对战赛场。"
+  },
+  {
+   "line": 2051,
+   "en": "Cannot enter within 5 minutes before match start.",
+   "zh": "赛前5分钟内无法入场。"
+  },
+  {
+   "line": 2053,
+   "en": "The club match has ended.",
+   "zh": "俱乐部对战已结束。"
+  },
+  {
+   "line": 2054,
+   "en": "Another club has already registered.",
+   "zh": "已有其他俱乐部报名参赛。"
+  },
+  {
+   "line": 2055,
+   "en": "The rival club declined the match.",
+   "zh": "对方拒绝了比赛。"
+  },
+  {
+   "line": 2056,
+   "en": "Incorrect account ID or password.",
+   "zh": "账号或密码错误。"
+  },
+  {
+   "line": 2057,
+   "en": "Account suspended. Please contact support.",
+   "zh": "账号已被封停，请联系游戏客服。"
+  },
+  {
+   "line": 2058,
+   "en": "This account has been deleted.",
+   "zh": "该账号已被删除。"
+  },
+  {
+   "line": 2059,
+   "en": "This account is not yet active.",
+   "zh": "该账号暂无法使用。"
+  },
+  {
+   "line": 2060,
+   "en": "Cannot pick up this item yet.",
+   "zh": "暂时无法拾取该物品。"
+  },
+  {
+   "line": 2061,
+   "en": "Insert a full-durability (100%) item and gem to upgrade. Caution:",
+   "zh": "放入100%耐久度装备与宝石进行强化。注意："
+  },
+  {
+   "line": 2062,
+   "en": "Special-skill weapons and Hero gear risk breaking from +1!",
+   "zh": "特殊技能武器与英雄装备从+1起就有碎裂风险！"
+  },
+  {
+   "line": 2064,
+   "en": "Slot for upgradable item.",
+   "zh": "可强化物品栏位。"
+  },
+  {
+   "line": 2065,
+   "en": "Slot for Nano Gem used in upgrading.",
+   "zh": "强化用纳米宝石栏位。"
+  },
+  {
+   "line": 2066,
+   "en": "Only items at full durability (100%) can be upgraded.",
+   "zh": "仅可强化耐久度为100%的物品。"
+  },
+  {
+   "line": 2067,
+   "en": "This item cannot be upgraded.",
+   "zh": "该物品无法强化。"
+  },
+  {
+   "line": 2068,
+   "en": "Cannot upgrade any further.",
+   "zh": "无法继续强化。"
+  },
+  {
+   "line": 2069,
+   "en": "Slot for upgradable item.",
+   "zh": "可强化物品栏位。"
+  },
+  {
+   "line": 2070,
+   "en": "Slot for upgrade material.",
+   "zh": "强化材料栏位。"
+  },
+  {
+   "line": 2071,
+   "en": "Nano Gem",
+   "zh": "纳米宝石"
+  },
+  {
+   "line": 2072,
+   "en": "Upgraded to the next-tier item.",
+   "zh": "已升级为下一阶段物品。"
+  },
+  {
+   "line": 2073,
+   "en": "Please check your inventory.",
+   "zh": "请检查背包。"
+  },
+  {
+   "line": 2075,
+   "en": "Upgraded to the same item type.",
+   "zh": "已升级为同类型物品。"
+  },
+  {
+   "line": 2076,
+   "en": "%s successfully crafted %s.",
+   "zh": "%s 成功打造了 %s。"
+  },
+  {
+   "line": 2077,
+   "en": "Item upgrade succeeded.",
+   "zh": "物品强化成功。"
+  },
+  {
+   "line": 2078,
+   "en": "Item not found in inventory.",
+   "zh": "背包中未找到物品。"
+  },
+  {
+   "line": 2079,
+   "en": "Nano Gem not found.",
+   "zh": "未找到纳米宝石。"
+  },
+  {
+   "line": 2080,
+   "en": "Insufficient upgrade materials.",
+   "zh": "强化材料数量不足。"
+  },
+  {
+   "line": 2081,
+   "en": "Used items cannot be upgraded.",
+   "zh": "已使用过的物品无法强化。"
+  },
+  {
+   "line": 2082,
+   "en": "Contains items from another class.",
+   "zh": "混有其他职业的物品。"
+  },
+  {
+   "line": 2083,
+   "en": "This item cannot be upgraded.",
+   "zh": "该物品无法强化。"
+  },
+  {
+   "line": 2084,
+   "en": "Contains mixed item types.",
+   "zh": "混有不同类型的物品。"
+  },
+  {
+   "line": 2086,
+   "en": "Left the Class.",
+   "zh": "已退出Class。"
+  }
+ ]
+}

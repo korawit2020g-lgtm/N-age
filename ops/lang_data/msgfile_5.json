@@ -1,0 +1,2186 @@
+{
+ "file": "MSGFILE.msg",
+ "chunk": 5,
+ "entries": [
+  {
+   "line": 2087,
+   "en": "Cannot upgrade this item. Come back tomorrow!!",
+   "zh": "无法强化该道具，请明天再来!!"
+  },
+  {
+   "line": 2088,
+   "en": "Contains items that cannot be upgraded.",
+   "zh": "包含无法强化的道具"
+  },
+  {
+   "line": 2089,
+   "en": "Sorry, item smelting failed.",
+   "zh": "很遗憾，道具熔炼失败"
+  },
+  {
+   "line": 2090,
+   "en": "The used jewel and item were destroyed.",
+   "zh": "使用的宝石与道具已被销毁"
+  },
+  {
+   "line": 2091,
+   "en": "Use Nano Jewels to upgrade",
+   "zh": "使用纳米宝石强化"
+  },
+  {
+   "line": 2092,
+   "en": "weapons, armor, and various items.",
+   "zh": "武器、防具及各类道具"
+  },
+  {
+   "line": 2093,
+   "en": "Nano Jewels can be bought at Weapon Shops or dropped by monsters.",
+   "zh": "纳米宝石可在武器店购买或击杀怪物获得"
+  },
+  {
+   "line": 2094,
+   "en": "Nano Jewel type affects success rate.",
+   "zh": "纳米宝石种类会影响成功率"
+  },
+  {
+   "line": 2095,
+   "en": "Upgrade success rate: %d%%",
+   "zh": "强化成功率: %d%%"
+  },
+  {
+   "line": 2097,
+   "en": "Nano Jewel success rate: under 5%%",
+   "zh": "纳米宝石成功率: 低于5%%"
+  },
+  {
+   "line": 2098,
+   "en": "Game wholesale price: %s",
+   "zh": "游戏批发价 %s"
+  },
+  {
+   "line": 2099,
+   "en": "Upgrading item, please wait!",
+   "zh": "正在强化道具，请稍候!"
+  },
+  {
+   "line": 2100,
+   "en": "Obtained %s.",
+   "zh": "已获得%s"
+  },
+  {
+   "line": 2101,
+   "en": "Inventory is full.",
+   "zh": "背包已满"
+  },
+  {
+   "line": 2102,
+   "en": "Equip a weapon before using Warrior skills.",
+   "zh": "使用战士技能前必须先装备武器"
+  },
+  {
+   "line": 2103,
+   "en": "Cannot stay in the safe zone past the time limit.",
+   "zh": "不能在安全区停留超过规定时间"
+  },
+  {
+   "line": 2104,
+   "en": "Invalid account or password. Please check and re-enter.",
+   "zh": "账号或密码错误，请核对后重新输入"
+  },
+  {
+   "line": 2105,
+   "en": "Account is already logged in. Force disconnect?[Yes/No]",
+   "zh": "账号已在线，是否强制下线?[是/否]"
+  },
+  {
+   "line": 2106,
+   "en": "Account is suspended. Please contact a GM.",
+   "zh": "账号已被封停，请联系GM"
+  },
+  {
+   "line": 2108,
+   "en": "Insufficient account balance. Please top up before logging in.",
+   "zh": "账号余额不足，请充值后再进入游戏"
+  },
+  {
+   "line": 2109,
+   "en": "Requires Fame rank 4 or higher.",
+   "zh": "需要声望4阶以上"
+  },
+  {
+   "line": 2110,
+   "en": "Main skill must reach Lv.100.",
+   "zh": "主技能必须达到100级"
+  },
+  {
+   "line": 2111,
+   "en": "Main Combat Level must reach 100.",
+   "zh": "主战斗等级必须达到100"
+  },
+  {
+   "line": 2112,
+   "en": "You are already a Hero.",
+   "zh": "你已经成为英雄了"
+  },
+  {
+   "line": 2113,
+   "en": "*Congratulations* First requirement for becoming a Hero met.",
+   "zh": "*恭喜* 已满足成为英雄的第一个条件"
+  },
+  {
+   "line": 2114,
+   "en": "Please check the other requirements.",
+   "zh": "请确认其他条件"
+  },
+  {
+   "line": 2115,
+   "en": "Once all Hero requirements are met,",
+   "zh": "当满足全部英雄条件时"
+  },
+  {
+   "line": 2116,
+   "en": "Congratulations! You have finally become a Hero.",
+   "zh": "恭喜! 你终于成为了英雄"
+  },
+  {
+   "line": 2117,
+   "en": "Hero, set a noble example for all citizens in the game.",
+   "zh": "英雄，请为游戏中的其他居民树立榜样"
+  },
+  {
+   "line": 2119,
+   "en": "Show your true strength! Don't Stop Dreaming!",
+   "zh": "展现你的实力吧! Don't Stop Dreaming!"
+  },
+  {
+   "line": 2120,
+   "en": "%s has become a [Hero] of the game.",
+   "zh": "%s已成为游戏中的[英雄]"
+  },
+  {
+   "line": 2121,
+   "en": "When a Hero levels up,",
+   "zh": "当英雄升级时"
+  },
+  {
+   "line": 2122,
+   "en": "in addition to 3 stat points, you also gain 1 Special Skill point.",
+   "zh": "除3点属性外，还可额外获得1点特殊技能点"
+  },
+  {
+   "line": 2123,
+   "en": "Would you like to take a simple test",
+   "zh": "想进行一个简单测试吗"
+  },
+  {
+   "line": 2124,
+   "en": "to see if you can become a Hero of the game?",
+   "zh": "看看你能否成为游戏中的英雄?"
+  },
+  {
+   "line": 2125,
+   "en": "No login data found!",
+   "zh": "没有登录信息!"
+  },
+  {
+   "line": 2126,
+   "en": "Selected character index does not match the server!",
+   "zh": "所选角色索引与服务器不匹配!"
+  },
+  {
+   "line": 2127,
+   "en": "Server cannot read character data.",
+   "zh": "服务器无法读取角色数据"
+  },
+  {
+   "line": 2128,
+   "en": "Server cannot read Eden data.",
+   "zh": "服务器无法读取伊甸园数据"
+  },
+  {
+   "line": 2130,
+   "en": "Server cannot add character data.",
+   "zh": "服务器无法添加角色数据"
+  },
+  {
+   "line": 2131,
+   "en": "Free trial time has expired.",
+   "zh": "免费试用时间已结束"
+  },
+  {
+   "line": 2132,
+   "en": "Free trial time has expired.",
+   "zh": "免费试用时间已结束"
+  },
+  {
+   "line": 2133,
+   "en": "Cannot use indoors.",
+   "zh": "无法在室内使用"
+  },
+  {
+   "line": 2134,
+   "en": "Cannot use this item in this area.",
+   "zh": "无法在该区域使用此道具"
+  },
+  {
+   "line": 2135,
+   "en": "Items do not match.",
+   "zh": "道具不匹配"
+  },
+  {
+   "line": 2136,
+   "en": "Please unequip the currently worn item.",
+   "zh": "请先卸下当前装备的道具"
+  },
+  {
+   "line": 2137,
+   "en": "Must get a health check from the Nurse before receiving the [Hero] title.",
+   "zh": "获得[英雄]称号前必须先找护士体检"
+  },
+  {
+   "line": 2138,
+   "en": "1. HP formula increased from STR x 3 to STR x 3.5",
+   "zh": "1. HP公式从STR x 3提升至STR x 3.5"
+  },
+  {
+   "line": 2139,
+   "en": "2. SP formula increased from DEX x 2 to DEX x 2.5",
+   "zh": "2. SP公式从DEX x 2提升至DEX x 2.5"
+  },
+  {
+   "line": 2141,
+   "en": "3. Added 20 Special Skill points.",
+   "zh": "3. 已增加20点特殊技能点"
+  },
+  {
+   "line": 2142,
+   "en": "Must be Lv.30 or higher to donate.",
+   "zh": "需要30级以上才能捐献"
+  },
+  {
+   "line": 2143,
+   "en": "Warning! Cheat programs are strictly prohibited.",
+   "zh": "警告! 严禁使用外挂程序"
+  },
+  {
+   "line": 2144,
+   "en": "Missing %s data. Please report this BUG.\\n",
+   "zh": "缺少%s数据，请反馈BUG\\n"
+  },
+  {
+   "line": 2145,
+   "en": "This item cannot be eaten.",
+   "zh": "此道具无法食用"
+  },
+  {
+   "line": 2146,
+   "en": "Skill reset succeeded.",
+   "zh": "技能重置成功"
+  },
+  {
+   "line": 2147,
+   "en": "You can allocate skill points now.",
+   "zh": "可以分配技能点了"
+  },
+  {
+   "line": 2148,
+   "en": "Upgrade fee: %s Gold",
+   "zh": "合成费用%s金币"
+  },
+  {
+   "line": 2149,
+   "en": "Use Nano Jewels to upgrade +1 to +3.",
+   "zh": "+1至+3强化请使用纳米宝石"
+  },
+  {
+   "line": 2150,
+   "en": "Use Gold Jewels to upgrade +4 to +6.",
+   "zh": "+4至+6强化请使用黄金宝石"
+  },
+  {
+   "line": 2152,
+   "en": "Insufficient Gold for item upgrade fee.",
+   "zh": "道具合成费用不足"
+  },
+  {
+   "line": 2153,
+   "en": "Please use a Nano Jewel.",
+   "zh": "请使用纳米宝石"
+  },
+  {
+   "line": 2154,
+   "en": "Please use a Gold Jewel.",
+   "zh": "请使用黄金宝石"
+  },
+  {
+   "line": 2155,
+   "en": "Item and upgrade jewel do not match.",
+   "zh": "道具与强化宝石不匹配"
+  },
+  {
+   "line": 2156,
+   "en": "Paid upgrade fee of %s Gold.",
+   "zh": "已支付合成费用%s金币"
+  },
+  {
+   "line": 2157,
+   "en": "Entry requires Combat Lv.40+ or Trade Lv.10+.",
+   "zh": "战斗等级40+或商业等级10+方可进入"
+  },
+  {
+   "line": 2158,
+   "en": "Entry requires Combat Lv.90+ or Trade Lv.20+.",
+   "zh": "战斗等级90+或商业等级20+方可进入"
+  },
+  {
+   "line": 2159,
+   "en": "Entry requires Combat Lv.95+ or Trade Lv.20+.",
+   "zh": "战斗等级95+或商业等级20+方可进入"
+  },
+  {
+   "line": 2160,
+   "en": "Entry requires Combat Lv.100+ or Trade Lv.20+.",
+   "zh": "战斗等级100+或商业等级20+方可进入"
+  },
+  {
+   "line": 2161,
+   "en": "Entry requires Combat Lv.90+ or Trade Lv.20+.",
+   "zh": "战斗等级90+或商业等级20+方可进入"
+  },
+  {
+   "line": 2163,
+   "en": "Official Club Arena. Register at the Office.",
+   "zh": "正式俱乐部竞技场，请至事务所报名"
+  },
+  {
+   "line": 2164,
+   "en": "Crystal Cave Entrance",
+   "zh": "水晶洞窟入口"
+  },
+  {
+   "line": 2165,
+   "en": "Please insert an item below +3.",
+   "zh": "请放入+3以下的道具"
+  },
+  {
+   "line": 2166,
+   "en": "Please insert an item above +3.",
+   "zh": "请放入+3以上的道具"
+  },
+  {
+   "line": 2167,
+   "en": "Please use a Gold Jewel.",
+   "zh": "请使用黄金宝石"
+  },
+  {
+   "line": 2168,
+   "en": "Please use a Nano Jewel.",
+   "zh": "请使用纳米宝石"
+  },
+  {
+   "line": 2169,
+   "en": "Normal items have no upgrade fee.",
+   "zh": "普通道具不收取合成费"
+  },
+  {
+   "line": 2170,
+   "en": "Jewel for +1, +2, +3 upgrades",
+   "zh": "用于+1、+2、+3强化的宝石"
+  },
+  {
+   "line": 2171,
+   "en": "Jewel for +4, +5, +6 upgrades",
+   "zh": "用于+4、+5、+6强化的宝石"
+  },
+  {
+   "line": 2172,
+   "en": "Automatically deducted from inventory.",
+   "zh": "将自动从背包扣除"
+  },
+  {
+   "line": 2174,
+   "en": "Please insert a Nano Jewel.",
+   "zh": "请放入纳米宝石"
+  },
+  {
+   "line": 2175,
+   "en": "Please insert a Gold Jewel.",
+   "zh": "请放入黄金宝石"
+  },
+  {
+   "line": 2176,
+   "en": "Please insert the item to upgrade.",
+   "zh": "请放入要强化的道具"
+  },
+  {
+   "line": 2177,
+   "en": "Please click the Upgrade button.",
+   "zh": "请点击强化按钮"
+  },
+  {
+   "line": 2178,
+   "en": "Fee: %s Gold",
+   "zh": "合成费: %s金币"
+  },
+  {
+   "line": 2179,
+   "en": "Fee: None",
+   "zh": "合成费: 无"
+  },
+  {
+   "line": 2180,
+   "en": "Warning: Item may break.",
+   "zh": "注意: 道具可能会损毁"
+  },
+  {
+   "line": 2181,
+   "en": "Must purchase Eden at the Bank before using.",
+   "zh": "需先在银行购买伊甸园后方可使用"
+  },
+  {
+   "line": 2182,
+   "en": "Hello^^ Store your items here with peace of mind.",
+   "zh": "您好^^请放心将道具存放在这里"
+  },
+  {
+   "line": 2183,
+   "en": "New Content 3:",
+   "zh": "新内容3:"
+  },
+  {
+   "line": 2185,
+   "en": "Quest completed.",
+   "zh": "任务已完成"
+  },
+  {
+   "line": 2186,
+   "en": "No active quests.",
+   "zh": "当前没有任务"
+  },
+  {
+   "line": 2187,
+   "en": "Confirm cancelling %d?",
+   "zh": "确认取消%d吗?"
+  },
+  {
+   "line": 2188,
+   "en": "Cancelled quests can be retaken, but progress resets.",
+   "zh": "取消后可重新接取，但必须从头开始"
+  },
+  {
+   "line": 2189,
+   "en": "No Quest %d available.",
+   "zh": "暂无第%d号任务"
+  },
+  {
+   "line": 2190,
+   "en": "Quest Name:",
+   "zh": "任务名称:"
+  },
+  {
+   "line": 2191,
+   "en": "Quest Details:",
+   "zh": "任务详情:"
+  },
+  {
+   "line": 2192,
+   "en": "Go to %s to meet %s.",
+   "zh": "前往%s寻找%s"
+  },
+  {
+   "line": 2193,
+   "en": "New Content:",
+   "zh": "新内容:"
+  },
+  {
+   "line": 2194,
+   "en": "Defeat %d at %s: %s",
+   "zh": "击杀%d只，地点%s: %s"
+  },
+  {
+   "line": 2196,
+   "en": "Area %s: All %s defeated.",
+   "zh": "区域%s: 已清除所有%s"
+  },
+  {
+   "line": 2197,
+   "en": "New Content 2:",
+   "zh": "新内容2:"
+  },
+  {
+   "line": 2198,
+   "en": "%s has started.",
+   "zh": "%s已开始"
+  },
+  {
+   "line": 2199,
+   "en": "Quest Complete: %s finished.",
+   "zh": "任务完成: %s已结束"
+  },
+  {
+   "line": 2200,
+   "en": "Deducted %d Gold from inventory.",
+   "zh": "已从背包扣除%d金币"
+  },
+  {
+   "line": 2201,
+   "en": "Obtained Lv.%d License.",
+   "zh": "已获得%d级许可证"
+  },
+  {
+   "line": 2202,
+   "en": "Quest not found.",
+   "zh": "未找到任务"
+  },
+  {
+   "line": 2203,
+   "en": "Event not found.",
+   "zh": "未找到事件"
+  },
+  {
+   "line": 2204,
+   "en": "Quest started.",
+   "zh": "任务已开始"
+  },
+  {
+   "line": 2205,
+   "en": "This quest is already completed.",
+   "zh": "该任务已完成"
+  },
+  {
+   "line": 2207,
+   "en": "Quest has not started yet.",
+   "zh": "任务尚未开始"
+  },
+  {
+   "line": 2208,
+   "en": "Required skill is too low or insufficient.",
+   "zh": "所需技能等级过低或不足"
+  },
+  {
+   "line": 2209,
+   "en": "Level is too low.",
+   "zh": "等级过低"
+  },
+  {
+   "line": 2210,
+   "en": "Fame is too low.",
+   "zh": "声望过低"
+  },
+  {
+   "line": 2211,
+   "en": "Insufficient funds.",
+   "zh": "资金不足"
+  },
+  {
+   "line": 2212,
+   "en": "Invalid date.",
+   "zh": "日期无效"
+  },
+  {
+   "line": 2213,
+   "en": "Invalid time.",
+   "zh": "时间无效"
+  },
+  {
+   "line": 2214,
+   "en": "Invalid map.",
+   "zh": "地图无效"
+  },
+  {
+   "line": 2215,
+   "en": "Invalid position.",
+   "zh": "位置无效"
+  },
+  {
+   "line": 2216,
+   "en": "Invalid NPC ID.",
+   "zh": "NPC ID无效"
+  },
+  {
+   "line": 2218,
+   "en": "Quest completion condition error.",
+   "zh": "任务完成条件错误"
+  },
+  {
+   "line": 2219,
+   "en": "Quest time limit exceeded.",
+   "zh": "已超过任务规定时间"
+  },
+  {
+   "line": 2220,
+   "en": "Item not found.",
+   "zh": "未找到道具"
+  },
+  {
+   "line": 2221,
+   "en": "NPC not found.",
+   "zh": "未找到NPC"
+  },
+  {
+   "line": 2222,
+   "en": "Crime reaches 250; you will be imprisoned for life.",
+   "zh": "罪恶值达到250，将被判处终身监禁"
+  },
+  {
+   "line": 2224,
+   "en": "Combat Lv.90+ cannot enter or exit.",
+   "zh": "战斗等级90以上无法进出"
+  },
+  {
+   "line": 2225,
+   "en": "GM Invisible",
+   "zh": "GM隐身"
+  },
+  {
+   "line": 2226,
+   "en": "GM Visible",
+   "zh": "GM显身"
+  },
+  {
+   "line": 2227,
+   "en": "Penalized by GM. Some functions are restricted!!",
+   "zh": "受到GM处罚，部分功能受限!!"
+  },
+  {
+   "line": 2228,
+   "en": "GM Stealth ON succeeded!!!!!!",
+   "zh": "开启GM隐身 ON 成功!!!!!!"
+  },
+  {
+   "line": 2229,
+   "en": "GM Stealth ON failed!!!!!!",
+   "zh": "开启GM隐身 ON 失败!!!!!!"
+  },
+  {
+   "line": 2230,
+   "en": "GM Stealth OFF succeeded!!!!!!",
+   "zh": "关闭GM隐身 OFF 成功!!!!!!"
+  },
+  {
+   "line": 2231,
+   "en": "GM Stealth OFF failed!!!!!!",
+   "zh": "关闭GM隐身 OFF 失败!!!!!!"
+  },
+  {
+   "line": 2232,
+   "en": "Penalty applied successfully!!!!!!",
+   "zh": "处罚成功!!!!!!"
+  },
+  {
+   "line": 2233,
+   "en": "Failed to apply penalty!!!!!!",
+   "zh": "处罚失败!!!!!!"
+  },
+  {
+   "line": 2235,
+   "en": "Gained %d bonus EXP.",
+   "zh": "已获得额外经验值%d"
+  },
+  {
+   "line": 2236,
+   "en": "These are all Clubs shown in the rankings.",
+   "zh": "以上为排行榜中显示的全部俱乐部"
+  },
+  {
+   "line": 2237,
+   "en": "Rankings display only the top 100 Clubs.",
+   "zh": "排行榜仅显示前100名俱乐部"
+  },
+  {
+   "line": 2238,
+   "en": "Maximum bank deposit is 2,000,000,000.",
+   "zh": "银行存款上限为20亿"
+  },
+  {
+   "line": 2239,
+   "en": "Requires Skill %d.",
+   "zh": "需要第%d号技能"
+  },
+  {
+   "line": 2241,
+   "en": "Requires %d Skill Points.",
+   "zh": "需要%d点技能点"
+  },
+  {
+   "line": 2242,
+   "en": "%s is temporarily unconscious.",
+   "zh": "%s处于暂时昏迷状态"
+  },
+  {
+   "line": 2243,
+   "en": "Must complete the quest first to receive.",
+   "zh": "必须先完成任务才能获得"
+  },
+  {
+   "line": 2244,
+   "en": "Failed to reset skill points.",
+   "zh": "技能点重置失败"
+  },
+  {
+   "line": 2245,
+   "en": "Only Official Club members can use this.",
+   "zh": "仅正式俱乐部成员可使用"
+  },
+  {
+   "line": 2246,
+   "en": "Club(%s): %s",
+   "zh": "俱乐部(%s): %s"
+  },
+  {
+   "line": 2247,
+   "en": "Not an Official Club member.",
+   "zh": "非正式俱乐部成员"
+  },
+  {
+   "line": 2248,
+   "en": "Time left: %d day(s)",
+   "zh": "剩余时间: %d天"
+  },
+  {
+   "line": 2249,
+   "en": "Time left: %d min(s)",
+   "zh": "剩余时间: %d分钟"
+  },
+  {
+   "line": 2250,
+   "en": "Please unequip movement items before passing here.",
+   "zh": "通过此处前请先卸下移动类道具"
+  },
+  {
+   "line": 2252,
+   "en": "Desert Fortress B1 Entrance",
+   "zh": "沙漠要塞地下一层入口"
+  },
+  {
+   "line": 2253,
+   "en": "Desert Fortress B2 Entrance",
+   "zh": "沙漠要塞地下二层入口"
+  },
+  {
+   "line": 2254,
+   "en": "Entry requires Combat Lv.100+ or Trade Lv.60+.",
+   "zh": "战斗等级100+或商业等级60+方可进入"
+  },
+  {
+   "line": 2255,
+   "en": "Entry requires Combat Lv.%d+ or Trade Lv.%d+.",
+   "zh": "战斗等级%d+或商业等级%d+方可进入"
+  },
+  {
+   "line": 2256,
+   "en": "Boiling Desert Entrance, gateway to Central City.",
+   "zh": "沸腾沙漠入口，通往中央城之关隘"
+  },
+  {
+   "line": 2257,
+   "en": "In the Eden window",
+   "zh": "在伊甸园窗口中"
+  },
+  {
+   "line": 2258,
+   "en": "Find friends in Eden",
+   "zh": "在伊甸园中寻找好友"
+  },
+  {
+   "line": 2259,
+   "en": "Waiting for skill cooldown.",
+   "zh": "正在等待技能冷却"
+  },
+  {
+   "line": 2260,
+   "en": "Haven't learned this skill yet.",
+   "zh": "尚未学习该技能"
+  },
+  {
+   "line": 2261,
+   "en": "Cannot use while dual-wielding.",
+   "zh": "双持状态下无法使用"
+  },
+  {
+   "line": 2263,
+   "en": "This weapon and skill cannot be dual-wielded.",
+   "zh": "该武器与技能无法双持使用"
+  },
+  {
+   "line": 2264,
+   "en": "Cannot chain skills of the same branch.",
+   "zh": "无法连续使用同系技能"
+  },
+  {
+   "line": 2265,
+   "en": "Entry requires Combat Lv.40~80, Trade Lv.10~20.",
+   "zh": "战斗等级40~80、商业等级10~20方可进入"
+  },
+  {
+   "line": 2266,
+   "en": "Cannot equip without the Dual Wield Attack skill.",
+   "zh": "尚未学习双手攻击技能，无法装备"
+  },
+  {
+   "line": 2267,
+   "en": "(Combat class using Knuckles)",
+   "zh": "(使用拳套的格斗系)"
+  },
+  {
+   "line": 2268,
+   "en": "(Combat class using Staffs, Swords, and Weapons)",
+   "zh": "(使用棍棒、刀剑与武器的格斗系)"
+  },
+  {
+   "line": 2269,
+   "en": "(Combat class using Supernatural Powers)",
+   "zh": "(使用超能力的异能系)"
+  },
+  {
+   "line": 2270,
+   "en": "(Support Psychic & Pistol Attack class)",
+   "zh": "(使用精神力辅助队友并用枪械攻击的职业)"
+  },
+  {
+   "line": 2271,
+   "en": "%s must be %d or higher.",
+   "zh": "%s必须达到%d点以上"
+  },
+  {
+   "line": 2272,
+   "en": "Psychic Skill %d+ Lv.%d+",
+   "zh": "超能力技能%d+ 等级%d+"
+  },
+  {
+   "line": 2274,
+   "en": "Gunner Skill %d+ Lv.%d+",
+   "zh": "枪械技能%d+ 等级%d+"
+  },
+  {
+   "line": 2275,
+   "en": "Throw a rock to strike a distant enemy.",
+   "zh": "投掷石块攻击远程敌人"
+  },
+  {
+   "line": 2276,
+   "en": "Summon a giant boulder from the ground to damage enemies.",
+   "zh": "从地面召唤巨石攻击敌人"
+  },
+  {
+   "line": 2277,
+   "en": "Summon a giant meteor from the sky to strike enemies.",
+   "zh": "从空中召唤巨大陨石攻击敌人"
+  },
+  {
+   "line": 2278,
+   "en": "Attack nearby and surrounding enemies.",
+   "zh": "攻击周围及近距离敌人"
+  },
+  {
+   "line": 2279,
+   "en": "Unleash a dark dimension that drains SP.",
+   "zh": "释放黑暗维度吸取SP"
+  },
+  {
+   "line": 2280,
+   "en": "Use telekinesis to spin objects at surrounding enemies.",
+   "zh": "用念力旋转物体攻击周围敌人"
+  },
+  {
+   "line": 2281,
+   "en": "Fire a straight lightning bolt forward.",
+   "zh": "向前方直线释放闪电"
+  },
+  {
+   "line": 2282,
+   "en": "Unleash a short lightning surge at enemies ahead.",
+   "zh": "释放短程闪电攻击前方敌人"
+  },
+  {
+   "line": 2283,
+   "en": "Seven-Star attack with counter-attack effect.",
+   "zh": "七星连击，附带反击效果"
+  },
+  {
+   "line": 2285,
+   "en": "Seven-Star attack with enhanced counter-attack damage.",
+   "zh": "七星连击，提升反击伤害"
+  },
+  {
+   "line": 2286,
+   "en": "Shake the ground to damage enemies in range.",
+   "zh": "震动地面攻击范围内敌人"
+  },
+  {
+   "line": 2287,
+   "en": "Gradually drain HP of NPCs and PCs in range down to 4/5.",
+   "zh": "缓慢削减范围内NPC与PC的生命值至4/5"
+  },
+  {
+   "line": 2288,
+   "en": "Increase evasion rate when attacked.",
+   "zh": "受击时提升闪避率"
+  },
+  {
+   "line": 2289,
+   "en": "Lighten your body to levitate and move.",
+   "zh": "减轻身体重量以浮空移动"
+  },
+  {
+   "line": 2290,
+   "en": "Teleport instantly within a set range.",
+   "zh": "在指定范围内瞬间移动"
+  },
+  {
+   "line": 2291,
+   "en": "Transform into a monster to boost combat power.",
+   "zh": "变身为怪物以提升战斗力"
+  },
+  {
+   "line": 2292,
+   "en": "Create a clone after transforming into a beast.",
+   "zh": "变身为野兽后制造分身"
+  },
+  {
+   "line": 2293,
+   "en": "Fire randomly in 3 forward directions (1.5x ATK dual-wield).",
+   "zh": "向前方随机3个方向射击(双持攻击1.5倍)"
+  },
+  {
+   "line": 2294,
+   "en": "Fire randomly in 5 forward directions (1.5x ATK dual-wield).",
+   "zh": "向前方随机5个方向射击(双持攻击1.5倍)"
+  },
+  {
+   "line": 2296,
+   "en": "Fire randomly in 7 forward directions (1.5x ATK dual-wield).",
+   "zh": "向前方随机7个方向射击(双持攻击1.5倍)"
+  },
+  {
+   "line": 2297,
+   "en": "Fire multiple shots at one target (1.5x ATK dual-wield).",
+   "zh": "对单一目标连续射击多次(双持攻击1.5倍)"
+  },
+  {
+   "line": 2298,
+   "en": "Increase character's base Attack Power.",
+   "zh": "提升角色基础攻击力"
+  },
+  {
+   "line": 2299,
+   "en": "Dual-wield pistols",
+   "zh": "双手持枪"
+  },
+  {
+   "line": 2300,
+   "en": "Greatly increase target's Attack Power temporarily.",
+   "zh": "短时间内大幅提升目标攻击力"
+  },
+  {
+   "line": 2301,
+   "en": "Boost ATK/Move Speed; removable with Purify.",
+   "zh": "提升攻击与移动速度，可用净化解除"
+  },
+  {
+   "line": 2302,
+   "en": "Increase target's Attack Power temporarily.",
+   "zh": "短时间内提升目标攻击力"
+  },
+  {
+   "line": 2303,
+   "en": "Increase target's Defense temporarily.",
+   "zh": "短时间内提升目标防御力"
+  },
+  {
+   "line": 2304,
+   "en": "Remove all status effects from the target.",
+   "zh": "清除目标的所有状态效果"
+  },
+  {
+   "line": 2305,
+   "en": "Revive an unconscious ally with a set chance.",
+   "zh": "按一定几率复活昏迷的队友"
+  },
+  {
+   "line": 2307,
+   "en": "Increase Move Speed for party members in range.",
+   "zh": "提升范围内队友的移动速度"
+  },
+  {
+   "line": 2308,
+   "en": "Increase Move and ATK Speed for party in range.",
+   "zh": "提升范围内队友的移动与攻击速度"
+  },
+  {
+   "line": 2309,
+   "en": "Reduce item durability loss for nearby allies.",
+   "zh": "降低周围队友的道具耐久度消耗"
+  },
+  {
+   "line": 2310,
+   "en": "Increase hit rate for nearby allies.",
+   "zh": "提升周围队友的命中率"
+  },
+  {
+   "line": 2311,
+   "en": "Increase Max HP for party members in range.",
+   "zh": "提升范围内队友的最大HP"
+  },
+  {
+   "line": 2312,
+   "en": "Increase Max SP for party members in range.",
+   "zh": "提升范围内队友的最大SP"
+  },
+  {
+   "line": 2313,
+   "en": "Increase Special Skill points for nearby allies.",
+   "zh": "提升周围队友的特殊技能点"
+  },
+  {
+   "line": 2314,
+   "en": "Cannot assign hotkeys to passive skills.",
+   "zh": "被动技能无法设置快捷键"
+  },
+  {
+   "line": 2315,
+   "en": "Gained %d EXP.",
+   "zh": "获得经验值%d"
+  },
+  {
+   "line": 2316,
+   "en": "Switch skill quickslots (Hotkeys: W, E)",
+   "zh": "切换技能快捷栏(快捷键:W,E)"
+  },
+  {
+   "line": 2318,
+   "en": "Cannot equip items while moving.",
+   "zh": "移动中无法装备道具"
+  },
+  {
+   "line": 2319,
+   "en": "Can increase up to %d points.",
+   "zh": "最多可增加%d点"
+  },
+  {
+   "line": 2320,
+   "en": "Next Level Effect",
+   "zh": "下一级效果"
+  },
+  {
+   "line": 2321,
+   "en": "Next Level Requirements",
+   "zh": "升级条件"
+  },
+  {
+   "line": 2322,
+   "en": "Increase all Psychic skill attack power.",
+   "zh": "提升所有超能力技能攻击力"
+  },
+  {
+   "line": 2323,
+   "en": "- Psychic Skill AP: +%d",
+   "zh": "- 超能力技能AP: 增加%d"
+  },
+  {
+   "line": 2324,
+   "en": "Increase all Destruction skill attack power.",
+   "zh": "提升所有破坏技能攻击力"
+  },
+  {
+   "line": 2325,
+   "en": "- Destruction Skill AP: +%d",
+   "zh": "- 破坏技能AP: 增加%d"
+  },
+  {
+   "line": 2326,
+   "en": "- Base ATK: +%d",
+   "zh": "- 基础攻击力: 增加%d"
+  },
+  {
+   "line": 2327,
+   "en": "- Dual-Wield ATK: +%d",
+   "zh": "- 双持攻击力: 增加%d"
+  },
+  {
+   "line": 2329,
+   "en": "Throw rocks to damage distant enemies.",
+   "zh": "投掷石块伤害远程敌人"
+  },
+  {
+   "line": 2330,
+   "en": "Attack distant and surrounding enemies simultaneously.",
+   "zh": "同时攻击远程及周围敌人"
+  },
+  {
+   "line": 2331,
+   "en": "Greatly increase base Attack Power.",
+   "zh": "大幅提升基础攻击力"
+  },
+  {
+   "line": 2332,
+   "en": "Greatly increase target's Defense temporarily.",
+   "zh": "短时间内大幅提升目标防御力"
+  },
+  {
+   "line": 2333,
+   "en": "- Success rate: %d%%",
+   "zh": "- 成功几率: %d%%"
+  },
+  {
+   "line": 2334,
+   "en": "Please equip a weapon before attacking.",
+   "zh": "攻击前请先装备武器"
+  },
+  {
+   "line": 2335,
+   "en": "Cannot use while unconscious.",
+   "zh": "昏迷状态下无法使用"
+  },
+  {
+   "line": 2336,
+   "en": "Invalid target.",
+   "zh": "使用目标无效"
+  },
+  {
+   "line": 2337,
+   "en": "Can only be used while unconscious.",
+   "zh": "仅可在昏迷状态下使用"
+  },
+  {
+   "line": 2338,
+   "en": "Psychic skill increased.",
+   "zh": "超能力技能已提升"
+  },
+  {
+   "line": 2340,
+   "en": "Psychic skill decreased.",
+   "zh": "超能力技能已下降"
+  },
+  {
+   "line": 2341,
+   "en": "Gunner skill increased.",
+   "zh": "枪手技能已提升"
+  },
+  {
+   "line": 2342,
+   "en": "Gunner skill decreased.",
+   "zh": "枪手技能已下降"
+  },
+  {
+   "line": 2343,
+   "en": "Temporarily increased Combat EXP gain.",
+   "zh": "临时提升了战斗经验值获取"
+  },
+  {
+   "line": 2344,
+   "en": "Combat EXP boost effect has expired.",
+   "zh": "战斗经验值加成效果已结束"
+  },
+  {
+   "line": 2345,
+   "en": "Cannot delete a character who is in a Club.",
+   "zh": "无法删除已加入俱乐部的角色"
+  },
+  {
+   "line": 2346,
+   "en": "Increase own Evasion and Defense.",
+   "zh": "提升自身闪避率与防御力"
+  },
+  {
+   "line": 2347,
+   "en": "Choose starting city: Liberty Land or Bourbon!",
+   "zh": "选择出生城市: 自由城或波本市!"
+  },
+  {
+   "line": 2348,
+   "en": "[Beginner Quests]",
+   "zh": "[新手任务]"
+  },
+  {
+   "line": 2349,
+   "en": "Eden(Lv.1): HP Potion",
+   "zh": "伊甸园(1级): HP恢复药水"
+  },
+  {
+   "line": 2351,
+   "en": "Restaurant(Lv.1): Combat Lv+1",
+   "zh": "餐厅(1级): 战斗等级+1"
+  },
+  {
+   "line": 2352,
+   "en": "Weapon Shop(Lv.2): Starter Weapon+3, Class Skill+2",
+   "zh": "武器店(2级): 初始武器+3，职业技能+2"
+  },
+  {
+   "line": 2353,
+   "en": "Pharmacy(Lv.2): Combat Lv+1, Block+2",
+   "zh": "药店(2级): 战斗等级+1，格挡+2"
+  },
+  {
+   "line": 2354,
+   "en": "Clothing Shop(Lv.3): Combat+1, Armor+3, Shoes+3",
+   "zh": "服装店(3级): 战斗+1，防具+3，鞋子+3"
+  },
+  {
+   "line": 2355,
+   "en": "Eden(Lv.5~10): Accuracy+2",
+   "zh": "伊甸园(5~10级): 命中+2"
+  },
+  {
+   "line": 2356,
+   "en": "[Monster Level Info]",
+   "zh": "[怪物等级信息]"
+  },
+  {
+   "line": 2357,
+   "en": "Red: +10 Lv or higher",
+   "zh": "红色: 高出10级以上"
+  },
+  {
+   "line": 2358,
+   "en": "Yellow: +5 Lv ~ +9 Lv",
+   "zh": "黄色: 高出5级 ~ 9级"
+  },
+  {
+   "line": 2359,
+   "en": "White: From -4 Lv to +4 Lv",
+   "zh": "白色: -4级至+4级之间"
+  },
+  {
+   "line": 2360,
+   "en": "Blue: -5 Lv or lower",
+   "zh": "蓝色: 低于5级以下"
+  },
+  {
+   "line": 2362,
+   "en": "Yellow and Red grant bonus EXP.",
+   "zh": "黄色与红色怪物提供额外经验"
+  },
+  {
+   "line": 2363,
+   "en": "Blue grants reduced EXP.",
+   "zh": "蓝色怪物提供较少经验"
+  },
+  {
+   "line": 2364,
+   "en": "[Travel Info]",
+   "zh": "[交通信息]"
+  },
+  {
+   "line": 2365,
+   "en": "Train Station: Travel to other cities",
+   "zh": "火车站: 前往其他城市"
+  },
+  {
+   "line": 2366,
+   "en": "Tunnel: Travel to other zones",
+   "zh": "隧道: 前往其他区域"
+  },
+  {
+   "line": 2367,
+   "en": "Bus Stop: Travel within the city",
+   "zh": "公交站: 市内移动"
+  },
+  {
+   "line": 2368,
+   "en": "[Shop Info]",
+   "zh": "[商店信息]"
+  },
+  {
+   "line": 2369,
+   "en": "Bank: Deposit and withdraw money",
+   "zh": "银行: 存取款"
+  },
+  {
+   "line": 2370,
+   "en": "Hospital: Heal when unconscious",
+   "zh": "医院: 昏迷时治疗"
+  },
+  {
+   "line": 2371,
+   "en": "Pharmacy: Buy various potions",
+   "zh": "药店: 购买各类药水"
+  },
+  {
+   "line": 2373,
+   "en": "Clothing Shop: Buy, sell, and repair clothes",
+   "zh": "服装店: 买卖与修理服装"
+  },
+  {
+   "line": 2374,
+   "en": "Eden: Store items",
+   "zh": "伊甸园: 寄存道具"
+  },
+  {
+   "line": 2375,
+   "en": "Restaurant: Buy food and do part-time jobs",
+   "zh": "餐厅: 购买食物与打工"
+  },
+  {
+   "line": 2376,
+   "en": "Weapon Shop: Buy, sell, repair, and upgrade items",
+   "zh": "武器店: 买卖、修理与强化道具"
+  },
+  {
+   "line": 2377,
+   "en": "[Tips]",
+   "zh": "[提示]"
+  },
+  {
+   "line": 2378,
+   "en": "When HP reaches 0,",
+   "zh": "当HP为0时"
+  },
+  {
+   "line": 2379,
+   "en": "press F11 to go to the Hospital.",
+   "zh": "按F11前往医院"
+  },
+  {
+   "line": 2380,
+   "en": "When fighting monsters:",
+   "zh": "与怪物战斗时"
+  },
+  {
+   "line": 2381,
+   "en": "Under Lv.20: Bourbon, Liberty Land",
+   "zh": "20级以下: 波本市、自由城"
+  },
+  {
+   "line": 2382,
+   "en": "Lv.20~30: Bear Valley, Forgotten Forest",
+   "zh": "20~30级: 熊谷、遗忘森林"
+  },
+  {
+   "line": 2384,
+   "en": "Lv.35+: Abandoned City, Crystal Cave",
+   "zh": "35级以上: 废城、水晶洞窟"
+  },
+  {
+   "line": 2385,
+   "en": "Item Upgrade System",
+   "zh": "道具强化系统"
+  },
+  {
+   "line": 2386,
+   "en": "Combine equipped items with jewels",
+   "zh": "将装备道具与宝石"
+  },
+  {
+   "line": 2387,
+   "en": "together to create",
+   "zh": "进行合成，以打造"
+  },
+  {
+   "line": 2388,
+   "en": "rare items with various abilities.",
+   "zh": "具有各种属性的稀有道具"
+  },
+  {
+   "line": 2389,
+   "en": "Upgrade at: Weapon Shop Owner / Black Market Dealer",
+   "zh": "强化地点: 武器店老板/黑市商人"
+  },
+  {
+   "line": 2390,
+   "en": "+1~+3: Upgrade with Nano Jewels",
+   "zh": "+1~+3: 使用纳米宝石强化"
+  },
+  {
+   "line": 2391,
+   "en": "+4~+6: Upgrade with Gold Jewels",
+   "zh": "+4~+6: 使用黄金宝石强化"
+  },
+  {
+   "line": 2392,
+   "en": "[Special Monster Locations]",
+   "zh": "[特殊怪物出现城市]"
+  },
+  {
+   "line": 2393,
+   "en": "Bourbon: Special Slick, Special Baldy",
+   "zh": "波本市: 特殊史莱克、特殊光头"
+  },
+  {
+   "line": 2395,
+   "en": "Liberty: Special Barbie, Special Wolf",
+   "zh": "自由城: 特殊芭比、特殊恶狼"
+  },
+  {
+   "line": 2396,
+   "en": "Bear Valley: Special Nana, Special Mad Nurse",
+   "zh": "熊谷: 特殊娜娜、特殊狂暴护士"
+  },
+  {
+   "line": 2397,
+   "en": "Lotto: Skeleton Warrior, Undead General",
+   "zh": "乐透: 骷髅战士、不死将军"
+  },
+  {
+   "line": 2398,
+   "en": "Abandoned City: Special Lizard, Special Wandering Singer",
+   "zh": "废城: 特殊蜥蜴、特殊流浪歌手"
+  },
+  {
+   "line": 2399,
+   "en": "Undead Baturu, Undead Licker",
+   "zh": "不死巴图鲁、不死舔食者"
+  },
+  {
+   "line": 2400,
+   "en": "Special Monsters -> Drop high-grade items",
+   "zh": "特殊怪物-> 掉落高级道具"
+  },
+  {
+   "line": 2401,
+   "en": "[Level-Restricted Zones]",
+   "zh": "[等级限制区域]"
+  },
+  {
+   "line": 2402,
+   "en": "Lv.10+: Bear Valley, Lotto",
+   "zh": "10级以上: 熊谷、乐透"
+  },
+  {
+   "line": 2403,
+   "en": "Lv.20+: Abandoned City",
+   "zh": "20级以上: 废城"
+  },
+  {
+   "line": 2404,
+   "en": "Lv.40+: Crystal Cave 1, 2",
+   "zh": "40级以上: 水晶洞窟1,2"
+  },
+  {
+   "line": 2406,
+   "en": "Lv.60+: Forgotten City 1, 2",
+   "zh": "60级以上: 遗忘之城1,2"
+  },
+  {
+   "line": 2407,
+   "en": "Lv.90+: Sin City 1, 2, 3",
+   "zh": "90级以上: 罪恶之城1,2,3"
+  },
+  {
+   "line": 2408,
+   "en": "Lv.100+: Boiling Desert",
+   "zh": "100级以上: 沸腾沙漠"
+  },
+  {
+   "line": 2409,
+   "en": "Lv.104+: Desert Fortress",
+   "zh": "104级以上: 沙漠要塞"
+  },
+  {
+   "line": 2410,
+   "en": "Display dropped item names on the ground",
+   "zh": "显示地面掉落道具名称"
+  },
+  {
+   "line": 2411,
+   "en": "(GPS: Red Arrow)",
+   "zh": "(GPS: 红色箭头)"
+  },
+  {
+   "line": 2412,
+   "en": "(GPS: Purple Dot)",
+   "zh": "(GPS: 紫色圆点)"
+  },
+  {
+   "line": 2413,
+   "en": "Cannot summon a vehicle while using a movement item.",
+   "zh": "使用移动道具时无法召唤车辆"
+  },
+  {
+   "line": 2414,
+   "en": "Cannot use inventory in Prison.",
+   "zh": "在监狱中无法使用背包"
+  },
+  {
+   "line": 2415,
+   "en": "Cannot use teleport during a Club Match.",
+   "zh": "俱乐部比赛期间无法使用传送"
+  },
+  {
+   "line": 2417,
+   "en": "Only members of a Club with a Clubhouse can use this.",
+   "zh": "仅拥有俱乐部基地的成员可使用"
+  },
+  {
+   "line": 2418,
+   "en": "Cannot use teleport during a Club Match.",
+   "zh": "俱乐部比赛期间无法使用传送"
+  },
+  {
+   "line": 2419,
+   "en": "Cannot teleport while unconscious or hypnotized.",
+   "zh": "昏迷或被催眠时无法使用传送"
+  },
+  {
+   "line": 2420,
+   "en": "Please unequip the Clubhouse vehicle before proceeding.",
+   "zh": "操作前请先卸下俱乐部基地车辆"
+  },
+  {
+   "line": 2421,
+   "en": "Only leaders of a Club with a Clubhouse can use this.",
+   "zh": "仅拥有俱乐部基地的会长可使用"
+  },
+  {
+   "line": 2422,
+   "en": "Cannot sell the Clubhouse.",
+   "zh": "无法出售俱乐部基地"
+  },
+  {
+   "line": 2423,
+   "en": "Cannot attack in this area.",
+   "zh": "该区域禁止攻击"
+  },
+  {
+   "line": 2424,
+   "en": "Cannot store rental items in Eden.",
+   "zh": "租用道具无法存入伊甸园"
+  },
+  {
+   "line": 2425,
+   "en": "Must meet the above conditions to become a Hero.",
+   "zh": "需满足以上条件方可成为英雄"
+  },
+  {
+   "line": 2426,
+   "en": "Only the Club Leader can use this.",
+   "zh": "仅俱乐部会长可使用"
+  },
+  {
+   "line": 2428,
+   "en": "Please select a shop and item.",
+   "zh": "请选择商店和项目"
+  },
+  {
+   "line": 2429,
+   "en": "Tax rate adjusted.",
+   "zh": "税率已调整"
+  },
+  {
+   "line": 2430,
+   "en": "You cannot use Clubhouse functions.",
+   "zh": "你无法使用俱乐部基地功能"
+  },
+  {
+   "line": 2431,
+   "en": "Cannot move in the Club Arena.",
+   "zh": "无法在俱乐部竞技场中移动"
+  },
+  {
+   "line": 2432,
+   "en": "You do not have a Clubhouse yet.",
+   "zh": "你还没有俱乐部基地"
+  },
+  {
+   "line": 2433,
+   "en": "Large Clubhouse of an Official Club",
+   "zh": "正式俱乐部的大型基地"
+  },
+  {
+   "line": 2434,
+   "en": "Insufficient bank balance.",
+   "zh": "存款不足"
+  },
+  {
+   "line": 2435,
+   "en": "Carried money exceeds the limit.",
+   "zh": "随身携带金额超过上限"
+  },
+  {
+   "line": 2436,
+   "en": "Payment failed.",
+   "zh": "支付失败"
+  },
+  {
+   "line": 2437,
+   "en": "Invalid request.",
+   "zh": "请求无效"
+  },
+  {
+   "line": 2439,
+   "en": "Exceeds maximum deposit limit.",
+   "zh": "超过最大存款限额"
+  },
+  {
+   "line": 2440,
+   "en": "Deposit failed.",
+   "zh": "存款失败"
+  },
+  {
+   "line": 2441,
+   "en": "Character not found.",
+   "zh": "未找到角色"
+  },
+  {
+   "line": 2442,
+   "en": "Money not received.",
+   "zh": "未收到款项"
+  },
+  {
+   "line": 2443,
+   "en": "Move to the Clubhouse?",
+   "zh": "是否前往俱乐部基地?"
+  },
+  {
+   "line": 2444,
+   "en": "Cannot join, leave, or change rank during a Club Match.",
+   "zh": "俱乐部比赛期间禁止加入、退出或变更职位"
+  },
+  {
+   "line": 2445,
+   "en": "Vehicle summoned.",
+   "zh": "已召唤车辆"
+  },
+  {
+   "line": 2446,
+   "en": "There is already an item in the Special slot.",
+   "zh": "Special栏位已有道具"
+  },
+  {
+   "line": 2447,
+   "en": "Vehicle has not been summoned yet.",
+   "zh": "尚未召唤车辆"
+  },
+  {
+   "line": 2448,
+   "en": "Cannot calculate profit.",
+   "zh": "无法计算收益"
+  },
+  {
+   "line": 2450,
+   "en": "Club not found.",
+   "zh": "未找到俱乐部"
+  },
+  {
+   "line": 2451,
+   "en": "Combat Level is too low.",
+   "zh": "战斗等级过低"
+  },
+  {
+   "line": 2452,
+   "en": "Not enough Club members (requires 30+).",
+   "zh": "俱乐部成员不足(需30人以上)"
+  },
+  {
+   "line": 2453,
+   "en": "Club funds insufficient to pay overdue taxes.",
+   "zh": "俱乐部存款不足以支付欠税"
+  },
+  {
+   "line": 2454,
+   "en": "Cannot deposit into the Club account.",
+   "zh": "无法向俱乐部账户存款"
+  },
+  {
+   "line": 2455,
+   "en": "Belongs to another Club.",
+   "zh": "属于其他俱乐部"
+  },
+  {
+   "line": 2456,
+   "en": "Specified Clubhouse not found.",
+   "zh": "未找到指定的俱乐部基地"
+  },
+  {
+   "line": 2457,
+   "en": "No Club found to trade the Clubhouse with.",
+   "zh": "未找到要交易基地的俱乐部"
+  },
+  {
+   "line": 2458,
+   "en": "Clubhouse Siege challenges must be accepted and cannot be declined.",
+   "zh": "基地争夺战必须接受挑战，无法拒绝"
+  },
+  {
+   "line": 2459,
+   "en": "No Club Match is currently in progress.",
+   "zh": "当前没有正在进行的俱乐部比赛"
+  },
+  {
+   "line": 2461,
+   "en": "Clubhouse grade does not meet registration rules.",
+   "zh": "俱乐部基地等级不符合报名条件"
+  },
+  {
+   "line": 2462,
+   "en": "Insufficient balance in Club account.",
+   "zh": "俱乐部账户余额不足"
+  },
+  {
+   "line": 2463,
+   "en": "Insufficient balance in rival Club's account.",
+   "zh": "对方俱乐部账户余额不足"
+  },
+  {
+   "line": 2464,
+   "en": "Match schedule is full.",
+   "zh": "比赛日程已满"
+  },
+  {
+   "line": 2465,
+   "en": "Rival Club is in a challenge cooldown period.",
+   "zh": "对方俱乐部处于免战期"
+  },
+  {
+   "line": 2466,
+   "en": "Managed Shop Profit Info",
+   "zh": "所管辖商店收益信息"
+  },
+  {
+   "line": 2467,
+   "en": "- Current accumulated shop profit: %d Gold",
+   "zh": "- 当前商店累计收益: %d金币"
+  },
+  {
+   "line": 2468,
+   "en": "- Profit available on Month %d, Day %d",
+   "zh": "- 可在%d月%d日领取收益"
+  },
+  {
+   "line": 2469,
+   "en": "If you win the match, claim it the next day.",
+   "zh": "若赢得比赛，可于次日领取"
+  },
+  {
+   "line": 2470,
+   "en": "Accumulated Shop Profit",
+   "zh": "商店累计收益"
+  },
+  {
+   "line": 2472,
+   "en": "Profit transfers to the Club account automatically on payout day.",
+   "zh": "收益将在领取日自动转入俱乐部账户"
+  },
+  {
+   "line": 2473,
+   "en": "- Please note",
+   "zh": "- 请注意"
+  },
+  {
+   "line": 2474,
+   "en": "Club deposit cannot exceed 2,000,000,000.",
+   "zh": "俱乐部存款不得超过20亿"
+  },
+  {
+   "line": 2475,
+   "en": "- Club %s owns Clubhouse %s.",
+   "zh": "- %s俱乐部拥有%s基地"
+  },
+  {
+   "line": 2476,
+   "en": "- Uses 'Clubhouse Siege' rules.",
+   "zh": "- 适用'基地争夺战'规则"
+  },
+  {
+   "line": 2477,
+   "en": "- Match entry fee: %d Gold",
+   "zh": "- 比赛报名费%d金币"
+  },
+  {
+   "line": 2478,
+   "en": "Click Confirm to challenge Club %s.",
+   "zh": "点击确认向%s俱乐部发起挑战"
+  },
+  {
+   "line": 2479,
+   "en": "- Club %s has no Clubhouse.",
+   "zh": "- %s俱乐部没有基地"
+  },
+  {
+   "line": 2480,
+   "en": "- Uses 'Inter-Club Match' rules.",
+   "zh": "- 适用'俱乐部对抗赛'规则"
+  },
+  {
+   "line": 2481,
+   "en": "- Clubhouse Defense: Club %s cannot decline.",
+   "zh": "- 基地保卫战，%s俱乐部无法拒绝"
+  },
+  {
+   "line": 2483,
+   "en": "- Club %s will set match time within 2 days.",
+   "zh": "- %s俱乐部将在2天内通知比赛时间"
+  },
+  {
+   "line": 2484,
+   "en": "- Match in 5 days at the time set by Club %s.",
+   "zh": "- 将在5天后按%s俱乐部通知的时间开赛"
+  },
+  {
+   "line": 2485,
+   "en": "- Venue: 'Boiling Desert Secret Arena'",
+   "zh": "- 场地为'沸腾沙漠秘密竞技场'"
+  },
+  {
+   "line": 2486,
+   "en": "Added shop tax rate adjustment.",
+   "zh": "已增加商店税率调整功能"
+  },
+  {
+   "line": 2487,
+   "en": "Item tax can be adjusted up to %d%%.",
+   "zh": "道具税率最高可调整至%d%%"
+  },
+  {
+   "line": 2488,
+   "en": "Only the Club Leader can adjust taxes.",
+   "zh": "仅俱乐部会长可调整税率"
+  },
+  {
+   "line": 2489,
+   "en": "Welcome to %s.",
+   "zh": "欢迎光临%s"
+  },
+  {
+   "line": 2490,
+   "en": "This shop belongs to Club %s.",
+   "zh": "本店归%s俱乐部所有"
+  },
+  {
+   "line": 2491,
+   "en": "Tax rates for each service are as follows:",
+   "zh": "各项服务税率如下"
+  },
+  {
+   "line": 2492,
+   "en": "- Buy: + %d %%",
+   "zh": "- 购买: + %d %%"
+  },
+  {
+   "line": 2494,
+   "en": "- Repair: + %d %%",
+   "zh": "- 修理: + %d %%"
+  },
+  {
+   "line": 2495,
+   "en": "- Upgrade: + %d %%",
+   "zh": "- 强化: + %d %%"
+  },
+  {
+   "line": 2496,
+   "en": "Taxable price: %s",
+   "zh": "应税价格: %s"
+  },
+  {
+   "line": 2497,
+   "en": "Shops in our Clubhouse are as follows:",
+   "zh": "我方俱乐部基地内的商店如下"
+  },
+  {
+   "line": 2498,
+   "en": "Challenger leader must be a Hero to register.",
+   "zh": "挑战方会长必须为英雄方可报名"
+  },
+  {
+   "line": 2499,
+   "en": "This shop belongs to the Office.",
+   "zh": "本店归事务所所有"
+  },
+  {
+   "line": 2500,
+   "en": "Cannot edit or delete Leader announcements.",
+   "zh": "无法修改或删除会长公告"
+  },
+  {
+   "line": 2501,
+   "en": "Only the Tianya Haige Clubhouse Leader can post.",
+   "zh": "仅天涯海阁基地会长可发布"
+  },
+  {
+   "line": 2502,
+   "en": "Can only post once per day.",
+   "zh": "每天仅限发布一次"
+  },
+  {
+   "line": 2503,
+   "en": "Clubhouses come in Large, Medium, and Small sizes.",
+   "zh": "俱乐部基地分为大型、中型和小型"
+  },
+  {
+   "line": 2505,
+   "en": "Example 1: Small can challenge Large.",
+   "zh": "示例1: 小型可挑战大型"
+  },
+  {
+   "line": 2506,
+   "en": "Example 2: Large cannot challenge Medium.",
+   "zh": "示例2: 大型不可挑战中型"
+  },
+  {
+   "line": 2507,
+   "en": "Club Leader Rank: Hero or above",
+   "zh": "俱乐部会长等级: 英雄以上"
+  },
+  {
+   "line": 2508,
+   "en": "[Entry Fee (by Defender's Clubhouse)]",
+   "zh": "[参赛报名费(按守方基地规模)]"
+  },
+  {
+   "line": 2509,
+   "en": "Club Match (No Clubhouse): 10,000,000",
+   "zh": "无基地俱乐部赛: 1000万"
+  },
+  {
+   "line": 2510,
+   "en": "Small Clubhouse Siege: 100,000,000",
+   "zh": "小型基地争夺战: 1亿"
+  },
+  {
+   "line": 2511,
+   "en": "Medium Clubhouse Siege: 200,000,000",
+   "zh": "中型基地争夺战: 2亿"
+  },
+  {
+   "line": 2512,
+   "en": "Large Clubhouse Siege: 300,000,000",
+   "zh": "大型基地争夺战: 3亿"
+  },
+  {
+   "line": 2513,
+   "en": "Defender chooses match time after accepting.",
+   "zh": "守方接受挑战后可选择比赛时间"
+  },
+  {
+   "line": 2514,
+   "en": "#NAME?",
+   "zh": "#NAME?"
+  },
+  {
+   "line": 2516,
+   "en": "#NAME?",
+   "zh": "#NAME?"
+  },
+  {
+   "line": 2517,
+   "en": "#NAME?",
+   "zh": "#NAME?"
+  },
+  {
+   "line": 2518,
+   "en": "- No Clubhouse: 10,000,000",
+   "zh": "- 无基地: 1000万"
+  },
+  {
+   "line": 2519,
+   "en": "- Small Clubhouse: 100,000,000",
+   "zh": "- 小型基地: 1亿"
+  },
+  {
+   "line": 2520,
+   "en": "- Medium Clubhouse: 200,000,000",
+   "zh": "- 中型基地: 2亿"
+  },
+  {
+   "line": 2521,
+   "en": "- Large Clubhouse: 300,000,000",
+   "zh": "- 大型基地: 3亿"
+  },
+  {
+   "line": 2522,
+   "en": "When neither Challenger nor Defender has a Clubhouse:",
+   "zh": "当攻守双方均无俱乐部基地时"
+  },
+  {
+   "line": 2523,
+   "en": "- 30-min wait (no entry 5 min before start)",
+   "zh": "- 等待30分钟(开赛前5分钟禁止入场)"
+  },
+  {
+   "line": 2524,
+   "en": "- Participant limit: 50 players",
+   "zh": "- 参与人数上限: 50人"
+  },
+  {
+   "line": 2525,
+   "en": "- Match duration: 1 hour (real time)",
+   "zh": "- 比赛时长: 1小时(实际时间)"
+  },
+  {
+   "line": 2527,
+   "en": "#NAME?",
+   "zh": "#NAME?"
+  },
+  {
+   "line": 2528,
+   "en": "When the Defender has a Clubhouse:",
+   "zh": "当守方拥有俱乐部基地时"
+  },
+  {
+   "line": 2529,
+   "en": "- 30-min wait (no entry 5 min before start)",
+   "zh": "- 等待30分钟(开赛前5分钟禁止入场)"
+  },
+  {
+   "line": 2530,
+   "en": "- Participant limit: 30 players",
+   "zh": "- 参与人数上限: 30人"
+  },
+  {
+   "line": 2531,
+   "en": "- Match duration: 1 hour (real time)",
+   "zh": "- 比赛时长: 1小时(实际时间)"
+  },
+  {
+   "line": 2532,
+   "en": "#NAME?",
+   "zh": "#NAME?"
+  },
+  {
+   "line": 2533,
+   "en": "All Club members gain 10 Fame.",
+   "zh": "所有俱乐部成员获得10点声望"
+  },
+  {
+   "line": 2534,
+   "en": "Receive entry fee (10,000,000).",
+   "zh": "获得报名费(1000万)"
+  },
+  {
+   "line": 2535,
+   "en": "All Club members lose 10 Fame.",
+   "zh": "所有俱乐部成员失去10点声望"
+  },
+  {
+   "line": 2536,
+   "en": "Receive match entry fee.",
+   "zh": "获得比赛报名费"
+  },
+  {
+   "line": 2538,
+   "en": "Winning Challenger takes the rival's Clubhouse.",
+   "zh": "挑战方获胜将夺得对方俱乐部基地"
+  },
+  {
+   "line": 2539,
+   "en": "->Challenger's old Clubhouse returns to the Office.",
+   "zh": "->挑战方原基地归还事务所"
+  },
+  {
+   "line": 2540,
+   "en": "Return Clubhouse to the Office.",
+   "zh": "将俱乐部基地归还事务所"
+  },
+  {
+   "line": 2541,
+   "en": "Accumulated shop profit cleared.",
+   "zh": "清除累计的商店收益"
+  },
+  {
+   "line": 2542,
+   "en": "#NAME?",
+   "zh": "#NAME?"
+  },
+  {
+   "line": 2543,
+   "en": "#NAME?",
+   "zh": "#NAME?"
+  },
+  {
+   "line": 2544,
+   "en": "Please select a match time.",
+   "zh": "请选择比赛时间"
+  },
+  {
+   "line": 2545,
+   "en": "Cannot select a time already booked by another Club.",
+   "zh": "无法选择已被其他俱乐部预约的时间"
+  },
+  {
+   "line": 2546,
+   "en": "- Time -",
+   "zh": "- 时间 -"
+  },
+  {
+   "line": 2547,
+   "en": "List not found.",
+   "zh": "未找到列表"
+  },
+  {
+   "line": 2549,
+   "en": "No permission to use.",
+   "zh": "无使用权限"
+  },
+  {
+   "line": 2550,
+   "en": "An error occurred during processing.",
+   "zh": "处理过程中发生错误"
+  },
+  {
+   "line": 2551,
+   "en": "An error occurred.",
+   "zh": "发生错误"
+  },
+  {
+   "line": 2552,
+   "en": "Not a Club member.",
+   "zh": "非俱乐部成员"
+  },
+  {
+   "line": 2553,
+   "en": "Clubhouse data not found.",
+   "zh": "未找到俱乐部基地信息"
+  },
+  {
+   "line": 2554,
+   "en": "Message not found.",
+   "zh": "未找到消息"
+  },
+  {
+   "line": 2555,
+   "en": "Player not found.",
+   "zh": "未找到该玩家"
+  },
+  {
+   "line": 2556,
+   "en": "Server not found.",
+   "zh": "未找到该服务器"
+  },
+  {
+   "line": 2557,
+   "en": "Error occurred while entering data.",
+   "zh": "输入数据时发生错误"
+  },
+  {
+   "line": 2558,
+   "en": "Error occurred while reading data.",
+   "zh": "读取数据时发生错误"
+  },
+  {
+   "line": 2560,
+   "en": "Error occurred while deleting data.",
+   "zh": "删除数据时发生错误"
+  },
+  {
+   "line": 2561,
+   "en": "Confirm removing from friend list?",
+   "zh": "确认从好友列表中删除吗?"
+  },
+  {
+   "line": 2562,
+   "en": "1. Delete and hide my status from them",
+   "zh": "1. 删除并向对方隐藏我的在线状态"
+  },
+  {
+   "line": 2563,
+   "en": "(My status will always appear offline)",
+   "zh": "(我的状态将始终显示为离线)"
+  },
+  {
+   "line": 2564,
+   "en": "2. Delete only from my friend list",
+   "zh": "2. 仅从我的好友列表中删除"
+  },
+  {
+   "line": 2565,
+   "en": "Please select 1 or 2.",
+   "zh": "请选择1或2"
+  },
+  {
+   "line": 2566,
+   "en": "To make it easy to remember",
+   "zh": "为了便于记住"
+  }
+ ]
+}

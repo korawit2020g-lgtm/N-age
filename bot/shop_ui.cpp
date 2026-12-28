@@ -1,6 +1,7 @@
-#include "shop_ui.h"
+﻿#include "shop_ui.h"
 #include "bot_engine.h"
 #include "bot_ui.h"
+#include "client_i18n.h"
 #include "game_api.h"
 #include <shellapi.h>
 #include <winhttp.h>
@@ -280,7 +281,7 @@ struct ShopSharedState {
     std::wstring configError;
 
     bool loading = false;
-    std::wstring statusText = L"กำลังโหลดรายการสินค้า...";
+    std::wstring statusText;
     bool statusIsError = false;
 
     std::string sessionToken;
@@ -858,16 +859,16 @@ HttpResp HttpRequest(
     }
 
     if (cfgRejected) {
-        res.err = cfgErr.empty() ? L"การตั้งค่าเซิร์ฟเวอร์ร้านค้าไม่ปลอดภัย" : cfgErr;
+        res.err = cfgErr.empty() ? nage::Tr(L"การตั้งค่าเซิร์ฟเวอร์ร้านค้าไม่ปลอดภัย", L"Insecure shop server configuration", L"商城服务器配置不安全") : cfgErr;
         return res;
     }
     if (_wcsicmp(scheme.c_str(), L"https") != 0 || host.empty()) {
-        res.err = L"ระบบรองรับเฉพาะการเชื่อมต่อแบบ HTTPS ที่ปลอดภัยเท่านั้น";
+        res.err = nage::Tr(L"ระบบรองรับเฉพาะการเชื่อมต่อแบบ HTTPS ที่ปลอดภัยเท่านั้น", L"Only secure HTTPS connections are supported", L"仅支持安全的 HTTPS 连接");
         return res;
     }
 
     HINTERNET hSess = WinHttpOpen(L"Nage9-InGameShop/3.0", WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (!hSess) { res.err = L"เปิด WinHTTP ไม่สำเร็จ"; return res; }
+    if (!hSess) { res.err = nage::Tr(L"เปิด WinHTTP ไม่สำเร็จ", L"Failed to initialize WinHTTP", L"初始化 WinHTTP 失败"); return res; }
     WinHttpSetTimeouts(hSess, 5000, connectTimeoutMs, 8000, recvTimeoutMs);
 
     DWORD tlsProtos = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
@@ -883,7 +884,7 @@ HttpResp HttpRequest(
     HINTERNET hConn = WinHttpConnect(hSess, host.c_str(), port, 0);
     if (!hConn) {
         WinHttpCloseHandle(hSess);
-        res.err = L"เชื่อมต่อเซิร์ฟเวอร์ร้านค้าไม่ได้";
+        res.err = nage::Tr(L"เชื่อมต่อเซิร์ฟเวอร์ร้านค้าไม่ได้", L"Cannot connect to shop server", L"无法连接商城服务器");
         return res;
     }
 
@@ -892,7 +893,7 @@ HttpResp HttpRequest(
     if (!hReq) {
         WinHttpCloseHandle(hConn);
         WinHttpCloseHandle(hSess);
-        res.err = L"สร้างคำขอร้านค้าไม่ได้";
+        res.err = nage::Tr(L"สร้างคำขอร้านค้าไม่ได้", L"Failed to create shop request", L"创建商城请求失败");
         return res;
     }
 
@@ -913,7 +914,7 @@ HttpResp HttpRequest(
         WinHttpCloseHandle(hReq);
         WinHttpCloseHandle(hConn);
         WinHttpCloseHandle(hSess);
-        res.err = L"ตั้งค่าการตรวจสอบใบรับรอง TLS ไม่สำเร็จ";
+        res.err = nage::Tr(L"ตั้งค่าการตรวจสอบใบรับรอง TLS ไม่สำเร็จ", L"Failed to configure TLS certificate check", L"配置 TLS 证书校验失败");
         return res;
     }
 
@@ -979,19 +980,19 @@ HttpResp HttpRequest(
     } else if (pinCtx.pinFailed) {
         if (pinCtx.expiredCert) {
             BotLog("SECURITY: TLS server certificate expired or not yet valid; connection aborted.");
-            res.err = L"ใบรับรองความปลอดภัยของเซิร์ฟเวอร์หมดอายุ ปฏิเสธการเชื่อมต่อ";
+            res.err = nage::Tr(L"ใบรับรองความปลอดภัยของเซิร์ฟเวอร์หมดอายุ ปฏิเสธการเชื่อมต่อ", L"Server SSL certificate expired; connection refused", L"服务器安全证书已过期，拒绝连接");
         } else {
             BotLog("SECURITY: TLS certificate SHA-256 pin mismatch! expected=%.12s... actual=%.12s...",
                 pinCtx.expectedSha256.c_str(),
                 pinCtx.actualSha256.empty() ? "(none)" : pinCtx.actualSha256.c_str());
-            res.err = L"ใบรับรองความปลอดภัย (TLS Pin) ของเซิร์ฟเวอร์ไม่ตรงกับที่กำหนด ปฏิเสธการเชื่อมต่อ";
+            res.err = nage::Tr(L"ใบรับรองความปลอดภัย (TLS Pin) ของเซิร์ฟเวอร์ไม่ตรงกับที่กำหนด ปฏิเสธการเชื่อมต่อ", L"Server TLS certificate pin mismatch; connection refused", L"服务器 TLS 证书指纹不匹配，拒绝连接");
         }
     } else if (expectedPin.empty() && (sendErr == ERROR_WINHTTP_SECURE_FAILURE || pinCtx.secureFailureFlags != 0)) {
-        res.err = L"ไม่พบ CertificateSha256 ที่ฝังในระบบสำหรับใบรับรองเซิร์ฟเวอร์แบบ Self-Signed";
+        res.err = nage::Tr(L"ไม่พบ CertificateSha256 ที่ฝังในระบบสำหรับใบรับรองเซิร์ฟเวอร์แบบ Self-Signed", L"Missing embedded CertificateSha256 for self-signed server", L"未找到用于自签名服务器证书的内置 CertificateSha256");
     } else if (sendErr == ERROR_WINHTTP_SECURE_FAILURE || pinCtx.secureFailureFlags != 0) {
-        res.err = L"การตรวจสอบใบรับรองความปลอดภัย HTTPS/TLS ไม่ผ่าน";
+        res.err = nage::Tr(L"การตรวจสอบใบรับรองความปลอดภัย HTTPS/TLS ไม่ผ่าน", L"HTTPS/TLS certificate verification failed", L"HTTPS/TLS 安全证书校验失败");
     } else {
-        res.err = L"ไม่สามารถติดต่อเซิร์ฟเวอร์ร้านค้า (ตรวจสอบว่าเปิดเว็บเซิร์ฟเวอร์แล้ว)";
+        res.err = nage::Tr(L"ไม่สามารถติดต่อเซิร์ฟเวอร์ร้านค้า (ตรวจสอบว่าเปิดเว็บเซิร์ฟเวอร์แล้ว)", L"Cannot reach shop server (ensure web server is running)", L"无法联系商城服务器（请确认网页服务器已启动）");
     }
 
     SecureWipeWideString(hdrs);
@@ -1083,18 +1084,41 @@ void DrawButton(HDC hdc, const RECT& rc, const wchar_t* txt, HFONT font, COLORRE
     SelectObject(hdc, oldF);
 }
 
-const wchar_t* kCatLabels[TAB_COUNT] = {
-    L"ทั้งหมด", L"แฟชั่นเซ็ต", L"เครื่องประดับ", L"พาหนะ", L"ช่วยเล่น",
-    L"ของแรร์", L"แลก OP", L"CRAFT", L"VIP", L"ภารกิจ",
-    L"รางวัล", L"บอส", L"OFFICE / กู้ของ", L"MAIL", L"เติมเงิน QR"
+struct LocalizedLabel {
+    const wchar_t* th;
+    const wchar_t* en;
+    const wchar_t* zh;
+};
+
+const LocalizedLabel kCatLabels[TAB_COUNT] = {
+    { L"ทั้งหมด", L"All", L"全部" },
+    { L"แฟชั่นเซ็ต", L"Fashion Set", L"时装套装" },
+    { L"เครื่องประดับ", L"Accessories", L"饰品" },
+    { L"พาหนะ", L"Vehicles", L"载具" },
+    { L"ช่วยเล่น", L"Utility", L"辅助" },
+    { L"ของแรร์", L"Rare", L"稀有" },
+    { L"แลก OP", L"OP Shop", L"OP 兑换" },
+    { L"CRAFT", L"CRAFT", L"合成" },
+    { L"VIP", L"VIP", L"VIP" },
+    { L"ภารกิจ", L"Missions", L"任务" },
+    { L"รางวัล", L"Rewards", L"奖励" },
+    { L"บอส", L"Bosses", L"Boss" },
+    { L"OFFICE / กู้ของ", L"OFFICE / Recover", L"仓库 / 找回" },
+    { L"MAIL", L"MAIL", L"邮件" },
+    { L"เติมเงิน QR", L"Top-up QR", L"扫码充值" }
 };
 const char* kCatKeys[TAB_COUNT] = {
     "all", "fashion_set", "fashion_head", "vehicle", "utility",
     "rare", "online_shop", "craft", "vip", "missions",
     "rewards", "boss", "office", "inbox", "topup_qr"
 };
-const wchar_t* kCraftCatLabels[6] = {
-    L"ทั้งหมด", L"Weapon", L"Costume", L"Vehicle", L"Rare", L"Etc"
+const LocalizedLabel kCraftCatLabels[6] = {
+    { L"ทั้งหมด", L"All", L"全部" },
+    { L"Weapon", L"Weapon", L"武器" },
+    { L"Costume", L"Costume", L"时装" },
+    { L"Vehicle", L"Vehicle", L"载具" },
+    { L"Rare", L"Rare", L"稀有" },
+    { L"Etc", L"Etc", L"其他" }
 };
 const char* kCraftCatKeys[6] = {
     "all", "weapon", "costume", "vehicle", "rare", "etc"
@@ -1548,7 +1572,7 @@ void ShopUI::LoadServerBaseUrl() {
         if (!pinValid) {
             g_shop.expectedCertSha256.clear();
             g_shop.configRejected = true;
-            g_shop.configError = L"ค่า CertificateSha256 ที่ฝังในระบบไม่ถูกต้อง";
+            g_shop.configError = nage::Tr(L"ค่า CertificateSha256 ที่ฝังในระบบไม่ถูกต้อง", L"Invalid embedded CertificateSha256 value", L"内置的 CertificateSha256 值无效");
             BotLog("SECURITY: Invalid embedded CertificateSha256");
         } else {
             g_shop.expectedCertSha256 = normPin;
@@ -1719,7 +1743,7 @@ void ShopUI::PaintShopBtn(HDC hdcScreen, const RECT& rc) {
     }
 
     RECT togRc = GetSidebarItemRect(0);
-    DrawButton(hdc, togRc, sidebarCollapsed_ ? L"« เปิด" : L"» ย่อ", fontSmall_,
+    DrawButton(hdc, togRc, sidebarCollapsed_ ? nage::Tr(L"« เปิด", L"« Open", L"« 展开") : nage::Tr(L"» ย่อ", L"» Hide", L"» 收起"), fontSmall_,
         sidebarHoverIdx_ == 0 ? RGB(132, 118, 74) : COL_HDR_TOP,
         sidebarHoverIdx_ == 0 ? RGB(92, 82, 48)   : COL_HDR_BOT,
         COL_BORDER_DIM, COL_TEXT_GOLD);
@@ -1738,7 +1762,7 @@ void ShopUI::PaintShopBtn(HDC hdcScreen, const RECT& rc) {
             }
         }
 
-        const wchar_t* labels[8] = { L"AUTO", L"MAIL", L"SHOP", L"CRAFT", L"REWARD", L"REDEEM", L"BOSS", L"กู้ของ" };
+        const wchar_t* labels[8] = { L"AUTO", L"MAIL", L"SHOP", L"CRAFT", L"REWARD", L"REDEEM", L"BOSS", nage::Tr(L"กู้ของ", L"RECOVER", L"找回") };
         const COLORREF stripes[8] = {
             botOn ? COL_TEXT_OK : COL_TEXT_ERR, // AUTO
             COL_BORDER_GOLD,                    // MAIL
@@ -1836,7 +1860,7 @@ void ShopUI::PaintInvTab(HDC hdcScreen, const RECT& rc) {
     HFONT vFont = CreateFontW(-12, 0, 900, 900, FW_BOLD, FALSE, FALSE, FALSE,
         THAI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Tahoma");
     oldF = static_cast<HFONT>(SelectObject(hdc, vFont));
-    const wchar_t* label = L"คลัง Shop";
+    const wchar_t* label = nage::Tr(L"คลัง Shop", L"Shop Box", L"商城仓库");
     SIZE sz = {};
     GetTextExtentPoint32W(hdc, label, static_cast<int>(wcslen(label)), &sz);
     int tx = (rc.right - sz.cy) / 2;
@@ -2108,30 +2132,30 @@ void ShopUI::CreateLoginControls() {
         cx - 80, 238, 210, 24, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_EDT_LOGIN)), hi, nullptr);
     edtPass_ = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_PASSWORD | ES_AUTOHSCROLL,
         cx - 80, 282, 210, 24, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_EDT_PASS)), hi, nullptr);
-    btnDoLogin_ = CreateWindowExW(0, L"BUTTON", L"เข้าสู่ระบบร้านค้า", WS_CHILD | BS_OWNERDRAW,
+    btnDoLogin_ = CreateWindowExW(0, L"BUTTON", nage::Tr(L"เข้าสู่ระบบร้านค้า", L"Shop Login", L"登录商城"), WS_CHILD | BS_OWNERDRAW,
         cx - 80, 320, 126, 28, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_BTN_LOGIN)), hi, nullptr);
-    btnCancelLogin_ = CreateWindowExW(0, L"BUTTON", L"ยกเลิก", WS_CHILD | BS_OWNERDRAW,
+    btnCancelLogin_ = CreateWindowExW(0, L"BUTTON", nage::Tr(L"ยกเลิก", L"Cancel", L"取消"), WS_CHILD | BS_OWNERDRAW,
         cx + 54, 320, 76, 28, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_BTN_CANCEL)), hi, nullptr);
 
     edtRedeem_ = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL | ES_UPPERCASE,
         cx - 126, 266, 252, 26, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_EDT_REDEEM)), hi, nullptr);
-    btnDoRedeem_ = CreateWindowExW(0, L"BUTTON", L"รับของรางวัล", WS_CHILD | BS_OWNERDRAW,
+    btnDoRedeem_ = CreateWindowExW(0, L"BUTTON", nage::Tr(L"รับของรางวัล", L"Redeem Code", L"兑换礼包"), WS_CHILD | BS_OWNERDRAW,
         cx - 126, 306, 134, 30, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_BTN_REDEEM)), hi, nullptr);
-    btnCancelRedeem_ = CreateWindowExW(0, L"BUTTON", L"ปิด", WS_CHILD | BS_OWNERDRAW,
+    btnCancelRedeem_ = CreateWindowExW(0, L"BUTTON", nage::Tr(L"ปิด", L"Close", L"关闭"), WS_CHILD | BS_OWNERDRAW,
         cx + 20, 306, 106, 30, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_BTN_RCANCEL)), hi, nullptr);
 
     edtGiftChar_ = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL,
         cx - 126, 272, 252, 26, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_EDT_GIFT)), hi, nullptr);
-    btnDoGift_ = CreateWindowExW(0, L"BUTTON", L"ยืนยันส่งของขวัญ", WS_CHILD | BS_OWNERDRAW,
+    btnDoGift_ = CreateWindowExW(0, L"BUTTON", nage::Tr(L"ยืนยันส่งของขวัญ", L"Send Gift", L"确认赠送"), WS_CHILD | BS_OWNERDRAW,
         cx - 126, 312, 138, 30, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_BTN_GIFT)), hi, nullptr);
-    btnCancelGift_ = CreateWindowExW(0, L"BUTTON", L"ยกเลิก", WS_CHILD | BS_OWNERDRAW,
+    btnCancelGift_ = CreateWindowExW(0, L"BUTTON", nage::Tr(L"ยกเลิก", L"Cancel", L"取消"), WS_CHILD | BS_OWNERDRAW,
         cx + 22, 312, 104, 30, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_BTN_GCANCEL)), hi, nullptr);
 
     edtRecoverReason_ = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"", WS_CHILD | ES_AUTOHSCROLL,
         cx - 126, 272, 252, 26, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_EDT_RECOVER)), hi, nullptr);
-    btnDoRecover_ = CreateWindowExW(0, L"BUTTON", L"ส่งคำขอกู้คืน", WS_CHILD | BS_OWNERDRAW,
+    btnDoRecover_ = CreateWindowExW(0, L"BUTTON", nage::Tr(L"ส่งคำขอกู้คืน", L"Submit Request", L"提交申请"), WS_CHILD | BS_OWNERDRAW,
         cx - 126, 312, 138, 30, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_BTN_RECOVER)), hi, nullptr);
-    btnCancelRecover_ = CreateWindowExW(0, L"BUTTON", L"ยกเลิก", WS_CHILD | BS_OWNERDRAW,
+    btnCancelRecover_ = CreateWindowExW(0, L"BUTTON", nage::Tr(L"ยกเลิก", L"Cancel", L"取消"), WS_CHILD | BS_OWNERDRAW,
         cx + 22, 312, 104, 30, shopHwnd_, reinterpret_cast<HMENU>(static_cast<uintptr_t>(ID_SHOP_BTN_RECCANC)), hi, nullptr);
 
     RECT area = GetContentArea();
@@ -2224,11 +2248,11 @@ void ShopUI::ShowRecoverOverlay(bool show, int charPropId, const std::string& ba
     recoverOverlayOpen_ = show;
     int cmd = show ? SW_SHOW : SW_HIDE;
     if (edtRecoverReason_) {
-        if (show) SetWindowTextW(edtRecoverReason_, L"ไอเทมสูญหายจากระบบ");
+        if (show) SetWindowTextW(edtRecoverReason_, nage::Tr(L"ไอเทมสูญหายจากระบบ", L"Item lost in system", L"物品系统丢失"));
         ShowWindow(edtRecoverReason_, cmd);
     }
     if (btnDoRecover_) {
-        SetWindowTextW(btnDoRecover_, L"ส่งคำขอกู้คืน");
+        SetWindowTextW(btnDoRecover_, nage::Tr(L"ส่งคำขอกู้คืน", L"Submit Request", L"提交申请"));
         ShowWindow(btnDoRecover_, cmd);
     }
     if (btnCancelRecover_) ShowWindow(btnCancelRecover_, cmd);
@@ -2258,7 +2282,7 @@ void ShopUI::ShowBreakConfirmOverlay(bool show, long long breakId, int charPropI
     if (edtRecoverReason_) ShowWindow(edtRecoverReason_, SW_HIDE);
     int cmd = show ? SW_SHOW : SW_HIDE;
     if (btnDoRecover_) {
-        SetWindowTextW(btnDoRecover_, show ? L"ยืนยันกู้คืน" : L"ส่งคำขอกู้คืน");
+        SetWindowTextW(btnDoRecover_, show ? nage::Tr(L"ยืนยันกู้คืน", L"Confirm Recover", L"确认找回") : nage::Tr(L"ส่งคำขอกู้คืน", L"Submit Request", L"提交申请"));
         ShowWindow(btnDoRecover_, cmd);
     }
     if (btnCancelRecover_) ShowWindow(btnCancelRecover_, cmd);
@@ -2525,7 +2549,7 @@ void ShopUI::StartFetchCatalog() {
     {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
         g_shop.loading = true;
-        g_shop.statusText = L"กำลังโหลดรายการสินค้า...";
+        g_shop.statusText = nage::Tr(L"กำลังโหลดรายการสินค้า...", L"Loading catalog...", L"正在加载商品列表...");
         g_shop.statusIsError = false;
     }
     InvalidateRect(target, nullptr, FALSE);
@@ -2574,14 +2598,14 @@ void ShopUI::StartFetchCatalog() {
                             g_shop.catalog.push_back(std::move(m));
                         }
                     }
-                    g_shop.statusText = L"โหลดสินค้าแล้ว " + std::to_wstring(g_shop.catalog.size()) + L" รายการ";
+                    g_shop.statusText = nage::Tr(L"โหลดสินค้าแล้ว ", L"Loaded ", L"已加载 ") + std::to_wstring(g_shop.catalog.size()) + nage::Tr(L" รายการ", L" items", L" 件商品");
                     g_shop.statusIsError = false;
                 } else {
-                    g_shop.statusText = L"รูปแบบข้อมูลร้านค้าไม่ถูกต้อง";
+                    g_shop.statusText = nage::Tr(L"รูปแบบข้อมูลร้านค้าไม่ถูกต้อง", L"Invalid shop data format", L"商城数据格式无效");
                     g_shop.statusIsError = true;
                 }
             } else {
-                g_shop.statusText = L"โหลดรายการสินค้าไม่สำเร็จ (HTTP " + std::to_wstring(r.status) + L")";
+                g_shop.statusText = nage::Tr(L"โหลดรายการสินค้าไม่สำเร็จ (HTTP ", L"Failed to load catalog (HTTP ", L"加载商品列表失败 (HTTP ") + std::to_wstring(r.status) + L")";
                 g_shop.statusIsError = true;
             }
         }
@@ -2695,7 +2719,7 @@ void ShopUI::StartLogin(const std::wstring& loginId, const std::wstring& passwor
         std::lock_guard<std::mutex> lk(g_shop.mtx);
         if (g_shop.loading) return;
         g_shop.loading = true;
-        g_shop.statusText = L"กำลังเข้าสู่ระบบร้านค้า...";
+        g_shop.statusText = nage::Tr(L"กำลังเข้าสู่ระบบร้านค้า...", L"Logging into shop...", L"正在登录商城...");
         g_shop.statusIsError = false;
     }
     InvalidateRect(target, nullptr, FALSE);
@@ -2720,12 +2744,12 @@ void ShopUI::StartLogin(const std::wstring& loginId, const std::wstring& passwor
                 if (const JVal* st = root.get("state"); st && st->type == JVal::Object) {
                     ParsePlayerStateInto(*st, icons);
                 }
-                g_shop.statusText = L"เข้าสู่ระบบสำเร็จ! พอยต์: " + FormatNumber(g_shop.pointsBalance) + L" Pt | EP: " + FormatNumber(g_shop.eventPoints);
+                g_shop.statusText = nage::Tr(L"เข้าสู่ระบบสำเร็จ! พอยต์: ", L"Login successful! Points: ", L"登录成功！点数: ") + FormatNumber(g_shop.pointsBalance) + L" Pt | EP: " + FormatNumber(g_shop.eventPoints);
                 g_shop.statusIsError = false;
                 loginOk = true;
             } else {
-                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : L"เข้าสู่ระบบไม่สำเร็จ";
-                if (msg.empty()) msg = L"ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง";
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : nage::Tr(L"เข้าสู่ระบบไม่สำเร็จ", L"Login failed", L"登录失败");
+                if (msg.empty()) msg = nage::Tr(L"ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง", L"Invalid username or password", L"用户名或密码错误");
                 g_shop.statusText = msg;
                 g_shop.statusIsError = true;
             }
@@ -2776,10 +2800,10 @@ void ShopUI::StartFetchMe() {
                     if (!selChar && !g_shop.characters.empty()) selChar = &g_shop.characters[0];
                     if (selChar && selChar->hero < 2 && !selChar->pendingSHero && !selChar->sheroNote.empty()) {
                         if (g_shop.statusText.empty()
-                            || g_shop.statusText.find(L"กำลังโหลด") != std::wstring::npos
-                            || g_shop.statusText.find(L"รีเฟรช") != std::wstring::npos
-                            || g_shop.statusText.find(L"เข้าสู่ระบบร้านค้าสำเร็จ") != std::wstring::npos
-                            || g_shop.statusText.find(L"จองคิว") != std::wstring::npos) {
+                            || g_shop.statusText.find(nage::Tr(L"กำลังโหลด", L"Loading", L"正在加载")) != std::wstring::npos
+                            || g_shop.statusText.find(nage::Tr(L"รีเฟรช", L"Refresh", L"刷新")) != std::wstring::npos
+                            || g_shop.statusText.find(nage::Tr(L"เข้าสู่ระบบร้านค้าสำเร็จ", L"Shop login successful", L"商城登录成功")) != std::wstring::npos
+                            || g_shop.statusText.find(nage::Tr(L"จองคิว", L"Queued", L"排队")) != std::wstring::npos) {
                             g_shop.statusText = selChar->sheroNote;
                             g_shop.statusIsError = true;
                         }
@@ -2788,7 +2812,7 @@ void ShopUI::StartFetchMe() {
             } else if (r.status == 401) {
                 SecureWipeString(g_shop.sessionToken);
                 g_shop.loginId.clear();
-                g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
+                g_shop.statusText = nage::Tr(L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่", L"Session expired. Please log in again", L"会话已过期，请重新登录商城");
                 g_shop.statusIsError = true;
             }
         }
@@ -2824,7 +2848,7 @@ void ShopUI::StartFetchCraftCatalog() {
             } else if (r.status == 401) {
                 SecureWipeString(g_shop.sessionToken);
                 g_shop.loginId.clear();
-                g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
+                g_shop.statusText = nage::Tr(L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่", L"Session expired. Please log in again", L"会话已过期，请重新登录商城");
                 g_shop.statusIsError = true;
             }
         }
@@ -2867,7 +2891,7 @@ void ShopUI::StartFetchVip() {
             } else if (r.status == 401) {
                 SecureWipeString(g_shop.sessionToken);
                 g_shop.loginId.clear();
-                g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
+                g_shop.statusText = nage::Tr(L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่", L"Session expired. Please log in again", L"会话已过期，请重新登录商城");
                 g_shop.statusIsError = true;
             }
         }
@@ -2897,7 +2921,7 @@ void ShopUI::StartFetchMissions() {
             } else if (r.status == 401) {
                 SecureWipeString(g_shop.sessionToken);
                 g_shop.loginId.clear();
-                g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
+                g_shop.statusText = nage::Tr(L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่", L"Session expired. Please log in again", L"会话已过期，请重新登录商城");
                 g_shop.statusIsError = true;
             }
         }
@@ -2913,7 +2937,7 @@ void ShopUI::StartFetchOffice(int charPropId) {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
         tok = g_shop.sessionToken;
         if (tok.empty()) return;
-        g_shop.statusText = L"กำลังอ่านข้อมูลคลังตัวละคร...";
+        g_shop.statusText = nage::Tr(L"กำลังอ่านข้อมูลคลังตัวละคร...", L"Reading character warehouse...", L"正在读取角色仓库数据...");
         g_shop.statusIsError = false;
     }
     lastOfficeCharId_ = charPropId;
@@ -2949,16 +2973,16 @@ void ShopUI::StartFetchOffice(int charPropId) {
                         g_shop.officeSlots.push_back(std::move(os));
                     }
                 }
-                g_shop.statusText = L"โหลดคลังระยะไกลเรียบร้อย";
+                g_shop.statusText = nage::Tr(L"โหลดคลังระยะไกลเรียบร้อย", L"Remote warehouse loaded", L"远程仓库加载完成");
                 g_shop.statusIsError = false;
             } else if (r.status == 401) {
                 SecureWipeString(g_shop.sessionToken);
                 g_shop.loginId.clear();
-                g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
+                g_shop.statusText = nage::Tr(L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่", L"Session expired. Please log in again", L"会话已过期，请重新登录商城");
                 g_shop.statusIsError = true;
             } else {
-                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : L"อ่านข้อมูลคลังไม่สำเร็จ";
-                g_shop.statusText = msg.empty() ? L"อ่านข้อมูลคลังไม่สำเร็จ" : msg;
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : nage::Tr(L"อ่านข้อมูลคลังไม่สำเร็จ", L"Failed to read warehouse data", L"读取仓库数据失败");
+                g_shop.statusText = msg.empty() ? nage::Tr(L"อ่านข้อมูลคลังไม่สำเร็จ", L"Failed to read warehouse data", L"读取仓库数据失败") : msg;
                 g_shop.statusIsError = true;
             }
         }
@@ -2978,7 +3002,7 @@ void ShopUI::StartFetchRecover(int charPropId) {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
         tok = g_shop.sessionToken;
         if (tok.empty()) return;
-        g_shop.statusText = L"กำลังโหลดข้อมูลกู้คืนไอเทม...";
+        g_shop.statusText = nage::Tr(L"กำลังโหลดข้อมูลกู้คืนไอเทม...", L"Loading item recovery data...", L"正在加载物品找回数据...");
         g_shop.statusIsError = false;
     }
     lastOfficeCharId_ = charPropId;
@@ -3047,16 +3071,16 @@ void ShopUI::StartFetchRecover(int charPropId) {
                         if (rr.requestId > 0) g_shop.recoverRequests.push_back(std::move(rr));
                     }
                 }
-                g_shop.statusText = L"โหลดรายการกู้คืนไอเทมแล้ว";
+                g_shop.statusText = nage::Tr(L"โหลดรายการกู้คืนไอเทมแล้ว", L"Recovery list loaded", L"已加载物品找回列表");
                 g_shop.statusIsError = false;
             } else if (r.status == 401) {
                 SecureWipeString(g_shop.sessionToken);
                 g_shop.loginId.clear();
-                g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
+                g_shop.statusText = nage::Tr(L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่", L"Session expired. Please log in again", L"会话已过期，请重新登录商城");
                 g_shop.statusIsError = true;
             } else {
-                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : L"โหลดรายการกู้คืนไม่สำเร็จ";
-                g_shop.statusText = msg.empty() ? L"โหลดรายการกู้คืนไม่สำเร็จ" : msg;
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : nage::Tr(L"โหลดรายการกู้คืนไม่สำเร็จ", L"Failed to load recovery list", L"加载找回列表失败");
+                g_shop.statusText = msg.empty() ? nage::Tr(L"โหลดรายการกู้คืนไม่สำเร็จ", L"Failed to load recovery list", L"加载找回列表失败") : msg;
                 g_shop.statusIsError = true;
             }
         }
@@ -3076,7 +3100,7 @@ void ShopUI::StartBuy(int mallId, int quantity, const std::wstring& giftCharName
         if (g_shop.loading || g_shop.sessionToken.empty()) return;
         tok = g_shop.sessionToken;
         g_shop.loading = true;
-        g_shop.statusText = giftCharName.empty() ? L"กำลังดำเนินการสั่งซื้อ..." : (L"กำลังส่งของขวัญให้ " + giftCharName + L"...");
+        g_shop.statusText = giftCharName.empty() ? std::wstring(nage::Tr(L"กำลังดำเนินการสั่งซื้อ...", L"Processing purchase...", L"正在处理购买...")) : (std::wstring(nage::Tr(L"กำลังส่งของขวัญให้ ", L"Sending gift to ", L"正在赠送礼物给 ")) + giftCharName + L"...");
         g_shop.statusIsError = false;
     }
     InvalidateRect(target, nullptr, FALSE);
@@ -3108,17 +3132,17 @@ void ShopUI::StartBuy(int mallId, int quantity, const std::wstring& giftCharName
                     g_shop.eventPoints = static_cast<int>(ev2->i64);
                 }
                 std::wstring msg = Utf8ToWide(root.getStr("message"));
-                g_shop.statusText = msg.empty() ? L"ซื้อสำเร็จ! เข้ากล่องรับของแล้ว" : msg;
+                g_shop.statusText = msg.empty() ? nage::Tr(L"ซื้อสำเร็จ! เข้ากล่องรับของแล้ว", L"Purchase complete! Sent to Inbox", L"购买成功！已发至收件箱") : msg;
                 g_shop.statusIsError = false;
                 ok = true;
             } else if (r.status == 401) {
                 SecureWipeString(g_shop.sessionToken);
                 g_shop.loginId.clear();
-                g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
+                g_shop.statusText = nage::Tr(L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่", L"Session expired. Please log in again", L"会话已过期，请重新登录商城");
                 g_shop.statusIsError = true;
             } else {
-                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : L"สั่งซื้อไม่สำเร็จ";
-                if (msg.empty()) msg = L"สั่งซื้อไม่สำเร็จ (HTTP " + std::to_wstring(r.status) + L")";
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : nage::Tr(L"สั่งซื้อไม่สำเร็จ", L"Purchase failed", L"购买失败");
+                if (msg.empty()) msg = nage::Tr(L"สั่งซื้อไม่สำเร็จ (HTTP ", L"Purchase failed (HTTP ", L"购买失败 (HTTP ") + std::to_wstring(r.status) + L")";
                 g_shop.statusText = msg;
                 g_shop.statusIsError = true;
             }
@@ -3139,7 +3163,7 @@ void ShopUI::StartCraft(int recipeId, int charPropId, bool useWarehouse) {
         if (g_shop.loading || g_shop.sessionToken.empty()) return;
         tok = g_shop.sessionToken;
         g_shop.loading = true;
-        g_shop.statusText = L"กำลังดำเนินการคราฟต์ไอเทม...";
+        g_shop.statusText = nage::Tr(L"กำลังดำเนินการคราฟต์ไอเทม...", L"Crafting item...", L"正在合成物品...");
         g_shop.statusIsError = false;
     }
     InvalidateRect(target, nullptr, FALSE);
@@ -3168,18 +3192,18 @@ void ShopUI::StartCraft(int recipeId, int charPropId, bool useWarehouse) {
                 bool ok = root.getBool("succeeded", false);
                 std::string dMode = root.getStr("deliveryMode");
                 std::wstring msg = Utf8ToWide(root.getStr("message"));
-                g_shop.statusText = msg.empty() ? (ok ? L"คราฟต์สำเร็จ!" : L"คราฟต์ไม่สำเร็จ") : msg;
+                g_shop.statusText = msg.empty() ? (ok ? nage::Tr(L"คราฟต์สำเร็จ!", L"Craft succeeded!", L"合成成功！") : nage::Tr(L"คราฟต์ไม่สำเร็จ", L"Craft failed", L"合成失败")) : msg;
                 g_shop.statusIsError = !ok;
                 openBox = ok && (dMode == "online_instant") && IsInWorld();
                 refreshMe = true;
             } else if (r.status == 401) {
                 SecureWipeString(g_shop.sessionToken);
                 g_shop.loginId.clear();
-                g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
+                g_shop.statusText = nage::Tr(L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่", L"Session expired. Please log in again", L"会话已过期，请重新登录商城");
                 g_shop.statusIsError = true;
             } else {
-                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : L"คราฟต์ไม่สำเร็จ";
-                if (msg.empty()) msg = L"คราฟต์ไม่สำเร็จ (HTTP " + std::to_wstring(r.status) + L")";
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : nage::Tr(L"คราฟต์ไม่สำเร็จ", L"Craft failed", L"合成失败");
+                if (msg.empty()) msg = nage::Tr(L"คราฟต์ไม่สำเร็จ (HTTP ", L"Craft failed (HTTP ", L"合成失败 (HTTP ") + std::to_wstring(r.status) + L")";
                 g_shop.statusText = msg;
                 g_shop.statusIsError = true;
             }
@@ -3198,7 +3222,7 @@ void ShopUI::StartBuyVip(int packageId) {
         if (g_shop.loading || g_shop.sessionToken.empty()) return;
         tok = g_shop.sessionToken;
         g_shop.loading = true;
-        g_shop.statusText = L"กำลังสมัคร/ต่ออายุ VIP...";
+        g_shop.statusText = nage::Tr(L"กำลังสมัคร/ต่ออายุ VIP...", L"Activating/renewing VIP...", L"正在开通/续费 VIP...");
         g_shop.statusIsError = false;
     }
     InvalidateRect(target, nullptr, FALSE);
@@ -3221,17 +3245,17 @@ void ShopUI::StartBuyVip(int packageId) {
                 g_shop.isVip = true;
                 g_shop.pointsBalance = root.getInt("pointsBalance", g_shop.pointsBalance);
                 std::wstring msg = Utf8ToWide(root.getStr("message"));
-                g_shop.statusText = msg.empty() ? L"เปิดใช้งาน VIP สำเร็จ!" : msg;
+                g_shop.statusText = msg.empty() ? nage::Tr(L"เปิดใช้งาน VIP สำเร็จ!", L"VIP activated!", L"VIP 开通成功！") : msg;
                 g_shop.statusIsError = false;
                 ok = true;
             } else if (r.status == 401) {
                 SecureWipeString(g_shop.sessionToken);
                 g_shop.loginId.clear();
-                g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
+                g_shop.statusText = nage::Tr(L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่", L"Session expired. Please log in again", L"会话已过期，请重新登录商城");
                 g_shop.statusIsError = true;
             } else {
-                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : L"ซื้อแพ็กเกจ VIP ไม่สำเร็จ";
-                g_shop.statusText = msg.empty() ? L"ซื้อแพ็กเกจ VIP ไม่สำเร็จ" : msg;
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : nage::Tr(L"ซื้อแพ็กเกจ VIP ไม่สำเร็จ", L"Failed to buy VIP package", L"购买 VIP 套餐失败");
+                g_shop.statusText = msg.empty() ? nage::Tr(L"ซื้อแพ็กเกจ VIP ไม่สำเร็จ", L"Failed to buy VIP package", L"购买 VIP 套餐失败") : msg;
                 g_shop.statusIsError = true;
             }
         }
@@ -3251,7 +3275,7 @@ void ShopUI::StartClaimMission(int missionId) {
         if (g_shop.loading || g_shop.sessionToken.empty()) return;
         tok = g_shop.sessionToken;
         g_shop.loading = true;
-        g_shop.statusText = L"กำลังรับรางวัลภารกิจ...";
+        g_shop.statusText = nage::Tr(L"กำลังรับรางวัลภารกิจ...", L"Claiming mission reward...", L"正在领取任务奖励...");
         g_shop.statusIsError = false;
     }
     InvalidateRect(target, nullptr, FALSE);
@@ -3274,17 +3298,17 @@ void ShopUI::StartClaimMission(int missionId) {
                 g_shop.onlinePoints = root.getInt("onlinePoints", g_shop.onlinePoints);
                 g_shop.eventPoints = root.getInt("eventPoints", g_shop.eventPoints);
                 std::wstring msg = Utf8ToWide(root.getStr("message"));
-                g_shop.statusText = msg.empty() ? L"รับรางวัลภารกิจสำเร็จ!" : msg;
+                g_shop.statusText = msg.empty() ? nage::Tr(L"รับรางวัลภารกิจสำเร็จ!", L"Mission reward claimed!", L"任务奖励领取成功！") : msg;
                 g_shop.statusIsError = false;
                 ok = true;
             } else if (r.status == 401) {
                 SecureWipeString(g_shop.sessionToken);
                 g_shop.loginId.clear();
-                g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
+                g_shop.statusText = nage::Tr(L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่", L"Session expired. Please log in again", L"会话已过期，请重新登录商城");
                 g_shop.statusIsError = true;
             } else {
-                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : L"รับรางวัลภารกิจไม่สำเร็จ";
-                g_shop.statusText = msg.empty() ? L"รับรางวัลภารกิจไม่สำเร็จ" : msg;
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : nage::Tr(L"รับรางวัลภารกิจไม่สำเร็จ", L"Failed to claim mission reward", L"领取任务奖励失败");
+                g_shop.statusText = msg.empty() ? nage::Tr(L"รับรางวัลภารกิจไม่สำเร็จ", L"Failed to claim mission reward", L"领取任务奖励失败") : msg;
                 g_shop.statusIsError = true;
             }
         }
@@ -3304,7 +3328,7 @@ void ShopUI::StartSubmitRecover(int charPropId, const std::string& backupId, int
         if (g_shop.loading || g_shop.sessionToken.empty()) return;
         tok = g_shop.sessionToken;
         g_shop.loading = true;
-        g_shop.statusText = L"กำลังส่งคำขอกู้คืนไอเทม...";
+        g_shop.statusText = nage::Tr(L"กำลังส่งคำขอกู้คืนไอเทม...", L"Submitting item recovery...", L"正在提交物品找回申请...");
         g_shop.statusIsError = false;
     }
     InvalidateRect(target, nullptr, FALSE);
@@ -3329,17 +3353,17 @@ void ShopUI::StartSubmitRecover(int charPropId, const std::string& backupId, int
                 g_shop.statusIsError = true;
             } else if (r.status == 200 && parsed) {
                 std::wstring msg = Utf8ToWide(root.getStr("message"));
-                g_shop.statusText = msg.empty() ? L"ส่งคำขอกู้คืนเรียบร้อย รอ GM อนุมัติ" : msg;
+                g_shop.statusText = msg.empty() ? nage::Tr(L"ส่งคำขอกู้คืนเรียบร้อย รอ GM อนุมัติ", L"Recovery request submitted; pending GM approval", L"找回申请已提交，等待 GM 审核") : msg;
                 g_shop.statusIsError = false;
                 ok = true;
             } else if (r.status == 401) {
                 SecureWipeString(g_shop.sessionToken);
                 g_shop.loginId.clear();
-                g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
+                g_shop.statusText = nage::Tr(L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่", L"Session expired. Please log in again", L"会话已过期，请重新登录商城");
                 g_shop.statusIsError = true;
             } else {
-                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : L"ส่งคำขอกู้คืนไม่สำเร็จ";
-                g_shop.statusText = msg.empty() ? L"ส่งคำขอกู้คืนไม่สำเร็จ" : msg;
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : nage::Tr(L"ส่งคำขอกู้คืนไม่สำเร็จ", L"Failed to submit recovery request", L"提交找回申请失败");
+                g_shop.statusText = msg.empty() ? nage::Tr(L"ส่งคำขอกู้คืนไม่สำเร็จ", L"Failed to submit recovery request", L"提交找回申请失败") : msg;
                 g_shop.statusIsError = true;
             }
         }
@@ -3357,7 +3381,7 @@ void ShopUI::StartFetchUpgradeBreaks() {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
         tok = g_shop.sessionToken;
         if (tok.empty()) return;
-        g_shop.statusText = L"กำลังโหลดรายการไอเทมตีแตก...";
+        g_shop.statusText = nage::Tr(L"กำลังโหลดรายการไอเทมตีแตก...", L"Loading broken items list...", L"正在加载强化碎裂物品列表...");
         g_shop.statusIsError = false;
     }
     std::thread([tok = std::move(tok), target]() mutable {
@@ -3405,16 +3429,16 @@ void ShopUI::StartFetchUpgradeBreaks() {
                         }
                     }
                 }
-                g_shop.statusText = L"โหลดรายการไอเทมตีแตกแล้ว";
+                g_shop.statusText = nage::Tr(L"โหลดรายการไอเทมตีแตกแล้ว", L"Broken items list loaded", L"已加载碎裂物品列表");
                 g_shop.statusIsError = false;
             } else if (r.status == 401) {
                 SecureWipeString(g_shop.sessionToken);
                 g_shop.loginId.clear();
-                g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
+                g_shop.statusText = nage::Tr(L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่", L"Session expired. Please log in again", L"会话已过期，请重新登录商城");
                 g_shop.statusIsError = true;
             } else {
-                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : L"โหลดรายการไอเทมตีแตกไม่สำเร็จ";
-                g_shop.statusText = msg.empty() ? L"โหลดรายการไอเทมตีแตกไม่สำเร็จ" : msg;
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : nage::Tr(L"โหลดรายการไอเทมตีแตกไม่สำเร็จ", L"Failed to load broken items list", L"加载碎裂物品列表失败");
+                g_shop.statusText = msg.empty() ? nage::Tr(L"โหลดรายการไอเทมตีแตกไม่สำเร็จ", L"Failed to load broken items list", L"加载碎裂物品列表失败") : msg;
                 g_shop.statusIsError = true;
             }
         }
@@ -3434,7 +3458,7 @@ void ShopUI::StartRecoverUpgradeBreak(long long breakId, int charPropId) {
         if (g_shop.loading || g_shop.sessionToken.empty()) return;
         tok = g_shop.sessionToken;
         g_shop.loading = true;
-        g_shop.statusText = L"กำลังกู้คืนไอเทมตีแตก...";
+        g_shop.statusText = nage::Tr(L"กำลังกู้คืนไอเทมตีแตก...", L"Recovering broken item...", L"正在找回碎裂物品...");
         g_shop.statusIsError = false;
     }
     InvalidateRect(target, nullptr, FALSE);
@@ -3462,18 +3486,18 @@ void ShopUI::StartRecoverUpgradeBreak(long long breakId, int charPropId) {
                 if (root.get("onlineBalanceAfter")) g_shop.onlinePoints = root.getIntCI("onlineBalanceAfter", g_shop.onlinePoints);
                 if (root.get("eventPointsBalanceAfter")) g_shop.eventPoints = root.getIntCI("eventPointsBalanceAfter", g_shop.eventPoints);
                 std::wstring msg = Utf8ToWide(root.getStr("message"));
-                g_shop.statusText = msg.empty() ? L"กู้คืนไอเทมสำเร็จ! ส่งเข้าเมลแล้ว" : msg;
+                g_shop.statusText = msg.empty() ? nage::Tr(L"กู้คืนไอเทมสำเร็จ! ส่งเข้าเมลแล้ว", L"Item recovered! Sent to mail", L"物品找回成功！已发至邮箱") : msg;
                 g_shop.statusIsError = false;
                 onlineMail = (root.getStrCI("deliveryMode") == "online_mail");
                 ok = true;
             } else if (r.status == 401) {
                 SecureWipeString(g_shop.sessionToken);
                 g_shop.loginId.clear();
-                g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
+                g_shop.statusText = nage::Tr(L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่", L"Session expired. Please log in again", L"会话已过期，请重新登录商城");
                 g_shop.statusIsError = true;
             } else {
-                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : L"กู้คืนไอเทมไม่สำเร็จ";
-                g_shop.statusText = msg.empty() ? L"กู้คืนไอเทมไม่สำเร็จ" : msg;
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : nage::Tr(L"กู้คืนไอเทมไม่สำเร็จ", L"Item recovery failed", L"物品找回失败");
+                g_shop.statusText = msg.empty() ? nage::Tr(L"กู้คืนไอเทมไม่สำเร็จ", L"Item recovery failed", L"物品找回失败") : msg;
                 g_shop.statusIsError = true;
             }
         }
@@ -3503,7 +3527,7 @@ void ShopUI::StartFetchBosses() {
             std::lock_guard<std::mutex> lk(g_shop.mtx);
             SecureWipeString(g_shop.sessionToken);
             g_shop.loginId.clear();
-            g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
+            g_shop.statusText = nage::Tr(L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่", L"Session expired. Please log in again", L"会话已过期，请重新登录商城");
             g_shop.statusIsError = true;
             PostShopRefresh(target);
         }
@@ -3517,7 +3541,7 @@ void ShopUI::StartRedeemCode(const std::wstring& code) {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
         tok = g_shop.sessionToken;
         g_shop.loading = true;
-        g_shop.statusText = L"กำลังตรวจสอบโค้ด...";
+        g_shop.statusText = nage::Tr(L"กำลังตรวจสอบโค้ด...", L"Checking code...", L"正在验证兑换码...");
         g_shop.statusIsError = false;
     }
     std::string body = "{\"code\":\"" + JsonEscape(WideToUtf8(code)) + "\"}";
@@ -3539,12 +3563,12 @@ void ShopUI::StartRedeemCode(const std::wstring& code) {
                 g_shop.onlinePoints = root.getInt("onlinePoints", g_shop.onlinePoints);
                 g_shop.eventPoints = root.getInt("eventPoints", g_shop.eventPoints);
                 std::wstring msg = Utf8ToWide(root.getStr("message"));
-                g_shop.statusText = msg.empty() ? L"แลกโค้ดสำเร็จ!" : msg;
+                g_shop.statusText = msg.empty() ? nage::Tr(L"แลกโค้ดสำเร็จ!", L"Code redeemed!", L"兑换成功！") : msg;
                 g_shop.statusIsError = false;
                 ok = true;
             } else {
-                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : L"แลกโค้ดไม่สำเร็จ";
-                g_shop.statusText = msg.empty() ? L"แลกโค้ดไม่สำเร็จ" : msg;
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : nage::Tr(L"แลกโค้ดไม่สำเร็จ", L"Code redemption failed", L"兑换失败");
+                g_shop.statusText = msg.empty() ? nage::Tr(L"แลกโค้ดไม่สำเร็จ", L"Code redemption failed", L"兑换失败") : msg;
                 g_shop.statusIsError = true;
             }
         }
@@ -3559,7 +3583,7 @@ void ShopUI::StartDailyCheckin() {
     {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
         tok = g_shop.sessionToken;
-        g_shop.statusText = L"กำลังเช็คอินรายวัน...";
+        g_shop.statusText = nage::Tr(L"กำลังเช็คอินรายวัน...", L"Checking in...", L"正在每日签到...");
         g_shop.statusIsError = false;
     }
     std::thread([tok = std::move(tok), target]() mutable {
@@ -3576,11 +3600,13 @@ void ShopUI::StartDailyCheckin() {
                 g_shop.eventPoints = root.getInt("eventPoints", g_shop.eventPoints);
                 g_shop.dailyCheckinStreak = root.getInt("streak", g_shop.dailyCheckinStreak);
                 g_shop.checkedInToday = true;
-                g_shop.statusText = Utf8ToWide(root.getStr("message", "เช็คอินสำเร็จ!"));
+                std::wstring msg = Utf8ToWide(root.getStr("message"));
+                g_shop.statusText = msg.empty() ? nage::Tr(L"เช็คอินสำเร็จ!", L"Check-in successful!", L"签到成功！") : msg;
                 g_shop.statusIsError = false;
                 ok = true;
             } else {
-                g_shop.statusText = parsed ? Utf8ToWide(root.getStr("error", "เช็คอินไม่สำเร็จ")) : L"เช็คอินไม่สำเร็จ";
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : std::wstring();
+                g_shop.statusText = msg.empty() ? nage::Tr(L"เช็คอินไม่สำเร็จ", L"Check-in failed", L"签到失败") : msg;
                 g_shop.statusIsError = true;
             }
         }
@@ -3596,13 +3622,13 @@ void ShopUI::StartPromoteSHero(int charPropId) {
     {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
         if (g_shop.sessionToken.empty()) {
-            g_shop.statusText = L"กรุณาเข้าสู่ระบบก่อนกดเลื่อนขั้น S-Hero";
+            g_shop.statusText = nage::Tr(L"กรุณาเข้าสู่ระบบก่อนกดเลื่อนขั้น S-Hero", L"Please log in before promoting to S-Hero", L"请先登录再晋升 S-Hero");
             g_shop.statusIsError = true;
             PostShopRefresh(target);
             return;
         }
         tok = g_shop.sessionToken;
-        g_shop.statusText = L"กำลังเลื่อนขั้น S-Hero...";
+        g_shop.statusText = nage::Tr(L"กำลังเลื่อนขั้น S-Hero...", L"Promoting to S-Hero...", L"正在晋升 S-Hero...");
         g_shop.statusIsError = false;
     }
     PostShopRefresh(target);
@@ -3622,11 +3648,13 @@ void ShopUI::StartPromoteSHero(int charPropId) {
             JVal root;
             bool parsed = JsonParser(s).Parse(root);
             if (r.status == 200 && parsed) {
-                g_shop.statusText = Utf8ToWide(root.getStr("message", "เลื่อนขั้นเป็น S-Hero สำเร็จ!"));
+                std::wstring msg = Utf8ToWide(root.getStr("message"));
+                g_shop.statusText = msg.empty() ? nage::Tr(L"เลื่อนขั้นเป็น S-Hero สำเร็จ!", L"Promoted to S-Hero!", L"晋升 S-Hero 成功！") : msg;
                 g_shop.statusIsError = false;
                 ok = true;
             } else {
-                g_shop.statusText = parsed ? Utf8ToWide(root.getStr("error", "เลื่อนขั้น S-Hero ไม่สำเร็จ")) : L"เลื่อนขั้น S-Hero ไม่สำเร็จ";
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : std::wstring();
+                g_shop.statusText = msg.empty() ? nage::Tr(L"เลื่อนขั้น S-Hero ไม่สำเร็จ", L"S-Hero promotion failed", L"晋升 S-Hero 失败") : msg;
                 g_shop.statusIsError = true;
             }
         }
@@ -3641,7 +3669,7 @@ void ShopUI::StartClaimLevelReward(int rewardId, int charPropId) {
     {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
         tok = g_shop.sessionToken;
-        g_shop.statusText = L"กำลังรับรางวัลเลเวล...";
+        g_shop.statusText = nage::Tr(L"กำลังรับรางวัลเลเวล...", L"Claiming level reward...", L"正在领取等级奖励...");
         g_shop.statusIsError = false;
     }
     std::wstring path = L"/api/ingame-shop/level-rewards/" + std::to_wstring(rewardId) + L"/claim";
@@ -3656,11 +3684,13 @@ void ShopUI::StartClaimLevelReward(int rewardId, int charPropId) {
             JVal root;
             bool parsed = JsonParser(s).Parse(root);
             if (r.status == 200 && parsed) {
-                g_shop.statusText = Utf8ToWide(root.getStr("message", "รับรางวัลสำเร็จ!"));
+                std::wstring msg = Utf8ToWide(root.getStr("message"));
+                g_shop.statusText = msg.empty() ? nage::Tr(L"รับรางวัลสำเร็จ!", L"Reward claimed!", L"领取奖励成功！") : msg;
                 g_shop.statusIsError = false;
                 ok = true;
             } else {
-                g_shop.statusText = parsed ? Utf8ToWide(root.getStr("error", "รับรางวัลไม่สำเร็จ")) : L"รับรางวัลไม่สำเร็จ";
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : std::wstring();
+                g_shop.statusText = msg.empty() ? nage::Tr(L"รับรางวัลไม่สำเร็จ", L"Failed to claim reward", L"领取奖励失败") : msg;
                 g_shop.statusIsError = true;
             }
         }
@@ -3675,7 +3705,7 @@ void ShopUI::StartClaimTopupTier(int tierId) {
     {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
         tok = g_shop.sessionToken;
-        g_shop.statusText = L"กำลังรับรางวัลเติมสะสม...";
+        g_shop.statusText = nage::Tr(L"กำลังรับรางวัลเติมสะสม...", L"Claiming top-up milestone...", L"正在领取累计充值奖励...");
         g_shop.statusIsError = false;
     }
     std::wstring path = L"/api/ingame-shop/tiers/" + std::to_wstring(tierId) + L"/claim";
@@ -3689,11 +3719,13 @@ void ShopUI::StartClaimTopupTier(int tierId) {
             JVal root;
             bool parsed = JsonParser(s).Parse(root);
             if (r.status == 200 && parsed) {
-                g_shop.statusText = Utf8ToWide(root.getStr("message", "รับรางวัลสำเร็จ!"));
+                std::wstring msg = Utf8ToWide(root.getStr("message"));
+                g_shop.statusText = msg.empty() ? nage::Tr(L"รับรางวัลสำเร็จ!", L"Reward claimed!", L"领取奖励成功！") : msg;
                 g_shop.statusIsError = false;
                 ok = true;
             } else {
-                g_shop.statusText = parsed ? Utf8ToWide(root.getStr("error", "รับรางวัลไม่สำเร็จ")) : L"รับรางวัลไม่สำเร็จ";
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : std::wstring();
+                g_shop.statusText = msg.empty() ? nage::Tr(L"รับรางวัลไม่สำเร็จ", L"Failed to claim reward", L"领取奖励失败") : msg;
                 g_shop.statusIsError = true;
             }
         }
@@ -3725,7 +3757,8 @@ void ShopUI::StartOnlinePulse() {
                 std::lock_guard<std::mutex> lk(g_shop.mtx);
                 g_shop.onlinePoints = root.getInt("onlinePoints", g_shop.onlinePoints);
                 if (root.getBool("awarded", false)) {
-                    g_shop.statusText = Utf8ToWide(root.getStr("message", "ได้รับแต้มออนไลน์!"));
+                    std::wstring msg = Utf8ToWide(root.getStr("message"));
+                    g_shop.statusText = msg.empty() ? nage::Tr(L"ได้รับแต้มออนไลน์!", L"Online points received!", L"获得在线点数！") : msg;
                     g_shop.statusIsError = false;
                 }
             }
@@ -3749,7 +3782,7 @@ void ShopUI::StartDeliver(long long inboxId, int charPropId) {
         if (g_shop.loading || g_shop.sessionToken.empty()) return;
         tok = g_shop.sessionToken;
         g_shop.loading = true;
-        g_shop.statusText = L"กำลังส่งไอเท็มเข้าตัวละคร...";
+        g_shop.statusText = nage::Tr(L"กำลังส่งไอเท็มเข้าตัวละคร...", L"Sending item to character...", L"正在发送物品至角色...");
         g_shop.statusIsError = false;
     }
     InvalidateRect(target, nullptr, FALSE);
@@ -3776,23 +3809,23 @@ void ShopUI::StartDeliver(long long inboxId, int charPropId) {
                     bool isSameOnlineChar = !activeCharName.empty() && _wcsicmp(activeCharName.c_str(), targetChar.c_str()) == 0;
                     if (isSameOnlineChar) {
                         openNativeBox = true;
-                        g_shop.statusText = L"ส่งเข้ากล่องรับของเกมแล้ว (" + std::to_wstring(rows.size()) + L" ชิ้น) กำลังเปิดหน้าต่างรับของ...";
+                        g_shop.statusText = nage::Tr(L"ส่งเข้ากล่องรับของเกมแล้ว (", L"Sent to in-game inbox (", L"已发送至游戏收件箱（") + std::to_wstring(rows.size()) + nage::Tr(L" ชิ้น) กำลังเปิดหน้าต่างรับของ...", L" items). Opening inbox...", L" 件），正在打开收件箱...");
                     } else {
-                        g_shop.statusText = L"ส่งเข้ากล่องรับของ " + targetChar + L" แล้ว! สลับตัวนั้นแล้วกด 'เปิดกล่องรับของ'";
+                        g_shop.statusText = nage::Tr(L"ส่งเข้ากล่องรับของ ", L"Sent to ", L"已发送至 ") + targetChar + nage::Tr(L" แล้ว! สลับตัวนั้นแล้วกด 'เปิดกล่องรับของ'", L"'s inbox! Switch to it and click 'Open Inbox'", L" 的收件箱！请切换角色后点击「打开游戏收件箱」");
                     }
                 } else {
                     std::wstring msg = Utf8ToWide(root.getStr("message"));
-                    g_shop.statusText = msg.empty() ? L"ส่งไอเท็มสำเร็จ!" : msg;
+                    g_shop.statusText = msg.empty() ? nage::Tr(L"ส่งไอเท็มสำเร็จ!", L"Item delivered!", L"物品发送成功！") : msg;
                 }
                 g_shop.statusIsError = false;
             } else if (r.status == 401) {
                 SecureWipeString(g_shop.sessionToken);
                 g_shop.loginId.clear();
-                g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
+                g_shop.statusText = nage::Tr(L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่", L"Session expired. Please log in again", L"会话已过期，请重新登录商城");
                 g_shop.statusIsError = true;
             } else {
-                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : L"ส่งไอเท็มไม่สำเร็จ";
-                g_shop.statusText = msg.empty() ? L"ส่งไอเท็มไม่สำเร็จ" : msg;
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : nage::Tr(L"ส่งไอเท็มไม่สำเร็จ", L"Item delivery failed", L"物品发送失败");
+                g_shop.statusText = msg.empty() ? nage::Tr(L"ส่งไอเท็มไม่สำเร็จ", L"Item delivery failed", L"物品发送失败") : msg;
                 g_shop.statusIsError = true;
             }
         }
@@ -3809,14 +3842,14 @@ void ShopUI::StartDeliver(long long inboxId, int charPropId) {
 void ShopUI::StartPullPendingMileage(int /*charPropId*/) {
     if (!IsInWorld()) {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
-        g_shop.statusText = L"กรุณาเข้าตัวละครในเกมก่อนกดเปิดกล่องรับของ";
+        g_shop.statusText = nage::Tr(L"กรุณาเข้าตัวละครในเกมก่อนกดเปิดกล่องรับของ", L"Please log into a character in-game first", L"请先在游戏中进入角色后再打开收件箱");
         g_shop.statusIsError = true;
         InvalidateRect(shopHwnd_, nullptr, FALSE);
         return;
     }
     {
         std::lock_guard<std::mutex> lk(g_shop.mtx);
-        g_shop.statusText = L"กำลังเปิดหน้าต่างกล่องรับของในเกม...";
+        g_shop.statusText = nage::Tr(L"กำลังเปิดหน้าต่างกล่องรับของในเกม...", L"Opening in-game inbox...", L"正在打开游戏收件箱...");
         g_shop.statusIsError = false;
     }
     QueueOpenNativeMileageBox();
@@ -3831,7 +3864,7 @@ void ShopUI::StartTmwCreate(int amountBaht) {
         tok = g_shop.sessionToken;
         if (tok.empty()) return;
         g_shop.tmwBusy = true;
-        g_shop.statusText = L"กำลังสร้าง QR พร้อมเพย์ (" + FormatNumber(amountBaht) + L" บาท)...";
+        g_shop.statusText = nage::Tr(L"กำลังสร้าง QR พร้อมเพย์ (", L"Generating PromptPay QR (", L"正在生成 PromptPay 二维码（") + FormatNumber(amountBaht) + nage::Tr(L" บาท)...", L" THB)...", L" 泰铢）...");
         g_shop.statusIsError = false;
     }
     InvalidateRect(target, nullptr, FALSE);
@@ -3872,16 +3905,16 @@ void ShopUI::StartTmwCreate(int amountBaht) {
                     g_shop.qrBitmap = std::move(decodedQr);
                 }
                 std::wstring msg = Utf8ToWide(root.getStr("message"));
-                g_shop.statusText = msg.empty() ? L"สร้าง QR สำเร็จ สแกนโอนตามยอดแล้วกด แจ้งการโอนเงิน" : msg;
+                g_shop.statusText = msg.empty() ? nage::Tr(L"สร้าง QR สำเร็จ สแกนโอนตามยอดแล้วกด แจ้งการโอนเงิน", L"QR ready! Scan, transfer exact amount, then click Confirm", L"二维码已生成！扫码精确转账后请点击确认付款") : msg;
                 g_shop.statusIsError = false;
             } else if (r.status == 401) {
                 SecureWipeString(g_shop.sessionToken);
                 g_shop.loginId.clear();
-                g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
+                g_shop.statusText = nage::Tr(L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่", L"Session expired. Please log in again", L"会话已过期，请重新登录商城");
                 g_shop.statusIsError = true;
             } else {
-                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : L"สร้าง QR ไม่สำเร็จ";
-                if (msg.empty()) msg = L"สร้าง QR ไม่สำเร็จ (HTTP " + std::to_wstring(r.status) + L")";
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : nage::Tr(L"สร้าง QR ไม่สำเร็จ", L"Failed to create QR", L"生成二维码失败");
+                if (msg.empty()) msg = nage::Tr(L"สร้าง QR ไม่สำเร็จ (HTTP ", L"Failed to create QR (HTTP ", L"生成二维码失败 (HTTP ") + std::to_wstring(r.status) + L")";
                 g_shop.statusText = msg;
                 g_shop.statusIsError = true;
             }
@@ -3899,7 +3932,7 @@ void ShopUI::StartTmwConfirm() {
         tok = g_shop.sessionToken;
         idPay = g_shop.tmwIdPay;
         g_shop.tmwBusy = true;
-        g_shop.statusText = L"กำลังตรวจสอบยอดโอนจากธนาคาร กรุณารอสักครู่...";
+        g_shop.statusText = nage::Tr(L"กำลังตรวจสอบยอดโอนจากธนาคาร กรุณารอสักครู่...", L"Verifying bank transfer, please wait...", L"正在核对银行转账，请稍候...");
         g_shop.statusIsError = false;
     }
     InvalidateRect(target, nullptr, FALSE);
@@ -3927,17 +3960,17 @@ void ShopUI::StartTmwConfirm() {
                 g_shop.tmwExpireTickMs = 0;
                 g_shop.qrBitmap.reset();
                 std::wstring msg = Utf8ToWide(root.getStr("message"));
-                g_shop.statusText = msg.empty() ? L"เติมเงินสำเร็จ! พอยต์และยอดสะสมเข้าบัญชีแล้ว" : msg;
+                g_shop.statusText = msg.empty() ? nage::Tr(L"เติมเงินสำเร็จ! พอยต์และยอดสะสมเข้าบัญชีแล้ว", L"Top-up complete! Points credited to account", L"充值成功！点数与累计金额已到账") : msg;
                 g_shop.statusIsError = false;
                 ok = true;
             } else if (r.status == 401) {
                 SecureWipeString(g_shop.sessionToken);
                 g_shop.loginId.clear();
-                g_shop.statusText = L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่";
+                g_shop.statusText = nage::Tr(L"เซสชันหมดอายุ กรุณาเข้าสู่ระบบร้านค้าใหม่", L"Session expired. Please log in again", L"会话已过期，请重新登录商城");
                 g_shop.statusIsError = true;
             } else {
-                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : L"ยังไม่พบยอดโอน กรุณารอสักครู่แล้วกดอีกครั้ง";
-                if (msg.empty()) msg = L"ตรวจสอบยอดโอนไม่สำเร็จ (HTTP " + std::to_wstring(r.status) + L")";
+                std::wstring msg = parsed ? Utf8ToWide(root.getStr("error")) : nage::Tr(L"ยังไม่พบยอดโอน กรุณารอสักครู่แล้วกดอีกครั้ง", L"Transfer not found yet. Wait a moment and retry", L"暂未检测到转账，请稍候再试");
+                if (msg.empty()) msg = nage::Tr(L"ตรวจสอบยอดโอนไม่สำเร็จ (HTTP ", L"Transfer check failed (HTTP ", L"核对转账失败 (HTTP ") + std::to_wstring(r.status) + L")";
                 g_shop.statusText = msg;
                 g_shop.statusIsError = true;
             }
@@ -3963,7 +3996,7 @@ void ShopUI::StartTmwCancel() {
         g_shop.tmwTimeOutSec = 0;
         g_shop.tmwExpireTickMs = 0;
         g_shop.qrBitmap.reset();
-        g_shop.statusText = L"ยกเลิกรายการ QR แล้ว สามารถเลือกยอดใหม่ได้เลย";
+        g_shop.statusText = nage::Tr(L"ยกเลิกรายการ QR แล้ว สามารถเลือกยอดใหม่ได้เลย", L"QR cancelled. You may choose a new amount", L"已取消二维码，可重新选择金额");
         g_shop.statusIsError = false;
     }
     InvalidateRect(target, nullptr, FALSE);
@@ -4122,7 +4155,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
         ppNameCopy = g_shop.promptPayName;
         ppNoCopy = g_shop.promptPayNo;
         isLoggedIn = !g_shop.sessionToken.empty();
-        statusCopy = g_shop.statusText;
+        statusCopy = g_shop.statusText.empty() ? nage::Tr(L"กำลังโหลดรายการสินค้า...", L"Loading catalog...", L"正在加载商品列表...") : g_shop.statusText;
         statusErr = g_shop.statusIsError;
         if (activeCat_ >= 0 && activeCat_ <= TAB_ONLINE_SHOP) {
             const char* want = kCatKeys[activeCat_];
@@ -4202,28 +4235,28 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
         }
     } else {
         SetTextColor(mem, COL_TEXT_MUTED);
-        DrawTextW(mem, L"ยังไม่ได้เข้าสู่ระบบ • กดเข้าสู่ระบบเพื่อใช้งาน", -1, &accTextRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        DrawTextW(mem, nage::Tr(L"ยังไม่ได้เข้าสู่ระบบ • กดเข้าสู่ระบบเพื่อใช้งาน", L"Not logged in • Click Login to start", L"尚未登录 • 请点击登录使用"), -1, &accTextRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     }
     SelectObject(mem, oldF);
 
     bool alreadySHero = (selCharHero >= 2);
-    const wchar_t* sHeroLabel = alreadySHero ? L"S-HERO แล้ว" : (selCharPendingSHero ? L"รอออกเกม" : L"เลื่อน S-Hero");
+    const wchar_t* sHeroLabel = alreadySHero ? nage::Tr(L"S-HERO แล้ว", L"S-HERO", L"已是 S-HERO") : (selCharPendingSHero ? nage::Tr(L"รอออกเกม", L"Relog Req.", L"待重登") : nage::Tr(L"เลื่อน S-Hero", L"S-Hero Up", L"晋升 S-Hero"));
     COLORREF sHeroTop = alreadySHero ? COL_BTN_GOLD_B : (selCharPendingSHero ? COL_BTN_CYAN_T : (hoverHeaderBtn_ == 5 ? COL_BTN_CYAN_T : RGB(104, 68, 134)));
     COLORREF sHeroBot = alreadySHero ? RGB(74, 58, 22) : (selCharPendingSHero ? COL_BTN_CYAN_B : (hoverHeaderBtn_ == 5 ? COL_BTN_CYAN_B : RGB(66, 38, 92)));
     COLORREF sHeroBdr = alreadySHero ? COL_BORDER_GOLD : COL_FRAME_HI;
     DrawButton(mem, GetHeaderSHeroRect(), sHeroLabel, fontSmall_, sHeroTop, sHeroBot, sHeroBdr, COL_TEXT_MAIN, alreadySHero || selCharPendingSHero);
 
     bool topupActive = (activeCat_ == TAB_TOPUP_QR);
-    DrawButton(mem, GetHeaderTopupRect(), L"เติมเงิน QR", fontBold_,
+    DrawButton(mem, GetHeaderTopupRect(), nage::Tr(L"เติมเงิน QR", L"Top-up QR", L"扫码充值"), fontBold_,
         (topupActive || hoverHeaderBtn_ == 4) ? COL_BTN_GOLD_T : COL_BTN_OLIVE_T,
         (topupActive || hoverHeaderBtn_ == 4) ? COL_BTN_GOLD_B : COL_BTN_OLIVE_B,
         topupActive ? COL_FRAME_HI : COL_BORDER_GOLD,
         COL_TEXT_MAIN, topupActive);
-    DrawButton(mem, GetHeaderRefreshRect(), L"รีเฟรช", fontSmall_,
+    DrawButton(mem, GetHeaderRefreshRect(), nage::Tr(L"รีเฟรช", L"Refresh", L"刷新"), fontSmall_,
         hoverHeaderBtn_ == 1 ? RGB(142, 130, 86) : COL_BTN_OLIVE_T,
         hoverHeaderBtn_ == 1 ? RGB(94, 86, 54)   : COL_BTN_OLIVE_B,
         COL_BORDER_DIM, COL_TEXT_MAIN);
-    DrawButton(mem, GetHeaderAuthRect(), isLoggedIn ? L"เปลี่ยนไอดี" : L"เข้าสู่ระบบ", fontBold_,
+    DrawButton(mem, GetHeaderAuthRect(), isLoggedIn ? nage::Tr(L"เปลี่ยนไอดี", L"Switch ID", L"切换账号") : nage::Tr(L"เข้าสู่ระบบ", L"Login", L"登录"), fontBold_,
         isLoggedIn ? COL_BTN_OLIVE_T : COL_BTN_CYAN_T,
         isLoggedIn ? COL_BTN_OLIVE_B : COL_BTN_CYAN_B,
         COL_FRAME_HI, COL_TEXT_MAIN);
@@ -4256,7 +4289,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
         RECT tr = GetTabRect(i);
         bool active = (i == activeCat_);
         bool hov = (i == hoverTabIdx_);
-        DrawButton(mem, tr, kCatLabels[i], active ? fontBold_ : fontSmall_,
+        DrawButton(mem, tr, nage::Tr(kCatLabels[i].th, kCatLabels[i].en, kCatLabels[i].zh), active ? fontBold_ : fontSmall_,
             active ? COL_BTN_CYAN_T : (hov ? RGB(74, 68, 46) : COL_BG_CARD),
             active ? COL_BTN_CYAN_B : (hov ? RGB(50, 46, 32) : COL_BG_DEEP),
             active ? COL_FRAME_HI : COL_BORDER_DIM,
@@ -4301,13 +4334,13 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
         oldF = static_cast<HFONT>(SelectObject(mem, fontTitle_));
         SetTextColor(mem, COL_TEXT_CYAN);
         RECT hRc = { box.left + 14, box.top + 12, box.right - 14, box.top + 36 };
-        DrawTextW(mem, L"เข้าสู่ระบบร้านค้าพ้อยต์ (ไอดีเกม N-Age)", -1, &hRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(mem, nage::Tr(L"เข้าสู่ระบบร้านค้าพ้อยต์ (ไอดีเกม N-Age)", L"Point Shop Login (N-Age Game ID)", L"点数商城登录（N-Age 游戏账号）"), -1, &hRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         SelectObject(mem, fontMain_);
         SetTextColor(mem, COL_TEXT_MAIN);
         RECT l1 = { box.left + 10, 238, ocx - 86, 262 };
-        DrawTextW(mem, L"ไอดีเกม:", -1, &l1, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(mem, nage::Tr(L"ไอดีเกม:", L"Game ID:", L"游戏账号:"), -1, &l1, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
         RECT l2 = { box.left + 10, 282, ocx - 86, 306 };
-        DrawTextW(mem, L"รหัสผ่าน:", -1, &l2, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(mem, nage::Tr(L"รหัสผ่าน:", L"Password:", L"密码:"), -1, &l2, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
         SelectObject(mem, oldF);
     } else if (redeemOverlayOpen_) {
         RECT box = { ocx - 165, 198, ocx + 165, 366 };
@@ -4316,11 +4349,11 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
         oldF = static_cast<HFONT>(SelectObject(mem, fontTitle_));
         SetTextColor(mem, COL_TEXT_GOLD);
         RECT hRc = { box.left + 14, box.top + 14, box.right - 14, box.top + 38 };
-        DrawTextW(mem, L"REDEEM CODE  •  กรอกโค้ดรับของรางวัล", -1, &hRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(mem, nage::Tr(L"REDEEM CODE  •  กรอกโค้ดรับของรางวัล", L"REDEEM CODE  •  Enter Reward Code", L"REDEEM CODE  •  输入礼包兑换码"), -1, &hRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         SelectObject(mem, fontSmall_);
         SetTextColor(mem, COL_TEXT_MUTED);
         RECT sRc = { box.left + 14, box.top + 42, box.right - 14, box.top + 62 };
-        DrawTextW(mem, L"ใส่รหัสโค้ดกิจกรรม เช่น WELCOME2026 (A-Z, 0-9)", -1, &sRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(mem, nage::Tr(L"ใส่รหัสโค้ดกิจกรรม เช่น WELCOME2026 (A-Z, 0-9)", L"Enter event code e.g. WELCOME2026 (A-Z, 0-9)", L"请输入活动兑换码 如 WELCOME2026 (A-Z, 0-9)"), -1, &sRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         SelectObject(mem, oldF);
     } else if (giftOverlayOpen_) {
         RECT box = { ocx - 165, 194, ocx + 165, 370 };
@@ -4329,7 +4362,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
         oldF = static_cast<HFONT>(SelectObject(mem, fontTitle_));
         SetTextColor(mem, COL_TEXT_CYAN);
         RECT hRc = { box.left + 14, box.top + 14, box.right - 14, box.top + 38 };
-        DrawTextW(mem, L"ส่งของขวัญให้เพื่อน (Gift)", -1, &hRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(mem, nage::Tr(L"ส่งของขวัญให้เพื่อน (Gift)", L"Send Gift to Friend", L"赠送礼物给好友"), -1, &hRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         SelectObject(mem, fontSmall_);
         SetTextColor(mem, COL_TEXT_MAIN);
         const wchar_t* curUnit = (giftCurrencyType_ == "online") ? L" OP)" : (giftCurrencyType_ == "event" ? L" EP)" : L" Pt)");
@@ -4338,7 +4371,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
         DrawTextW(mem, info.c_str(), -1, &sRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
         SetTextColor(mem, COL_TEXT_MUTED);
         RECT lRc = { box.left + 14, box.top + 62, box.right - 14, box.top + 78 };
-        DrawTextW(mem, L"ระบุชื่อตัวละครผู้รับที่ต้องการส่งให้:", -1, &lRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(mem, nage::Tr(L"ระบุชื่อตัวละครผู้รับที่ต้องการส่งให้:", L"Enter recipient character name:", L"请输入接收礼物的好友角色名:"), -1, &lRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         SelectObject(mem, oldF);
     } else if (recoverOverlayOpen_) {
         RECT box = { ocx - 165, 194, ocx + 165, 370 };
@@ -4348,7 +4381,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
         SetTextColor(mem, COL_TEXT_GOLD);
         RECT hRc = { box.left + 14, box.top + 14, box.right - 14, box.top + 38 };
         if (breakConfirmOpen_) {
-            DrawTextW(mem, L"ยืนยันกู้คืนไอเทมตีแตก", -1, &hRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            DrawTextW(mem, nage::Tr(L"ยืนยันกู้คืนไอเทมตีแตก", L"Confirm Broken Item Recovery", L"确认找回强化碎裂物品"), -1, &hRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             SelectObject(mem, fontBold_);
             SetTextColor(mem, COL_TEXT_MAIN);
             std::wstring info = breakConfirmItemName_ + L" (+" + std::to_wstring(breakConfirmGrade_) + L")";
@@ -4357,15 +4390,15 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
             SelectObject(mem, fontMain_);
             SetTextColor(mem, COL_TEXT_CYAN);
             std::wstring curLbl = (breakConfirmCurrency_ == "online") ? L"OP" : ((breakConfirmCurrency_ == "event") ? L"EP" : L"Pt");
-            std::wstring feeLine = L"ค่ากู้คืน: " + std::to_wstring(breakConfirmFee_) + L" " + curLbl;
+            std::wstring feeLine = nage::Tr(L"ค่ากู้คืน: ", L"Recovery Fee: ", L"找回费用: ") + std::to_wstring(breakConfirmFee_) + L" " + curLbl;
             RECT fRc = { box.left + 14, box.top + 74, box.right - 14, box.top + 94 };
             DrawTextW(mem, feeLine.c_str(), -1, &fRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             SelectObject(mem, fontSmall_);
             SetTextColor(mem, COL_TEXT_OK);
             RECT dRc = { box.left + 14, box.top + 96, box.right - 14, box.top + 114 };
-            DrawTextW(mem, L"ระบบจะส่งไอเทมเข้าเมลตัวละครทันที", -1, &dRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            DrawTextW(mem, nage::Tr(L"ระบบจะส่งไอเทมเข้าเมลตัวละครทันที", L"Item will be sent to character mail immediately", L"物品将立即发送至角色邮箱"), -1, &dRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         } else {
-            DrawTextW(mem, L"ส่งคำขอกู้คืนไอเทม (RECOVER ITEM)", -1, &hRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            DrawTextW(mem, nage::Tr(L"ส่งคำขอกู้คืนไอเทม (RECOVER ITEM)", L"Submit Recovery Request (RECOVER ITEM)", L"提交物品找回申请 (RECOVER ITEM)"), -1, &hRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
             SelectObject(mem, fontSmall_);
             SetTextColor(mem, COL_TEXT_MAIN);
             std::wstring info = recItemName_ + L" x" + std::to_wstring(recItemCount_);
@@ -4373,7 +4406,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
             DrawTextW(mem, info.c_str(), -1, &sRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
             SetTextColor(mem, COL_TEXT_MUTED);
             RECT lRc = { box.left + 14, box.top + 62, box.right - 14, box.top + 78 };
-            DrawTextW(mem, L"ระบุสาเหตุ/ช่วงเวลาที่ไอเทมสูญหาย:", -1, &lRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+            DrawTextW(mem, nage::Tr(L"ระบุสาเหตุ/ช่วงเวลาที่ไอเทมสูญหาย:", L"Specify reason / time item was lost:", L"请说明物品丢失原因及时间:"), -1, &lRc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         }
         SelectObject(mem, oldF);
     } else {
@@ -4391,13 +4424,13 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 oldF = static_cast<HFONT>(SelectObject(mem, fontTitle_));
                 SetTextColor(mem, COL_TEXT_GOLD);
                 RECT t1 = { box.left + 16, box.top + 22, box.right - 16, box.top + 48 };
-                DrawTextW(mem, L"เติมเงินพร้อมเพย์ QR อัตโนมัติ (N-Age 9.0)", -1, &t1, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                DrawTextW(mem, nage::Tr(L"เติมเงินพร้อมเพย์ QR อัตโนมัติ (N-Age 9.0)", L"Auto PromptPay QR Top-up (N-Age 9.0)", L"PromptPay 二维码自动充值 (N-Age 9.0)"), -1, &t1, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 SelectObject(mem, fontMain_);
                 SetTextColor(mem, COL_TEXT_MAIN);
                 RECT t2 = { box.left + 20, box.top + 54, box.right - 20, box.top + 116 };
-                DrawTextW(mem, L"กรุณาเข้าสู่ระบบร้านค้าด้วยไอดีเกม N-Age ก่อนสร้าง QR Code\nเมื่อโอนและกดแจ้งโอน ระบบจะเติมพอยต์และบันทึกประวัติให้ทันที", -1, &t2, DT_CENTER | DT_VCENTER | DT_WORDBREAK);
+                DrawTextW(mem, nage::Tr(L"กรุณาเข้าสู่ระบบร้านค้าด้วยไอดีเกม N-Age ก่อนสร้าง QR Code\nเมื่อโอนและกดแจ้งโอน ระบบจะเติมพอยต์และบันทึกประวัติให้ทันที", L"Please log in with your N-Age Game ID before creating a QR Code.\nPoints and top-up history update right after transfer confirmation.", L"生成二维码前请先使用 N-Age 游戏账号登录商城\n转账并点击确认付款后，系统将立即发放点数并记录累计金额"), -1, &t2, DT_CENTER | DT_VCENTER | DT_WORDBREAK);
                 SelectObject(mem, oldF);
-                DrawButton(mem, GetTopupLoginBtnRect(), L"เข้าสู่ระบบเพื่อเติมเงิน", fontBold_,
+                DrawButton(mem, GetTopupLoginBtnRect(), nage::Tr(L"เข้าสู่ระบบเพื่อเติมเงิน", L"Login to Top-up", L"登录以充值"), fontBold_,
                     hoverTopupCtrl_ == 14 ? COL_BTN_GOLD_T : COL_BTN_CYAN_T,
                     hoverTopupCtrl_ == 14 ? COL_BTN_GOLD_B : COL_BTN_CYAN_B,
                     COL_FRAME_HI, COL_TEXT_MAIN);
@@ -4408,8 +4441,8 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
 
                 oldF = static_cast<HFONT>(SelectObject(mem, fontSmall_));
                 SetTextColor(mem, COL_TEXT_GOLD);
-                std::wstring infoLine = L"1 บาท = " + FormatNumber(rateCopy) + L" Pt  •  สะสมรอบนี้: "
-                    + FormatNumber(seasonTopupCopy) + L" ฿  •  รวม: " + FormatNumber(totalTopupCopy) + L" ฿";
+                std::wstring infoLine = nage::Tr(L"1 บาท = ", L"1 THB = ", L"1 泰铢 = ") + FormatNumber(rateCopy) + nage::Tr(L" Pt  •  สะสมรอบนี้: ", L" Pt  •  Season: ", L" 点  •  本季累计: ")
+                    + FormatNumber(seasonTopupCopy) + nage::Tr(L" ฿  •  รวม: ", L" THB  •  Total: ", L" 泰铢  •  总计: ") + FormatNumber(totalTopupCopy) + nage::Tr(L" ฿", L" THB", L" 泰铢");
                 RECT infoTxt = { infoBar.left + 8, infoBar.top, infoBar.right - 102, infoBar.bottom };
                 DrawTextW(mem, infoLine.c_str(), -1, &infoTxt, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
@@ -4433,9 +4466,9 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
                 SetTextColor(mem, COL_TEXT_CYAN);
                 RECT lh1 = { leftCard.left + 8, leftCard.top + 6, leftCard.right - 74, leftCard.top + 28 };
-                DrawTextW(mem, L"เลือกยอดเติมเงิน (บาท)", -1, &lh1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                DrawTextW(mem, nage::Tr(L"เลือกยอดเติมเงิน (บาท)", L"Select Top-up (THB)", L"选择充值金额 (泰铢)"), -1, &lh1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
                 SetTextColor(mem, COL_TEXT_OK);
-                std::wstring previewTop = L"รับ " + FormatNumber(selPts) + L" Pt";
+                std::wstring previewTop = nage::Tr(L"รับ ", L"Get ", L"获得 ") + FormatNumber(selPts) + L" Pt";
                 RECT lh2 = { leftCard.right - 82, leftCard.top + 6, leftCard.right - 8, leftCard.top + 28 };
                 DrawTextW(mem, previewTop.c_str(), -1, &lh2, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
                 SelectObject(mem, oldF);
@@ -4460,24 +4493,24 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
 
                 oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
                 SetTextColor(mem, COL_TEXT_GOLD);
-                std::wstring sumLine1 = L"เติม " + FormatNumber(selBaht) + L" บาท → รับ " + FormatNumber(selPts) + L" พอยต์";
+                std::wstring sumLine1 = nage::Tr(L"เติม ", L"Pay ", L"充值 ") + FormatNumber(selBaht) + nage::Tr(L" บาท → รับ ", L" THB → Get ", L" 泰铢 → 获得 ") + FormatNumber(selPts) + nage::Tr(L" พอยต์", L" Pt", L" 点");
                 RECT sl1 = { sumBox.left + 6, sumBox.top + 6, sumBox.right - 6, sumBox.top + 26 };
                 DrawTextW(mem, sumLine1.c_str(), -1, &sl1, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 SelectObject(mem, fontSmall_);
                 SetTextColor(mem, COL_TEXT_MUTED);
                 RECT sl2 = { sumBox.left + 6, sumBox.top + 28, sumBox.right - 6, sumBox.bottom - 4 };
-                DrawTextW(mem, L"บันทึกประวัติ + นับยอดสะสมอัตโนมัติ", -1, &sl2, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                DrawTextW(mem, nage::Tr(L"บันทึกประวัติ + นับยอดสะสมอัตโนมัติ", L"Auto-records history + top-up milestones", L"自动记录历史并计入累计充值"), -1, &sl2, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 SelectObject(mem, oldF);
 
                 bool canCreate = tmwEnabledCopy && !tmwBusyCopy;
                 DrawButton(mem, GetTopupCreateBtnRect(),
-                    tmwBusyCopy ? L"กำลังติดต่อระบบ..." : L"สร้าง QR Code พร้อมเพย์", fontBold_,
+                    tmwBusyCopy ? nage::Tr(L"กำลังติดต่อระบบ...", L"Contacting server...", L"正在连接服务器...") : nage::Tr(L"สร้าง QR Code พร้อมเพย์", L"Generate PromptPay QR", L"生成 PromptPay 二维码"), fontBold_,
                     !canCreate ? COL_BG_EDIT : (hoverTopupCtrl_ == 10 ? COL_BTN_CYAN_T : COL_BTN_GOLD_T),
                     !canCreate ? COL_BG_DEEP : (hoverTopupCtrl_ == 10 ? COL_BTN_CYAN_B : COL_BTN_GOLD_B),
                     canCreate ? COL_FRAME_HI : COL_BORDER_DIM,
                     canCreate ? COL_TEXT_MAIN : COL_TEXT_MUTED);
 
-                DrawButton(mem, GetTopupRefreshBtnRect(), L"รีเฟรชยอดพอยต์ / ยอดสะสม", fontSmall_,
+                DrawButton(mem, GetTopupRefreshBtnRect(), nage::Tr(L"รีเฟรชยอดพอยต์ / ยอดสะสม", L"Refresh Points / Milestones", L"刷新点数 / 累计金额"), fontSmall_,
                     hoverTopupCtrl_ == 11 ? COL_BG_CARD_HI : COL_BTN_OLIVE_T,
                     hoverTopupCtrl_ == 11 ? COL_BG_CARD : COL_BTN_OLIVE_B,
                     COL_BORDER_DIM, COL_TEXT_MAIN);
@@ -4485,7 +4518,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 oldF = static_cast<HFONT>(SelectObject(mem, fontSmall_));
                 SetTextColor(mem, COL_TEXT_MUTED);
                 RECT noteRc = { leftCard.left + 8, area.top + 338, leftCard.right - 8, leftCard.bottom - 6 };
-                DrawTextW(mem, L"* ช่วง 00:00-02:00 ธนาคารปรับปรุงระบบ\n* หลังโอนเสร็จกด แจ้งการโอนเงิน ด้านขวา", -1, &noteRc, DT_LEFT | DT_WORDBREAK);
+                DrawTextW(mem, nage::Tr(L"* ช่วง 00:00-02:00 ธนาคารปรับปรุงระบบ\n* หลังโอนเสร็จกด แจ้งการโอนเงิน ด้านขวา", L"* Bank maintenance: 00:00-02:00\n* Click Confirm Transfer on the right after paying", L"* 00:00-02:00 为银行维护时段\n* 转账后请点击右侧确认付款"), -1, &noteRc, DT_LEFT | DT_WORDBREAK);
                 SelectObject(mem, oldF);
 
                 RECT rightCard = { area.left + 274, area.top + 44, area.right - 8, area.bottom - 8 };
@@ -4514,8 +4547,8 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     SetTextColor(mem, RGB(24, 58, 108));
                     RECT qrTxt = { qrFrame.left + 8, qrFrame.top + 8, qrFrame.right - 8, qrFrame.bottom - 8 };
                     const wchar_t* ph = !tmwEnabledCopy
-                        ? L"ระบบเติมเงิน QR\nปิดใช้งานชั่วคราว"
-                        : (tmwBusyCopy ? L"กำลังสร้าง QR Code\nกรุณารอสักครู่..." : L"เลือกยอดเงินด้านซ้าย\nแล้วกด สร้าง QR Code");
+                        ? nage::Tr(L"ระบบเติมเงิน QR\nปิดใช้งานชั่วคราว", L"QR Top-up\nTemporarily Disabled", L"二维码充值\n暂未开启")
+                        : (tmwBusyCopy ? nage::Tr(L"กำลังสร้าง QR Code\nกรุณารอสักครู่...", L"Generating QR Code\nPlease wait...", L"正在生成二维码\n请稍候...") : nage::Tr(L"เลือกยอดเงินด้านซ้าย\nแล้วกด สร้าง QR Code", L"Select amount on left\nand click Generate QR", L"请在左侧选择金额\n并点击生成二维码"));
                     DrawTextW(mem, ph, -1, &qrTxt, DT_CENTER | DT_VCENTER | DT_WORDBREAK);
                     SelectObject(mem, oldF);
                 }
@@ -4525,56 +4558,56 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     oldF = static_cast<HFONT>(SelectObject(mem, fontTitle_));
                     SetTextColor(mem, COL_TEXT_GOLD);
                     RECT q1 = { rightCard.left + 6, area.top + 220, rightCard.right - 6, area.top + 242 };
-                    std::wstring exactLbl = L"โอนตรงยอด: " + tmwExactCopy + L" บาท";
+                    std::wstring exactLbl = nage::Tr(L"โอนตรงยอด: ", L"Exact Amount: ", L"精确转账: ") + tmwExactCopy + nage::Tr(L" บาท", L" THB", L" 泰铢");
                     DrawTextW(mem, exactLbl.c_str(), -1, &q1, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
                     SelectObject(mem, fontSmall_);
                     SetTextColor(mem, COL_TEXT_MAIN);
                     RECT q2 = { rightCard.left + 6, area.top + 242, rightCard.right - 6, area.top + 260 };
-                    std::wstring accLbl = L"ชื่อบัญชี: " + (ppNameCopy.empty() ? L"พร้อมเพย์อัตโนมัติ" : ppNameCopy);
+                    std::wstring accLbl = std::wstring(nage::Tr(L"ชื่อบัญชี: ", L"Account: ", L"账户名: ")) + (ppNameCopy.empty() ? nage::Tr(L"พร้อมเพย์อัตโนมัติ", L"Auto PromptPay", L"自动 PromptPay") : ppNameCopy);
                     DrawTextW(mem, accLbl.c_str(), -1, &q2, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
                     SelectObject(mem, fontBold_);
                     RECT q3 = { rightCard.left + 6, area.top + 260, rightCard.right - 6, area.top + 278 };
                     if (tmwTimeoutCopy > 0) {
                         SetTextColor(mem, COL_TEXT_OK);
-                        std::wstring cd = L"เหลือเวลา " + FormatCountdownMMSS(tmwTimeoutCopy) + L" • #" + Utf8ToWide(tmwIdPayCopy);
+                        std::wstring cd = nage::Tr(L"เหลือเวลา ", L"Time left ", L"剩余时间 ") + FormatCountdownMMSS(tmwTimeoutCopy) + L" • #" + Utf8ToWide(tmwIdPayCopy);
                         DrawTextW(mem, cd.c_str(), -1, &q3, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
                     } else {
                         SetTextColor(mem, COL_TEXT_ERR);
-                        DrawTextW(mem, L"QR หมดเวลาแล้ว กรุณายกเลิกแล้วสร้างใหม่", -1, &q3, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                        DrawTextW(mem, nage::Tr(L"QR หมดเวลาแล้ว กรุณายกเลิกแล้วสร้างใหม่", L"QR expired. Please cancel and recreate", L"二维码已过期，请取消后重新生成"), -1, &q3, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                     }
                     SelectObject(mem, fontSmall_);
                     SetTextColor(mem, COL_TEXT_ERR);
                     RECT q4 = { rightCard.left + 6, area.top + 278, rightCard.right - 6, area.top + 296 };
-                    DrawTextW(mem, L"** โอนให้ตรงยอดสตางค์ที่แสดงเท่านั้น **", -1, &q4, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                    DrawTextW(mem, nage::Tr(L"** โอนให้ตรงยอดสตางค์ที่แสดงเท่านั้น **", L"** Transfer the exact satang amount shown **", L"** 请务必按显示的小数金额精确转账 **"), -1, &q4, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                     SelectObject(mem, oldF);
                 } else {
                     oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
                     SetTextColor(mem, COL_TEXT_MAIN);
                     RECT q1 = { rightCard.left + 6, area.top + 226, rightCard.right - 6, area.top + 246 };
-                    std::wstring accLbl = L"บัญชีรับโอน: " + (ppNameCopy.empty() ? L"พร้อมเพย์อัตโนมัติ" : ppNameCopy);
+                    std::wstring accLbl = std::wstring(nage::Tr(L"บัญชีรับโอน: ", L"Recipient: ", L"收款账户: ")) + (ppNameCopy.empty() ? nage::Tr(L"พร้อมเพย์อัตโนมัติ", L"Auto PromptPay", L"自动 PromptPay") : ppNameCopy);
                     DrawTextW(mem, accLbl.c_str(), -1, &q1, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
                     SelectObject(mem, fontSmall_);
                     SetTextColor(mem, COL_TEXT_MUTED);
                     RECT q2 = { rightCard.left + 6, area.top + 248, rightCard.right - 6, area.top + 266 };
-                    std::wstring noLbl = L"พร้อมเพย์: " + (ppNoCopy.empty() ? L"-" : ppNoCopy);
+                    std::wstring noLbl = nage::Tr(L"พร้อมเพย์: ", L"PromptPay: ", L"PromptPay: ") + (ppNoCopy.empty() ? L"-" : ppNoCopy);
                     DrawTextW(mem, noLbl.c_str(), -1, &q2, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
                     SetTextColor(mem, COL_TEXT_CYAN);
                     RECT q3 = { rightCard.left + 6, area.top + 270, rightCard.right - 6, area.top + 290 };
-                    DrawTextW(mem, L"รองรับทุกแอปธนาคาร • ทรูมันนี่วอเลท", -1, &q3, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                    DrawTextW(mem, nage::Tr(L"รองรับทุกแอปธนาคาร • ทรูมันนี่วอเลท", L"All Thai Bank Apps • TrueMoney Wallet", L"支持所有泰国银行 App • TrueMoney"), -1, &q3, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                     SelectObject(mem, oldF);
                 }
 
                 bool canConfirm = hasActiveQr && !tmwBusyCopy;
                 DrawButton(mem, GetTopupConfirmBtnRect(),
-                    tmwBusyCopy && hasActiveQr ? L"กำลังตรวจสอบ..." : L"แจ้งการโอนเงิน (ตรวจยอด)", fontBold_,
+                    tmwBusyCopy && hasActiveQr ? nage::Tr(L"กำลังตรวจสอบ...", L"Checking...", L"正在核对...") : nage::Tr(L"แจ้งการโอนเงิน (ตรวจยอด)", L"Confirm Transfer (Verify)", L"确认已付款（核对账单）"), fontBold_,
                     !canConfirm ? COL_BG_EDIT : (hoverTopupCtrl_ == 12 ? COL_BTN_GREEN_T : COL_BTN_GREEN_T),
                     !canConfirm ? COL_BG_DEEP : COL_BTN_GREEN_B,
                     canConfirm ? COL_FRAME_HI : COL_BORDER_DIM,
                     canConfirm ? COL_TEXT_MAIN : COL_TEXT_MUTED);
 
-                DrawButton(mem, GetTopupCancelBtnRect(), L"ยกเลิก / สร้าง QR ใหม่", fontSmall_,
+                DrawButton(mem, GetTopupCancelBtnRect(), nage::Tr(L"ยกเลิก / สร้าง QR ใหม่", L"Cancel / New QR", L"取消 / 重新生成二维码"), fontSmall_,
                     !canConfirm ? COL_BG_EDIT : (hoverTopupCtrl_ == 13 ? COL_BTN_RED_T : COL_BTN_OLIVE_T),
                     !canConfirm ? COL_BG_DEEP : (hoverTopupCtrl_ == 13 ? COL_BTN_RED_B : COL_BTN_OLIVE_B),
                     canConfirm ? COL_BORDER_GOLD : COL_BORDER_DIM,
@@ -4585,12 +4618,12 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
             oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
             SetTextColor(mem, COL_TEXT_CYAN);
             RECT chLbl = { area.left + 8, area.top + 8, area.left + 68, area.top + 32 };
-            DrawTextW(mem, L"ตัวละคร:", -1, &chLbl, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            DrawTextW(mem, nage::Tr(L"ตัวละคร:", L"Char:", L"角色:"), -1, &chLbl, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             SelectObject(mem, oldF);
 
             RECT srcBtn = { area.right - 232, area.top + 7, area.right - 16, area.top + 31 };
             DrawButton(mem, srcBtn,
-                craftUseWarehouse_ ? L"วัตถุดิบ: คลังเกม (ต้องออฟไลน์)" : L"วัตถุดิบ: กล่องเว็บ (Inbox)",
+                craftUseWarehouse_ ? nage::Tr(L"วัตถุดิบ: คลังเกม (ต้องออฟไลน์)", L"Mats: Warehouse (Offline)", L"材料: 游戏仓库 (需离线)") : nage::Tr(L"วัตถุดิบ: กล่องเว็บ (Inbox)", L"Mats: Web Inbox", L"材料: 网页收件箱"),
                 fontSmall_,
                 craftUseWarehouse_ ? COL_BTN_GOLD_T : (hoverCraftSub_ == 10 ? COL_BTN_CYAN_T : COL_BTN_OLIVE_T),
                 craftUseWarehouse_ ? COL_BTN_GOLD_B : (hoverCraftSub_ == 10 ? COL_BTN_CYAN_B : COL_BTN_OLIVE_B),
@@ -4600,7 +4633,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 int fw = (area.right - area.left - 24 - 5 * 4) / 6;
                 RECT fr = { area.left + 8 + f * (fw + 4), area.top + 38, area.left + 8 + f * (fw + 4) + fw, area.top + 60 };
                 bool act = (craftCatFilter_ == f);
-                DrawButton(mem, fr, kCraftCatLabels[f], act ? fontBold_ : fontSmall_,
+                DrawButton(mem, fr, nage::Tr(kCraftCatLabels[f].th, kCraftCatLabels[f].en, kCraftCatLabels[f].zh), act ? fontBold_ : fontSmall_,
                     act ? COL_BTN_CYAN_T : (hoverCraftSub_ == f ? COL_BG_CARD_HI : COL_BTN_OLIVE_T),
                     act ? COL_BTN_CYAN_B : (hoverCraftSub_ == f ? COL_BG_CARD : COL_BTN_OLIVE_B),
                     act ? COL_FRAME_HI : COL_BORDER_DIM, COL_TEXT_MAIN, act);
@@ -4610,7 +4643,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 oldF = static_cast<HFONT>(SelectObject(mem, fontMain_));
                 SetTextColor(mem, COL_TEXT_MUTED);
                 RECT em = { area.left + 16, area.top + 96, area.right - 16, area.top + 150 };
-                DrawTextW(mem, L"ยังไม่มีสูตรคราฟต์ในหมวดนี้", -1, &em, DT_CENTER | DT_VCENTER | DT_WORDBREAK);
+                DrawTextW(mem, nage::Tr(L"ยังไม่มีสูตรคราฟต์ในหมวดนี้", L"No craft recipes in this category", L"此分类暂无合成配方"), -1, &em, DT_CENTER | DT_VCENTER | DT_WORDBREAK);
                 SelectObject(mem, oldF);
             } else {
                 for (size_t i = 0; i < craftCopy.size(); ++i) {
@@ -4642,13 +4675,13 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
 
                     SelectObject(mem, fontSmall_);
                     SetTextColor(mem, COL_TEXT_CYAN);
-                    std::wstring rateStr = L"โอกาส " + std::to_wstring(cr.successRatePct) + L"%";
-                    if (cr.keepMaterialsOnFail) rateStr += L" • ไม่หาย";
+                    std::wstring rateStr = nage::Tr(L"โอกาส ", L"Success ", L"成功率 ") + std::to_wstring(cr.successRatePct) + L"%";
+                    if (cr.keepMaterialsOnFail) rateStr += nage::Tr(L" • ไม่หาย", L" • Safe", L" • 失败不碎");
                     RECT rRc = { card.left + 60, card.top + 24, card.right - 116, card.top + 40 };
                     DrawTextW(mem, rateStr.c_str(), -1, &rRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
                     SetTextColor(mem, COL_TEXT_MUTED);
-                    std::wstring matStr = L"วัตถุดิบ: ";
+                    std::wstring matStr = nage::Tr(L"วัตถุดิบ: ", L"Materials: ", L"材料: ");
                     for (size_t mi = 0; mi < cr.materials.size(); ++mi) {
                         if (mi > 0) matStr += L", ";
                         matStr += cr.materials[mi].label + L" x" + std::to_wstring(cr.materials[mi].count);
@@ -4658,19 +4691,19 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     DrawTextW(mem, matStr.c_str(), -1, &mRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
                     SetTextColor(mem, COL_TEXT_GOLD);
-                    std::wstring costStr = L"ค่าใช้จ่าย: ";
+                    std::wstring costStr = nage::Tr(L"ค่าใช้จ่าย: ", L"Cost: ", L"费用: ");
                     bool anyCost = false;
                     if (cr.costPoints > 0) { costStr += FormatNumber(cr.costPoints) + L" Pt "; anyCost = true; }
                     if (cr.costOnlinePoints > 0) { costStr += FormatNumber(cr.costOnlinePoints) + L" OP "; anyCost = true; }
                     if (cr.costEventPoints > 0) { costStr += FormatNumber(cr.costEventPoints) + L" EP"; anyCost = true; }
-                    if (!anyCost) costStr += L"ฟรี";
+                    if (!anyCost) costStr += nage::Tr(L"ฟรี", L"Free", L"免费");
                     RECT cRc = { card.left + 60, card.top + 56, card.right - 116, card.bottom - 4 };
                     DrawTextW(mem, costStr.c_str(), -1, &cRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
                     SelectObject(mem, oldF);
 
                     RECT bRc = { card.right - 108, card.top + 20, card.right - 10, card.top + 54 };
                     bool conf = (pendingCraftRecipeId_ == cr.recipeId);
-                    DrawButton(mem, bRc, conf ? L"ยืนยันคราฟต์?" : L"คราฟต์", fontBold_,
+                    DrawButton(mem, bRc, conf ? nage::Tr(L"ยืนยันคราฟต์?", L"Confirm?", L"确认合成?") : nage::Tr(L"คราฟต์", L"Craft", L"合成"), fontBold_,
                         conf ? COL_BTN_GREEN_T : (hoverCraftSub_ == static_cast<int>(100 + i) ? COL_BTN_CYAN_T : COL_BTN_GOLD_T),
                         conf ? COL_BTN_GREEN_B : (hoverCraftSub_ == static_cast<int>(100 + i) ? COL_BTN_CYAN_B : COL_BTN_GOLD_B),
                         COL_FRAME_HI, COL_TEXT_MAIN);
@@ -4685,17 +4718,17 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
             oldF = static_cast<HFONT>(SelectObject(mem, fontTitle_));
             SetTextColor(mem, isVipCopy ? COL_TEXT_GOLD : COL_TEXT_MUTED);
             std::wstring vipHdr = isVipCopy
-                ? (L"★ สถานะ [VIP] เปิดใช้งานอยู่ (เหลือ " + std::to_wstring(vipDaysCopy) + L" วัน)")
-                : L"สถานะสมาชิก: ทั่วไป (เลือกแพ็กเกจ VIP ด้านล่าง)";
+                ? (nage::Tr(L"★ สถานะ [VIP] เปิดใช้งานอยู่ (เหลือ ", L"★ [VIP] Active (", L"★ [VIP] 已激活（剩余 ") + std::to_wstring(vipDaysCopy) + nage::Tr(L" วัน)", L" days left)", L" 天）"))
+                : nage::Tr(L"สถานะสมาชิก: ทั่วไป (เลือกแพ็กเกจ VIP ด้านล่าง)", L"Member Status: Standard (Choose a VIP plan below)", L"会员状态: 普通会员（请在下方选择 VIP 套餐）");
             RECT vhRc = { statusCard.left + 12, statusCard.top + 8, statusCard.right - 12, statusCard.top + 32 };
             DrawTextW(mem, vipHdr.c_str(), -1, &vhRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             SelectObject(mem, fontSmall_);
             SetTextColor(mem, COL_TEXT_MAIN);
             std::wstring perkLine = isVipCopy
-                ? (L"สิทธิพิเศษ: แต้มออนไลน์ x" + std::to_wstring(vipMultCopy)
-                    + L" • เช็คอิน +" + std::to_wstring(vipChkOpCopy) + L" OP / +" + std::to_wstring(vipChkEpCopy)
-                    + L" EP • ลดราคามอลล์ " + std::to_wstring(vipDiscCopy) + L"%")
-                : L"สิทธิพิเศษ VIP: แต้มออนไลน์ x2, โบนัสเช็คอิน OP/EP, ส่วนลดเว็บมอลล์ และป้าย [VIP] บน Ranking";
+                ? (nage::Tr(L"สิทธิพิเศษ: แต้มออนไลน์ x", L"Perks: Online Pts x", L"特权: 在线点数 x") + std::to_wstring(vipMultCopy)
+                    + nage::Tr(L" • เช็คอิน +", L" • Check-in +", L" • 签到 +") + std::to_wstring(vipChkOpCopy) + L" OP / +" + std::to_wstring(vipChkEpCopy)
+                    + nage::Tr(L" EP • ลดราคามอลล์ ", L" EP • Mall Disc. ", L" EP • 商城折扣 ") + std::to_wstring(vipDiscCopy) + L"%")
+                : nage::Tr(L"สิทธิพิเศษ VIP: แต้มออนไลน์ x2, โบนัสเช็คอิน OP/EP, ส่วนลดเว็บมอลล์ และป้าย [VIP] บน Ranking", L"VIP Perks: 2x Online Pts, Check-in OP/EP bonus, Mall discount & [VIP] Ranking tag", L"VIP 特权: 在线点数双倍、签到 OP/EP 加成、商城折扣及排行榜 [VIP] 徽章");
             RECT vpRc = { statusCard.left + 12, statusCard.top + 34, statusCard.right - 12, statusCard.bottom - 8 };
             DrawTextW(mem, perkLine.c_str(), -1, &vpRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
             SelectObject(mem, oldF);
@@ -4705,7 +4738,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 oldF = static_cast<HFONT>(SelectObject(mem, fontMain_));
                 SetTextColor(mem, COL_TEXT_MUTED);
                 RECT em = { area.left + 16, y + 20, area.right - 16, y + 60 };
-                DrawTextW(mem, L"ยังไม่มีแพ็กเกจ VIP เปิดขาย", -1, &em, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                DrawTextW(mem, nage::Tr(L"ยังไม่มีแพ็กเกจ VIP เปิดขาย", L"No VIP packages available", L"暂无可购买的 VIP 套餐"), -1, &em, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 SelectObject(mem, oldF);
             } else {
                 for (size_t i = 0; i < vipCopy.size(); ++i) {
@@ -4717,27 +4750,27 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
 
                         oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
                         SetTextColor(mem, COL_TEXT_GOLD);
-                        std::wstring t = vp.title + L" (" + std::to_wstring(vp.durationDays) + L" วัน)";
+                        std::wstring t = vp.title + L" (" + std::to_wstring(vp.durationDays) + nage::Tr(L" วัน)", L" days)", L" 天）");
                         RECT tRc = { card.left + 12, card.top + 6, card.right - 126, card.top + 26 };
                         DrawTextW(mem, t.c_str(), -1, &tRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
                         SelectObject(mem, fontSmall_);
                         SetTextColor(mem, COL_TEXT_MAIN);
                         std::wstring d = L"OP x" + std::to_wstring(vp.onlineMultiplier)
-                            + L" | เช็คอิน +" + std::to_wstring(vp.checkinBonusOp) + L" OP +" + std::to_wstring(vp.checkinBonusEp) + L" EP"
-                            + L" | ลดมอลล์ " + std::to_wstring(vp.mallDiscountPct) + L"%";
+                            + nage::Tr(L" | เช็คอิน +", L" | Check-in +", L" | 签到 +") + std::to_wstring(vp.checkinBonusOp) + L" OP +" + std::to_wstring(vp.checkinBonusEp) + L" EP"
+                            + nage::Tr(L" | ลดมอลล์ ", L" | Mall -", L" | 商城 -") + std::to_wstring(vp.mallDiscountPct) + L"%";
                         RECT dRc = { card.left + 12, card.top + 28, card.right - 126, card.top + 46 };
                         DrawTextW(mem, d.c_str(), -1, &dRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
                         SetTextColor(mem, COL_TEXT_CYAN);
-                        std::wstring pStr = L"ราคา: " + FormatNumber(vp.pricePoints) + L" Pt";
+                        std::wstring pStr = nage::Tr(L"ราคา: ", L"Price: ", L"价格: ") + FormatNumber(vp.pricePoints) + L" Pt";
                         RECT pRc = { card.left + 12, card.top + 46, card.right - 126, card.bottom - 4 };
                         DrawTextW(mem, pStr.c_str(), -1, &pRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
                         SelectObject(mem, oldF);
 
                         RECT bRc = { card.right - 118, card.top + 18, card.right - 12, card.bottom - 18 };
                         bool conf = (pendingVipPkgId_ == vp.packageId);
-                        DrawButton(mem, bRc, conf ? L"ยืนยันซื้อ VIP?" : L"ซื้อ VIP", fontBold_,
+                        DrawButton(mem, bRc, conf ? nage::Tr(L"ยืนยันซื้อ VIP?", L"Confirm VIP?", L"确认购买?") : nage::Tr(L"ซื้อ VIP", L"Buy VIP", L"购买 VIP"), fontBold_,
                             conf ? COL_BTN_GREEN_T : (hoverVipIdx_ == static_cast<int>(i) ? COL_BTN_CYAN_T : COL_BTN_GOLD_T),
                             conf ? COL_BTN_GREEN_B : (hoverVipIdx_ == static_cast<int>(i) ? COL_BTN_CYAN_B : COL_BTN_GOLD_B),
                             COL_FRAME_HI, COL_TEXT_MAIN);
@@ -4751,13 +4784,13 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 oldF = static_cast<HFONT>(SelectObject(mem, fontMain_));
                 SetTextColor(mem, COL_TEXT_MUTED);
                 RECT em = { area.left + 16, area.top + 80, area.right - 16, area.top + 130 };
-                DrawTextW(mem, L"กรุณาเข้าสู่ระบบเพื่อดูความคืบหน้าภารกิจและกดรับรางวัล", -1, &em, DT_CENTER | DT_VCENTER | DT_WORDBREAK);
+                DrawTextW(mem, nage::Tr(L"กรุณาเข้าสู่ระบบเพื่อดูความคืบหน้าภารกิจและกดรับรางวัล", L"Please log in to view mission progress and claim rewards", L"请登录后查看任务进度并领取奖励"), -1, &em, DT_CENTER | DT_VCENTER | DT_WORDBREAK);
                 SelectObject(mem, oldF);
             } else if (missionsCopy.empty()) {
                 oldF = static_cast<HFONT>(SelectObject(mem, fontMain_));
                 SetTextColor(mem, COL_TEXT_MUTED);
                 RECT em = { area.left + 16, area.top + 80, area.right - 16, area.top + 130 };
-                DrawTextW(mem, L"ยังไม่มีภารกิจที่เปิดใช้งาน", -1, &em, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                DrawTextW(mem, nage::Tr(L"ยังไม่มีภารกิจที่เปิดใช้งาน", L"No active missions available", L"暂无已开启的任务"), -1, &em, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 SelectObject(mem, oldF);
             } else {
                 for (size_t i = 0; i < missionsCopy.size(); ++i) {
@@ -4770,19 +4803,19 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
 
                     oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
                     SetTextColor(mem, COL_TEXT_MAIN);
-                    std::wstring pTag = (ms.periodType == "weekly") ? L"[รายสัปดาห์] " : L"[รายวัน] ";
+                    std::wstring pTag = (ms.periodType == "weekly") ? nage::Tr(L"[รายสัปดาห์] ", L"[Weekly] ", L"[每周] ") : nage::Tr(L"[รายวัน] ", L"[Daily] ", L"[每日] ");
                     std::wstring tStr = pTag + ms.title;
                     RECT tRc = { card.left + 10, card.top + 6, card.right - 120, card.top + 24 };
                     DrawTextW(mem, tStr.c_str(), -1, &tRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
                     SelectObject(mem, fontSmall_);
                     SetTextColor(mem, COL_TEXT_CYAN);
-                    std::wstring prog = L"ความคืบหน้า: " + FormatNumber(std::min(ms.progress, ms.targetValue)) + L" / " + FormatNumber(ms.targetValue);
+                    std::wstring prog = nage::Tr(L"ความคืบหน้า: ", L"Progress: ", L"进度: ") + FormatNumber(std::min(ms.progress, ms.targetValue)) + L" / " + FormatNumber(ms.targetValue);
                     RECT pRc = { card.left + 10, card.top + 25, card.right - 120, card.top + 42 };
                     DrawTextW(mem, prog.c_str(), -1, &pRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
                     SetTextColor(mem, COL_TEXT_GOLD);
-                    std::wstring rew = L"รางวัล: ";
+                    std::wstring rew = nage::Tr(L"รางวัล: ", L"Reward: ", L"奖励: ");
                     if (ms.rewardPoints > 0) rew += L"+" + FormatNumber(ms.rewardPoints) + L" Pt ";
                     if (ms.rewardOnlinePoints > 0) rew += L"+" + FormatNumber(ms.rewardOnlinePoints) + L" OP ";
                     if (ms.rewardEventPoints > 0) rew += L"+" + FormatNumber(ms.rewardEventPoints) + L" EP";
@@ -4791,10 +4824,10 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     SelectObject(mem, oldF);
 
                     RECT bRc = { card.right - 112, card.top + 16, card.right - 10, card.bottom - 16 };
-                    if (ms.claimed) DrawButton(mem, bRc, L"รับแล้ว ✓", fontSmall_, COL_BG_EDIT, COL_BG_DEEP, COL_BORDER_DIM, COL_TEXT_OK);
-                    else if (ms.eligible) DrawButton(mem, bRc, L"รับรางวัล", fontBold_,
+                    if (ms.claimed) DrawButton(mem, bRc, nage::Tr(L"รับแล้ว ✓", L"Claimed ✓", L"已领取 ✓"), fontSmall_, COL_BG_EDIT, COL_BG_DEEP, COL_BORDER_DIM, COL_TEXT_OK);
+                    else if (ms.eligible) DrawButton(mem, bRc, nage::Tr(L"รับรางวัล", L"Claim", L"领取奖励"), fontBold_,
                         hoverMissionIdx_ == static_cast<int>(i) ? COL_BTN_GREEN_T : COL_BTN_GREEN_T, COL_BTN_GREEN_B, COL_FRAME_HI, COL_TEXT_MAIN);
-                    else DrawButton(mem, bRc, L"ยังไม่ครบ", fontSmall_, COL_BTN_OLIVE_T, COL_BTN_OLIVE_B, COL_BORDER_DIM, COL_TEXT_MUTED);
+                    else DrawButton(mem, bRc, nage::Tr(L"ยังไม่ครบ", L"Incomplete", L"未完成"), fontSmall_, COL_BTN_OLIVE_T, COL_BTN_OLIVE_B, COL_BORDER_DIM, COL_TEXT_MUTED);
                 }
             }
         } else if (activeCat_ == TAB_OFFICE) {
@@ -4802,21 +4835,21 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
             oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
             SetTextColor(mem, COL_TEXT_CYAN);
             RECT chLbl = { area.left + 8, area.top + 8, area.left + 68, area.top + 32 };
-            DrawTextW(mem, L"ตัวละคร:", -1, &chLbl, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            DrawTextW(mem, nage::Tr(L"ตัวละคร:", L"Char:", L"角色:"), -1, &chLbl, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             SelectObject(mem, oldF);
 
             RECT sub0 = { area.left + 234, area.top + 7, area.left + 334, area.top + 31 };
             RECT sub1 = { area.left + 338, area.top + 7, area.left + 444, area.top + 31 };
             RECT subR = { area.left + 448, area.top + 7, area.right - 16, area.top + 31 };
-            DrawButton(mem, sub0, L"คลัง OFFICE", fontSmall_,
+            DrawButton(mem, sub0, nage::Tr(L"คลัง OFFICE", L"OFFICE Box", L"OFFICE 仓库"), fontSmall_,
                 officeSubTab_ == 0 ? COL_BTN_CYAN_T : (hoverOfficeSub_ == 0 ? COL_BG_CARD_HI : COL_BTN_OLIVE_T),
                 officeSubTab_ == 0 ? COL_BTN_CYAN_B : COL_BTN_OLIVE_B,
                 officeSubTab_ == 0 ? COL_FRAME_HI : COL_BORDER_DIM, COL_TEXT_MAIN, officeSubTab_ == 0);
-            DrawButton(mem, sub1, L"กู้ของตีแตก", fontSmall_,
+            DrawButton(mem, sub1, nage::Tr(L"กู้ของตีแตก", L"Break Recover", L"碎裂找回"), fontSmall_,
                 officeSubTab_ == 1 ? COL_BTN_GOLD_T : (hoverOfficeSub_ == 1 ? COL_BG_CARD_HI : COL_BTN_OLIVE_T),
                 officeSubTab_ == 1 ? COL_BTN_GOLD_B : COL_BTN_OLIVE_B,
                 officeSubTab_ == 1 ? COL_FRAME_HI : COL_BORDER_DIM, COL_TEXT_MAIN, officeSubTab_ == 1);
-            DrawButton(mem, subR, L"โหลดข้อมูล", fontSmall_,
+            DrawButton(mem, subR, nage::Tr(L"โหลดข้อมูล", L"Load Data", L"加载数据"), fontSmall_,
                 hoverOfficeSub_ == 2 ? COL_BTN_CYAN_T : COL_BTN_OLIVE_T,
                 hoverOfficeSub_ == 2 ? COL_BTN_CYAN_B : COL_BTN_OLIVE_B,
                 COL_BORDER_DIM, COL_TEXT_MAIN);
@@ -4825,12 +4858,12 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 oldF = static_cast<HFONT>(SelectObject(mem, fontMain_));
                 SetTextColor(mem, COL_TEXT_MUTED);
                 RECT em = { area.left + 16, area.top + 80, area.right - 16, area.top + 130 };
-                DrawTextW(mem, L"กรุณาเข้าสู่ระบบเพื่อดูคลังระยะไกลหรือแจ้งกู้คืนไอเทม", -1, &em, DT_CENTER | DT_VCENTER | DT_WORDBREAK);
+                DrawTextW(mem, nage::Tr(L"กรุณาเข้าสู่ระบบเพื่อดูคลังระยะไกลหรือแจ้งกู้คืนไอเทม", L"Please log in to view remote warehouse or recover items", L"请登录后查看远程仓库或申请找回物品"), -1, &em, DT_CENTER | DT_VCENTER | DT_WORDBREAK);
                 SelectObject(mem, oldF);
             } else if (officeSubTab_ == 0) {
                 oldF = static_cast<HFONT>(SelectObject(mem, fontSmall_));
                 SetTextColor(mem, officeGameRunCopy ? COL_TEXT_GOLD : COL_TEXT_MUTED);
-                std::wstring note = L"คลังระยะไกล (อ่านอย่างเดียว) ตัวละคร: " + (officeCharCopy.empty() ? L"-" : officeCharCopy);
+                std::wstring note = std::wstring(nage::Tr(L"คลังระยะไกล (อ่านอย่างเดียว) ตัวละคร: ", L"Remote Warehouse (Read-only) Char: ", L"远程仓库（只读）角色: ")) + (officeCharCopy.empty() ? L"-" : officeCharCopy);
                 RECT nRc = { area.left + 10, area.top + 38, area.right - 10, area.top + 56 };
                 DrawTextW(mem, note.c_str(), -1, &nRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
                 SelectObject(mem, oldF);
@@ -4839,7 +4872,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     oldF = static_cast<HFONT>(SelectObject(mem, fontMain_));
                     SetTextColor(mem, COL_TEXT_MUTED);
                     RECT em = { area.left + 16, area.top + 90, area.right - 16, area.top + 140 };
-                    DrawTextW(mem, L"กด 'โหลดข้อมูล' เพื่อดูไอเทมในคลัง (titem_)", -1, &em, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                    DrawTextW(mem, nage::Tr(L"กด 'โหลดข้อมูล' เพื่อดูไอเทมในคลัง (titem_)", L"Click 'Load Data' to view warehouse items (titem_)", L"点击「加载数据」查看仓库物品 (titem_)"), -1, &em, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                     SelectObject(mem, oldF);
                 } else {
                     const int colW = 258;
@@ -4869,14 +4902,14 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
 
                         oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
                         SetTextColor(mem, sl.empty ? COL_TEXT_MUTED : COL_TEXT_MAIN);
-                        std::wstring title = sl.empty ? (L"ช่อง #" + std::to_wstring(sl.slot + 1) + L" (ว่าง)") : sl.name;
+                        std::wstring title = sl.empty ? (nage::Tr(L"ช่อง #", L"Slot #", L"格位 #") + std::to_wstring(sl.slot + 1) + nage::Tr(L" (ว่าง)", L" (Empty)", L"（空）")) : sl.name;
                         RECT tRc = { card.left + 52, card.top + 6, card.right - 6, card.top + 26 };
                         DrawTextW(mem, title.c_str(), -1, &tRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
                         if (!sl.empty) {
                             SelectObject(mem, fontSmall_);
                             SetTextColor(mem, COL_TEXT_CYAN);
-                            std::wstring sub = L"#" + std::to_wstring(sl.slot + 1) + L" • จำนวน " + std::to_wstring(sl.count) + L" • Dur " + std::to_wstring(sl.durability);
+                            std::wstring sub = L"#" + std::to_wstring(sl.slot + 1) + nage::Tr(L" • จำนวน ", L" • Qty ", L" • 数量 ") + std::to_wstring(sl.count) + L" • Dur " + std::to_wstring(sl.durability);
                             RECT sRc = { card.left + 52, card.top + 27, card.right - 6, card.bottom - 4 };
                             DrawTextW(mem, sub.c_str(), -1, &sRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
                         }
@@ -4889,8 +4922,8 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
                 SetTextColor(mem, upgEnabledCopy ? COL_TEXT_GOLD : COL_TEXT_ERR);
                 std::wstring hdr = upgEnabledCopy
-                    ? (L"กู้คืนไอเทมตีแตกอัตโนมัติ (ย้อนหลัง " + std::to_wstring(upgRetDaysCopy) + L" วัน • ขั้นต่ำ +" + std::to_wstring(upgMinGradeCopy) + L" • รับเข้าเมลทันที)")
-                    : L"ระบบกู้คืนไอเทมตีแตกปิดใช้งานชั่วคราว";
+                    ? (nage::Tr(L"กู้คืนไอเทมตีแตกอัตโนมัติ (ย้อนหลัง ", L"Auto Break Recovery (Last ", L"强化碎裂自动找回（最近 ") + std::to_wstring(upgRetDaysCopy) + nage::Tr(L" วัน • ขั้นต่ำ +", L"d • Min +", L" 天 • 最低 +") + std::to_wstring(upgMinGradeCopy) + nage::Tr(L" • รับเข้าเมลทันที)", L" • Instant Mail)", L" • 立即发至邮箱）"))
+                    : nage::Tr(L"ระบบกู้คืนไอเทมตีแตกปิดใช้งานชั่วคราว", L"Broken item recovery is temporarily disabled", L"强化碎裂找回系统暂未开启");
                 RECT h1 = { area.left + 10, y, area.right - 10, y + 20 };
                 DrawTextW(mem, hdr.c_str(), -1, &h1, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
                 SelectObject(mem, oldF);
@@ -4900,7 +4933,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     oldF = static_cast<HFONT>(SelectObject(mem, fontSmall_));
                     SetTextColor(mem, COL_TEXT_MUTED);
                     RECT em = { area.left + 12, y, area.right - 12, y + 28 };
-                    DrawTextW(mem, L"ยังไม่มีรายการไอเทมตีแตกของบัญชีนี้ (หรือกด โหลดข้อมูล)", -1, &em, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                    DrawTextW(mem, nage::Tr(L"ยังไม่มีรายการไอเทมตีแตกของบัญชีนี้ (หรือกด โหลดข้อมูล)", L"No broken items on this account (or click Load Data)", L"此账号暂无碎裂物品记录（或点击加载数据）"), -1, &em, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
                     SelectObject(mem, oldF);
                     y += 34;
                 } else {
@@ -4934,13 +4967,13 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                             std::wstring sub;
                             if (ub.status == "recovered") {
                                 SetTextColor(mem, COL_TEXT_OK);
-                                sub = L"ตัวละคร: " + ub.charName + L" • " + (ub.deliveryMode == "online_mail" ? L"ส่งเข้าเมลแล้ว" : L"เข้ากล่องของขวัญ");
+                                sub = nage::Tr(L"ตัวละคร: ", L"Char: ", L"角色: ") + ub.charName + L" • " + (ub.deliveryMode == "online_mail" ? nage::Tr(L"ส่งเข้าเมลแล้ว", L"Sent to mail", L"已发至邮箱") : nage::Tr(L"เข้ากล่องของขวัญ", L"Sent to inbox", L"已发至收件箱"));
                             } else if (ub.status == "expired") {
                                 SetTextColor(mem, COL_TEXT_MUTED);
-                                sub = L"ตัวละคร: " + ub.charName + L" • หมดอายุแล้ว";
+                                sub = nage::Tr(L"ตัวละคร: ", L"Char: ", L"角色: ") + ub.charName + nage::Tr(L" • หมดอายุแล้ว", L" • Expired", L" • 已过期");
                             } else {
                                 SetTextColor(mem, COL_TEXT_CYAN);
-                                sub = L"ตัวละคร: " + ub.charName + L" • เหลือ " + std::to_wstring(ub.remainingHours) + L" ชม.";
+                                sub = nage::Tr(L"ตัวละคร: ", L"Char: ", L"角色: ") + ub.charName + nage::Tr(L" • เหลือ ", L" • ", L" • 剩余 ") + std::to_wstring(ub.remainingHours) + nage::Tr(L" ชม.", L"h left", L" 小时");
                             }
                             RECT sRc = { card.left + 54, card.top + 28, card.right - 134, card.bottom - 6 };
                             DrawTextW(mem, sub.c_str(), -1, &sRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
@@ -4949,17 +4982,17 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                             RECT bRc = { card.right - 126, card.top + 11, card.right - 8, card.bottom - 11 };
                             if (ub.canRecover) {
                                 std::wstring curLbl = (ub.feeCurrency == "online") ? L"OP" : ((ub.feeCurrency == "event") ? L"EP" : L"Pt");
-                                std::wstring btnTxt = L"กู้คืน " + std::to_wstring(ub.feeAmount) + L" " + curLbl;
+                                std::wstring btnTxt = nage::Tr(L"กู้คืน ", L"Recover ", L"找回 ") + std::to_wstring(ub.feeAmount) + L" " + curLbl;
                                 DrawButton(mem, bRc, btnTxt.c_str(), fontBold_,
                                     hoverOfficeSub_ == static_cast<int>(200 + i) ? COL_BTN_GREEN_T : COL_BTN_GOLD_T,
                                     hoverOfficeSub_ == static_cast<int>(200 + i) ? COL_BTN_GREEN_B : COL_BTN_GOLD_B,
                                     COL_FRAME_HI, COL_TEXT_MAIN);
                             } else if (ub.status == "recovered") {
-                                DrawButton(mem, bRc, L"กู้คืนแล้ว ✓", fontSmall_, COL_BTN_OLIVE_T, COL_BTN_OLIVE_B, COL_TEXT_OK, COL_TEXT_OK);
+                                DrawButton(mem, bRc, nage::Tr(L"กู้คืนแล้ว ✓", L"Recovered ✓", L"已找回 ✓"), fontSmall_, COL_BTN_OLIVE_T, COL_BTN_OLIVE_B, COL_TEXT_OK, COL_TEXT_OK);
                             } else if (ub.status == "expired") {
-                                DrawButton(mem, bRc, L"หมดอายุ", fontSmall_, COL_BTN_OLIVE_T, COL_BTN_OLIVE_B, COL_BORDER_DIM, COL_TEXT_MUTED);
+                                DrawButton(mem, bRc, nage::Tr(L"หมดอายุ", L"Expired", L"已过期"), fontSmall_, COL_BTN_OLIVE_T, COL_BTN_OLIVE_B, COL_BORDER_DIM, COL_TEXT_MUTED);
                             } else {
-                                DrawButton(mem, bRc, L"ไม่เข้าเงื่อนไข", fontSmall_, COL_BTN_OLIVE_T, COL_BTN_OLIVE_B, COL_BORDER_DIM, COL_TEXT_MUTED);
+                                DrawButton(mem, bRc, nage::Tr(L"ไม่เข้าเงื่อนไข", L"Ineligible", L"不符合条件"), fontSmall_, COL_BTN_OLIVE_T, COL_BTN_OLIVE_B, COL_BORDER_DIM, COL_TEXT_MUTED);
                             }
                         }
                         y += 60;
@@ -4971,7 +5004,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
                     SetTextColor(mem, COL_TEXT_CYAN);
                     RECT h2 = { area.left + 10, y, area.right - 10, y + 20 };
-                    DrawTextW(mem, L"ประวัติคำขอกู้คืนเดิม (GM Review)", -1, &h2, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+                    DrawTextW(mem, nage::Tr(L"ประวัติคำขอกู้คืนเดิม (GM Review)", L"Past Recovery Requests (GM Review)", L"历史找回申请记录 (GM 审核)"), -1, &h2, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
                     SelectObject(mem, oldF);
                     y += 24;
 
@@ -4993,7 +5026,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                             RECT nRc = { card.left + 10, card.top + 21, card.right - 108, card.bottom - 4 };
                             DrawTextW(mem, note.c_str(), -1, &nRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
-                            std::wstring stTxt = (rr.status == "approved") ? L"อนุมัติแล้ว ✓" : (rr.status == "rejected" ? L"ปฏิเสธ" : L"รอดำเนินการ");
+                            std::wstring stTxt = (rr.status == "approved") ? nage::Tr(L"อนุมัติแล้ว ✓", L"Approved ✓", L"已批准 ✓") : (rr.status == "rejected" ? nage::Tr(L"ปฏิเสธ", L"Rejected", L"已拒绝") : nage::Tr(L"รอดำเนินการ", L"Pending", L"待处理"));
                             COLORREF stCol = (rr.status == "approved") ? COL_TEXT_OK : (rr.status == "rejected" ? COL_TEXT_ERR : COL_TEXT_GOLD);
                             SetTextColor(mem, stCol);
                             RECT stRc = { card.right - 104, card.top + 4, card.right - 8, card.bottom - 4 };
@@ -5008,7 +5041,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
             oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
             SetTextColor(mem, COL_TEXT_CYAN);
             RECT chLbl = { area.left + 8, area.top + 8, area.left + 68, area.top + 32 };
-            DrawTextW(mem, L"ตัวละคร:", -1, &chLbl, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            DrawTextW(mem, nage::Tr(L"ตัวละคร:", L"Char:", L"角色:"), -1, &chLbl, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             SelectObject(mem, oldF);
 
             int y = area.top + 42 - scrollY_;
@@ -5017,15 +5050,15 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
             DrawBorderRect(mem, chkCard, COL_BORDER_GOLD);
             oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
             SetTextColor(mem, COL_TEXT_GOLD);
-            std::wstring chkTitle = L"เช็คอินรายวัน • ต่อเนื่อง " + std::to_wstring(chkStreakCopy) + L" วัน";
+            std::wstring chkTitle = nage::Tr(L"เช็คอินรายวัน • ต่อเนื่อง ", L"Daily Check-in • Streak: ", L"每日签到 • 连续 ") + std::to_wstring(chkStreakCopy) + nage::Tr(L" วัน", L"d", L" 天");
             RECT ctRc = { chkCard.left + 12, chkCard.top + 4, chkCard.right - 170, chkCard.top + 24 };
             DrawTextW(mem, chkTitle.c_str(), -1, &ctRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             SelectObject(mem, fontSmall_);
             SetTextColor(mem, COL_TEXT_MUTED);
-            std::wstring chkSub = L"กดรับฟรี +" + std::to_wstring(chkOpCopy) + L" OP"
+            std::wstring chkSub = nage::Tr(L"กดรับฟรี +", L"Claim free +", L"免费领取 +") + std::to_wstring(chkOpCopy) + L" OP"
                 + (isVipCopy && (vipChkOpCopy > 0 || vipChkEpCopy > 0)
                     ? (L" (VIP +" + std::to_wstring(vipChkOpCopy) + L" OP / +" + std::to_wstring(vipChkEpCopy) + L" EP)")
-                    : L" ได้ทุกวัน");
+                    : nage::Tr(L" ได้ทุกวัน", L" daily", L" 每日可领"));
             RECT csRc = { chkCard.left + 12, chkCard.top + 24, chkCard.right - 170, chkCard.bottom - 4 };
             DrawTextW(mem, chkSub.c_str(), -1, &csRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
             SelectObject(mem, oldF);
@@ -5034,11 +5067,11 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
             chkBtn.top = chkCard.top + 8;
             chkBtn.bottom = chkCard.bottom - 8;
             if (!isLoggedIn) {
-                DrawButton(mem, chkBtn, L"เข้าสู่ระบบก่อน", fontSmall_, COL_BTN_OLIVE_T, COL_BTN_OLIVE_B, COL_BORDER_DIM, COL_TEXT_MUTED);
+                DrawButton(mem, chkBtn, nage::Tr(L"เข้าสู่ระบบก่อน", L"Login First", L"请先登录"), fontSmall_, COL_BTN_OLIVE_T, COL_BTN_OLIVE_B, COL_BORDER_DIM, COL_TEXT_MUTED);
             } else if (checkedInCopy) {
-                DrawButton(mem, chkBtn, L"เช็คอินแล้ว ✓", fontBold_, COL_BG_EDIT, COL_BG_DEEP, COL_BORDER_DIM, COL_TEXT_OK);
+                DrawButton(mem, chkBtn, nage::Tr(L"เช็คอินแล้ว ✓", L"Checked In ✓", L"今日已签 ✓"), fontBold_, COL_BG_EDIT, COL_BG_DEEP, COL_BORDER_DIM, COL_TEXT_OK);
             } else {
-                DrawButton(mem, chkBtn, L"รับเช็คอินวันนี้", fontBold_,
+                DrawButton(mem, chkBtn, nage::Tr(L"รับเช็คอินวันนี้", L"Check In", L"立即签到"), fontBold_,
                     hoverCheckinBtn_ ? COL_BTN_CYAN_T : COL_BTN_GREEN_T,
                     hoverCheckinBtn_ ? COL_BTN_CYAN_B : COL_BTN_GREEN_B,
                     COL_FRAME_HI, COL_TEXT_MAIN);
@@ -5048,7 +5081,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
             oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
             SetTextColor(mem, COL_TEXT_GOLD);
             RECT h1 = { area.left + 10, y, area.right - 10, y + 20 };
-            DrawTextW(mem, L"★ รางวัลอัปเลเวล (Level-Up Milestones)", -1, &h1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            DrawTextW(mem, nage::Tr(L"★ รางวัลอัปเลเวล (Level-Up Milestones)", L"★ Level-Up Milestones", L"★ 等级里程碑奖励"), -1, &h1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             SelectObject(mem, oldF);
             y += 24;
 
@@ -5056,7 +5089,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 oldF = static_cast<HFONT>(SelectObject(mem, fontMain_));
                 SetTextColor(mem, COL_TEXT_MUTED);
                 RECT em = { area.left + 16, y + 10, area.right - 16, y + 40 };
-                DrawTextW(mem, L"กรุณาเข้าสู่ระบบเพื่อดูสถานะรางวัลเลเวลและเติมสะสม", -1, &em, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                DrawTextW(mem, nage::Tr(L"กรุณาเข้าสู่ระบบเพื่อดูสถานะรางวัลเลเวลและเติมสะสม", L"Please log in to view level & top-up milestone rewards", L"请登录后查看等级及累计充值奖励"), -1, &em, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 SelectObject(mem, oldF);
             } else {
                 for (size_t i = 0; i < levelRewardsCopy.size(); ++i) {
@@ -5076,8 +5109,8 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                         SelectObject(mem, oldF);
 
                         RECT bRc = { card.right - 110, card.top + 9, card.right - 10, card.bottom - 9 };
-                        if (lr.claimed) DrawButton(mem, bRc, L"รับแล้ว ✓", fontSmall_, COL_BG_EDIT, COL_BG_DEEP, COL_BORDER_DIM, COL_TEXT_OK);
-                        else if (lr.eligible) DrawButton(mem, bRc, L"รับรางวัล", fontBold_, hoverRewardIdx_ == static_cast<int>(i) ? COL_BTN_CYAN_T : COL_BTN_GREEN_T, COL_BTN_GREEN_B, COL_FRAME_HI, COL_TEXT_MAIN);
+                        if (lr.claimed) DrawButton(mem, bRc, nage::Tr(L"รับแล้ว ✓", L"Claimed ✓", L"已领取 ✓"), fontSmall_, COL_BG_EDIT, COL_BG_DEEP, COL_BORDER_DIM, COL_TEXT_OK);
+                        else if (lr.eligible) DrawButton(mem, bRc, nage::Tr(L"รับรางวัล", L"Claim", L"领取奖励"), fontBold_, hoverRewardIdx_ == static_cast<int>(i) ? COL_BTN_CYAN_T : COL_BTN_GREEN_T, COL_BTN_GREEN_B, COL_FRAME_HI, COL_TEXT_MAIN);
                         else DrawButton(mem, bRc, (L"Lv." + std::to_wstring(lr.requiredLevel)).c_str(), fontSmall_, COL_BTN_OLIVE_T, COL_BTN_OLIVE_B, COL_BORDER_DIM, COL_TEXT_MUTED);
                     }
                     y += 54;
@@ -5087,7 +5120,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
                 SetTextColor(mem, COL_TEXT_GOLD);
                 RECT h2 = { area.left + 10, y, area.right - 10, y + 20 };
-                std::wstring tierHdr = L"★ โปรโมชั่นเติมเงินสะสม (ยอดรอบนี้: " + FormatNumber(seasonTopupCopy) + L" บาท)";
+                std::wstring tierHdr = nage::Tr(L"★ โปรโมชั่นเติมเงินสะสม (ยอดรอบนี้: ", L"★ Top-up Milestones (Season: ", L"★ 累计充值奖励（本季: ") + FormatNumber(seasonTopupCopy) + nage::Tr(L" บาท)", L" THB)", L" 泰铢）");
                 DrawTextW(mem, tierHdr.c_str(), -1, &h2, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
                 SelectObject(mem, oldF);
                 y += 24;
@@ -5109,9 +5142,9 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                         SelectObject(mem, oldF);
 
                         RECT bRc = { card.right - 110, card.top + 9, card.right - 10, card.bottom - 9 };
-                        if (tr.claimed) DrawButton(mem, bRc, L"รับแล้ว ✓", fontSmall_, COL_BG_EDIT, COL_BG_DEEP, COL_BORDER_DIM, COL_TEXT_OK);
-                        else if (tr.eligible) DrawButton(mem, bRc, L"รับรางวัล", fontBold_, hoverRewardIdx_ == static_cast<int>(1000 + i) ? COL_BTN_CYAN_T : COL_BTN_GREEN_T, COL_BTN_GREEN_B, COL_FRAME_HI, COL_TEXT_MAIN);
-                        else DrawButton(mem, bRc, (FormatNumber(tr.thresholdBaht) + L" ฿").c_str(), fontSmall_, COL_BTN_OLIVE_T, COL_BTN_OLIVE_B, COL_BORDER_DIM, COL_TEXT_MUTED);
+                        if (tr.claimed) DrawButton(mem, bRc, nage::Tr(L"รับแล้ว ✓", L"Claimed ✓", L"已领取 ✓"), fontSmall_, COL_BG_EDIT, COL_BG_DEEP, COL_BORDER_DIM, COL_TEXT_OK);
+                        else if (tr.eligible) DrawButton(mem, bRc, nage::Tr(L"รับรางวัล", L"Claim", L"领取奖励"), fontBold_, hoverRewardIdx_ == static_cast<int>(1000 + i) ? COL_BTN_CYAN_T : COL_BTN_GREEN_T, COL_BTN_GREEN_B, COL_FRAME_HI, COL_TEXT_MAIN);
+                        else DrawButton(mem, bRc, (FormatNumber(tr.thresholdBaht) + nage::Tr(L" ฿", L" THB", L" 泰铢")).c_str(), fontSmall_, COL_BTN_OLIVE_T, COL_BTN_OLIVE_B, COL_BORDER_DIM, COL_TEXT_MUTED);
                     }
                     y += 54;
                 }
@@ -5121,7 +5154,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 oldF = static_cast<HFONT>(SelectObject(mem, fontMain_));
                 SetTextColor(mem, COL_TEXT_MUTED);
                 RECT em = { area.left + 20, area.top + 80, area.right - 20, area.top + 130 };
-                DrawTextW(mem, L"ยังไม่มีข้อมูลตารางเวลาบอส", -1, &em, DT_CENTER | DT_VCENTER | DT_WORDBREAK);
+                DrawTextW(mem, nage::Tr(L"ยังไม่มีข้อมูลตารางเวลาบอส", L"No boss schedule data available", L"暂无 Boss 刷新时间表"), -1, &em, DT_CENTER | DT_VCENTER | DT_WORDBREAK);
                 SelectObject(mem, oldF);
             } else {
                 for (size_t i = 0; i < bossesCopy.size(); ++i) {
@@ -5137,7 +5170,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     DrawTextW(mem, b.bossName.c_str(), -1, &nRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
                     SelectObject(mem, fontSmall_);
                     SetTextColor(mem, COL_TEXT_MUTED);
-                    std::wstring meta = L"แผนที่: " + b.mapName + L" • รอบ: " + b.spawnTimesCsv;
+                    std::wstring meta = nage::Tr(L"แผนที่: ", L"Map: ", L"地图: ") + b.mapName + nage::Tr(L" • รอบ: ", L" • Times: ", L" • 时间: ") + b.spawnTimesCsv;
                     RECT mRc = { card.left + 12, card.top + 28, card.right - 144, card.bottom - 6 };
                     DrawTextW(mem, meta.c_str(), -1, &mRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
@@ -5149,7 +5182,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     SelectObject(mem, fontSmall_);
                     SetTextColor(mem, COL_TEXT_CYAN);
                     RECT nxRc = { card.right - 140, card.top + 32, card.right - 12, card.bottom - 6 };
-                    std::wstring nx = L"รอบถัดไป " + b.nextSpawnThai + L" น.";
+                    std::wstring nx = nage::Tr(L"รอบถัดไป ", L"Next ", L"下次 ") + b.nextSpawnThai + nage::Tr(L" น.", L"", L"");
                     DrawTextW(mem, nx.c_str(), -1, &nxRc, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
                     SelectObject(mem, oldF);
                 }
@@ -5158,10 +5191,10 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
             oldF = static_cast<HFONT>(SelectObject(mem, fontBold_));
             SetTextColor(mem, COL_TEXT_CYAN);
             RECT chLbl = { area.left + 8, area.top + 8, area.left + 68, area.top + 32 };
-            DrawTextW(mem, L"รับเข้าตัว:", -1, &chLbl, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            DrawTextW(mem, nage::Tr(L"รับเข้าตัว:", L"Deliver to:", L"发送至:"), -1, &chLbl, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
             SelectObject(mem, oldF);
 
-            DrawButton(mem, GetInboxPullBtnRect(), L"เปิดกล่องรับของเกม", fontBold_,
+            DrawButton(mem, GetInboxPullBtnRect(), nage::Tr(L"เปิดกล่องรับของเกม", L"Open Game Inbox", L"打开游戏收件箱"), fontBold_,
                 hoverPullBtn_ ? COL_BTN_CYAN_T : COL_BTN_GOLD_T,
                 hoverPullBtn_ ? COL_BTN_CYAN_B : COL_BTN_GOLD_B,
                 COL_FRAME_HI, COL_TEXT_MAIN);
@@ -5170,13 +5203,13 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 oldF = static_cast<HFONT>(SelectObject(mem, fontMain_));
                 SetTextColor(mem, COL_TEXT_MUTED);
                 RECT em = { area.left + 20, area.top + 70, area.right - 20, area.top + 120 };
-                DrawTextW(mem, L"กรุณากดปุ่ม 'เข้าสู่ระบบ' ด้านบนเพื่อดูกล่องรับของและส่งไอเท็มเข้าคลัง", -1, &em, DT_CENTER | DT_VCENTER | DT_WORDBREAK);
+                DrawTextW(mem, nage::Tr(L"กรุณากดปุ่ม 'เข้าสู่ระบบ' ด้านบนเพื่อดูกล่องรับของและส่งไอเท็มเข้าคลัง", L"Click 'Login' above to view your Inbox and deliver items", L"请点击上方「登录」查看收件箱并发送物品至游戏"), -1, &em, DT_CENTER | DT_VCENTER | DT_WORDBREAK);
                 SelectObject(mem, oldF);
             } else if (inboxCopy.empty()) {
                 oldF = static_cast<HFONT>(SelectObject(mem, fontMain_));
                 SetTextColor(mem, COL_TEXT_MUTED);
                 RECT em = { area.left + 20, area.top + 70, area.right - 20, area.top + 120 };
-                DrawTextW(mem, L"ยังไม่มีสินค้าในกล่องรับของ", -1, &em, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+                DrawTextW(mem, nage::Tr(L"ยังไม่มีสินค้าในกล่องรับของ", L"Your inbox is empty", L"收件箱暂无物品"), -1, &em, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
                 SelectObject(mem, oldF);
             } else {
                 for (size_t i = 0; i < inboxCopy.size(); ++i) {
@@ -5208,14 +5241,14 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     SelectObject(mem, fontSmall_);
                     bool pending = (ie.status == "pending");
                     SetTextColor(mem, pending ? COL_TEXT_GOLD : COL_TEXT_OK);
-                    std::wstring sub = pending ? L"พร้อมรับเข้าตัวทันทีขณะออนไลน์" : (L"ส่งแล้ว -> " + ie.targetCharName);
+                    std::wstring sub = pending ? std::wstring(nage::Tr(L"พร้อมรับเข้าตัวทันทีขณะออนไลน์", L"Ready to deliver while online", L"在线即可立即领取到角色")) : (std::wstring(nage::Tr(L"ส่งแล้ว -> ", L"Delivered -> ", L"已发送 -> ")) + ie.targetCharName);
                     RECT sRc = { card.left + 54, card.top + 26, card.right - 118, card.top + 46 };
                     DrawTextW(mem, sub.c_str(), -1, &sRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
                     SelectObject(mem, oldF);
 
                     if (pending) {
                         RECT btnRc = { card.right - 110, card.top + 11, card.right - 10, card.bottom - 11 };
-                        DrawButton(mem, btnRc, L"รับเข้าตัวทันที", fontBold_,
+                        DrawButton(mem, btnRc, nage::Tr(L"รับเข้าตัวทันที", L"Send Now", L"立即发送"), fontBold_,
                             hoverBtnIdx_ == static_cast<int>(i) ? COL_BTN_CYAN_T : COL_BTN_GREEN_T,
                             hoverBtnIdx_ == static_cast<int>(i) ? COL_BTN_CYAN_B : COL_BTN_GREEN_B,
                             COL_FRAME_HI, COL_TEXT_MAIN);
@@ -5228,7 +5261,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                 oldF = static_cast<HFONT>(SelectObject(mem, fontMain_));
                 SetTextColor(mem, COL_TEXT_MUTED);
                 RECT em = { area.left + 20, area.top + 80, area.right - 20, area.top + 130 };
-                DrawTextW(mem, L"ยังไม่มีสินค้าในหมวดหมู่นี้", -1, &em, DT_CENTER | DT_VCENTER | DT_WORDBREAK);
+                DrawTextW(mem, nage::Tr(L"ยังไม่มีสินค้าในหมวดหมู่นี้", L"No items in this category", L"此分类暂无商品"), -1, &em, DT_CENTER | DT_VCENTER | DT_WORDBREAK);
                 SelectObject(mem, oldF);
             } else {
                 const int colW = 258;
@@ -5302,8 +5335,8 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
 
                     bool soldOut = (m.stockLimit > 0 && m.remaining <= 0);
                     std::wstring stockStr = (m.stockLimit < 0)
-                        ? L"ไม่จำกัด"
-                        : (soldOut ? L"หมดสต็อก" : (L"เหลือ " + FormatNumber(m.remaining) + L"/" + FormatNumber(m.stockLimit)));
+                        ? nage::Tr(L"ไม่จำกัด", L"Unlimited", L"不限量")
+                        : (soldOut ? nage::Tr(L"หมดสต็อก", L"Sold Out", L"已售罄") : (nage::Tr(L"เหลือ ", L"Left ", L"剩余 ") + FormatNumber(m.remaining) + L"/" + FormatNumber(m.stockLimit)));
                     SetTextColor(mem, soldOut ? COL_TEXT_ERR : (m.stockLimit > 0 ? COL_TEXT_OK : COL_TEXT_MUTED));
                     RECT stRc = { titleLeft, y + 56, x + colW - 104, y + 72 };
                     DrawTextW(mem, stockStr.c_str(), -1, &stRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -5322,14 +5355,14 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
                     RECT giftRc = { x + colW - 98, y + 64, x + colW - 66, y + 91 };
                     RECT buyRc  = { x + colW - 63, y + 64, x + colW - 7,  y + 91 };
                     if (soldOut) {
-                        DrawButton(mem, buyRc, L"หมด", fontSmall_, COL_BG_EDIT, COL_BG_DEEP, COL_BORDER_DIM, COL_TEXT_MUTED);
+                        DrawButton(mem, buyRc, nage::Tr(L"หมด", L"Out", L"售罄"), fontSmall_, COL_BG_EDIT, COL_BG_DEEP, COL_BORDER_DIM, COL_TEXT_MUTED);
                     } else {
-                        DrawButton(mem, giftRc, L"ส่ง", fontSmall_,
+                        DrawButton(mem, giftRc, nage::Tr(L"ส่ง", L"Gift", L"赠"), fontSmall_,
                             hoverGiftBtnIdx_ == static_cast<int>(i) ? COL_BTN_CYAN_T : COL_BTN_OLIVE_T,
                             hoverGiftBtnIdx_ == static_cast<int>(i) ? COL_BTN_CYAN_B : COL_BTN_OLIVE_B,
                             COL_BORDER_DIM, COL_TEXT_MAIN);
                         bool isConfirming = (pendingBuyMallId_ == m.mallId);
-                        DrawButton(mem, buyRc, isConfirming ? L"ยืนยัน?" : L"ซื้อ", fontBold_,
+                        DrawButton(mem, buyRc, isConfirming ? nage::Tr(L"ยืนยัน?", L"Confirm", L"确认?") : nage::Tr(L"ซื้อ", L"Buy", L"购买"), fontBold_,
                             isConfirming ? COL_BTN_GREEN_T : (hoverBtnIdx_ == static_cast<int>(i) ? COL_BTN_CYAN_T : (isOnlineCur ? COL_BTN_CYAN_T : COL_BTN_GOLD_T)),
                             isConfirming ? COL_BTN_GREEN_B : (hoverBtnIdx_ == static_cast<int>(i) ? COL_BTN_CYAN_B : (isOnlineCur ? COL_BTN_CYAN_B : COL_BTN_GOLD_B)),
                             COL_FRAME_HI, COL_TEXT_MAIN);
@@ -5373,7 +5406,7 @@ void ShopUI::PaintShop(HDC hdc, const RECT& rc) {
     DrawTextW(mem, statusCopy.c_str(), -1, &stMsgRc, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     SetTextColor(mem, COL_TEXT_MUTED);
     RECT hintRc = { rc.right - 200, rc.bottom - 29, rc.right - 18, rc.bottom - 9 };
-    DrawTextW(mem, activeCat_ == TAB_TOPUP_QR ? L"สแกน QR แล้วกดแจ้งโอน • F10" : L"เลื่อนลูกกลิ้งเพื่อดูเพิ่ม • F10", -1, &hintRc, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+    DrawTextW(mem, activeCat_ == TAB_TOPUP_QR ? nage::Tr(L"สแกน QR แล้วกดแจ้งโอน • F10", L"Scan QR & Confirm • F10", L"扫码并确认付款 • F10") : nage::Tr(L"เลื่อนลูกกลิ้งเพื่อดูเพิ่ม • F10", L"Scroll for more • F10", L"滚动查看更多 • F10"), -1, &hintRc, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(mem, oldF);
 
     BitBlt(hdc, 0, 0, rc.right, rc.bottom, mem, 0, 0, SRCCOPY);
@@ -5576,7 +5609,7 @@ void ShopUI::HandleClick(int x, int y) {
                 targetCid = matched->charPropId;
                 if (matched->hero >= 2) {
                     alreadySHero = true;
-                    g_shop.statusText = L"ตัวละครนี้เป็น S-HERO แล้ว (สามารถสวมใส่ชุด/อาวุธ S-Hero ได้ทันที)";
+                    g_shop.statusText = nage::Tr(L"ตัวละครนี้เป็น S-HERO แล้ว (สามารถสวมใส่ชุด/อาวุธ S-Hero ได้ทันที)", L"Character is already S-HERO (can equip S-Hero gear now)", L"该角色已是 S-HERO（可直接穿戴 S-Hero 装备）");
                     g_shop.statusIsError = false;
                 }
             }
@@ -5729,7 +5762,7 @@ void ShopUI::HandleClick(int x, int y) {
             int cid = GetSelectedCharPropId();
             if (cid <= 0) {
                 std::lock_guard<std::mutex> lk(g_shop.mtx);
-                g_shop.statusText = L"กรุณาเลือกตัวละครก่อนทำการคราฟต์";
+                g_shop.statusText = nage::Tr(L"กรุณาเลือกตัวละครก่อนทำการคราฟต์", L"Please select a character before crafting", L"合成前请先选择角色");
                 g_shop.statusIsError = true;
                 InvalidateRect(shopHwnd_, nullptr, FALSE);
                 return;
@@ -5740,7 +5773,7 @@ void ShopUI::HandleClick(int x, int y) {
             } else {
                 pendingCraftRecipeId_ = clickedRecipeId;
                 std::lock_guard<std::mutex> lk(g_shop.mtx);
-                g_shop.statusText = L"กด 'ยืนยันคราฟต์?' อีกครั้งเพื่อคราฟต์ \"" + recipeTitle + L"\"";
+                g_shop.statusText = nage::Tr(L"กด 'ยืนยันคราฟต์?' อีกครั้งเพื่อคราฟต์ \"", L"Click 'Confirm?' again to craft \"", L"再次点击「确认合成?」以合成 \"") + recipeTitle + L"\"";
                 g_shop.statusIsError = false;
                 InvalidateRect(shopHwnd_, nullptr, FALSE);
             }
@@ -5776,7 +5809,7 @@ void ShopUI::HandleClick(int x, int y) {
             } else {
                 pendingVipPkgId_ = clickedPkgId;
                 std::lock_guard<std::mutex> lk(g_shop.mtx);
-                g_shop.statusText = L"กด 'ยืนยันซื้อ VIP?' อีกครั้งเพื่อซื้อ " + pkgTitle + L" (" + FormatNumber(pkgPrice) + L" Pt)";
+                g_shop.statusText = nage::Tr(L"กด 'ยืนยันซื้อ VIP?' อีกครั้งเพื่อซื้อ ", L"Click 'Confirm VIP?' again to buy ", L"再次点击「确认购买?」以购买 ") + pkgTitle + L" (" + FormatNumber(pkgPrice) + L" Pt)";
                 g_shop.statusIsError = false;
                 InvalidateRect(shopHwnd_, nullptr, FALSE);
             }
@@ -5937,7 +5970,7 @@ void ShopUI::HandleClick(int x, int y) {
             int charPropId = GetSelectedCharPropId();
             if (charPropId <= 0) {
                 std::lock_guard<std::mutex> lk(g_shop.mtx);
-                g_shop.statusText = L"ไม่พบตัวละครในบัญชีนี้สำหรับส่งเข้าคลัง";
+                g_shop.statusText = nage::Tr(L"ไม่พบตัวละครในบัญชีนี้สำหรับส่งเข้าคลัง", L"No character found on this account for delivery", L"未找到可用于接收物品的角色");
                 g_shop.statusIsError = true;
                 InvalidateRect(shopHwnd_, nullptr, FALSE);
             } else {
@@ -6007,7 +6040,7 @@ void ShopUI::HandleClick(int x, int y) {
             const wchar_t* unit = (currencyType == "online") ? L" OP)" : (currencyType == "event" ? L" EP)" : L" Pt)");
             {
                 std::lock_guard<std::mutex> lk(g_shop.mtx);
-                g_shop.statusText = L"กด 'ยืนยัน?' อีกครั้งเพื่อซื้อ \"" + itemTitle + L"\" (" + FormatNumber(effPrice) + unit;
+                g_shop.statusText = nage::Tr(L"กด 'ยืนยัน?' อีกครั้งเพื่อซื้อ \"", L"Click 'Confirm' again to buy \"", L"再次点击「确认?」以购买 \"") + itemTitle + L"\" (" + FormatNumber(effPrice) + unit;
                 g_shop.statusIsError = false;
             }
             InvalidateRect(shopHwnd_, nullptr, FALSE);
@@ -6256,7 +6289,7 @@ LRESULT CALLBACK ShopUI::ShopWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             GetWindowTextW(self->edtRecoverReason_, reasonBuf, 200);
             if (self->recCharPropId_ > 0 && self->recItemId_ > 0) {
                 self->StartSubmitRecover(self->recCharPropId_, self->recBackupId_, self->recItemId_, self->recItemCount_,
-                    reasonBuf[0] ? reasonBuf : L"ไอเทมสูญหาย");
+                    reasonBuf[0] ? reasonBuf : nage::Tr(L"ไอเทมสูญหาย", L"Item lost", L"物品丢失"));
                 self->ShowRecoverOverlay(false);
             }
             return 0;
@@ -6285,7 +6318,7 @@ LRESULT CALLBACK ShopUI::ShopWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             SendMessageW(self->cmbChar_, CB_RESETCONTENT, 0, 0);
             for (size_t i = 0; i < charsCopy.size(); ++i) {
                 const auto& c = charsCopy[i];
-                std::wstring badge = (c.hero >= 2) ? L" [S-HERO]" : (c.pendingSHero ? L" [รอออกเกม]" : ((c.hero == 1) ? L" [HERO]" : L""));
+                std::wstring badge = (c.hero >= 2) ? L" [S-HERO]" : (c.pendingSHero ? nage::Tr(L" [รอออกเกม]", L" [Relog Req]", L" [待重登]") : ((c.hero == 1) ? L" [HERO]" : L""));
                 std::wstring lbl = c.charName + L" (Lv." + std::to_wstring(c.lv) + L")" + badge;
                 int idx = static_cast<int>(SendMessageW(self->cmbChar_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(lbl.c_str())));
                 if (idx >= 0) SendMessageW(self->cmbChar_, CB_SETITEMDATA, idx, c.charPropId);

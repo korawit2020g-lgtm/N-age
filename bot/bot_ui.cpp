@@ -2,6 +2,7 @@
 #include "bot_engine.h"
 #include "game_api.h"
 #include "shop_ui.h"
+#include "client_i18n.h"
 #include <commctrl.h>
 #include <algorithm>
 #include <cstdio>
@@ -373,28 +374,28 @@ void BotUI::BuildPanelControls() {
     };
 
     // Footer buttons (always visible)
-    btnStartStop_ = makeCtrl(L"BUTTON", L"เริ่มบอท (F9)", WS_VISIBLE | BS_OWNERDRAW, 14, PANEL_H - 62, 242, 32, ID_BTN_START_STOP);
-    btnSave_      = makeCtrl(L"BUTTON", L"บันทึก",       WS_VISIBLE | BS_OWNERDRAW, 264, PANEL_H - 62, 110, 32, ID_BTN_SAVE);
+    btnStartStop_ = makeCtrl(L"BUTTON", nage::Tr(L"เริ่มบอท (F9)", L"Start Bot (F9)", L"启动挂机 (F9)"), WS_VISIBLE | BS_OWNERDRAW, 14, PANEL_H - 62, 242, 32, ID_BTN_START_STOP);
+    btnSave_      = makeCtrl(L"BUTTON", nage::Tr(L"บันทึก", L"Save", L"保存"),       WS_VISIBLE | BS_OWNERDRAW, 264, PANEL_H - 62, 110, 32, ID_BTN_SAVE);
 
     int ty = 148; // Top of tab content area (body is 140..422 -> 282px tall)
 
     // ===== TAB 0: หลัก (Quick Toggles & Presets) =====
-    btnPresetFull_   = makeCtrl(L"BUTTON", L"ฟาร์มเต็มระบบ", BS_OWNERDRAW, 20, ty + 4, 170, 26, ID_BTN_PRESET_FULL);
-    btnPresetAssist_ = makeCtrl(L"BUTTON", L"ช่วยเล่นมือ",   BS_OWNERDRAW, 198, ty + 4, 170, 26, ID_BTN_PRESET_ASST);
+    btnPresetFull_   = makeCtrl(L"BUTTON", nage::Tr(L"ฟาร์มเต็มระบบ", L"Full Auto Farm", L"全自动挂机"), BS_OWNERDRAW, 20, ty + 4, 170, 26, ID_BTN_PRESET_FULL);
+    btnPresetAssist_ = makeCtrl(L"BUTTON", nage::Tr(L"ช่วยเล่นมือ", L"Manual Assist", L"手动辅助"),   BS_OWNERDRAW, 198, ty + 4, 170, 26, ID_BTN_PRESET_ASST);
 
     // 2x3 Toggle Pill Grid (w=112, h=28, x=20, 138, 256)
-    chkHuntEnable_   = makeCtrl(L"BUTTON", L"ล่ามอน",   BS_OWNERDRAW, 20,  ty + 38, 112, 28, ID_TOG_HUNT);
-    chkLootEnable_   = makeCtrl(L"BUTTON", L"เก็บของ",  BS_OWNERDRAW, 138, ty + 38, 112, 28, ID_TOG_LOOT_MAIN);
-    btnQuickPot_     = makeCtrl(L"BUTTON", L"ปั๊มยา",   BS_OWNERDRAW, 256, ty + 38, 112, 28, ID_TOG_POT_ALL);
-    chkAutoRest_     = makeCtrl(L"BUTTON", L"พักฟื้น",  BS_OWNERDRAW, 20,  ty + 72, 112, 28, ID_TOG_REST_MAIN);
-    btnQuickBuff_    = makeCtrl(L"BUTTON", L"บัพ / ตี้", BS_OWNERDRAW, 138, ty + 72, 112, 28, ID_TOG_BUFF_ALL);
-    chkUseAnchor_    = makeCtrl(L"BUTTON", L"ล็อกจุด",  BS_OWNERDRAW, 256, ty + 72, 112, 28, ID_TOG_ANCHOR);
+    chkHuntEnable_   = makeCtrl(L"BUTTON", nage::Tr(L"ล่ามอน", L"Auto Hunt", L"自动打怪"),   BS_OWNERDRAW, 20,  ty + 38, 112, 28, ID_TOG_HUNT);
+    chkLootEnable_   = makeCtrl(L"BUTTON", nage::Tr(L"เก็บของ", L"Auto Loot", L"自动拾取"),  BS_OWNERDRAW, 138, ty + 38, 112, 28, ID_TOG_LOOT_MAIN);
+    btnQuickPot_     = makeCtrl(L"BUTTON", nage::Tr(L"ปั๊มยา", L"Auto Pot", L"自动吃药"),   BS_OWNERDRAW, 256, ty + 38, 112, 28, ID_TOG_POT_ALL);
+    chkAutoRest_     = makeCtrl(L"BUTTON", nage::Tr(L"พักฟื้น", L"Auto Rest", L"自动休息"),  BS_OWNERDRAW, 20,  ty + 72, 112, 28, ID_TOG_REST_MAIN);
+    btnQuickBuff_    = makeCtrl(L"BUTTON", nage::Tr(L"บัพ / ตี้", L"Buff / Party", L"增益 / 组队"), BS_OWNERDRAW, 138, ty + 72, 112, 28, ID_TOG_BUFF_ALL);
+    chkUseAnchor_    = makeCtrl(L"BUTTON", nage::Tr(L"ล็อกจุด", L"Lock Spot", L"锁定挂机点"),  BS_OWNERDRAW, 256, ty + 72, 112, 28, ID_TOG_ANCHOR);
 
     // Anchor row
-    btnSetAnchor_    = makeCtrl(L"BUTTON", L"ตั้งจุดที่นี่", BS_OWNERDRAW, 20, ty + 108, 88, 26, ID_BTN_SET_ANCHOR);
+    btnSetAnchor_    = makeCtrl(L"BUTTON", nage::Tr(L"ตั้งจุดที่นี่", L"Set Spot", L"设为挂机点"), BS_OWNERDRAW, 20, ty + 108, 88, 26, ID_BTN_SET_ANCHOR);
     lblAnchorCoord_  = makeCtrl(L"STATIC", L"(0, 0)", SS_LEFT, 114, ty + 111, 86, 20, 0);
     edtAnchorRadius_ = makeCtrl(L"EDIT",   L"45", WS_BORDER | ES_NUMBER | ES_CENTER, 204, ty + 110, 40, 22, ID_EDT_BASE + 1);
-    chkReturnAnchor_ = makeCtrl(L"BUTTON", L"กลับจุด", BS_OWNERDRAW, 266, ty + 108, 102, 26, ID_TOG_RET_ANCHOR);
+    chkReturnAnchor_ = makeCtrl(L"BUTTON", nage::Tr(L"กลับจุด", L"Return Spot", L"返回挂机点"), BS_OWNERDRAW, 266, ty + 108, 102, 26, ID_TOG_RET_ANCHOR);
 
     // Attack Skills Toggle Row (F1..F5 pills)
     const wchar_t* fNames[5] = { L"F1", L"F2", L"F3", L"F4", L"F5" };
@@ -404,13 +405,13 @@ void BotUI::BuildPanelControls() {
     edtSkillInterval_ = makeCtrl(L"EDIT", L"2200", WS_BORDER | ES_NUMBER | ES_CENTER, 286, ty + 160, 56, 22, ID_EDT_BASE + 2);
 
     // 1-line Target Strip
-    lblHuntSummary_   = makeCtrl(L"STATIC", L"เป้า: -  •  มอน 0  •  ของ 0", SS_LEFT | SS_ENDELLIPSIS, 20, ty + 192, 348, 20, 0);
+    lblHuntSummary_   = makeCtrl(L"STATIC", nage::Tr(L"เป้า: -  •  มอน 0  •  ของ 0", L"Target: -  •  Mob 0  •  Drop 0", L"目标: -  •  怪物 0  •  掉落 0"), SS_LEFT | SS_ENDELLIPSIS, 20, ty + 192, 348, 20, 0);
 
     // Display & Native HUD Move Pills (4 compact glass toggles across x=20..368)
-    chkReduceEffects_ = makeCtrl(L"BUTTON", L"ลด Effect", BS_OWNERDRAW, 20,  ty + 226, 84, 28, ID_TOG_REDUCE_FX);
-    chkLockCamera_    = makeCtrl(L"BUTTON", L"ล็อกกล้อง", BS_OWNERDRAW, 108, ty + 226, 84, 28, ID_TOG_LOCK_CAM);
-    chkShowInfoHud_   = makeCtrl(L"BUTTON", L"แถบ FPS",   BS_OWNERDRAW, 196, ty + 226, 84, 28, ID_TOG_INFO_HUD);
-    chkHudMoveMode_   = makeCtrl(L"BUTTON", L"ย้าย HUD",  BS_OWNERDRAW, 284, ty + 226, 84, 28, ID_TOG_HUD_MOVE);
+    chkReduceEffects_ = makeCtrl(L"BUTTON", nage::Tr(L"ลด Effect", L"Low FX", L"减弱特效"), BS_OWNERDRAW, 20,  ty + 226, 84, 28, ID_TOG_REDUCE_FX);
+    chkLockCamera_    = makeCtrl(L"BUTTON", nage::Tr(L"ล็อกกล้อง", L"Lock Cam", L"锁定视角"), BS_OWNERDRAW, 108, ty + 226, 84, 28, ID_TOG_LOCK_CAM);
+    chkShowInfoHud_   = makeCtrl(L"BUTTON", nage::Tr(L"แถบ FPS", L"FPS Bar", L"FPS 栏"),   BS_OWNERDRAW, 196, ty + 226, 84, 28, ID_TOG_INFO_HUD);
+    chkHudMoveMode_   = makeCtrl(L"BUTTON", nage::Tr(L"ย้าย HUD", L"Move HUD", L"移动 HUD"),  BS_OWNERDRAW, 284, ty + 226, 84, 28, ID_TOG_HUD_MOVE);
 
     // ===== TAB 1: ยา / บัพ (Potions, Rest, Buffs & Party) =====
     chkHpPot_  = makeCtrl(L"BUTTON", L"HP", BS_OWNERDRAW, 20, ty + 4, 74, 24, ID_TOG_HP);
@@ -426,22 +427,30 @@ void BotUI::BuildPanelControls() {
     cmbStmSlot_ = makeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 166, ty + 64, 202, 120, ID_CMB_BASE + 3);
 
     edtPotCooldown_ = makeCtrl(L"EDIT", L"950", WS_BORDER | ES_NUMBER | ES_CENTER, 42, ty + 97, 48, 22, ID_EDT_BASE + 13);
-    chkSafeStop_    = makeCtrl(L"BUTTON", L"หยุดฉุกเฉิน", BS_OWNERDRAW, 122, ty + 96, 118, 24, ID_TOG_SAFESTOP);
+    chkSafeStop_    = makeCtrl(L"BUTTON", nage::Tr(L"หยุดฉุกเฉิน", L"Safe Stop", L"安全停机"), BS_OWNERDRAW, 122, ty + 96, 118, 24, ID_TOG_SAFESTOP);
     edtSafeStopPct_ = makeCtrl(L"EDIT", L"18", WS_BORDER | ES_NUMBER | ES_CENTER, 256, ty + 97, 38, 22, ID_EDT_BASE + 14);
 
-    chkAutoRest2_   = makeCtrl(L"BUTTON", L"พักฟื้น", BS_OWNERDRAW, 20, ty + 124, 74, 24, ID_TOG_REST_TAB1);
+    chkAutoRest2_   = makeCtrl(L"BUTTON", nage::Tr(L"พักฟื้น", L"Rest", L"休息"), BS_OWNERDRAW, 20, ty + 124, 74, 24, ID_TOG_REST_TAB1);
     edtRestHp_      = makeCtrl(L"EDIT", L"35", WS_BORDER | ES_NUMBER | ES_CENTER, 120, ty + 125, 34, 22, ID_EDT_BASE + 15);
     edtRestSp_      = makeCtrl(L"EDIT", L"20", WS_BORDER | ES_NUMBER | ES_CENTER, 180, ty + 125, 34, 22, ID_EDT_BASE + 16);
     edtRestResume_  = makeCtrl(L"EDIT", L"85", WS_BORDER | ES_NUMBER | ES_CENTER, 244, ty + 125, 36, 22, ID_EDT_BASE + 17);
 
     const wchar_t* skillSlotLabels[10] = {
-        L"หน้า1: F1", L"หน้า1: F2", L"หน้า1: F3", L"หน้า1: F4", L"หน้า1: F5",
-        L"หน้า2: F1", L"หน้า2: F2", L"หน้า2: F3", L"หน้า2: F4", L"หน้า2: F5"
+        nage::Tr(L"หน้า1: F1", L"P1: F1", L"页1: F1"),
+        nage::Tr(L"หน้า1: F2", L"P1: F2", L"页1: F2"),
+        nage::Tr(L"หน้า1: F3", L"P1: F3", L"页1: F3"),
+        nage::Tr(L"หน้า1: F4", L"P1: F4", L"页1: F4"),
+        nage::Tr(L"หน้า1: F5", L"P1: F5", L"页1: F5"),
+        nage::Tr(L"หน้า2: F1", L"P2: F1", L"页2: F1"),
+        nage::Tr(L"หน้า2: F2", L"P2: F2", L"页2: F2"),
+        nage::Tr(L"หน้า2: F3", L"P2: F3", L"页2: F3"),
+        nage::Tr(L"หน้า2: F4", L"P2: F4", L"页2: F4"),
+        nage::Tr(L"หน้า2: F5", L"P2: F5", L"页2: F5")
     };
     for (int i = 0; i < 3; ++i) {
         int ry = ty + 160 + i * 26;
         wchar_t lbl[16];
-        _snwprintf_s(lbl, _countof(lbl), _TRUNCATE, L"บัพ %d", i + 1);
+        _snwprintf_s(lbl, _countof(lbl), _TRUNCATE, nage::Tr(L"บัพ %d", L"Buff %d", L"增益 %d"), i + 1);
         chkBuff_[i]     = makeCtrl(L"BUTTON", lbl, BS_OWNERDRAW, 20, ry, 72, 22, ID_TOG_BUFF_BASE + i);
         cmbBuffSlot_[i] = makeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 98, ry - 1, 104, 140, ID_CMB_BASE + 10 + i);
         for (int s = 0; s < 10; ++s) {
@@ -449,10 +458,10 @@ void BotUI::BuildPanelControls() {
         }
         edtBuffSec_[i]  = makeCtrl(L"EDIT", L"120", WS_BORDER | ES_NUMBER | ES_CENTER, 208, ry, 44, 22, ID_EDT_BASE + 20 + i);
     }
-    btnTestBuff_ = makeCtrl(L"BUTTON", L"กดบัพเลย", BS_OWNERDRAW, 276, ty + 160, 92, 48, ID_BTN_TEST_BUFF);
-    lblPartyStatus_ = makeCtrl(L"STATIC", L"ตี้: 0 | 0", SS_CENTER, 276, ty + 214, 92, 20, 0);
+    btnTestBuff_ = makeCtrl(L"BUTTON", nage::Tr(L"กดบัพเลย", L"Cast Buff", L"立即增益"), BS_OWNERDRAW, 276, ty + 160, 92, 48, ID_BTN_TEST_BUFF);
+    lblPartyStatus_ = makeCtrl(L"STATIC", nage::Tr(L"ตี้: 0 | 0", L"Party: 0 | 0", L"组队: 0 | 0"), SS_CENTER, 276, ty + 214, 92, 20, 0);
 
-    chkPartyAssist_ = makeCtrl(L"BUTTON", L"ช่วยตี้", BS_OWNERDRAW, 20, ty + 240, 72, 24, ID_TOG_PARTY);
+    chkPartyAssist_ = makeCtrl(L"BUTTON", nage::Tr(L"ช่วยตี้", L"Party", L"助队"), BS_OWNERDRAW, 20, ty + 240, 72, 24, ID_TOG_PARTY);
     cmbPartySlot_   = makeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 98, ty + 240, 104, 140, ID_CMB_BASE + 15);
     for (int s = 0; s < 10; ++s) {
         SendMessageW(cmbPartySlot_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(skillSlotLabels[s]));
@@ -460,41 +469,41 @@ void BotUI::BuildPanelControls() {
     edtPartySec_    = makeCtrl(L"EDIT", L"15", WS_BORDER | ES_NUMBER | ES_CENTER, 208, ty + 241, 44, 22, ID_EDT_BASE + 25);
 
     // ===== TAB 2: กรอง (Monster & Loot Filter + Live Drops) =====
-    btnScanMonNames_  = makeCtrl(L"BUTTON", L"ดึงมอนรอบตัว", BS_OWNERDRAW, 274, ty + 2, 94, 22, ID_BTN_SCAN_MONS);
+    btnScanMonNames_  = makeCtrl(L"BUTTON", nage::Tr(L"ดึงมอนรอบตัว", L"Scan Mobs", L"扫描怪物"), BS_OWNERDRAW, 274, ty + 2, 94, 22, ID_BTN_SCAN_MONS);
     cmbMonFilterMode_ = makeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 20, ty + 28, 112, 110, ID_CMB_BASE + 20);
-    SendMessageW(cmbMonFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"ตีทุกตัว"));
-    SendMessageW(cmbMonFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"ตีเฉพาะชื่อ"));
-    SendMessageW(cmbMonFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"ข้ามชื่อนี้"));
+    SendMessageW(cmbMonFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(nage::Tr(L"ตีทุกตัว", L"All Mobs", L"攻击全部")));
+    SendMessageW(cmbMonFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(nage::Tr(L"ตีเฉพาะชื่อ", L"Only Listed", L"仅打指定")));
+    SendMessageW(cmbMonFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(nage::Tr(L"ข้ามชื่อนี้", L"Skip Listed", L"跳过指定")));
     edtMonFilterList_ = makeCtrl(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL, 138, ty + 29, 230, 22, ID_EDT_BASE + 40);
 
-    chkLootEnable2_ = makeCtrl(L"BUTTON", L"เก็บของ",  BS_OWNERDRAW, 20,  ty + 64, 112, 26, ID_TOG_LOOT_TAB2);
-    chkLootMoney_   = makeCtrl(L"BUTTON", L"เก็บเงิน",  BS_OWNERDRAW, 138, ty + 64, 112, 26, ID_TOG_LOOT_MONEY);
-    chkLootItems_   = makeCtrl(L"BUTTON", L"เก็บไอเทม", BS_OWNERDRAW, 256, ty + 64, 112, 26, ID_TOG_LOOT_ITEMS);
+    chkLootEnable2_ = makeCtrl(L"BUTTON", nage::Tr(L"เก็บของ", L"Auto Loot", L"自动拾取"),  BS_OWNERDRAW, 20,  ty + 64, 112, 26, ID_TOG_LOOT_TAB2);
+    chkLootMoney_   = makeCtrl(L"BUTTON", nage::Tr(L"เก็บเงิน", L"Loot Money", L"拾取金币"),  BS_OWNERDRAW, 138, ty + 64, 112, 26, ID_TOG_LOOT_MONEY);
+    chkLootItems_   = makeCtrl(L"BUTTON", nage::Tr(L"เก็บไอเทม", L"Loot Items", L"拾取物品"), BS_OWNERDRAW, 256, ty + 64, 112, 26, ID_TOG_LOOT_ITEMS);
 
-    chkWalkToLoot_  = makeCtrl(L"BUTTON", L"เดินเก็บ", BS_OWNERDRAW, 20, ty + 94, 112, 24, ID_TOG_WALK_LOOT);
+    chkWalkToLoot_  = makeCtrl(L"BUTTON", nage::Tr(L"เดินเก็บ", L"Walk Loot", L"跑去拾取"), BS_OWNERDRAW, 20, ty + 94, 112, 24, ID_TOG_WALK_LOOT);
     edtLootRange_   = makeCtrl(L"EDIT",   L"28", WS_BORDER | ES_NUMBER | ES_CENTER, 174, ty + 95, 42, 22, ID_EDT_BASE + 30);
-    lblBagStatus_   = makeCtrl(L"STATIC", L"กระเป๋า: ปกติ", SS_RIGHT, 244, ty + 97, 124, 20, 0);
+    lblBagStatus_   = makeCtrl(L"STATIC", nage::Tr(L"กระเป๋า: ปกติ", L"Bag: OK", L"背包: 正常"), SS_RIGHT, 244, ty + 97, 124, 20, 0);
 
     cmbLootFilterMode_ = makeCtrl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL, 20, ty + 130, 122, 120, ID_CMB_BASE + 30);
-    SendMessageW(cmbLootFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"เก็บทุกอย่าง"));
-    SendMessageW(cmbLootFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"อุปกรณ์/ของมีค่า"));
-    SendMessageW(cmbLootFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"เฉพาะชื่อนี้"));
-    SendMessageW(cmbLootFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"ยกเว้นชื่อนี้"));
+    SendMessageW(cmbLootFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(nage::Tr(L"เก็บทุกอย่าง", L"Loot All", L"全部拾取")));
+    SendMessageW(cmbLootFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(nage::Tr(L"อุปกรณ์/ของมีค่า", L"Gear / Valuables", L"装备/贵重品")));
+    SendMessageW(cmbLootFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(nage::Tr(L"เฉพาะชื่อนี้", L"Only Listed", L"仅拾指定")));
+    SendMessageW(cmbLootFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(nage::Tr(L"ยกเว้นชื่อนี้", L"Skip Listed", L"排除指定")));
     edtLootFilterList_ = makeCtrl(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL, 148, ty + 131, 220, 22, ID_EDT_BASE + 45);
     lstDrops_          = makeCtrl(L"LISTBOX", L"", WS_BORDER | WS_VSCROLL | LBS_NOINTEGRALHEIGHT, 20, ty + 160, 348, 102, 0);
 
     // ===== TAB 3: ป้องกัน (Safety Guards + Farm Stats) =====
-    chkDurGuard_   = makeCtrl(L"BUTTON", L"กันของพัง", BS_OWNERDRAW, 20, ty + 4, 140, 28, ID_TOG_DUR_GUARD);
+    chkDurGuard_   = makeCtrl(L"BUTTON", nage::Tr(L"กันของพัง", L"Durability Guard", L"耐久保护"), BS_OWNERDRAW, 20, ty + 4, 140, 28, ID_TOG_DUR_GUARD);
     edtDurMin_     = makeCtrl(L"EDIT", L"15", WS_BORDER | ES_NUMBER | ES_CENTER, 186, ty + 7, 42, 22, ID_EDT_BASE + 50);
-    lblDurDetail_  = makeCtrl(L"STATIC", L"ต่ำสุด: -", SS_RIGHT, 252, ty + 8, 116, 20, 0);
+    lblDurDetail_  = makeCtrl(L"STATIC", nage::Tr(L"ต่ำสุด: -", L"Min: -", L"最低: -"), SS_RIGHT, 252, ty + 8, 116, 20, 0);
 
     chkAntiKs_     = makeCtrl(L"BUTTON", L"Anti-KS",          BS_OWNERDRAW, 20,  ty + 38, 170, 28, ID_TOG_ANTI_KS);
-    chkPvpAlert_   = makeCtrl(L"BUTTON", L"เตือน PvP",        BS_OWNERDRAW, 198, ty + 38, 170, 28, ID_TOG_PVP_ALERT);
-    chkPvpStop_    = makeCtrl(L"BUTTON", L"หยุดเมื่อโดน PvP", BS_OWNERDRAW, 20,  ty + 72, 170, 28, ID_TOG_PVP_STOP);
-    chkBlockWar_   = makeCtrl(L"BUTTON", L"ล็อกแมพสงคราม",    BS_OWNERDRAW, 198, ty + 72, 170, 28, ID_TOG_BLOCK_WAR);
+    chkPvpAlert_   = makeCtrl(L"BUTTON", nage::Tr(L"เตือน PvP", L"PvP Alert", L"PvP 警报"),        BS_OWNERDRAW, 198, ty + 38, 170, 28, ID_TOG_PVP_ALERT);
+    chkPvpStop_    = makeCtrl(L"BUTTON", nage::Tr(L"หยุดเมื่อโดน PvP", L"Stop on PvP", L"遇袭停机"), BS_OWNERDRAW, 20,  ty + 72, 170, 28, ID_TOG_PVP_STOP);
+    chkBlockWar_   = makeCtrl(L"BUTTON", nage::Tr(L"ล็อกแมพสงคราม", L"Lock War Map", L"禁用战场图"),    BS_OWNERDRAW, 198, ty + 72, 170, 28, ID_TOG_BLOCK_WAR);
 
-    lblStatsCard_  = makeCtrl(L"STATIC", L"เวลา: 00:00:00", SS_LEFT, 28, ty + 148, 332, 102, 0);
-    btnResetStats_ = makeCtrl(L"BUTTON", L"รีเซ็ต", BS_OWNERDRAW, 276, ty + 122, 84, 22, ID_BTN_RESET_STATS);
+    lblStatsCard_  = makeCtrl(L"STATIC", nage::Tr(L"เวลา: 00:00:00", L"Time: 00:00:00", L"时间: 00:00:00"), SS_LEFT, 28, ty + 148, 332, 102, 0);
+    btnResetStats_ = makeCtrl(L"BUTTON", nage::Tr(L"รีเซ็ต", L"Reset", L"重置"), BS_OWNERDRAW, 276, ty + 122, 84, 22, ID_BTN_RESET_STATS);
 
     RefreshQuickSlotCombos();
     syncingControls_ = false;
@@ -607,8 +616,8 @@ void BotUI::HandleToggleClick(int ctrlId) {
     case ID_TOG_HUD_MOVE:
         cfg.hudMoveMode = !cfg.hudMoveMode;
         GetBotEngine().stats.statusText = cfg.hudMoveMode
-            ? L"โหมดย้าย HUD เปิด: ลากกรอบ HP/SP หรือ F1-F5"
-            : L"ล็อกตำแหน่ง HUD แล้ว (กด Alt+ลาก ได้ตลอด)";
+            ? nage::Tr(L"โหมดย้าย HUD เปิด: ลากกรอบ HP/SP หรือ F1-F5", L"HUD Move ON: Drag HP/SP or F1-F5", L"HUD 移动已开启: 拖动 HP/SP 或 F1-F5")
+            : nage::Tr(L"ล็อกตำแหน่ง HUD แล้ว (กด Alt+ลาก ได้ตลอด)", L"HUD locked (Alt+Drag anytime)", L"HUD 已锁定 (可随时 Alt+拖动)");
         break;
     default:
         if (ctrlId >= ID_TOG_SKILL_BASE && ctrlId < ID_TOG_SKILL_BASE + 5) {
@@ -635,11 +644,11 @@ void BotUI::RefreshQuickSlotCombos() {
     for (int s = 0; s < 4; ++s) {
         std::string nm = GetQuickSlotItemName(s);
         if (nm.empty()) {
-            labels[s] = L"ช่อง " + std::to_wstring(s + 1) + L" (ว่าง)";
+            labels[s] = std::wstring(nage::Tr(L"ช่อง ", L"Slot ", L"栏位 ")) + std::to_wstring(s + 1) + nage::Tr(L" (ว่าง)", L" (Empty)", L" (空)");
         } else {
             std::wstring wn = AnsiToWideCP874(nm);
             if (wn.size() > 16) wn = wn.substr(0, 16) + L"..";
-            labels[s] = L"ช่อง " + std::to_wstring(s + 1) + L": " + wn;
+            labels[s] = std::wstring(nage::Tr(L"ช่อง ", L"Slot ", L"栏位 ")) + std::to_wstring(s + 1) + L": " + wn;
         }
     }
 
@@ -998,7 +1007,9 @@ void BotUI::RefreshLiveReadout() {
     const auto& eng = GetBotEngine();
     const auto& ps = eng.stats.lastPlayer;
 
-    SetWindowTextW(btnStartStop_, eng.stats.running ? L"หยุดบอท (F9)" : L"เริ่มบอท (F9)");
+    SetWindowTextW(btnStartStop_, eng.stats.running
+        ? nage::Tr(L"หยุดบอท (F9)", L"Stop Bot (F9)", L"停止挂机 (F9)")
+        : nage::Tr(L"เริ่มบอท (F9)", L"Start Bot (F9)", L"启动挂机 (F9)"));
     InvalidateRect(btnStartStop_, nullptr, FALSE);
 
     // Tab 0: Main
@@ -1007,24 +1018,27 @@ void BotUI::RefreshLiveReadout() {
     SetWindowTextW(lblAnchorCoord_, abuf);
 
     wchar_t sbuf[160];
-    _snwprintf_s(sbuf, _countof(sbuf), _TRUNCATE, L"เป้า: %s  •  มอน %d  •  ของ %d",
+    _snwprintf_s(sbuf, _countof(sbuf), _TRUNCATE,
+        nage::Tr(L"เป้า: %s  •  มอน %d  •  ของ %d", L"Target: %s  •  Mob %d  •  Drop %d", L"目标: %s  •  怪物 %d  •  掉落 %d"),
         eng.stats.targetText.c_str(), eng.stats.nearbyMonsters, eng.stats.nearbyDrops);
     SetWindowTextW(lblHuntSummary_, sbuf);
 
     // Tab 1: Party Assist badge
     wchar_t pbuf[64];
-    _snwprintf_s(pbuf, _countof(pbuf), _TRUNCATE, L"ตี้: %d | %d",
+    _snwprintf_s(pbuf, _countof(pbuf), _TRUNCATE, nage::Tr(L"ตี้: %d | %d", L"Party: %d | %d", L"组队: %d | %d"),
         eng.stats.partyCount, eng.stats.partyAssistCount);
     SetWindowTextW(lblPartyStatus_, pbuf);
 
     // Tab 2: Bag-Full + Live drops
-    SetWindowTextW(lblBagStatus_, eng.stats.bagFull ? L"กระเป๋าเต็ม!" : L"กระเป๋า: ปกติ");
+    SetWindowTextW(lblBagStatus_, eng.stats.bagFull
+        ? nage::Tr(L"กระเป๋าเต็ม!", L"Bag Full!", L"背包已满!")
+        : nage::Tr(L"กระเป๋า: ปกติ", L"Bag: OK", L"背包: 正常"));
 
     if (activeTab_ == 2 && IsWindowVisible(lstDrops_)) {
         auto drops = ScanGroundDrops(ps.x, ps.z, eng.config.lootRange);
         SendMessageW(lstDrops_, LB_RESETCONTENT, 0, 0);
         if (drops.empty()) {
-            SendMessageW(lstDrops_, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"(ไม่มีของตกในระยะ)"));
+            SendMessageW(lstDrops_, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(nage::Tr(L"(ไม่มีของตกในระยะ)", L"(No drops in range)", L"(范围内无掉落)")));
         } else {
             for (size_t i = 0; i < drops.size() && i < 20; ++i) {
                 wchar_t line[128];
@@ -1038,10 +1052,10 @@ void BotUI::RefreshLiveReadout() {
     // Tab 3: Durability & Session Stats
     if (eng.stats.durability.hasEquipped) {
         wchar_t dbuf[64];
-        _snwprintf_s(dbuf, _countof(dbuf), _TRUNCATE, L"ต่ำสุด: %d%%", eng.stats.durability.lowestPct);
+        _snwprintf_s(dbuf, _countof(dbuf), _TRUNCATE, nage::Tr(L"ต่ำสุด: %d%%", L"Min: %d%%", L"最低: %d%%"), eng.stats.durability.lowestPct);
         SetWindowTextW(lblDurDetail_, dbuf);
     } else {
-        SetWindowTextW(lblDurDetail_, L"ต่ำสุด: -");
+        SetWindowTextW(lblDurDetail_, nage::Tr(L"ต่ำสุด: -", L"Min: -", L"最低: -"));
     }
 
     DWORD sec = eng.stats.sessionElapsedSec;
@@ -1055,10 +1069,19 @@ void BotUI::RefreshLiveReadout() {
 
     wchar_t stCard[280];
     _snwprintf_s(stCard, _countof(stCard), _TRUNCATE,
-        L"เวลา: %02u:%02u:%02u\n"
-        L"ฆ่า: %d ตัว  (%.0f/ชม.)\n"
-        L"เงิน+: %s  (%s/ชม.)\n"
-        L"EXP+: %s  (%s/ชม.)",
+        nage::Tr(
+            L"เวลา: %02u:%02u:%02u\n"
+            L"ฆ่า: %d ตัว  (%.0f/ชม.)\n"
+            L"เงิน+: %s  (%s/ชม.)\n"
+            L"EXP+: %s  (%s/ชม.)",
+            L"Time: %02u:%02u:%02u\n"
+            L"Kills: %d  (%.0f/hr)\n"
+            L"Money+: %s  (%s/hr)\n"
+            L"EXP+: %s  (%s/hr)",
+            L"时间: %02u:%02u:%02u\n"
+            L"击杀: %d  (%.0f/时)\n"
+            L"金币+: %s  (%s/时)\n"
+            L"经验+: %s  (%s/时)"),
         hh, mm, ss,
         eng.stats.kills, eng.stats.killsPerHr,
         mGainStr.c_str(), mHrStr.c_str(),
@@ -1240,7 +1263,7 @@ void BotUI::PaintHud(HDC hdc, const RECT& rc) {
 
     // Right classic khaki-olive button ("ตั้งค่า")
     RECT rightRc = { 96, 4, rc.right - 6, rc.bottom - 4 };
-    DrawBevelButton(mem, rightRc, L"ตั้งค่า",
+    DrawBevelButton(mem, rightRc, nage::Tr(L"ตั้งค่า", L"Setup", L"设置"),
         (hudHoverPart_ == 2 || panelOpen_) ? RGB(154, 136, 80) : COL_BTN_OLIVE_T,
         (hudHoverPart_ == 2 || panelOpen_) ? RGB(108, 94, 54)  : COL_BTN_OLIVE_B,
         (hudHoverPart_ == 2 || panelOpen_) ? COL_BORDER_GOLD   : COL_BORDER_DIM,
@@ -1495,11 +1518,11 @@ void BotUI::PaintPanel(HDC hdcScreen, const RECT& rc) {
     wchar_t durBadge[48];
     COLORREF durCol = COL_TEXT_MUTED;
     if (eng.stats.durability.hasEquipped) {
-        _snwprintf_s(durBadge, _countof(durBadge), _TRUNCATE, L"ทนทาน: %d%%", eng.stats.durability.lowestPct);
+        _snwprintf_s(durBadge, _countof(durBadge), _TRUNCATE, nage::Tr(L"ทนทาน: %d%%", L"Dur: %d%%", L"耐久: %d%%"), eng.stats.durability.lowestPct);
         durCol = (eng.stats.durability.lowestPct <= eng.config.durabilityMinPercent) ? COL_LED_ALERT
                : (eng.stats.durability.lowestPct <= 35 ? COL_LED_PAUSE : COL_LED_ON);
     } else {
-        _snwprintf_s(durBadge, _countof(durBadge), _TRUNCATE, L"ทนทาน: -");
+        _snwprintf_s(durBadge, _countof(durBadge), _TRUNCATE, nage::Tr(L"ทนทาน: -", L"Dur: -", L"耐久: -"));
     }
     SelectObject(hdc, fontSmall_);
     SetTextColor(hdc, durCol);
@@ -1526,12 +1549,17 @@ void BotUI::PaintPanel(HDC hdcScreen, const RECT& rc) {
 
     SetTextColor(hdc, COL_TEXT_MAIN);
     wchar_t cntLine[96];
-    _snwprintf_s(cntLine, _countof(cntLine), _TRUNCATE, L"ฆ่า %d  •  เก็บ %d", eng.stats.kills, eng.stats.lootCount);
+    _snwprintf_s(cntLine, _countof(cntLine), _TRUNCATE, nage::Tr(L"ฆ่า %d  •  เก็บ %d", L"Kill %d  •  Loot %d", L"击杀 %d  •  拾取 %d"), eng.stats.kills, eng.stats.lootCount);
     RECT cntRc = { 226, 84, 368, 102 };
     DrawTextW(hdc, cntLine, -1, &cntRc, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS);
 
     // 5. 4-Tab Bar (114..140)
-    const wchar_t* tabLabels[4] = { L"หลัก", L"ยา / บัพ", L"กรอง", L"ป้องกัน" };
+    const wchar_t* tabLabels[4] = {
+        nage::Tr(L"หลัก", L"Main", L"主页"),
+        nage::Tr(L"ยา / บัพ", L"Pot / Buff", L"药水/增益"),
+        nage::Tr(L"กรอง", L"Filter", L"过滤"),
+        nage::Tr(L"ป้องกัน", L"Guard", L"防护")
+    };
     const int tabEdges[5] = { 14, 104, 194, 284, rc.right - 14 };
     for (int t = 0; t < 4; ++t) {
         int left = tabEdges[t];
@@ -1577,14 +1605,14 @@ void BotUI::PaintPanel(HDC hdcScreen, const RECT& rc) {
         DrawTextW(hdc, L"m", -1, &rm, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
         RECT sSk = { 20, ty + 141, 368, ty + 156 };
-        DrawTextW(hdc, L"สกิลโจมตี (F1–F5)", -1, &sSk, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(hdc, nage::Tr(L"สกิลโจมตี (F1–F5)", L"Attack Skills (F1–F5)", L"攻击技能 (F1–F5)"), -1, &sSk, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
         RECT ms = { 345, ty + 160, 370, ty + 182 };
         DrawTextW(hdc, L"ms", -1, &ms, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
         drawSep(ty + 218);
         RECT hudHint = { 20, ty + 258, 368, ty + 274 };
-        DrawTextW(hdc, L"Alt+ลากซ้าย ย้ายกรอบ HP/SP หรือ F1–F5  •  Alt+คลิกขวา รีเซ็ต", -1, &hudHint, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        DrawTextW(hdc, nage::Tr(L"Alt+ลากซ้าย ย้ายกรอบ HP/SP หรือ F1–F5  •  Alt+คลิกขวา รีเซ็ต", L"Alt+Drag moves HP/SP or F1–F5  •  Alt+RightClick resets", L"Alt+左键拖动移动 HP/SP 或 F1–F5  •  Alt+右键重置"), -1, &hudHint, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     } else if (activeTab_ == 1) {
         for (int i = 0; i < 3; ++i) {
             int ry = ty + 5 + i * 30;
@@ -1608,7 +1636,7 @@ void BotUI::PaintPanel(HDC hdcScreen, const RECT& rc) {
         RECT rsp = { 160, ty + 125, 179, ty + 147 };
         DrawTextW(hdc, L"SP", -1, &rsp, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         RECT rrs = { 220, ty + 125, 242, ty + 147 };
-        DrawTextW(hdc, L"ต่อ", -1, &rrs, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(hdc, nage::Tr(L"ต่อ", L"To", L"至"), -1, &rrs, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         RECT rpc = { 282, ty + 125, 298, ty + 147 };
         DrawTextW(hdc, L"%", -1, &rpc, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
@@ -1617,18 +1645,18 @@ void BotUI::PaintPanel(HDC hdcScreen, const RECT& rc) {
         for (int i = 0; i < 3; ++i) {
             int ry = ty + 160 + i * 26;
             RECT su = { 255, ry, 272, ry + 22 };
-            DrawTextW(hdc, L"วิ", -1, &su, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+            DrawTextW(hdc, nage::Tr(L"วิ", L"s", L"秒"), -1, &su, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         }
         RECT psu = { 255, ty + 241, 272, ty + 263 };
-        DrawTextW(hdc, L"วิ", -1, &psu, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(hdc, nage::Tr(L"วิ", L"s", L"秒"), -1, &psu, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     } else if (activeTab_ == 2) {
         RECT mfLbl = { 20, ty + 3, 266, ty + 23 };
-        DrawTextW(hdc, L"กรองมอน (คั่นด้วย ,)", -1, &mfLbl, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(hdc, nage::Tr(L"กรองมอน (คั่นด้วย ,)", L"Monster Filter (comma-sep)", L"怪物过滤 (逗号分隔)"), -1, &mfLbl, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
         drawSep(ty + 58);
 
         RECT rng = { 140, ty + 95, 172, ty + 117 };
-        DrawTextW(hdc, L"ระยะ", -1, &rng, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(hdc, nage::Tr(L"ระยะ", L"Dist", L"范围"), -1, &rng, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
         RECT rm = { 220, ty + 95, 238, ty + 117 };
         DrawTextW(hdc, L"m", -1, &rm, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
@@ -1648,14 +1676,14 @@ void BotUI::PaintPanel(HDC hdcScreen, const RECT& rc) {
         SelectObject(hdc, fontBold_);
         SetTextColor(hdc, COL_TEXT_GOLD);
         RECT stTitle = { 28, ty + 124, 268, ty + 144 };
-        DrawTextW(hdc, L"สถิติการฟาร์ม", -1, &stTitle, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+        DrawTextW(hdc, nage::Tr(L"สถิติการฟาร์ม", L"Farm Stats", L"挂机统计"), -1, &stTitle, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     }
 
     // Bottom Hotkey & Drag Hint
     SelectObject(hdc, fontSmall_);
     SetTextColor(hdc, COL_TEXT_MUTED);
     RECT hint = { 14, PANEL_H - 24, rc.right - 14, PANEL_H - 10 };
-    DrawTextW(hdc, L"F9 เปิด/ปิด  •  Home ซ่อน  •  ลากหัวเพื่อย้าย", -1, &hint, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    DrawTextW(hdc, nage::Tr(L"F9 เปิด/ปิด  •  Home ซ่อน  •  ลากหัวเพื่อย้าย", L"F9 Toggle  •  Home Hide  •  Drag to Move", L"F9 开关  •  Home 隐藏  •  拖动面板移动"), -1, &hint, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
     SelectObject(hdc, oldF);
 
     BitBlt(hdcScreen, 0, 0, rc.right, rc.bottom, hdc, 0, 0, SRCCOPY);
@@ -1860,7 +1888,9 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         if (dis->CtlID == ID_BTN_START_STOP) {
             bool running = GetBotEngine().IsRunning();
             self->DrawBevelButton(dis->hDC, dis->rcItem,
-                running ? L"หยุดบอท (F9)" : L"เริ่มบอท (F9)",
+                running
+                    ? nage::Tr(L"หยุดบอท (F9)", L"Stop Bot (F9)", L"停止挂机 (F9)")
+                    : nage::Tr(L"เริ่มบอท (F9)", L"Start Bot (F9)", L"启动挂机 (F9)"),
                 running ? COL_BTN_STOP_T : COL_BTN_START_T,
                 running ? COL_BTN_STOP_B : COL_BTN_START_B,
                 running ? RGB(232, 138, 122) : COL_FRAME_HI,
@@ -1961,7 +1991,7 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         if (id == ID_BTN_SAVE && code == BN_CLICKED) {
             self->ApplyControlsToConfig();
             GetBotEngine().SaveConfig();
-            GetBotEngine().stats.statusText = L"บันทึกการตั้งค่าเรียบร้อยแล้ว";
+            GetBotEngine().stats.statusText = nage::Tr(L"บันทึกการตั้งค่าเรียบร้อยแล้ว", L"Settings saved", L"设置已保存");
             self->RefreshFromEngine();
             return 0;
         }
@@ -1980,7 +2010,7 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             GetBotEngine().ApplyPresetFullFarm();
             self->SyncControlsFromConfig();
             self->InvalidateToggleButtons();
-            GetBotEngine().stats.statusText = L"ฟาร์มเต็มระบบ";
+            GetBotEngine().stats.statusText = nage::Tr(L"ฟาร์มเต็มระบบ", L"Full Auto Farm", L"全自动挂机");
             self->RefreshFromEngine();
             return 0;
         }
@@ -1988,7 +2018,7 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             GetBotEngine().ApplyPresetManualAssist();
             self->SyncControlsFromConfig();
             self->InvalidateToggleButtons();
-            GetBotEngine().stats.statusText = L"ช่วยเล่นมือ";
+            GetBotEngine().stats.statusText = nage::Tr(L"ช่วยเล่นมือ", L"Manual Assist", L"手动辅助");
             self->RefreshFromEngine();
             return 0;
         }
@@ -1997,9 +2027,9 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             if (!found.empty()) {
                 SetEditAnsi(self->edtMonFilterList_, found);
                 self->ApplyControlsToConfig();
-                GetBotEngine().stats.statusText = L"ดึงรายชื่อมอนแล้ว";
+                GetBotEngine().stats.statusText = nage::Tr(L"ดึงรายชื่อมอนแล้ว", L"Monster list scanned", L"已扫描周围怪物");
             } else {
-                GetBotEngine().stats.statusText = L"ไม่พบมอนใกล้ตัว";
+                GetBotEngine().stats.statusText = nage::Tr(L"ไม่พบมอนใกล้ตัว", L"No monsters nearby", L"附近未发现怪物");
             }
             self->RefreshFromEngine();
             return 0;

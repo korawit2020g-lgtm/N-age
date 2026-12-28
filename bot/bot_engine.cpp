@@ -1,4 +1,5 @@
 #include "bot_engine.h"
+#include "client_i18n.h"
 #include <cmath>
 #include <cstdio>
 #include <cctype>
@@ -145,19 +146,19 @@ void BotEngine::Start() {
     PlayerState ps = ReadPlayerState();
     if (!ps.inWorld) {
         stats.running = false;
-        stats.statusText = L"กรุณาเข้าสู่โลกเกมก่อน";
+        stats.statusText = nage::Tr(L"กรุณาเข้าสู่โลกเกมก่อน", L"Enter the game world first", L"请先进入游戏世界");
         return;
     }
     if (ps.dead) {
         stats.running = false;
-        stats.statusText = L"ตัวละครตายอยู่";
+        stats.statusText = nage::Tr(L"ตัวละครตายอยู่", L"Character is dead", L"角色已死亡");
         return;
     }
     if (IsWarMap(ps.mapId)) {
         config.blockWarMap = true;
         stats.running = false;
         stats.warMapLocked = true;
-        stats.statusText = L"ห้ามใช้บอทในแผนที่สงคราม (Union Battle)";
+        stats.statusText = nage::Tr(L"ห้ามใช้บอทในแผนที่สงคราม (Union Battle)", L"Bot disabled on War Map (Union Battle)", L"战场地图禁止使用挂机 (Union Battle)");
         BotLog("WAR-MAP GUARD: Blocked BotEngine::Start() on map=%d", ps.mapId);
         return;
     }
@@ -182,7 +183,7 @@ void BotEngine::Start() {
     stats.bagFull = false;
     stats.pvpAlertActive = false;
     stats.startTick = GetTickCount();
-    stats.statusText = L"กำลังทำงาน...";
+    stats.statusText = nage::Tr(L"กำลังทำงาน...", L"Running...", L"运行中...");
     currentTargetId_ = 0;
     targetAcquiredTick_ = 0;
     bagFullUntilTick_ = 0;
@@ -232,7 +233,7 @@ void BotEngine::Stop(const std::wstring& reason) {
 
 void BotEngine::Toggle() {
     if (stats.running) {
-        Stop(L"หยุดทำงาน");
+        Stop(nage::Tr(L"หยุดทำงาน", L"Stopped", L"已停止"));
     } else {
         Start();
     }
@@ -368,7 +369,7 @@ bool BotEngine::TryAutoPotion(const PlayerState& ps, DWORD now) {
         if (UseQuickSlot(config.hpPotSlot)) {
             lastHpPotTick_ = now;
             stats.potCount++;
-            stats.statusText = L"ปั๊มยา HP (ช่อง " + std::to_wstring(config.hpPotSlot + 1) + L")";
+            stats.statusText = std::wstring(nage::Tr(L"ปั๊มยา HP (ช่อง ", L"HP Pot (Slot ", L"喝红药 (栏位 ")) + std::to_wstring(config.hpPotSlot + 1) + L")";
             BotLog("AUTO-POT HP (%d/%d = %d%%) slot=%d", ps.hp, ps.maxHp, hpPct, config.hpPotSlot + 1);
             return true;
         }
@@ -377,7 +378,7 @@ bool BotEngine::TryAutoPotion(const PlayerState& ps, DWORD now) {
         if (UseQuickSlot(config.spPotSlot)) {
             lastSpPotTick_ = now;
             stats.potCount++;
-            stats.statusText = L"ปั๊มยา SP (ช่อง " + std::to_wstring(config.spPotSlot + 1) + L")";
+            stats.statusText = std::wstring(nage::Tr(L"ปั๊มยา SP (ช่อง ", L"SP Pot (Slot ", L"喝蓝药 (栏位 ")) + std::to_wstring(config.spPotSlot + 1) + L")";
             BotLog("AUTO-POT SP (%d/%d = %d%%) slot=%d", ps.sp, ps.maxSp, spPct, config.spPotSlot + 1);
             return true;
         }
@@ -386,7 +387,7 @@ bool BotEngine::TryAutoPotion(const PlayerState& ps, DWORD now) {
         if (UseQuickSlot(config.stmPotSlot)) {
             lastStmPotTick_ = now;
             stats.potCount++;
-            stats.statusText = L"ปั๊มยา STM (ช่อง " + std::to_wstring(config.stmPotSlot + 1) + L")";
+            stats.statusText = std::wstring(nage::Tr(L"ปั๊มยา STM (ช่อง ", L"STM Pot (Slot ", L"喝体力药 (栏位 ")) + std::to_wstring(config.stmPotSlot + 1) + L")";
             BotLog("AUTO-POT STM (%d/%d = %d%%) slot=%d", ps.stm, ps.maxStm, stmPct, config.stmPotSlot + 1);
             return true;
         }
@@ -470,7 +471,7 @@ bool BotEngine::TryAutoBuff(const PlayerState& ps, DWORD now) {
             lastBuffTick_[i] = now;
             lastSkillTick_ = now;
             stats.buffCount++;
-            stats.statusText = L"กำลังบัพ (ช่อง F" + std::to_wstring((b.slot % 5) + 1) + L")";
+            stats.statusText = std::wstring(nage::Tr(L"กำลังบัพ (ช่อง F", L"Casting Buff (F", L"施放增益 (F")) + std::to_wstring((b.slot % 5) + 1) + L")";
             BotLog("AUTO-BUFF idx=%d slot=%d class=%d wpn=%d skillId=%d cls=%d anim=%d",
                 i + 1, b.slot, ps.classId, GetWeaponType(), skillId, cls, ps.animState);
             return true;
@@ -501,7 +502,7 @@ bool BotEngine::TryPartyAssist(const PlayerState& ps, DWORD now) {
         lastPartyAssistTick_ = now;
         lastSkillTick_ = now;
         stats.partyAssistCount++;
-        stats.statusText = L"ช่วยปาร์ตี้ (ช่อง F" + std::to_wstring((config.partyAssistSlot % 5) + 1) + L")";
+        stats.statusText = std::wstring(nage::Tr(L"ช่วยปาร์ตี้ (ช่อง F", L"Party Assist (F", L"组队辅助 (F")) + std::to_wstring((config.partyAssistSlot % 5) + 1) + L")";
         BotLog("PARTY-ASSIST slot=%d skillId=%d members=%d", config.partyAssistSlot, skillId, stats.partyCount);
         return true;
     }
@@ -537,7 +538,7 @@ bool BotEngine::TryAutoRest(const PlayerState& ps, DWORD now) {
     if (stats.resting) {
         ClearAttackLock();
         stats.targetText = L"-";
-        stats.statusText = L"พักฟื้น HP/SP (รอถึง " + std::to_wstring(config.restResumePct) + L"%)";
+        stats.statusText = std::wstring(nage::Tr(L"พักฟื้น HP/SP (รอถึง ", L"Resting HP/SP (to ", L"恢复 HP/SP (等待至 ")) + std::to_wstring(config.restResumePct) + L"%)";
         return true;
     }
     return false;
@@ -576,14 +577,14 @@ bool BotEngine::TryAutoLoot(const PlayerState& ps, DWORD now) {
                 lastLootTick_ = now;
                 stats.lootCount++;
                 stats.statusText = stats.bagFull
-                    ? (L"เก็บเงิน (กระเป๋าเต็ม): " + AnsiToWideCP874(d.name))
-                    : (L"เก็บของ: " + AnsiToWideCP874(d.name));
+                    ? (std::wstring(nage::Tr(L"เก็บเงิน (กระเป๋าเต็ม): ", L"Loot Money (Bag Full): ", L"拾取金币 (背包已满): ")) + AnsiToWideCP874(d.name))
+                    : (std::wstring(nage::Tr(L"เก็บของ: ", L"Looted: ", L"拾取: ")) + AnsiToWideCP874(d.name));
                 BotLog("AUTO-LOOT serial=%u item='%s' dist=%.1f", d.serial, d.name.c_str(), d.distFromPlayer);
                 return true;
             } else if (res == PickupResult::InventoryFull) {
                 stats.bagFull = true;
                 bagFullUntilTick_ = now + 12000;
-                stats.statusText = L"กระเป๋าเต็ม! สลับเก็บเฉพาะเงินอัตโนมัติ";
+                stats.statusText = nage::Tr(L"กระเป๋าเต็ม! สลับเก็บเฉพาะเงินอัตโนมัติ", L"Bag full! Money-only mode", L"背包已满! 自动切换仅拾取金币");
                 BotLog("BAG FULL detected -> Money-only fallback for 12s");
                 continue;
             }
@@ -592,7 +593,7 @@ bool BotEngine::TryAutoLoot(const PlayerState& ps, DWORD now) {
                 ClearAttackLock();
                 if (WalkStepToward(ps.x, ps.z, d.x, d.z, true)) {
                     lastWalkTick_ = now;
-                    stats.statusText = L"เดินไปเก็บ: " + AnsiToWideCP874(d.name);
+                    stats.statusText = std::wstring(nage::Tr(L"เดินไปเก็บ: ", L"Walking to loot: ", L"前往拾取: ")) + AnsiToWideCP874(d.name);
                     return true;
                 } else {
                     dropBlacklist_[d.serial] = now + 15000;
@@ -618,7 +619,7 @@ bool BotEngine::TryReturnToAnchor(const PlayerState& ps, DWORD now) {
         WalkStepToward(ps.x, ps.z, config.anchorX, config.anchorZ, true);
         lastWalkTick_ = now;
     }
-    stats.statusText = L"กำลังกลับจุดศูนย์กลาง";
+    stats.statusText = nage::Tr(L"กำลังกลับจุดศูนย์กลาง", L"Returning to anchor", L"正在返回挂机点");
     stats.targetText = L"-";
     return true;
 }
@@ -628,15 +629,15 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
         ClearAttackLock();
         currentTargetId_ = 0;
         stats.targetText = L"-";
-        stats.statusText = L"ล็อกล่ามอน (แผนที่สงคราม Union Battle)";
+        stats.statusText = nage::Tr(L"ล็อกล่ามอน (แผนที่สงคราม Union Battle)", L"Hunt locked (Union Battle map)", L"打怪已锁定 (战场地图)");
         return;
     }
 
     if (!config.huntEnabled) {
         stats.targetText = L"-";
         stats.statusText = stats.bagFull
-            ? L"ช่วยเล่นมือ (กระเป๋าเต็ม: เก็บเฉพาะเงิน)"
-            : L"ช่วยเล่นมือ (ปิดล่ามอน)";
+            ? nage::Tr(L"ช่วยเล่นมือ (กระเป๋าเต็ม: เก็บเฉพาะเงิน)", L"Manual Assist (Bag Full: Money)", L"手动辅助 (背包满: 仅拾金币)")
+            : nage::Tr(L"ช่วยเล่นมือ (ปิดล่ามอน)", L"Manual Assist (Hunt OFF)", L"手动辅助 (打怪已关闭)");
         return;
     }
 
@@ -718,14 +719,16 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
     }
 
     if (!curAlive) {
-        stats.targetText = L"ไม่พบมอนสเตอร์ที่ตรงเงื่อนไข";
-        stats.statusText = stats.bagFull ? L"ค้นหามอน... (กระเป๋าเต็ม)" : L"กำลังค้นหามอนสเตอร์...";
+        stats.targetText = nage::Tr(L"ไม่พบมอนสเตอร์ที่ตรงเงื่อนไข", L"No matching monster", L"未找到符合条件的怪物");
+        stats.statusText = stats.bagFull
+            ? nage::Tr(L"ค้นหามอน... (กระเป๋าเต็ม)", L"Searching... (Bag Full)", L"搜索怪物... (背包已满)")
+            : nage::Tr(L"กำลังค้นหามอนสเตอร์...", L"Searching for monster...", L"正在搜索怪物...");
         if (config.useAnchor && config.returnToAnchor) {
             float distAnchor = Dist2D(ps.x, ps.z, config.anchorX, config.anchorZ);
             if (distAnchor > 5.0f && (now - lastWalkTick_ >= 1200)) {
                 WalkStepToward(ps.x, ps.z, config.anchorX, config.anchorZ, distAnchor > 12.0f);
                 lastWalkTick_ = now;
-                stats.statusText = L"เดินกลับจุดเฝ้า...";
+                stats.statusText = nage::Tr(L"เดินกลับจุดเฝ้า...", L"Returning to spot...", L"返回挂机点...");
             }
         }
         return;
@@ -744,7 +747,7 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
     // Let N-Age's native auto-chase walk to monsters within walkNudgeDist smoothly; only nudge with WalkStepToward
     // if genuinely far away so we never interfere with native pathing/chase!
     if (curTarget.distFromPlayer > walkNudgeDist) {
-        stats.statusText = L"กำลังวิ่งเข้าหามอนสเตอร์";
+        stats.statusText = nage::Tr(L"กำลังวิ่งเข้าหามอนสเตอร์", L"Moving to target", L"正在接近怪物");
         if (now - lastWalkTick_ >= 900) {
             WalkStepToward(ps.x, ps.z, curTarget.x, curTarget.z, true);
             lastWalkTick_ = now;
@@ -752,11 +755,13 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
         return;
     }
     if (curTarget.distFromPlayer > skillRange) {
-        stats.statusText = L"กำลังวิ่งเข้าหามอนสเตอร์";
+        stats.statusText = nage::Tr(L"กำลังวิ่งเข้าหามอนสเตอร์", L"Moving to target", L"正在接近怪物");
         return;
     }
 
-    stats.statusText = stats.bagFull ? L"โจมตีมอน (กระเป๋าเต็ม)" : L"กำลังโจมตีมอนสเตอร์";
+    stats.statusText = stats.bagFull
+        ? nage::Tr(L"โจมตีมอน (กระเป๋าเต็ม)", L"Attacking (Bag Full)", L"攻击怪物 (背包已满)")
+        : nage::Tr(L"กำลังโจมตีมอนสเตอร์", L"Attacking monster", L"正在攻击怪物");
     if (!ps.chatInputActive && (now - lastSkillTick_ >= static_cast<DWORD>(config.attackSkillIntervalMs))) {
         if (!isRanged) {
             if (IsLocalPlayerSkillAnimBusy() || IsSkillCastPending()) {
@@ -808,7 +813,7 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
             if (TriggerSkillSlot(absSlot)) {
                 lastSkillTick_ = now;
                 nextSkillCursor_ = (s + 1) % 5;
-                stats.statusText = L"ใช้สกิลโจมตี (F" + std::to_wstring(s + 1) + L")";
+                stats.statusText = std::wstring(nage::Tr(L"ใช้สกิลโจมตี (F", L"Casting Skill (F", L"施放技能 (F")) + std::to_wstring(s + 1) + L")";
                 BotLog("AUTO-SKILL F%d page=%d class=%d wpn=%d skillId=%d cls=%d dist=%.1f target=%d",
                     s + 1, curPage + 1, ps.classId, GetWeaponType(), skillId,
                     ClassifySkill(skillId), curTarget.distFromPlayer, currentTargetId_);
@@ -825,7 +830,7 @@ void BotEngine::TickOnMainThread() {
 
     if (!ps.inWorld) {
         if (stats.running) {
-            Stop(L"ออกจากโลกเกมแล้ว");
+            Stop(nage::Tr(L"ออกจากโลกเกมแล้ว", L"Left game world", L"已退出游戏世界"));
         }
         trackerInit_ = false;
         return;
@@ -874,7 +879,7 @@ void BotEngine::TickOnMainThread() {
     // Hard-enforce stopping all bot actions on Union Battle / War Map
     if (stats.warMapLocked) {
         BotLog("WAR-MAP GUARD: Stopping active bot on map=%d", ps.mapId);
-        Stop(L"หยุดอัตโนมัติ (ห้ามใช้บอทในแผนที่สงคราม Union Battle)");
+        Stop(nage::Tr(L"หยุดอัตโนมัติ (ห้ามใช้บอทในแผนที่สงคราม Union Battle)", L"Auto-stopped (War Map blocked)", L"自动停止 (战场地图禁止挂机)"));
         return;
     }
 
@@ -884,19 +889,19 @@ void BotEngine::TickOnMainThread() {
     // Safety Stop 0: Out-of-bounds / invalid coordinates guard
     if (!std::isfinite(ps.x) || !std::isfinite(ps.z) || std::abs(ps.x) > 8000.0f || std::abs(ps.z) > 8000.0f) {
         BotLog("OUT-OF-BOUNDS GUARD pos=(%.1f,%.1f) -> stopping bot", ps.x, ps.z);
-        Stop(L"หยุดอัตโนมัติ (พิกัดตัวละครผิดปกติ)");
+        Stop(nage::Tr(L"หยุดอัตโนมัติ (พิกัดตัวละครผิดปกติ)", L"Auto-stopped (Invalid coords)", L"自动停止 (角色坐标异常)"));
         return;
     }
 
     // Safety Stop 1: Death
     if (ps.dead) {
-        Stop(L"หยุดอัตโนมัติ (ตัวละครตาย)");
+        Stop(nage::Tr(L"หยุดอัตโนมัติ (ตัวละครตาย)", L"Auto-stopped (Character dead)", L"自动停止 (角色死亡)"));
         return;
     }
 
     // Safety Stop 2: Map changed
     if (startMapId_ != -1 && ps.mapId != startMapId_) {
-        Stop(L"หยุดอัตโนมัติ (เปลี่ยนแผนที่)");
+        Stop(nage::Tr(L"หยุดอัตโนมัติ (เปลี่ยนแผนที่)", L"Auto-stopped (Map changed)", L"自动停止 (切换地图)"));
         return;
     }
 
@@ -904,7 +909,7 @@ void BotEngine::TickOnMainThread() {
     if (config.durabilityGuardEnabled && stats.durability.hasEquipped &&
         stats.durability.lowestPct <= config.durabilityMinPercent) {
         MessageBeep(MB_ICONEXCLAMATION);
-        std::wstring msg = L"หยุดอัตโนมัติ (ของใกล้พัง " + std::to_wstring(stats.durability.lowestPct) + L"%)";
+        std::wstring msg = std::wstring(nage::Tr(L"หยุดอัตโนมัติ (ของใกล้พัง ", L"Auto-stopped (Low durability ", L"自动停止 (装备耐久过低 ")) + std::to_wstring(stats.durability.lowestPct) + L"%)";
         BotLog("DURABILITY GUARD TRIGGERED item='%s' dur=%d/%d (%d%% <= %d%%)",
             stats.durability.itemName.c_str(), stats.durability.curDur,
             stats.durability.maxDur, stats.durability.lowestPct, config.durabilityMinPercent);
@@ -926,7 +931,7 @@ void BotEngine::TickOnMainThread() {
             }
             if (config.pvpStopOnSuddenDmg) {
                 prevHp_ = ps.hp;
-                Stop(L"หยุดฉุกเฉิน (โดนโจมตีรุนแรง/PvP)");
+                Stop(nage::Tr(L"หยุดฉุกเฉิน (โดนโจมตีรุนแรง/PvP)", L"Emergency stop (Heavy dmg/PvP)", L"紧急停止 (受到重击/PvP)"));
                 return;
             }
         }
@@ -936,7 +941,7 @@ void BotEngine::TickOnMainThread() {
     // Modal Dialog pause
     if (ps.modalOpen) {
         stats.paused = true;
-        stats.statusText = L"พักชั่วคราว (มีหน้าต่างโต้ตอบเปิดอยู่)";
+        stats.statusText = nage::Tr(L"พักชั่วคราว (มีหน้าต่างโต้ตอบเปิดอยู่)", L"Paused (Dialog open)", L"已暂停 (对话框打开中)");
         return;
     }
     stats.paused = false;
@@ -946,7 +951,7 @@ void BotEngine::TickOnMainThread() {
         int hpPct = static_cast<int>(static_cast<int64_t>(ps.hp) * 100 / ps.maxHp);
         if (hpPct <= config.safeStopHpPercent) {
             MessageBeep(MB_ICONEXCLAMATION);
-            Stop(L"หยุดอัตโนมัติ (HP ต่ำกว่าเกณฑ์ปลอดภัย)");
+            Stop(nage::Tr(L"หยุดอัตโนมัติ (HP ต่ำกว่าเกณฑ์ปลอดภัย)", L"Auto-stopped (Low HP)", L"自动停止 (HP 低于安全阈值)"));
             return;
         }
     }

@@ -1,8 +1,8 @@
 {
-    "version": "2026.12.28.1502",
-    "generatedUtc": "2026-12-28T08:02:57.1024240Z",
-    "fileCount": 22,
-    "totalBytes": 446023295,
+    "version": "2026.12.28.1533",
+    "generatedUtc": "2026-12-28T08:33:18.6773090Z",
+    "fileCount": 40,
+    "totalBytes": 446369313,
     "files": [
         {
             "path": "chatact.msg",
@@ -12,8 +12,8 @@
         },
         {
             "path": "ijl11.dll",
-            "sha256": "549b470205d0d273da0cfd2b55f2edf751de7a55a193560a3efc7f23f4bd66c5",
-            "size": 750080,
+            "sha256": "e83c54be8a3405ca6bab8601aedd12f30c757c57126f11187dd6a859868e8b8e",
+            "size": 803840,
             "url": "/patch/files/ijl11.dll"
         },
         {
@@ -89,6 +89,114 @@
             "url": "/patch/files/interface/UI/messagebox.ntt"
         },
         {
+            "path": "lang/en/chatact.msg",
+            "sha256": "897d3f8019a4e9ceef80d407263c4a2c388e82322789df340fed6a1eefd05a60",
+            "size": 1626,
+            "url": "/patch/files/lang/en/chatact.msg"
+        },
+        {
+            "path": "lang/en/LoadingTip.msg",
+            "sha256": "3da720e48a8cb720a2cd821f7361f9a10dc7e4662d7b848432fe6b5a164dd61a",
+            "size": 1339,
+            "url": "/patch/files/lang/en/LoadingTip.msg"
+        },
+        {
+            "path": "lang/en/message.msg",
+            "sha256": "35f65dca90e8e319754793341aa29d32a28fccc7a40c907e4c17a31e423639de",
+            "size": 2657,
+            "url": "/patch/files/lang/en/message.msg"
+        },
+        {
+            "path": "lang/en/MSGFILE.msg",
+            "sha256": "693781d1413a01292df7b9edd887c963c7bc38f47ebb9cbff95f16594eefbb07",
+            "size": 83959,
+            "url": "/patch/files/lang/en/MSGFILE.msg"
+        },
+        {
+            "path": "lang/en/npcsp.msg",
+            "sha256": "36324e6c4a2bdabac70d4953f3fb06b65750efa8eecf6af3399c8d76ca3c6a35",
+            "size": 14068,
+            "url": "/patch/files/lang/en/npcsp.msg"
+        },
+        {
+            "path": "lang/en/npn.msg",
+            "sha256": "432176d3da1242cd108e491c171b054c853d88095861542c86cdfe5930229f5c",
+            "size": 5411,
+            "url": "/patch/files/lang/en/npn.msg"
+        },
+        {
+            "path": "lang/th/chatact.msg",
+            "sha256": "38a345dd5de846d03cf8eb956ea5b7bea02e73cf50b168b1aa477cb52da904f7",
+            "size": 1734,
+            "url": "/patch/files/lang/th/chatact.msg"
+        },
+        {
+            "path": "lang/th/LoadingTip.msg",
+            "sha256": "9a14f4db3ccd643fbff50a28e0162ee30d504272737499055ea890386df1dbb1",
+            "size": 959,
+            "url": "/patch/files/lang/th/LoadingTip.msg"
+        },
+        {
+            "path": "lang/th/message.msg",
+            "sha256": "504c427a8710133b6ee93ed0c03d1915e81eee0d04417108a42e52e4ee109d99",
+            "size": 1855,
+            "url": "/patch/files/lang/th/message.msg"
+        },
+        {
+            "path": "lang/th/MSGFILE.msg",
+            "sha256": "716a5aa4b6b48664c650537a5ae3890d25ecb342c392ddc6b2531f517ad14e23",
+            "size": 75814,
+            "url": "/patch/files/lang/th/MSGFILE.msg"
+        },
+        {
+            "path": "lang/th/npcsp.msg",
+            "sha256": "50428807a2fb8375c8a224cf7c141af810b86c7a5293ee46f2d54fc824eb33ac",
+            "size": 10230,
+            "url": "/patch/files/lang/th/npcsp.msg"
+        },
+        {
+            "path": "lang/th/npn.msg",
+            "sha256": "fdbceae3b6a52972b728684f9bfe9c3e556d000c46baa40d414d5425b18e282a",
+            "size": 5031,
+            "url": "/patch/files/lang/th/npn.msg"
+        },
+        {
+            "path": "lang/zh/chatact.msg",
+            "sha256": "9a9389a116064670a3523879c6f2b93fd33bb7e0b683a1aba925437ca78f776b",
+            "size": 1388,
+            "url": "/patch/files/lang/zh/chatact.msg"
+        },
+        {
+            "path": "lang/zh/LoadingTip.msg",
+            "sha256": "82b9ef6ef8ddb17e5c15164ef25960593f92fb4caaec49c5bac32c6be3a8457e",
+            "size": 964,
+            "url": "/patch/files/lang/zh/LoadingTip.msg"
+        },
+        {
+            "path": "lang/zh/message.msg",
+            "sha256": "21fccb0bfec9fbcf2e331936ab978aff666d281cd54607c747c9ba9b87736863",
+            "size": 1673,
+            "url": "/patch/files/lang/zh/message.msg"
+        },
+        {
+            "path": "lang/zh/MSGFILE.msg",
+            "sha256": "35461410f37f83e12e276badc48c39161aa2a6df0c0acca8cea7b870c44d9270",
+            "size": 61134,
+            "url": "/patch/files/lang/zh/MSGFILE.msg"
+        },
+        {
+            "path": "lang/zh/npcsp.msg",
+            "sha256": "eacbf119000a76733e496b1635ea88da10b1bea30b5828ea1b795670174f2522",
+            "size": 9949,
+            "url": "/patch/files/lang/zh/npcsp.msg"
+        },
+        {
+            "path": "lang/zh/npn.msg",
+            "sha256": "2ac8e68628483deed45b284be397488c5e98fca12c7f06f6268e2d801f852c8b",
+            "size": 4275,
+            "url": "/patch/files/lang/zh/npn.msg"
+        },
+        {
             "path": "message.msg",
             "sha256": "504c427a8710133b6ee93ed0c03d1915e81eee0d04417108a42e52e4ee109d99",
             "size": 1855,
@@ -114,8 +222,8 @@
         },
         {
             "path": "Nage9-Launcher.exe",
-            "sha256": "9148f6d190bde360c22c38e8c2b4c354c0eab766e26f8ca7a7ed5f2e75b7a046",
-            "size": 116906156,
+            "sha256": "13b203330e5e6466610b5de4cb012076d5c8cc724eedf05e39b2f648784e502b",
+            "size": 116914348,
             "url": "/patch/files/Nage9-Launcher.exe"
         },
         {

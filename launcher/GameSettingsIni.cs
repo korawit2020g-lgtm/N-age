@@ -5,6 +5,7 @@ namespace Nage9Launcher;
 internal sealed class GameSettings
 {
     public const string DefaultResolution = "1280x720";
+    public const string DefaultLanguage = "th";
     public const int ModeFullscreen = 0;
     public const int ModeWindowed = 1;
     public const int ModeBorderless = 2;
@@ -14,6 +15,7 @@ internal sealed class GameSettings
     public bool Sound { get; set; } = true;
     public bool Music { get; set; } = true;
     public bool Vsync { get; set; } = true;
+    public string Language { get; set; } = DefaultLanguage;
 
     public GameSettings Clone() => new()
     {
@@ -21,7 +23,8 @@ internal sealed class GameSettings
         WindowMode = WindowMode,
         Sound = Sound,
         Music = Music,
-        Vsync = Vsync
+        Vsync = Vsync,
+        Language = Language
     };
 }
 
@@ -61,11 +64,26 @@ internal static class GameSettingsIni
             ? rawMode
             : GameSettings.ModeWindowed;
 
+    internal static readonly IReadOnlyList<string> AllowedLanguages = ["th", "en", "zh"];
+
+    public static string NormalizeLanguage(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return GameSettings.DefaultLanguage;
+        var v = raw.Trim().ToLowerInvariant();
+        return v switch
+        {
+            "en" or "eng" or "english" => "en",
+            "zh" or "cn" or "zh-cn" or "chinese" => "zh",
+            _ => "th"
+        };
+    }
+
     public static GameSettings Normalize(GameSettings? settings)
     {
         var s = settings?.Clone() ?? new GameSettings();
         s.Resolution = NormalizeResolution(s.Resolution);
         s.WindowMode = NormalizeWindowMode(s.WindowMode);
+        s.Language = NormalizeLanguage(s.Language);
         return s;
     }
 
@@ -134,6 +152,9 @@ internal static class GameSettingsIni
                 case "vsync":
                     settings.Vsync = ParseBoolFlag(val, defaultValue: true);
                     break;
+                case "language":
+                    settings.Language = NormalizeLanguage(val);
+                    break;
             }
         }
 
@@ -186,6 +207,7 @@ internal static class GameSettingsIni
         sb.Append("sound=").AppendLine(normalized.Sound ? "1" : "0");
         sb.Append("music=").AppendLine(normalized.Music ? "1" : "0");
         sb.Append("vsync=").AppendLine(normalized.Vsync ? "1" : "0");
+        sb.Append("language=").AppendLine(normalized.Language);
 
         if (otherLines.Count > 0)
         {

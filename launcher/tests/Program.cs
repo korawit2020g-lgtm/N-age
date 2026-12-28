@@ -533,6 +533,20 @@ try
         if (Directory.Exists(iniJunctionDir)) Directory.Delete(iniJunctionDir);
     }
 
+    // Language round-trip & normalization tests
+    Check("GameSettingsIni.Load default language is 'th'", iniDefaults.Language == "th");
+    foreach (var lang in new[] { "th", "en", "zh" })
+    {
+        var sLang = new GameSettings { Language = lang };
+        GameSettingsIni.Save(iniDir, sLang);
+        Check($"GameSettingsIni round-trip succeeds for language={lang}",
+            GameSettingsIni.Load(iniDir).Language == lang);
+    }
+    File.WriteAllText(iniPath, "[nage]\nresolution=1280x720\nwindow_mode=1\nsound=1\nmusic=1\nvsync=1\nlanguage=CN\n");
+    Check("GameSettingsIni maps language=CN to 'zh'", GameSettingsIni.Load(iniDir).Language == "zh");
+    File.WriteAllText(iniPath, "[nage]\nresolution=1280x720\nwindow_mode=1\nsound=1\nmusic=1\nvsync=1\nlanguage=jp\n");
+    Check("GameSettingsIni clamps unknown language to 'th'", GameSettingsIni.Load(iniDir).Language == "th");
+
     // Final zero-.json check on iniDir
     Check("Zero .json files created in iniDir after all GameSettingsIni operations",
         Directory.GetFiles(iniDir, "*.json", SearchOption.AllDirectories).Length == 0);

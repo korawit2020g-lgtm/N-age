@@ -1,0 +1,3157 @@
+{
+ "message.msg": [
+  {
+   "line": 0,
+   "en": "Get an Eden Card at the Bank and apply for a license at the Office.",
+   "zh": "在银行办理伊甸园卡，在事务所申请许可证。"
+  },
+  {
+   "line": 1,
+   "en": "Fog Island has 4 zones by Combat Level; up to 8 players can do quests together.",
+   "zh": "迷雾岛按战斗等级分为4个区域，最多可8人同时做任务。"
+  },
+  {
+   "line": 2,
+   "en": "Press F9 to toggle Auto-Bot, or press Home to configure bot settings.",
+   "zh": "按F9开启/关闭自动挂机系统，或按Home设置挂机选项。"
+  },
+  {
+   "line": 3,
+   "en": "Press F10 to open the Item Shop and redeem in-game rewards.",
+   "zh": "按F10打开道具商城并兑换游戏内奖励。"
+  },
+  {
+   "line": 4,
+   "en": "Type /friend(CharacterName) in chat to add friends (max 50).",
+   "zh": "在聊天框输入/好友(角色名)添加好友，最多50人。"
+  },
+  {
+   "line": 5,
+   "en": "Check Clubhouse War rules under Game Guide / Game System / Clubhouse War on the official site.",
+   "zh": "请在官网“游戏指南/游戏系统/会馆争夺战”查看会馆战规则。"
+  },
+  {
+   "line": 6,
+   "en": "Press \"H\" for Game Help, and \"O\" for System Settings.",
+   "zh": "按\"H\"查看游戏帮助，按\"O\"打开系统设置。"
+  },
+  {
+   "line": 7,
+   "en": "Keep your account, password, and personal info private to prevent account theft!",
+   "zh": "请妥善保管账号、密码及个人信息，切勿泄露给他人以防被盗！"
+  },
+  {
+   "line": 8,
+   "en": "Club Leaders who own a Clubhouse can summon a motorcycle from their Notebook.",
+   "zh": "拥有俱乐部会馆的会长可通过笔记本电脑召唤摩托车。"
+  },
+  {
+   "line": 9,
+   "en": "If Combat Levels differ by 10 or more, party EXP cannot be shared.",
+   "zh": "战斗等级相差10级以上时，无法在队伍中共享经验。"
+  },
+  {
+   "line": 10,
+   "en": "Staff Notice: Do not chase quick profits; choose trade partners carefully to avoid scams!",
+   "zh": "官方提醒：切勿贪图一时小利，请谨慎选择交易对象以防受骗！"
+  },
+  {
+   "line": 11,
+   "en": "Hold ALT to display item names on the ground.",
+   "zh": "按住ALT键可显示地面上的物品名称。"
+  },
+  {
+   "line": 12,
+   "en": "To use a skill, select it and press SHIFT.",
+   "zh": "选择技能后按SHIFT键即可使用技能。"
+  },
+  {
+   "line": 13,
+   "en": "A Prep Club Leader with Fame Level 2+ and 30 members can form an Official Club.",
+   "zh": "预备俱乐部会长声望达到2级以上且成员满30人，即可成立正式俱乐部。"
+  },
+  {
+   "line": 14,
+   "en": "Account owners are responsible for any issues or losses from sharing registration info or lending accounts.",
+   "zh": "因提供注册信息或出借账号造成的任何问题与损失，均由账号所有者自行承担。"
+  },
+  {
+   "line": 15,
+   "en": "Anyone using cheat programs or exploiting game BUGs will be permanently banned without prior notice.",
+   "zh": "使用外挂程序或利用游戏BUG者，将被永久封号且不另行通知。"
+  },
+  {
+   "line": 16,
+   "en": "Official Clubs that fail to pay tax on the 1st of each month will be demoted to Prep Clubs.",
+   "zh": "正式俱乐部若未在每月1日缴纳税金，将降级为预备俱乐部。"
+  },
+  {
+   "line": 17,
+   "en": "Knocked out on Fog Island: lose 2% Combat EXP and money. Press F11 to revive at Lotto Hospital.",
+   "zh": "在迷雾岛昏迷将损失2%战斗经验与金钱，按F11可在乐透医院复活。"
+  },
+  {
+   "line": 18,
+   "en": "Items whose durability reaches 0% will disappear automatically.",
+   "zh": "耐久度降至0%的物品将会自动消失。"
+  },
+  {
+   "line": 19,
+   "en": "Club names cannot contain Traditional Chinese, special characters, garbled text, or invalid symbols.",
+   "zh": "俱乐部名称禁止使用繁体字、特殊字符、乱码或非法符号。"
+  },
+  {
+   "line": 20,
+   "en": "News from the Server Administrator",
+   "zh": "来自服务器管理员的消息"
+  },
+  {
+   "line": 21,
+   "en": "If you encounter any issues, please contact the Server Administrator.",
+   "zh": "如遇问题，请联系服务器管理员。"
+  },
+  {
+   "line": 22,
+   "en": "Contact Support or the Server Administrator for inquiries.",
+   "zh": "客服咨询请联系服务器管理员。"
+  },
+  {
+   "line": 23,
+   "en": "Staff will NEVER ask players for their account or password under any circumstances. Beware of impersonators!",
+   "zh": "官方人员绝不会以任何理由向玩家索取账号或密码，请谨防冒充者！"
+  },
+  {
+   "line": 24,
+   "en": "To stop repeating chat or shouts, select Cancel and press Enter twice.",
+   "zh": "如需停止重复发言或重复广播，请选择取消并连按两次Enter。"
+  },
+  {
+   "line": 25,
+   "en": "Beware of GM impersonators. Staff will never ask for a player's password under any circumstances.",
+   "zh": "谨防冒充GM人员，官方在任何情况下都不会索要玩家密码。"
+  },
+  {
+   "line": 26,
+   "en": "GM channel announcements appear in yellow text. Please watch carefully to tell them apart.",
+   "zh": "GM频道公告使用黄色字体，请注意辨别。"
+  },
+  {
+   "line": 27,
+   "en": "Inside Desert Lab, HP and SP do not regenerate naturally, and HP decreases periodically.",
+   "zh": "在沙漠研究所内，HP和SP不会自动恢复，且HP会定期减少。"
+  },
+  {
+   "line": 28,
+   "en": "Desert Lab 1F: Combat Lv.145, Trade Lv.100, or belong to an Official Club with a Clubhouse.",
+   "zh": "沙漠研究所1层进入条件：战斗145级、商业100级，或所属俱乐部拥有正式会馆。"
+  },
+  {
+   "line": 29,
+   "en": "Club Leaders and Managers can use the Notebook to declare an Open-Field Club PK War.",
+   "zh": "俱乐部会长和管理员可通过笔记本电脑发起野外俱乐部PK战。"
+  },
+  {
+   "line": 30,
+   "en": "Open-Field Club PK War lasts 24 hours; knocked-out players lose money and 2% Combat EXP.",
+   "zh": "野外俱乐部PK战持续24小时，昏迷方将损失金钱与2%战斗经验。"
+  },
+  {
+   "line": 31,
+   "en": "Club War features \"Touchdown\": entering the opponent's safe zone scores 1 point.",
+   "zh": "俱乐部战设有\"达阵\"机制：进入对方安全区可得1分。"
+  },
+  {
+   "line": 32,
+   "en": "While riding a vehicle, press Backspace to activate \"Racing Mode\".",
+   "zh": "骑乘载具时按Backspace即可开启\"赛车模式\"。"
+  },
+  {
+   "line": 33,
+   "en": "Check for more events from the Administrator.",
+   "zh": "查看更多管理员发布的活动。"
+  },
+  {
+   "line": 34,
+   "en": "/end",
+   "zh": "/end"
+  }
+ ],
+ "LoadingTip.msg": [
+  {
+   "line": 0,
+   "en": "[TIP] While riding, press [Left] to switch to \"Driving Mode\".",
+   "zh": "[TIP] 骑乘载具时按[Left]可切换为\"驾驶模式\"。"
+  },
+  {
+   "line": 1,
+   "en": "[TIP] Hold [ALT] + drag to move an entire stack of items.",
+   "zh": "[TIP] 按住[ALT]+拖动可移动整组叠加物品。"
+  },
+  {
+   "line": 2,
+   "en": "[TIP] During a Club PK War, members cannot join or leave the club.",
+   "zh": "[TIP] 俱乐部PK战期间，成员无法加入或退出俱乐部。"
+  },
+  {
+   "line": 3,
+   "en": "[TIP] Eden in Central City is 60 sq.m. in size.",
+   "zh": "[TIP] 中心城的伊甸园面积为60平方米。"
+  },
+  {
+   "line": 4,
+   "en": "[TIP] View game info in \"Help [Key: H]\".",
+   "zh": "[TIP] 可在\"帮助[按键:H]\"中查看游戏资料。"
+  },
+  {
+   "line": 5,
+   "en": "[TIP] Open [Personal Shop] from Options!",
+   "zh": "[TIP] 可在选项中打开[个人商店]！"
+  },
+  {
+   "line": 6,
+   "en": "[TIP] Friend List hotkey: [F].",
+   "zh": "[TIP] 好友列表快捷键为[F]。"
+  },
+  {
+   "line": 7,
+   "en": "[TIP] Take an in-game screenshot with [F8]!",
+   "zh": "[TIP] 按[F8]即可进行游戏截图！"
+  },
+  {
+   "line": 8,
+   "en": "[TIP] At Combat Lv.100+, register for [HERO] to earn EXP!",
+   "zh": "[TIP] 战斗等级100以上可报名[HERO]获取经验！"
+  },
+  {
+   "line": 9,
+   "en": "[TIP] Weapon Shop: upgrade and combine items.",
+   "zh": "[TIP] 武器店可进行道具强化与合成。"
+  },
+  {
+   "line": 10,
+   "en": "[TIP] Apply for a license at the Office.",
+   "zh": "[TIP] 请前往事务所申请许可证。"
+  },
+  {
+   "line": 11,
+   "en": "[TIP] Use \"Bus Stops\" to travel around the city.",
+   "zh": "[TIP] 使用\"公交车站\"在城内快速移动。"
+  },
+  {
+   "line": 12,
+   "en": "[TIP] Press [Shift] to cast a skill; select skills with [F1~F5].",
+   "zh": "[TIP] 按[Shift]使用技能，用[F1~F5]选择技能。"
+  },
+  {
+   "line": 13,
+   "en": "[TIP] Check your Crime Points at the Police Station.",
+   "zh": "[TIP] 可在警察局查看犯罪值。"
+  },
+  {
+   "line": 14,
+   "en": "[TIP] Buy an Office Notebook before creating a club.",
+   "zh": "[TIP] 创建俱乐部前请先购买事务所笔记本。"
+  },
+  {
+   "line": 15,
+   "en": "[TIP] Train stations on the minimap [icon 'S'] let you travel between cities.",
+   "zh": "[TIP] 小地图上的车站[图标'S']可用于跨城移动。"
+  },
+  {
+   "line": 16,
+   "en": "[TIP] Official Club tax is due on the 1st of every month.",
+   "zh": "[TIP] 正式俱乐部每月1日需缴纳税金。"
+  },
+  {
+   "line": 17,
+   "en": "[TIP] Clubs that own a Clubhouse do not pay tax.",
+   "zh": "[TIP] 拥有会馆的俱乐部免缴税金。"
+  },
+  {
+   "line": 18,
+   "en": "[TIP] Press [TAB] to sit and recover HP and SP faster.",
+   "zh": "[TIP] 按[TAB]坐下可快速恢复HP和SP。"
+  },
+  {
+   "line": 19,
+   "en": "[TIP] Buy an Eden to gain extra item storage.",
+   "zh": "[TIP] 购买伊甸园可获得更多储物空间。"
+  },
+  {
+   "line": 20,
+   "en": "[TIP] Hold [ALT] to display names of dropped items.",
+   "zh": "[TIP] 按住[ALT]可显示掉落物品的名称。"
+  },
+  {
+   "line": 21,
+   "en": "[TIP] Defeating monsters with yellow or red NPC names grants bonus EXP.",
+   "zh": "[TIP] 击败黄色或红色名字的怪物可获得额外经验。"
+  },
+  {
+   "line": 22,
+   "en": "[TIP] Use \"Warp [Minimap (M): Red Arrow]\" to move between areas.",
+   "zh": "[TIP] 使用\"传送点[小地图(M):红箭头]\"可跨区域移动。"
+  },
+  {
+   "line": 23,
+   "en": "[TIP] You can carry up to 2 billion in cash and store 2 billion in the Bank.",
+   "zh": "[TIP] 随身携带金钱和银行存款上限均为20亿。"
+  },
+  {
+   "line": 24,
+   "en": "/end",
+   "zh": "/end"
+  }
+ ],
+ "npcsp.msg": [
+  {
+   "line": 3,
+   "en": "{Welcome! What would you like to buy?},{Back again^^ What will it be today?},{We have tons of new items!}",
+   "zh": "{欢迎光临，要买点什么？},{又来啦^^今天想要点什么？},{新货可多了呢！}"
+  },
+  {
+   "line": 4,
+   "en": "{Thank you!},{Come again!},{Autumn is near, wishing you happiness^^}",
+   "zh": "{谢谢！},{欢迎再来！},{快到秋天了，祝你开心^^}"
+  },
+  {
+   "line": 5,
+   "en": "{Sigh~ My boss is such a penny-pincher...},{Boyfriend? He's in the army... Of course I'm waiting for him!!},{I've worked at this restaurant for almost 2 years.}",
+   "zh": "{唉~我老板真抠门...},{男朋友？当兵去了...我当然在等他!!},{在餐厅干了快2年了。}"
+  },
+  {
+   "line": 9,
+   "en": "{Welcome! What are you buying?},{Haha, back again! Got new weapons, take your pick.},{I'll give you a discount, take your time.}",
+   "zh": "{欢迎光临，买点什么？},{哈哈，又来了，有新武器，随便挑！},{给你打个折，慢慢选吧。}"
+  },
+  {
+   "line": 10,
+   "en": "{Come again!},{Take care!},{Safe travels!}",
+   "zh": "{欢迎再来！},{走好！},{路上小心！}"
+  },
+  {
+   "line": 11,
+   "en": "{Want to get stronger? I recommend Fog Island.},{Never been to Fog Island? Ask Dr.K by Lotto Beach!},{Is your quest at 100% yet? Once full, talk to Dr.K by Lotto Beach.}",
+   "zh": "{想变强的话，建议去迷雾岛。},{还没去过迷雾岛？去乐透海边问问K博士吧！},{任务达到100%了吗？满了就去找乐透海边的K博士。}"
+  },
+  {
+   "line": 15,
+   "en": "{Where does it hurt?},{If you're hurt, you should get treated right away.},{How can I help you?}",
+   "zh": "{哪里疼？},{受伤了可要赶紧治疗啊。},{需要我帮什么忙？}"
+  },
+  {
+   "line": 16,
+   "en": "{Take care!},{Stay healthy!},{Don't forget your medicine!}",
+   "zh": "{走好！},{祝你身体健康！},{别忘了拿药！}"
+  },
+  {
+   "line": 17,
+   "en": "{Enduring pain isn't smart.},{No illegal pills here, don't ask =_=\"},{My medicine is the best! Take it and you'll recover.}",
+   "zh": "{硬扛着伤痛可不明智。},{不卖违禁药，别问了=_=\"},{我的药效果最好！吃了就好。}"
+  },
+  {
+   "line": 21,
+   "en": "{This is the Office.},{The building isn't open for rent yet.},{All rooms are full, come back later.}",
+   "zh": "{这里是事务所。},{大楼暂未开放租赁。},{房间已满，请改天再来。}"
+  },
+  {
+   "line": 22,
+   "en": "{Take care!},{Have a wonderful day~},{Take care!}",
+   "zh": "{走好！},{祝你今天开心~},{走好！}"
+  },
+  {
+   "line": 23,
+   "en": "{Have you been to Fog Island? Total chaos...},{Just the other day I saw someone fleeing Fog Island.},{Fog Island? Ask Dr.K by Lotto Beach.}",
+   "zh": "{去过迷雾岛吗？那里可乱了...},{前几天我还遇到从迷雾岛逃回来的人呢。},{迷雾岛？去乐透海边问K博士吧。}"
+  },
+  {
+   "line": 27,
+   "en": "{Welcome to the Club Office.},{I'm the Club Secretary. How can I help?},{I'm the Club HQ Secretary. Need any help?}",
+   "zh": "{欢迎来到俱乐部事务所。},{我是俱乐部秘书，有什么可以帮您？},{我是俱乐部总部秘书，需要帮忙吗？}"
+  },
+  {
+   "line": 28,
+   "en": "{Bye!},{Take care!},{Come again!}",
+   "zh": "{拜拜！},{走好！},{欢迎再来！}"
+  },
+  {
+   "line": 29,
+   "en": "{Have you been to Fog Island? Total chaos...},{Just the other day I saw someone fleeing Fog Island.},{Fog Island? Ask Dr.K by Lotto Beach.}",
+   "zh": "{去过迷雾岛吗？那里可乱了...},{前几天我还遇到从迷雾岛逃回来的人呢。},{迷雾岛？去乐透海边问K博士吧。}"
+  },
+  {
+   "line": 33,
+   "en": "{We have all kinds of medicine, take your pick.},{New quality medicine just arrived.},{What do you need?}",
+   "zh": "{各种药品都有，随便挑。},{新到了一批好药。},{要买什么？}"
+  },
+  {
+   "line": 34,
+   "en": "{Take care!},{Come again!},{We still have plenty in stock, come back anytime you need more.}",
+   "zh": "{走好！},{欢迎再来！},{仓库里还有存货，需要随时来拿。}"
+  },
+  {
+   "line": 35,
+   "en": "{Have you been to Fog Island? Total chaos...},{Just the other day I saw someone fleeing Fog Island.},{Fog Island? Ask Dr.K by Lotto Beach.}",
+   "zh": "{去过迷雾岛吗？那里可乱了...},{前几天我还遇到从迷雾岛逃回来的人呢。},{迷雾岛？去乐透海边问K博士吧。}"
+  },
+  {
+   "line": 39,
+   "en": "{Welcome! How may I assist you?},{Welcome to NIFB. Please select a service.},{Which service would you like today?}",
+   "zh": "{欢迎光临，请问有什么可以帮您？},{NIFB您好，请选择服务项目。},{请问需要什么服务？}"
+  },
+  {
+   "line": 40,
+   "en": "{Thank you, take care!},{Please come again!},{Take care!}",
+   "zh": "{谢谢，走好！},{欢迎下次光临！},{走好！}"
+  },
+  {
+   "line": 41,
+   "en": "{Have you been to Fog Island? Total chaos...},{Just the other day I saw someone fleeing Fog Island.},{Fog Island? Ask Dr.K by Lotto Beach.}",
+   "zh": "{去过迷雾岛吗？那里可乱了...},{前几天我还遇到从迷雾岛逃回来的人呢。},{迷雾岛？去乐透海边问K博士吧。}"
+  },
+  {
+   "line": 45,
+   "en": "{What do you want?},{Whatever you're looking for, we've got it here.},{What'll it be?}",
+   "zh": "{想要什么？},{想要什么这里都有。},{要拿什么？}"
+  },
+  {
+   "line": 46,
+   "en": "{Take care!},{Tight security out there, watch out.},{Come again!}",
+   "zh": "{走好！},{最近查得严，小心点。},{欢迎再来！}"
+  },
+  {
+   "line": 47,
+   "en": "{Want to get stronger? I recommend Fog Island.},{Never been to Fog Island? Ask Dr.K by Lotto Beach!},{Is your quest at 100% yet? Once full, talk to Dr.K by Lotto Beach.}",
+   "zh": "{想变强的话，建议去迷雾岛。},{还没去过迷雾岛？去乐透海边问问K博士吧！},{任务达到100%了吗？满了就去找乐透海边的K博士。}"
+  },
+  {
+   "line": 51,
+   "en": "{Oh my, your clothes are so worn out! Buy new ones right away.},{We sell all kinds of apparel.},{Want to look stylish?}",
+   "zh": "{哎呀，衣服这么旧了，快买件新的吧。},{各种服饰我们这里全都有卖。},{想变漂亮吗？}"
+  },
+  {
+   "line": 52,
+   "en": "{You're still young, dress up a bit!},{We're inviting a stylist soon, be sure to come!},{Don't forget~ Your outfit shows your taste~~}",
+   "zh": "{还年轻呢，好好打扮一下吧。},{我们要请造型师来，到时候记得来哦。},{别忘了~穿着最能体现你的品味~~}"
+  },
+  {
+   "line": 53,
+   "en": "{Nice clothes help, but figure matters too, haha!},{What style will be trending next season?},{Let's host a fashion show and get famous!}",
+   "zh": "{衣服再好，身材也很重要哦，哈哈！},{下一季会流行什么款式呢？},{办一场时装秀，肯定能大红大紫！}"
+  },
+  {
+   "line": 57,
+   "en": "{Hey, here to check out rides?},{There might be one that catches your eye.},{I'll let you know when new stock arrives, drop by again!}",
+   "zh": "{嘿，来看车吗？},{说不定有你中意的那一辆哦。},{有新款到了会通知你，到时候再来吧！}"
+  },
+  {
+   "line": 58,
+   "en": "{New models are coming soon, visit often!},{Come by anytime if you have trouble.},{Don't forget, ride with the wind~!}",
+   "zh": "{新款很快就会到，常来看看啊！},{车子有问题随时过来。},{别忘了，乘风驰骋~！}"
+  },
+  {
+   "line": 59,
+   "en": "{Ever heard the song \"Speed Racing\"? Great track.},{Secret.. I'm the leader of a street racing gang! For real!},{There might be one that catches your eye.}",
+   "zh": "{听过《飙车》这首歌吗？很带感哦。},{偷偷告诉你..我是飙车帮老大！真的！},{说不定有你中意的那一辆哦。}"
+  },
+  {
+   "line": 63,
+   "en": "{NAPD protects you and your loved ones.},{Attack me and you'll be arrested for obstructing justice.},{I hope I won't have to put you in cuffs.}",
+   "zh": "{NAPD守护您和您的家人。},{敢打我就以妨碍公务罪逮捕你。},{希望用不着给你戴上手铐。}"
+  },
+  {
+   "line": 64,
+   "en": "{What's the matter?},{Tell me, I'll help you out.},{What business brings you here?}",
+   "zh": "{有什么事？},{说吧，我会帮你的。},{你有什么事要办？}"
+  },
+  {
+   "line": 65,
+   "en": "{Citizens call us \"nosy\"... hurts to hear that...},{A few corrupt cops ruin the reputation for all of us.},{Running into gang brawls on patrol is such a headache...}",
+   "zh": "{市民都说我们\"爱管闲事\"...真让人难受...},{几个害群之马连累所有警察挨骂。},{巡逻老撞见帮派火拼，真烦...}"
+  },
+  {
+   "line": 69,
+   "en": "{No smoking or loud noise inside the Police Station.},{NAPD protects you and your loved ones.},{You can count on NAPD.}",
+   "zh": "{警局内禁止吸烟和喧哗。},{NAPD守护您和您的家人。},{NAPD值得信赖。}"
+  },
+  {
+   "line": 70,
+   "en": "{With police protection, citizens live in peace.},{Leniency for confession, severity for resistance.},{NAPD protects you and your loved ones.}",
+   "zh": "{有警察保护，市民才能安居乐业。},{坦白从宽，抗拒从严。},{NAPD守护您和您的家人。}"
+  },
+  {
+   "line": 71,
+   "en": "{Police aren't security guards, don't mix us up.},{Beating up cops just for their uniforms? What has this world come to?},{Desk duty is comfy and all, but...}",
+   "zh": "{警察不是保安，别搞混了。},{为了抢衣服连警察都打，这世道怎么了。},{室内工作虽然舒服，可是...}"
+  },
+  {
+   "line": 76,
+   "en": "{Clear Fog Island and you'll earn massive EXP.},{Just don't go to Fog Island alone!},{My valuables are still over there...}",
+   "zh": "{通关迷雾岛能获得海量经验！},{但千万别一个人去迷雾岛。},{我的贵重物品还留在那儿呢...}"
+  },
+  {
+   "line": 77,
+   "en": "{Clear Fog Island and you'll earn massive EXP.},{Just don't go to Fog Island alone!},{My valuables are still over there...}",
+   "zh": "{通关迷雾岛能获得海量经验！},{但千万别一个人去迷雾岛。},{我的贵重物品还留在那儿呢...}"
+  },
+  {
+   "line": 80,
+   "en": "/-mopnpc",
+   "zh": "/-mopnpc"
+  },
+  {
+   "line": 82,
+   "en": "{Take my iron fist! Oh~ah!},{Who's weak? Let's see!},{What! Running away?! Get over here!}",
+   "zh": "{吃我一记铁拳！哦~啊！},{谁是弱鸡？让我瞧瞧！},{什么！想跑？！过来吧你！}"
+  },
+  {
+   "line": 83,
+   "en": "{You fool~ You dummy~ Haha!},{Take this punch!},{Pretty good for a newbie.. heh!}",
+   "zh": "{笨蛋~傻瓜~哈哈！},{接招吧！},{新手能打成这样算不错了..哼！}"
+  },
+  {
+   "line": 84,
+   "en": "{Newbies don't die, they just pass out.},{The floor's cold... bye, kid!},{My donut fell... pick it up for me... brb}",
+   "zh": "{新手不会死，只会晕倒。},{地板好凉...拜拜了小鬼！},{我的甜甜圈掉了...帮我捡一下...去去就回}"
+  },
+  {
+   "line": 87,
+   "en": "{Hey kid! Skipping homework to play games!},{What? My head looks like a sprouted onion? Mocking me?!},{Haha~ I'll teach you a lesson...}",
+   "zh": "{喂小鬼！作业没写完就跑来玩游戏！},{什么？我头顶像发芽的洋葱？敢嘲笑我？！},{哈哈~看我不好好教训你...}"
+  },
+  {
+   "line": 88,
+   "en": "{Hahaha~!},{Heh~ You can't kill me...},{Heh~ Dare mock the handsome king of the streets?}",
+   "zh": "{哈哈哈~！},{哼~你杀不死我的...},{哼~竟敢嘲笑帅气的街头霸王？}"
+  },
+  {
+   "line": 89,
+   "en": "{Heh.. Scared now! Haha...},{Ow! Ouch! Ouch!},{I've got lots of backup, just wait, I was going easy on you...}",
+   "zh": "{哼..怕了吧！哈哈...},{哎哟！好痛！好痛！},{我兄弟多得很，等着，刚才只是让着你...}"
+  },
+  {
+   "line": 93,
+   "en": "{Where's this kid from? Play with me~},{What are you staring at... annoying.},{Little kid~ Your outfit looks hilarious~ Haha~}",
+   "zh": "{哪来的小鬼？陪我玩玩~},{看什么看...真烦。},{小屁孩~你这身衣服真滑稽~哈哈~}"
+  },
+  {
+   "line": 94,
+   "en": "{Oh, nice moves, you've been training~},{Cocky newbie!},{Uh~ You're tough to handle!}",
+   "zh": "{哦，身手不错嘛，练过的吧~},{嚣张的新手！},{唔~有点难缠啊！}"
+  },
+  {
+   "line": 95,
+   "en": "{Lost to you?! That hurts so bad!},{Waaah~ All my hard-earned savings~~ gone~},{Damn it~ My gang is coming back for that bag!}",
+   "zh": "{居然输给你了！痛死我了！},{呜呜呜~辛苦攒的钱~~全没了~},{可恶~我们一定会把包抢回来的！}"
+  },
+  {
+   "line": 99,
+   "en": "{Hey~ Lend me some cash~},{Come here! Got a secret to tell you...},{Dinner's here, haha!}",
+   "zh": "{喂~借点钱花花~},{过来！有个秘密告诉你...},{晚餐送上门了，哈哈！}"
+  },
+  {
+   "line": 100,
+   "en": "{Dark alley ahead, watch out for me...},{Refusing? Try me then!},{Wanna challenge me? Bring it on!}",
+   "zh": "{夜路黑，小心撞见我...},{不肯？那跟我过两招！},{想挑战我？放马过来！}"
+  },
+  {
+   "line": 101,
+   "en": "{Real men are forged in battle.},{Now that's a real man...},{Good... good... Gutsy enough to be my boss!}",
+   "zh": "{真正的男子汉是在战斗中炼成的。},{这才叫真汉子...},{好...好...有胆色当我老大！}"
+  },
+  {
+   "line": 104,
+   "en": "{Kids need a beating to learn, right!},{Heh~ A brat like you?!},{Skipping school to play games? I'll school you myself! Haha!}",
+   "zh": "{小孩不打不成器，对吧！},{哼~就凭你这小鬼？！},{逃学来打游戏，我亲自教育你！哈哈！}"
+  },
+  {
+   "line": 105,
+   "en": "{Hey brat, you dare hit me!},{I'll knock you out standing!!!},{Invincible Iron Fist, you're finished!}",
+   "zh": "{小鬼，竟敢打我！},{看我把你打晕在原地！！！},{无敌铁拳，你完蛋了！}"
+  },
+  {
+   "line": 106,
+   "en": "{Stand still and go offline, you're dead!},{Not ready to leave yet, huh? You'll be back, haha!},{Look everyone, our sponsor is here!}",
+   "zh": "{站着不动连下线都得死！},{还不想走吗？待会还不是要回来，哈哈！},{大家快看，咱们的金主来了！}"
+  },
+  {
+   "line": 110,
+   "en": "{Ooh~ So cute, give big sis a hug...},{Heh! Look at this little cutie...},{Teasing me, are you...}",
+   "zh": "{哇~好可爱，来让姐姐抱抱...},{哼哼！瞧这小可爱...},{敢戏弄我呀...}"
+  },
+  {
+   "line": 111,
+   "en": "{Asking for a beating! Listen to big sis!},{Bully me and you'll pay~ you brat!},{Just you remember this...!}",
+   "zh": "{讨打是吧！听姐姐的话！},{欺负我可是要付出代价的~小坏蛋！},{你给我记住...！}"
+  },
+  {
+   "line": 112,
+   "en": "{Next time I won't hold back!},{Next time I won't let you off!! Remember that...},{Off to the hospital first, I'll teach you a lesson later.}",
+   "zh": "{下次我可要认真了！},{下次绝不放过你！！给我记着...},{先去医院躺会儿，回头再来教训你。}"
+  },
+  {
+   "line": 116,
+   "en": "{You think you can beat me? Hmph!},{I could crush you with one hand...},{Come at me~ I can't wait...}",
+   "zh": "{就凭你想赢我？切！},{一只手就能捏死你...},{放马过来吧~我都等不及了...}"
+  },
+  {
+   "line": 117,
+   "en": "{I'll teach you the meaning of fear!},{It must be you who sent my buddies to the island!},{Someday I'll rescue my friends from Fog Island!}",
+   "zh": "{看我让你见识什么叫恐惧！},{一定是你把我同伴抓去岛上的！},{总有一天我要把同伴从迷雾岛救出来！}"
+  },
+  {
+   "line": 118,
+   "en": "{Now you know fear, haha~},{Wait till next time, duel me if you dare!},{I am Hei Pi Pi, remember that!}",
+   "zh": "{知道怕了吧，哈哈~},{下次走着瞧，有胆就单挑！},{我叫黑皮皮，给我记好了！}"
+  },
+  {
+   "line": 122,
+   "en": "{The concert flopped, drowning in debt...},{...He's my benefactor, knows me well...},{Whatever! Fighting's fun, let's go all out!}",
+   "zh": "{演唱会砸了，欠了一屁股债...},{...他是我恩人，最懂我了...},{管他呢！打架才痛快，来战个痛快吧！}"
+  },
+  {
+   "line": 123,
+   "en": "{Fight with some Cool style, Cool~!},{Fighting is like music, Oh~Yes, just like this!},{Nice! The sound of combat is pure music!}",
+   "zh": "{打架要酷一点，Cool~！},{战斗就像音乐，Oh~Yes，就这样！},{漂亮！战斗的节奏简直像音乐一样！}"
+  },
+  {
+   "line": 124,
+   "en": "{I like your fighting style~},{Fun, though ending up in the hospital sucks...},{Good fight, but... pity me... boo~~ internal injuries.}",
+   "zh": "{我喜欢你的战斗风格~},{挺过瘾的，不过进医院可真惨...},{打得不错，可...可怜可怜我吧...呜~~内伤了。}"
+  },
+  {
+   "line": 128,
+   "en": "{You! Close your eyes, kid...},{Listen closely... and you'll hear...},{\"It's Time To Die\"... heh.}",
+   "zh": "{You！小鬼闭上眼睛...},{仔细听...你会听到...},{\"It's Time To Die\"...哼。}"
+  },
+  {
+   "line": 129,
+   "en": "{Not scared, huh?},{Are you blind?! I run this turf!},{Forgot my shoe size? Heh!}",
+   "zh": "{不怕是吧？},{瞎了吗！这片归我罩的！},{忘了我鞋码多大了吗？哼！}"
+  },
+  {
+   "line": 130,
+   "en": "{Lost to a newbie like you... infuriating...},{Taking a breather, tired, you're good.},{Just resting a bit, then I'll beat you till you regret it!}",
+   "zh": "{居然输给你们这些新手...气死我了...},{先歇会儿，累了，算你狠。},{休息一下再来揍你，让你后悔！}"
+  },
+  {
+   "line": 134,
+   "en": "{Experiment succeeded!},{Wanna get attacked?},{Ptui! You'd dare hurt me?!}",
+   "zh": "{实验成功！},{想尝尝被攻击的滋味吗？},{呸！你竟敢伤害我！}"
+  },
+  {
+   "line": 135,
+   "en": "{Yahoo! I'm awesome!},{It must be you who sent my buddies to the island!},{Someday I'll rescue my friends from Fog Island!}",
+   "zh": "{呀呼！我太厉害了！},{一定是你把我同伴抓去岛上的！},{总有一天我要把同伴从迷雾岛救出来！}"
+  },
+  {
+   "line": 136,
+   "en": "{KE...KEHEK!},{Next time we meet, I'll skin you alive...KIHIHI~},{I'll come back... already researched immortality... Haha~}",
+   "zh": "{咳...咳嘿！},{下次见面我要剥了你的皮...嘻嘻嘻~},{我会复活的...早就研究出永生之法了...哈哈~}"
+  },
+  {
+   "line": 139,
+   "en": "{What \"protect you and your loved ones\", stupid NAPD!},{Hey kid! Running a red light... come here.},{Come on! You can trust a cop!}",
+   "zh": "{什么\"守护您和您的家人\"，NAPD真蠢！},{喂小鬼！闯红灯了吧...过来。},{过来吧！警察还能骗你吗！}"
+  },
+  {
+   "line": 140,
+   "en": "{Bwaha~ You idiot!!! You actually fell for it? Take this!},{Not happy? Go sue NAPD, moron!},{Dare hit my boxing coach?! You're dead meat!!!}",
+   "zh": "{哇哈哈~笨蛋！！！你还真信啊？接招！},{不服就去告NAPD啊，蠢货！},{敢打我拳击教练？！你死定了！！！}"
+  },
+  {
+   "line": 141,
+   "en": "{Take this!},{Today's over... blame yourself for being blind!},{I'll finish you with my secret weapon (100%), just wait!}",
+   "zh": "{吃我一招！},{今天到此为止...怪你自己没长眼！},{等着，我要用100%秘密武器收拾你！}"
+  },
+  {
+   "line": 145,
+   "en": "{Meeting me means your time is up...},{Fighting feels so good, damn good!},{Sending you to the underworld.}",
+   "zh": "{撞见我就意味着你的死期到了...},{打架真爽，太爽了！},{送你下地狱去吧。}"
+  },
+  {
+   "line": 146,
+   "en": "{Don't be mad, I'm just that good...},{It must be you who sent my buddies to the island!},{Someday I'll rescue my friends from Fog Island!}",
+   "zh": "{别生气嘛，我就是这么厉害...},{一定是你把我同伴抓去岛上的！},{总有一天我要把同伴从迷雾岛救出来！}"
+  },
+  {
+   "line": 147,
+   "en": "{So you'll remember me forever... I'll leave a scar on you.},{Undefeated Fist King!},{Someday I'll take you down for sure!}",
+   "zh": "{为了让你永远记住我...我要在你身上留道疤。},{不败拳王！},{总有一天我一定会收拾你！}"
+  },
+  {
+   "line": 151,
+   "en": "{He's looking at me weirdly~},{He looks sick, really...},{I'll keep treating everyone until they fall asleep.}",
+   "zh": "{他看我的眼神好怪哦~},{他看起来病得不轻呢...},{我会继续治疗大家，直到所有人都睡着。}"
+  },
+  {
+   "line": 152,
+   "en": "{Come~ over to big sis right now~},{It must be you who sent my buddies to the island!},{Someday I'll rescue my friends from Fog Island!}",
+   "zh": "{来~快到姐姐这边来~},{一定是你把我同伴抓去岛上的！},{总有一天我要把同伴从迷雾岛救出来！}"
+  },
+  {
+   "line": 153,
+   "en": "{Don't squirm! Injection time! Injection time! Haha~},{Sleep well... sleep tight... sweet little kid...},{Sob... I didn't want to do this either...~}",
+   "zh": "{别乱动！打针啦！打针啦！哈哈~},{好好睡...安心睡吧...小可爱...},{呜...人家也不想这样的呀...~}"
+  },
+  {
+   "line": 157,
+   "en": "{Remembering the Rose War 10 years ago...},{They lost the war and abandoned us!},{Revenge on the world! Charge!}",
+   "zh": "{想起十年前的玫瑰战争...},{他们打输了战争就把我们抛弃了！},{向世界复仇！冲啊！}"
+  },
+  {
+   "line": 158,
+   "en": "{Hey you in front! Little wimp!},{It must be you who sent my buddies to the island!},{Someday I'll rescue my friends from Fog Island!}",
+   "zh": "{喂前面那个！小弱鸡！},{一定是你把我同伴抓去岛上的！},{总有一天我要把同伴从迷雾岛救出来！}"
+  },
+  {
+   "line": 159,
+   "en": "{Newbie! I'll teach you a lesson!},{Nonsense, I refuse to admit you're strong.},{Farewell, next time let's duel like real men!}",
+   "zh": "{新手！看我教训你！},{胡说，我才不承认你强呢。},{告辞，下次像个真男人一样堂堂正正决斗！}"
+  },
+  {
+   "line": 163,
+   "en": "{When I was 21...},{First time using this knife, felt amazing...},{Fresh out of prison, don't mess with me...}",
+   "zh": "{我21岁那年...},{第一次用这把刀时，感觉妙极了...},{刚出狱没多久，别招惹我...}"
+  },
+  {
+   "line": 164,
+   "en": "{What are you looking at? Don't provoke me!},{It must be you who sent my buddies to the island!},{Someday I'll rescue my friends from Fog Island!}",
+   "zh": "{看什么看？别惹我！},{一定是你把我同伴抓去岛上的！},{总有一天我要把同伴从迷雾岛救出来！}"
+  },
+  {
+   "line": 165,
+   "en": "{The assassin syndicate... terrifying!},{Hurt me and you'll pay...!},{Unforgivable~}",
+   "zh": "{暗杀组织...太可怕了！},{伤了我就要付出代价...！},{绝不饶恕~}"
+  },
+  {
+   "line": 169,
+   "en": "{I mutated... the old world called us BG-101.},{Meaning carriers of a deadly virus....},{So much pain~ *cough cough*}",
+   "zh": "{我变异了...旧世界称我们为BG-101。},{意思是致命病毒的携带者....},{好痛苦~咳咳}"
+  },
+  {
+   "line": 170,
+   "en": "{I don't want to hurt anyone... but the scent of blood...},{It must be you who sent my buddies to the island!},{Someday I'll rescue my friends from Fog Island!}",
+   "zh": "{我不想伤人...可是血腥味...},{一定是你把我同伴抓去岛上的！},{总有一天我要把同伴从迷雾岛救出来！}"
+  },
+  {
+   "line": 171,
+   "en": "{It's time... freed from this torment...},{This isn't your place~ leave now!},{Remember my name...}",
+   "zh": "{时候到了...终于解脱了...},{这里不属于你~快走吧！},{记住我的名字...}"
+  },
+  {
+   "line": 175,
+   "en": "{Haha, the world is reborn!},{What is revival or rebirth?},{Still worthless, laughable.}",
+   "zh": "{哈哈，世界重生了！},{复活与重生究竟是什么？},{依然毫无价值，可笑。}"
+  },
+  {
+   "line": 176,
+   "en": "{You're all the same.},{It must be you who sent my buddies to the island!},{Someday I'll rescue my friends from Fog Island!}",
+   "zh": "{你们全都一个样。},{一定是你把我同伴抓去岛上的！},{总有一天我要把同伴从迷雾岛救出来！}"
+  },
+  {
+   "line": 177,
+   "en": "{Pretty skilled.},{You're all the same, fakes.},{Eliminate all of you.}",
+   "zh": "{身手不错。},{你们全都一样，全是赝品。},{消灭你们。}"
+  },
+  {
+   "line": 181,
+   "en": "{I'll carve holes into your face!},{Leave you faceless!},{Slash your face!}",
+   "zh": "{我要在你脸上戳几个洞！},{让你面目全非！},{划烂你的脸！}"
+  },
+  {
+   "line": 182,
+   "en": "{Gouge out your eyes!},{Slash~ slash~ slash away~},{Think you're tough? Dream on! Haha...}",
+   "zh": "{挖掉你的眼珠！},{割~割~使劲割~},{以为自己很强？做梦去吧！哈哈...}"
+  },
+  {
+   "line": 183,
+   "en": "{Codename: Whirlwind.},{My blades are so fast they call me Whirlwind.},{I'll wield my knives again!}",
+   "zh": "{外号旋风。},{我的刀太快，才得了旋风这个外号。},{我会再次握紧双刀的！}"
+  },
+  {
+   "line": 187,
+   "en": "{Hey...You... wanna learn to dance?},{Life is for dancing, dancing is everything.},{Since that day, life lost all meaning.}",
+   "zh": "{Hey...You...想学跳舞吗？},{生命的意义就是跳舞，舞蹈就是一切。},{从那天起，人生就毫无意义了。}"
+  },
+  {
+   "line": 188,
+   "en": "{Hey, hurry over here~ I'm not waiting!},{Better off killing you for cash!},{One punch and you'll learn...!!!}",
+   "zh": "{喂，快点过来~我可不等人！},{不如杀了你赚点钱！},{挨上一拳你就知道了...！！！}"
+  },
+  {
+   "line": 189,
+   "en": "{Crap, medical bills are so expensive...},{No talent for brawling... but I'll remember this.},{Tch!}",
+   "zh": "{糟了，医药费越来越贵了...},{我确实没打架的天赋...但这笔账我记下了。},{切！}"
+  },
+  {
+   "line": 193,
+   "en": "{Used to be the top boss of this town.},{A guy?! I'm 100% woman...},{How dare you mock me like that?}",
+   "zh": "{以前我可是这座城的大姐大。},{男的？老娘可是百分百纯女性...},{竟敢这样嘲笑我？}"
+  },
+  {
+   "line": 194,
+   "en": "{Is it a crime to be a tall girl!},{Sob~ How am I gonna get married~},{Stomp you flat!!!}",
+   "zh": "{女生个子高也有错吗！},{呜~这下怎么嫁得出去啊~},{踩扁你！！！}"
+  },
+  {
+   "line": 195,
+   "en": "{Girls, charge! Women aren't weak...},{The game only starts now...},{Remember... I'll never forgive you.}",
+   "zh": "{姐妹们上！女人可不软弱...},{好戏现在才刚开场...},{给我记住...绝不原谅你。}"
+  },
+  {
+   "line": 199,
+   "en": "{A child sits crying......},{Tilting their head at something, all alone......?},{Before a little brother's corpse, forever alone......}",
+   "zh": "{小孩坐在地上哭泣......},{歪着头看着什么，孤零零的......？},{守在弟弟的遗体前，永远孤身一人......}"
+  },
+  {
+   "line": 200,
+   "en": "{Once this song ends, you die.},{It must be you who sent my buddies to the island!},{Someday I'll rescue my friends from Fog Island!}",
+   "zh": "{这首歌唱完，就是你的死期。},{一定是你把我同伴抓去岛上的！},{总有一天我要把同伴从迷雾岛救出来！}"
+  },
+  {
+   "line": 201,
+   "en": "{My body's worse than before.},{I've figured out your attack pattern, won't lose next time.},{Just wait, I'm calling my friends!}",
+   "zh": "{身体状况比以前更差了。},{我已经摸清你的攻击套路了，下次绝不会输。},{等着，我去叫同伴来！}"
+  },
+  {
+   "line": 205,
+   "en": "{MOWOO~},{PURIRUK~ PIRUK~},{Moo~MO...Grrr!}",
+   "zh": "{MOWOO~},{PURIRUK~ PIRUK~},{哞~MO...咕噜！}"
+  },
+  {
+   "line": 206,
+   "en": "{Moo~MO...Grrr!},{KIWER!!!!},{PIRUK PIRUK PIRUK!!}",
+   "zh": "{哞~MO...咕噜！},{KIWER!!!!},{PIRUK PIRUK PIRUK!!}"
+  },
+  {
+   "line": 207,
+   "en": "{PURIRIRIRI...},{PUK~PUK~PUK~},{WOOWER~}",
+   "zh": "{PURIRIRIRI...},{PUK~PUK~PUK~},{WOOWER~}"
+  },
+  {
+   "line": 211,
+   "en": "{I hate bullies.},{Since you asked sincerely, I'll mercifully tell you.},{This is power! True warrior's blood!}",
+   "zh": "{最讨厌欺负弱小的人。},{看你诚心发问，我就大发慈悲告诉你。},{这就是力量！战士的热血！}"
+  },
+  {
+   "line": 212,
+   "en": "{Ok, come on! Picking a fight? Die!},{It must be you who sent my buddies to the island!},{Someday I'll rescue my friends from Fog Island!}",
+   "zh": "{Ok, come on！找茬吗？受死吧！},{一定是你把我同伴抓去岛上的！},{总有一天我要把同伴从迷雾岛救出来！}"
+  },
+  {
+   "line": 213,
+   "en": "{Cool...Man. Go to HELL!!!},{Ok, out of energy... must've skipped breakfast.},{Mamma mia~ You're so annoying.}",
+   "zh": "{Cool...Man. Go to HELL!!!},{Ok，没力气了...肯定是因为没吃早饭。},{妈妈咪呀~你真讨厌。}"
+  },
+  {
+   "line": 217,
+   "en": "{Trash like you...},{Filthy, stinky, and shameless too!},{I'll take out the trash right now, take this!}",
+   "zh": "{像你这种垃圾...},{又脏又臭还不知羞耻！},{我现在就把你清理掉，接招吧！}"
+  },
+  {
+   "line": 218,
+   "en": "{Trash belongs in the trash can!},{It must be you who sent my buddies to the island!},{Someday I'll rescue my friends from Fog Island!}",
+   "zh": "{垃圾就该待在垃圾桶里！},{一定是你把我同伴抓去岛上的！},{总有一天我要把同伴从迷雾岛救出来！}"
+  },
+  {
+   "line": 219,
+   "en": "{How could I lose to the likes of you!},{Next time I'm bringing a giant chainsaw!},{You didn't win, you just got lucky, haha!}",
+   "zh": "{我怎么会输给这种家伙！},{下次我要扛把大电锯来！},{你不是赢了，只是运气好罢了，哈哈！}"
+  },
+  {
+   "line": 223,
+   "en": "{Just killed a few Indians and got thrown in jail.},{HEY~ YOU! COME ON! Let's duel!},{Just a few Indians!}",
+   "zh": "{不就杀了个把印第安人，居然被关进大牢。},{HEY~ YOU! COME ON！来决斗吧！},{不就杀了几个印第安人嘛！}"
+  },
+  {
+   "line": 224,
+   "en": "{No guns needed, let's fight bare-handed!},{It must be you who sent my buddies to the island!},{Someday I'll rescue my friends from Fog Island!}",
+   "zh": "{不用枪，咱们赤手空拳单挑！},{一定是你把我同伴抓去岛上的！},{总有一天我要把同伴从迷雾岛救出来！}"
+  },
+  {
+   "line": 225,
+   "en": "{This guy hit my vital spot?!},{Didn't expect that! Wait till you see my secret weapon!},{Fine, I lost this duel....}",
+   "zh": "{这家伙居然打中我的要害？！},{真是意想不到！等着瞧我的秘密武器吧！},{好吧，这场决斗我输了....}"
+  },
+  {
+   "line": 229,
+   "en": "{You are the enemy of our Tierwa tribe.},{You took everything from us, even our lives!},{You were warned, stay back...}",
+   "zh": "{你是我们泰尔瓦部落的敌人。},{你们夺走了我们的一切，甚至我们的生命！},{已经警告过你，别再靠近...}"
+  },
+  {
+   "line": 230,
+   "en": "{I warned you...},{Trespassers anger the tribe!},{You will regret invading our tribal land!}",
+   "zh": "{我已经警告过你了...},{入侵者激怒了我们！},{擅闯我们部落领地，你会后悔的！}"
+  },
+  {
+   "line": 231,
+   "en": "{Wise blue bear, red-winged bird... curse them!},{The curse of our ancestors will follow you....},{The beasts will claim your corpse...}",
+   "zh": "{睿智的蓝熊，红翼之鸟...降下诅咒吧！},{部落祖先的诅咒将永远纠缠着你....},{野兽会收走你的尸骸...}"
+  },
+  {
+   "line": 235,
+   "en": "{Damn it! You seized the northern lands too!},{I swear I'll reclaim what's ours and destroy you!},{Cross my path and don't expect to survive.}",
+   "zh": "{可恶！连北方领地也被你们抢走了！},{我发誓定要夺回失地，彻底消灭你们！},{撞见我别想活着离开。}"
+  },
+  {
+   "line": 236,
+   "en": "{Yes, scream louder! Love that sound... Ooh~yeah!},{Even if the pain is unbearable, endure it!},{Run into me and don't bother fleeing.}",
+   "zh": "{对，大声惨叫吧！就爱听这声音...哦~耶！},{痛到受不了也得忍着，给我忍住！},{碰上我就别想逃。}"
+  },
+  {
+   "line": 237,
+   "en": "{What! I lost... impossible!},{You fool, you won't make it back alive...},{Roar... it ends... like this...}",
+   "zh": "{什么！我输了...不可能！},{蠢货，你绝对不可能活着回去...},{吼...竟然...就这样结束了...}"
+  }
+ ],
+ "npn.msg": [
+  {
+   "line": 0,
+   "en": "1101\tRestaurant Girl",
+   "zh": "1101\t餐厅女侍"
+  },
+  {
+   "line": 1,
+   "en": "1102\tFood Deliveryman",
+   "zh": "1102\t送餐员"
+  },
+  {
+   "line": 2,
+   "en": "1111\tWeapon Shop Owner",
+   "zh": "1111\t武器店老板"
+  },
+  {
+   "line": 3,
+   "en": "1112\tWeapon Deliveryman",
+   "zh": "1112\t武器配送员"
+  },
+  {
+   "line": 4,
+   "en": "1121\tDoctor",
+   "zh": "1121\t医生"
+  },
+  {
+   "line": 5,
+   "en": "1131\tUnreleased Character",
+   "zh": "1131\t未开放角色"
+  },
+  {
+   "line": 6,
+   "en": "1132\tClub Federation",
+   "zh": "1132\t俱乐部联盟"
+  },
+  {
+   "line": 7,
+   "en": "1141\tDoctor",
+   "zh": "1141\t医生"
+  },
+  {
+   "line": 8,
+   "en": "1142\tMedicine Deliveryman",
+   "zh": "1142\t药品配送员"
+  },
+  {
+   "line": 9,
+   "en": "1151\tBank Clerk",
+   "zh": "1151\t银行职员"
+  },
+  {
+   "line": 10,
+   "en": "1161\tBlack Market Dealer",
+   "zh": "1161\t黑市商人"
+  },
+  {
+   "line": 11,
+   "en": "1171\tClothing Shop Owner",
+   "zh": "1171\t服装店老板"
+  },
+  {
+   "line": 12,
+   "en": "1172\tClothing Deliveryman",
+   "zh": "1172\t服装配送员"
+  },
+  {
+   "line": 13,
+   "en": "1181\tVehicle Shop Owner",
+   "zh": "1181\t车行老板"
+  },
+  {
+   "line": 14,
+   "en": "1191\tTicket Seller",
+   "zh": "1191\t售票员"
+  },
+  {
+   "line": 15,
+   "en": "1201\tBuilding Manager",
+   "zh": "1201\t大楼管理员"
+  },
+  {
+   "line": 16,
+   "en": "1202\tBuilding Manager",
+   "zh": "1202\t大楼管理员"
+  },
+  {
+   "line": 17,
+   "en": "1203\tBuilding Manager",
+   "zh": "1203\t大楼管理员"
+  },
+  {
+   "line": 18,
+   "en": "1204\tBuilding Manager",
+   "zh": "1204\t大楼管理员"
+  },
+  {
+   "line": 19,
+   "en": "1205\tBuilding Manager",
+   "zh": "1205\t大楼管理员"
+  },
+  {
+   "line": 20,
+   "en": "1206\tBuilding Manager",
+   "zh": "1206\t大楼管理员"
+  },
+  {
+   "line": 21,
+   "en": "1207\tBuilding Manager",
+   "zh": "1207\t大楼管理员"
+  },
+  {
+   "line": 22,
+   "en": "1208\tBuilding Manager",
+   "zh": "1208\t大楼管理员"
+  },
+  {
+   "line": 23,
+   "en": "1209\tBuilding Manager",
+   "zh": "1209\t大楼管理员"
+  },
+  {
+   "line": 24,
+   "en": "1211\tBuilding Manager",
+   "zh": "1211\t大楼管理员"
+  },
+  {
+   "line": 25,
+   "en": "1212\tBuilding Manager",
+   "zh": "1212\t大楼管理员"
+  },
+  {
+   "line": 26,
+   "en": "2201\tPolice Officer",
+   "zh": "2201\t警察"
+  },
+  {
+   "line": 27,
+   "en": "2202\tClumsy Cop",
+   "zh": "2202\t糊涂警察"
+  },
+  {
+   "line": 28,
+   "en": "2211\tPedestrian 1",
+   "zh": "2211\t行人1"
+  },
+  {
+   "line": 29,
+   "en": "2221\tPedestrian 2",
+   "zh": "2221\t行人2"
+  },
+  {
+   "line": 30,
+   "en": "3101\tAh Cai",
+   "zh": "3101\t阿菜"
+  },
+  {
+   "line": 31,
+   "en": "3102\tAh Cai",
+   "zh": "3102\t阿菜"
+  },
+  {
+   "line": 32,
+   "en": "3201\tStreet Kid",
+   "zh": "3201\t街头小混混"
+  },
+  {
+   "line": 33,
+   "en": "3202\tStreet Kid",
+   "zh": "3202\t街头小混混"
+  },
+  {
+   "line": 34,
+   "en": "3301\tShrek",
+   "zh": "3301\t史莱克"
+  },
+  {
+   "line": 35,
+   "en": "3302\tShrek",
+   "zh": "3302\t史莱克"
+  },
+  {
+   "line": 36,
+   "en": "3401\tBald Fatty",
+   "zh": "3401\t光头胖子"
+  },
+  {
+   "line": 37,
+   "en": "3402\tBald Fatty",
+   "zh": "3402\t光头胖子"
+  },
+  {
+   "line": 38,
+   "en": "3501\tBarbie King Kong",
+   "zh": "3501\t芭比金刚"
+  },
+  {
+   "line": 39,
+   "en": "3502\tBarbie King Kong",
+   "zh": "3502\t芭比金刚"
+  },
+  {
+   "line": 40,
+   "en": "3601\tJacket Wolf",
+   "zh": "3601\t夹克狼"
+  },
+  {
+   "line": 41,
+   "en": "3602\tJacket Wolf",
+   "zh": "3602\t夹克狼"
+  },
+  {
+   "line": 42,
+   "en": "3701\tQueen Nana",
+   "zh": "3701\t娜娜女王"
+  },
+  {
+   "line": 43,
+   "en": "3702\tQueen Nana",
+   "zh": "3702\t娜娜女王"
+  },
+  {
+   "line": 44,
+   "en": "4101\tLizard",
+   "zh": "4101\t蜥蜴"
+  },
+  {
+   "line": 45,
+   "en": "4102\tLizard",
+   "zh": "4102\t蜥蜴"
+  },
+  {
+   "line": 46,
+   "en": "4201\tBlack Pearl",
+   "zh": "4201\t黑珍珠"
+  },
+  {
+   "line": 47,
+   "en": "4202\tBlack Pearl",
+   "zh": "4202\t黑珍珠"
+  },
+  {
+   "line": 48,
+   "en": "4301\tMasked Man",
+   "zh": "4301\t蒙面人"
+  },
+  {
+   "line": 49,
+   "en": "4302\tMasked Man",
+   "zh": "4302\t蒙面人"
+  },
+  {
+   "line": 50,
+   "en": "4401\tWandering Singer",
+   "zh": "4401\t流浪歌手"
+  },
+  {
+   "line": 51,
+   "en": "4402\tWandering Singer",
+   "zh": "4402\t流浪歌手"
+  },
+  {
+   "line": 52,
+   "en": "4501\tDumb Bull",
+   "zh": "4501\t呆牛"
+  },
+  {
+   "line": 53,
+   "en": "4502\tDumb Bull",
+   "zh": "4502\t呆牛"
+  },
+  {
+   "line": 54,
+   "en": "4601\tTroublemaker Bear",
+   "zh": "4601\t捣蛋熊"
+  },
+  {
+   "line": 55,
+   "en": "4602\tTroublemaker Bear",
+   "zh": "4602\t捣蛋熊"
+  },
+  {
+   "line": 56,
+   "en": "5101\tPhantom Thief Kid",
+   "zh": "5101\t怪盗基德"
+  },
+  {
+   "line": 57,
+   "en": "5102\tPhantom Thief Kid",
+   "zh": "5102\t怪盗基德"
+  },
+  {
+   "line": 58,
+   "en": "5201\tHei Pi Pi",
+   "zh": "5201\t黑皮皮"
+  },
+  {
+   "line": 59,
+   "en": "5202\tHei Pi Pi",
+   "zh": "5202\t黑皮皮"
+  },
+  {
+   "line": 60,
+   "en": "5301\tGiant",
+   "zh": "5301\t巨人"
+  },
+  {
+   "line": 61,
+   "en": "5302\tGiant",
+   "zh": "5302\t巨人"
+  },
+  {
+   "line": 62,
+   "en": "5401\tFat Police Officer",
+   "zh": "5401\t胖警官"
+  },
+  {
+   "line": 63,
+   "en": "5402\tFat Police Officer",
+   "zh": "5402\t胖警官"
+  },
+  {
+   "line": 64,
+   "en": "5501\tMad Doctor",
+   "zh": "5501\t怪博士"
+  },
+  {
+   "line": 65,
+   "en": "5502\tMad Doctor",
+   "zh": "5502\t怪博士"
+  },
+  {
+   "line": 66,
+   "en": "5601\tGhostface Duoduo",
+   "zh": "5601\t鬼脸多多"
+  },
+  {
+   "line": 67,
+   "en": "5602\tGhostface Duoduo",
+   "zh": "5602\t鬼脸多多"
+  },
+  {
+   "line": 68,
+   "en": "5701\tCrazy Nurse",
+   "zh": "5701\t疯狂护士"
+  },
+  {
+   "line": 69,
+   "en": "5702\tCrazy Nurse",
+   "zh": "5702\t疯狂护士"
+  },
+  {
+   "line": 70,
+   "en": "6101\tMutant",
+   "zh": "6101\t变异人"
+  },
+  {
+   "line": 71,
+   "en": "6102\tMutant",
+   "zh": "6102\t变异人"
+  },
+  {
+   "line": 72,
+   "en": "6201\tExiled General",
+   "zh": "6201\t流亡将军"
+  },
+  {
+   "line": 73,
+   "en": "6202\tExiled General",
+   "zh": "6202\t流亡将军"
+  },
+  {
+   "line": 74,
+   "en": "6301\tWhirlwind Kid",
+   "zh": "6301\t旋风小子"
+  },
+  {
+   "line": 75,
+   "en": "6302\tWhirlwind Kid",
+   "zh": "6302\t旋风小子"
+  },
+  {
+   "line": 76,
+   "en": "6401\tDongdongqi",
+   "zh": "6401\t咚咚奇"
+  },
+  {
+   "line": 77,
+   "en": "6402\tDongdongqi",
+   "zh": "6402\t咚咚奇"
+  },
+  {
+   "line": 78,
+   "en": "6501\tCowboy Dick",
+   "zh": "6501\t牛仔迪克"
+  },
+  {
+   "line": 79,
+   "en": "6502\tCowboy Dick",
+   "zh": "6502\t牛仔迪克"
+  },
+  {
+   "line": 80,
+   "en": "6601\tJumbo Giant",
+   "zh": "6601\t巨无霸巨人"
+  },
+  {
+   "line": 81,
+   "en": "6602\tJumbo Giant",
+   "zh": "6602\t巨无霸巨人"
+  },
+  {
+   "line": 82,
+   "en": "7101\tLord Thunder",
+   "zh": "7101\t雷霆尊者"
+  },
+  {
+   "line": 83,
+   "en": "7102\tLord Thunder",
+   "zh": "7102\t雷霆尊者"
+  },
+  {
+   "line": 84,
+   "en": "7201\tWrathful Chain King",
+   "zh": "7201\t狂怒锁链王"
+  },
+  {
+   "line": 85,
+   "en": "7202\tWrathful Chain King",
+   "zh": "7202\t狂怒锁链王"
+  },
+  {
+   "line": 86,
+   "en": "20101\tScar Chouchou",
+   "zh": "20101\t刀疤丑丑"
+  },
+  {
+   "line": 87,
+   "en": "20102\tScar Chouchou",
+   "zh": "20102\t刀疤丑丑"
+  },
+  {
+   "line": 88,
+   "en": "20201\tKactus",
+   "zh": "20201\tKactus"
+  },
+  {
+   "line": 89,
+   "en": "20401\tDemon Chieftain",
+   "zh": "20401\t恶魔酋长"
+  },
+  {
+   "line": 90,
+   "en": "20402\tDemon Chieftain",
+   "zh": "20402\t恶魔酋长"
+  },
+  {
+   "line": 91,
+   "en": "20501\tTungus",
+   "zh": "20501\tTungus"
+  },
+  {
+   "line": 92,
+   "en": "20601\tDr.Kill",
+   "zh": "20601\tDr.Kill"
+  },
+  {
+   "line": 93,
+   "en": "20701\tDr.Queen",
+   "zh": "20701\tDr.Queen"
+  },
+  {
+   "line": 94,
+   "en": "20901\tGiant Axe Patulu",
+   "zh": "20901\t巨斧帕图鲁"
+  },
+  {
+   "line": 95,
+   "en": "20902\tGiant Axe Patulu",
+   "zh": "20902\t巨斧帕图鲁"
+  },
+  {
+   "line": 96,
+   "en": "21001\tLamlam",
+   "zh": "21001\t蓝蓝"
+  },
+  {
+   "line": 97,
+   "en": "21002\tLamlam",
+   "zh": "21002\t蓝蓝"
+  },
+  {
+   "line": 98,
+   "en": "30101\tSpirit Chouchou",
+   "zh": "30101\t幽灵丑丑"
+  },
+  {
+   "line": 99,
+   "en": "30102\tSpirit Chouchou",
+   "zh": "30102\t幽灵丑丑"
+  },
+  {
+   "line": 100,
+   "en": "30201\tSpirit Lam",
+   "zh": "30201\t幽灵蓝"
+  },
+  {
+   "line": 101,
+   "en": "30202\tSpirit Lam",
+   "zh": "30202\t幽灵蓝"
+  },
+  {
+   "line": 102,
+   "en": "30301\tSpirit Patulu",
+   "zh": "30301\t幽灵帕图鲁"
+  },
+  {
+   "line": 103,
+   "en": "30302\tSpirit Patulu",
+   "zh": "30302\t幽灵帕图鲁"
+  },
+  {
+   "line": 104,
+   "en": "30401\tSpirit Chieftain",
+   "zh": "30401\t幽灵酋长"
+  },
+  {
+   "line": 105,
+   "en": "30402\tSpirit Chieftain",
+   "zh": "30402\t幽灵酋长"
+  },
+  {
+   "line": 106,
+   "en": "30501\tLicker",
+   "zh": "30501\t舔食者"
+  },
+  {
+   "line": 107,
+   "en": "30502\tLicker",
+   "zh": "30502\t舔食者"
+  },
+  {
+   "line": 108,
+   "en": "30601\tAncient Fighter",
+   "zh": "30601\t远古斗士"
+  },
+  {
+   "line": 109,
+   "en": "30602\tAncient Fighter",
+   "zh": "30602\t远古斗士"
+  },
+  {
+   "line": 110,
+   "en": "30701\tAncient Hunter",
+   "zh": "30701\t远古猎人"
+  },
+  {
+   "line": 111,
+   "en": "30702\tAncient Hunter",
+   "zh": "30702\t远古猎人"
+  },
+  {
+   "line": 112,
+   "en": "30801\tAncient Warrior",
+   "zh": "30801\t远古战士"
+  },
+  {
+   "line": 113,
+   "en": "30802\tAncient Warrior",
+   "zh": "30802\t远古战士"
+  },
+  {
+   "line": 114,
+   "en": "30901\tBloodthirsty Giant",
+   "zh": "30901\t嗜血巨人"
+  },
+  {
+   "line": 115,
+   "en": "30902\tBloodthirsty Giant",
+   "zh": "30902\t嗜血巨人"
+  },
+  {
+   "line": 116,
+   "en": "31001\tBloodthirsty Demon",
+   "zh": "31001\t嗜血魔神"
+  },
+  {
+   "line": 117,
+   "en": "31002\tBloodthirsty Demon",
+   "zh": "31002\t嗜血魔神"
+  },
+  {
+   "line": 118,
+   "en": "31101\tTwo-Headed Giant",
+   "zh": "31101\t双头巨人"
+  },
+  {
+   "line": 119,
+   "en": "31102\tTwo-Headed Giant",
+   "zh": "31102\t双头巨人"
+  },
+  {
+   "line": 120,
+   "en": "31201\tTwo-Headed Demon",
+   "zh": "31201\t双头魔神"
+  },
+  {
+   "line": 121,
+   "en": "31202\tTwo-Headed Demon",
+   "zh": "31202\t双头魔神"
+  },
+  {
+   "line": 122,
+   "en": "31301\tEarth Elemental",
+   "zh": "31301\t土元素"
+  },
+  {
+   "line": 123,
+   "en": "31302\tEarth Elemental",
+   "zh": "31302\t土元素"
+  },
+  {
+   "line": 124,
+   "en": "31401\tMagic Elemental",
+   "zh": "31401\t魔元素"
+  },
+  {
+   "line": 125,
+   "en": "31402\tMagic Elemental",
+   "zh": "31402\t魔元素"
+  },
+  {
+   "line": 126,
+   "en": "31501\tFire Elemental",
+   "zh": "31501\t火元素"
+  },
+  {
+   "line": 127,
+   "en": "31502\tFire Elemental",
+   "zh": "31502\t火元素"
+  },
+  {
+   "line": 128,
+   "en": "31601\tBeast 1",
+   "zh": "31601\t魔兽1"
+  },
+  {
+   "line": 129,
+   "en": "31602\tBeast 1",
+   "zh": "31602\t魔兽1"
+  },
+  {
+   "line": 130,
+   "en": "31701\tBeast 2",
+   "zh": "31701\t魔兽2"
+  },
+  {
+   "line": 131,
+   "en": "31702\tBeast 2",
+   "zh": "31702\t魔兽2"
+  },
+  {
+   "line": 132,
+   "en": "31801\tBeast 3",
+   "zh": "31801\t魔兽3"
+  },
+  {
+   "line": 133,
+   "en": "31802\tBeast 3",
+   "zh": "31802\t魔兽3"
+  },
+  {
+   "line": 134,
+   "en": "31901\tBeast 4",
+   "zh": "31901\t魔兽4"
+  },
+  {
+   "line": 135,
+   "en": "31902\tBeast 4",
+   "zh": "31902\t魔兽4"
+  },
+  {
+   "line": 136,
+   "en": "32001\tFlame Demon",
+   "zh": "32001\t炎魔"
+  },
+  {
+   "line": 137,
+   "en": "32002\tFlame Demon",
+   "zh": "32002\t炎魔"
+  },
+  {
+   "line": 138,
+   "en": "10101\tSinna",
+   "zh": "10101\t辛娜"
+  },
+  {
+   "line": 139,
+   "en": "10102\tSinna",
+   "zh": "10102\t辛娜"
+  },
+  {
+   "line": 140,
+   "en": "32101\tTRX-109",
+   "zh": "32101\tTRX-109"
+  },
+  {
+   "line": 141,
+   "en": "32102\tTRX-109",
+   "zh": "32102\tTRX-109"
+  },
+  {
+   "line": 142,
+   "en": "32201\tTRX-113",
+   "zh": "32201\tTRX-113"
+  },
+  {
+   "line": 143,
+   "en": "32202\tTRX-113",
+   "zh": "32202\tTRX-113"
+  },
+  {
+   "line": 144,
+   "en": "32301\tTRX-115",
+   "zh": "32301\tTRX-115"
+  },
+  {
+   "line": 145,
+   "en": "32302\tTRX-115",
+   "zh": "32302\tTRX-115"
+  },
+  {
+   "line": 146,
+   "en": "32401\tTRX-118",
+   "zh": "32401\tTRX-118"
+  },
+  {
+   "line": 147,
+   "en": "32402\tTRX-118",
+   "zh": "32402\tTRX-118"
+  },
+  {
+   "line": 148,
+   "en": "32501\tTRX-122",
+   "zh": "32501\tTRX-122"
+  },
+  {
+   "line": 149,
+   "en": "32502\tTRX-122",
+   "zh": "32502\tTRX-122"
+  },
+  {
+   "line": 150,
+   "en": "32601\tMRX-126",
+   "zh": "32601\tMRX-126"
+  },
+  {
+   "line": 151,
+   "en": "32602\tMRX-126",
+   "zh": "32602\tMRX-126"
+  },
+  {
+   "line": 152,
+   "en": "32701\tTRX-130",
+   "zh": "32701\tTRX-130"
+  },
+  {
+   "line": 153,
+   "en": "32702\tTRX-130",
+   "zh": "32702\tTRX-130"
+  },
+  {
+   "line": 154,
+   "en": "32801\tTRX-134",
+   "zh": "32801\tTRX-134"
+  },
+  {
+   "line": 155,
+   "en": "32802\tTRX-134",
+   "zh": "32802\tTRX-134"
+  },
+  {
+   "line": 156,
+   "en": "32901\tMRX-138",
+   "zh": "32901\tMRX-138"
+  },
+  {
+   "line": 157,
+   "en": "32902\tMRX-138",
+   "zh": "32902\tMRX-138"
+  },
+  {
+   "line": 158,
+   "en": "33001\tTRX-142",
+   "zh": "33001\tTRX-142"
+  },
+  {
+   "line": 159,
+   "en": "33002\tTRX-142",
+   "zh": "33002\tTRX-142"
+  },
+  {
+   "line": 160,
+   "en": "33101\tMRX-Destroyer",
+   "zh": "33101\tMRX-毁灭者"
+  },
+  {
+   "line": 161,
+   "en": "33102\tMRX-Destroyer",
+   "zh": "33102\tMRX-毁灭者"
+  },
+  {
+   "line": 162,
+   "en": "33201\tLava Warrior",
+   "zh": "33201\t熔岩战士"
+  },
+  {
+   "line": 163,
+   "en": "33202\tLava Warrior",
+   "zh": "33202\t熔岩战士"
+  },
+  {
+   "line": 164,
+   "en": "33301\tCommando",
+   "zh": "33301\t突击队员"
+  },
+  {
+   "line": 165,
+   "en": "33302\tCommando",
+   "zh": "33302\t突击队员"
+  },
+  {
+   "line": 166,
+   "en": "33401\tJedi",
+   "zh": "33401\t绝地武士"
+  },
+  {
+   "line": 167,
+   "en": "33402\tJedi",
+   "zh": "33402\t绝地武士"
+  },
+  {
+   "line": 168,
+   "en": "1221\tDr.K.",
+   "zh": "1221\tK博士"
+  },
+  {
+   "line": 169,
+   "en": "33501\tBio A.I. Zone 1",
+   "zh": "33501\t生化AI 1区"
+  },
+  {
+   "line": 170,
+   "en": "33502\tBio A.I. Zone 2",
+   "zh": "33502\t生化AI 2区"
+  },
+  {
+   "line": 171,
+   "en": "33503\tBio A.I. Zone 3",
+   "zh": "33503\t生化AI 3区"
+  },
+  {
+   "line": 172,
+   "en": "33504\tBio A.I. Zone 4",
+   "zh": "33504\t生化AI 4区"
+  },
+  {
+   "line": 173,
+   "en": "33505\tBio A.I. Zone 5",
+   "zh": "33505\t生化AI 5区"
+  },
+  {
+   "line": 174,
+   "en": "33601\tQuest Gate",
+   "zh": "33601\t任务之门"
+  },
+  {
+   "line": 175,
+   "en": "33602\tExit 2 Zone 1",
+   "zh": "33602\t1区2号出口"
+  },
+  {
+   "line": 176,
+   "en": "33603\tExit 3 Zone 1",
+   "zh": "33603\t1区3号出口"
+  },
+  {
+   "line": 177,
+   "en": "33604\tExit 2 Zone 2",
+   "zh": "33604\t2区2号出口"
+  },
+  {
+   "line": 178,
+   "en": "33605\tExit 3 Zone 2",
+   "zh": "33605\t2区3号出口"
+  },
+  {
+   "line": 179,
+   "en": "33606\tExit 2 Zone 3",
+   "zh": "33606\t3区2号出口"
+  },
+  {
+   "line": 180,
+   "en": "33607\tExit 3 Zone 3",
+   "zh": "33607\t3区3号出口"
+  },
+  {
+   "line": 181,
+   "en": "33608\tExit 2 Zone 4",
+   "zh": "33608\t4区2号出口"
+  },
+  {
+   "line": 182,
+   "en": "33609\tExit 3 Zone 4",
+   "zh": "33609\t4区3号出口"
+  },
+  {
+   "line": 183,
+   "en": "33611\tExit 2 Zone 5",
+   "zh": "33611\t5区2号出口"
+  },
+  {
+   "line": 184,
+   "en": "33612\tExit 3 Zone 5",
+   "zh": "33612\t5区3号出口"
+  },
+  {
+   "line": 185,
+   "en": "33701\tX-Wandering Singer",
+   "zh": "33701\tX-流浪歌手"
+  },
+  {
+   "line": 186,
+   "en": "33801\tX-Dumb Bull",
+   "zh": "33801\tX-呆牛"
+  },
+  {
+   "line": 187,
+   "en": "33901\tX-Troublemaker Bear",
+   "zh": "33901\tX-捣蛋熊"
+  },
+  {
+   "line": 188,
+   "en": "34001\tX-Phantom Thief Kid",
+   "zh": "34001\tX-怪盗基德"
+  },
+  {
+   "line": 189,
+   "en": "34101\tX-Hei Pi Pi",
+   "zh": "34101\tX-黑皮皮"
+  },
+  {
+   "line": 190,
+   "en": "34201\tX-Giant",
+   "zh": "34201\tX-巨人"
+  },
+  {
+   "line": 191,
+   "en": "34301\tX-Lamlam",
+   "zh": "34301\tX-蓝蓝"
+  },
+  {
+   "line": 192,
+   "en": "34401\tX-Axe Patulu",
+   "zh": "34401\tX-巨斧帕图鲁"
+  },
+  {
+   "line": 193,
+   "en": "34501\tX-Mad Doctor",
+   "zh": "34501\tX-怪博士"
+  },
+  {
+   "line": 194,
+   "en": "34601\tX-Ghostface Duoduo",
+   "zh": "34601\tX-鬼脸多多"
+  },
+  {
+   "line": 195,
+   "en": "34701\tX-Crazy Nurse",
+   "zh": "34701\tX-疯狂护士"
+  },
+  {
+   "line": 196,
+   "en": "34801\tX-Mutant",
+   "zh": "34801\tX-变异人"
+  },
+  {
+   "line": 197,
+   "en": "34901\tX-Exiled General",
+   "zh": "34901\tX-流亡将军"
+  },
+  {
+   "line": 198,
+   "en": "35001\tX-Dongdongqi",
+   "zh": "35001\tX-咚咚奇"
+  },
+  {
+   "line": 199,
+   "en": "35101\tX-Spirit Patulu",
+   "zh": "35101\tX-幽灵帕图鲁"
+  },
+  {
+   "line": 200,
+   "en": "35201\tX-Licker",
+   "zh": "35201\tX-舔食者"
+  },
+  {
+   "line": 201,
+   "en": "35301\tX-Sinna",
+   "zh": "35301\tX-辛娜"
+  },
+  {
+   "line": 202,
+   "en": "35401\tX-Cowboy Dick",
+   "zh": "35401\tX-牛仔迪克"
+  },
+  {
+   "line": 203,
+   "en": "35501\tX-Jumbo Giant",
+   "zh": "35501\tX-巨无霸巨人"
+  },
+  {
+   "line": 204,
+   "en": "35601\tX-Wrathful Chain King",
+   "zh": "35601\tX-狂怒锁链王"
+  },
+  {
+   "line": 205,
+   "en": "35701\tX-Ancient Fighter",
+   "zh": "35701\tX-远古斗士"
+  },
+  {
+   "line": 206,
+   "en": "35801\tX-Ancient Warrior",
+   "zh": "35801\tX-远古战士"
+  },
+  {
+   "line": 207,
+   "en": "35901\tX-Bloodthirsty Demon",
+   "zh": "35901\tX-嗜血魔神"
+  },
+  {
+   "line": 208,
+   "en": "36001\tX-Two-Headed Demon",
+   "zh": "36001\tX-双头魔神"
+  },
+  {
+   "line": 209,
+   "en": "36101\tX-Earth Elemental",
+   "zh": "36101\tX-土元素"
+  },
+  {
+   "line": 210,
+   "en": "36201\tX-Flame Demon",
+   "zh": "36201\tX-炎魔"
+  },
+  {
+   "line": 211,
+   "en": "36301\tX-TRX-109",
+   "zh": "36301\tX-TRX-109"
+  },
+  {
+   "line": 212,
+   "en": "36401\tX-TRX-113",
+   "zh": "36401\tX-TRX-113"
+  },
+  {
+   "line": 213,
+   "en": "36501\tX-TRX-115",
+   "zh": "36501\tX-TRX-115"
+  },
+  {
+   "line": 214,
+   "en": "36601\tX-TRX-118",
+   "zh": "36601\tX-TRX-118"
+  },
+  {
+   "line": 215,
+   "en": "36701\tX-TRX-122",
+   "zh": "36701\tX-TRX-122"
+  },
+  {
+   "line": 216,
+   "en": "36801\tX-MRX-126",
+   "zh": "36801\tX-MRX-126"
+  },
+  {
+   "line": 217,
+   "en": "36901\tX-TRX-130",
+   "zh": "36901\tX-TRX-130"
+  },
+  {
+   "line": 218,
+   "en": "37001\tX-TRX-134",
+   "zh": "37001\tX-TRX-134"
+  },
+  {
+   "line": 219,
+   "en": "37101\tX-MRX-138",
+   "zh": "37101\tX-MRX-138"
+  },
+  {
+   "line": 220,
+   "en": "37201\tX-TRX-142",
+   "zh": "37201\tX-TRX-142"
+  },
+  {
+   "line": 221,
+   "en": "37301\tX-Undecided",
+   "zh": "37301\tX-未定"
+  },
+  {
+   "line": 222,
+   "en": "37401\tX-Undecided",
+   "zh": "37401\tX-未定"
+  },
+  {
+   "line": 223,
+   "en": "37501\tX-Undecided",
+   "zh": "37501\tX-未定"
+  },
+  {
+   "line": 224,
+   "en": "37601\tX-Undecided",
+   "zh": "37601\tX-未定"
+  },
+  {
+   "line": 225,
+   "en": "37701\tX-Undecided",
+   "zh": "37701\tX-未定"
+  },
+  {
+   "line": 226,
+   "en": "37801\tX-Undecided",
+   "zh": "37801\tX-未定"
+  },
+  {
+   "line": 227,
+   "en": "37901\tX-Undecided",
+   "zh": "37901\tX-未定"
+  },
+  {
+   "line": 228,
+   "en": "38001\tX-Undecided",
+   "zh": "38001\tX-未定"
+  },
+  {
+   "line": 229,
+   "en": "38101\tX-Undecided",
+   "zh": "38101\tX-未定"
+  },
+  {
+   "line": 230,
+   "en": "38201\tX-Undecided",
+   "zh": "38201\tX-未定"
+  },
+  {
+   "line": 231,
+   "en": "38301\tAuto Gate Entrance",
+   "zh": "38301\t自动入口门"
+  },
+  {
+   "line": 232,
+   "en": "38302\tAuto Gate Exit",
+   "zh": "38302\t自动出口门"
+  },
+  {
+   "line": 233,
+   "en": "39101\tSuper Commando",
+   "zh": "39101\t超级突击队员"
+  },
+  {
+   "line": 234,
+   "en": "39102\tSuper Commando",
+   "zh": "39102\t超级突击队员"
+  },
+  {
+   "line": 235,
+   "en": "39201\tSuper Jedi",
+   "zh": "39201\t超级绝地武士"
+  },
+  {
+   "line": 236,
+   "en": "39202\tSuper Jedi",
+   "zh": "39202\t超级绝地武士"
+  },
+  {
+   "line": 237,
+   "en": "39301\tSplitter",
+   "zh": "39301\t分裂者"
+  },
+  {
+   "line": 238,
+   "en": "39302\tSplitter",
+   "zh": "39302\t分裂者"
+  },
+  {
+   "line": 239,
+   "en": "39401\tMecha Hound",
+   "zh": "39401\t机械猎犬"
+  },
+  {
+   "line": 240,
+   "en": "39402\tMecha Hound",
+   "zh": "39402\t机械猎犬"
+  },
+  {
+   "line": 241,
+   "en": "39501\tWarden Bot",
+   "zh": "39501\t典狱机甲"
+  },
+  {
+   "line": 242,
+   "en": "39502\tWarden Bot",
+   "zh": "39502\t典狱机甲"
+  },
+  {
+   "line": 243,
+   "en": "39601\tGuard Bot",
+   "zh": "39601\t警卫机器人"
+  },
+  {
+   "line": 244,
+   "en": "39602\tGuard Bot",
+   "zh": "39602\t警卫机器人"
+  },
+  {
+   "line": 245,
+   "en": "39701\tEscort Bot",
+   "zh": "39701\t护卫机器人"
+  },
+  {
+   "line": 246,
+   "en": "39702\tEscort Bot",
+   "zh": "39702\t护卫机器人"
+  },
+  {
+   "line": 247,
+   "en": "39801\tAssassin",
+   "zh": "39801\t暗杀者"
+  },
+  {
+   "line": 248,
+   "en": "39802\tAssassin",
+   "zh": "39802\t暗杀者"
+  },
+  {
+   "line": 249,
+   "en": "39901\tGalaxy Gunner",
+   "zh": "39901\t银河枪手"
+  },
+  {
+   "line": 250,
+   "en": "39902\tGalaxy Gunner",
+   "zh": "39902\t银河枪手"
+  },
+  {
+   "line": 251,
+   "en": "40101\tDark Warrior",
+   "zh": "40101\t暗黑战士"
+  },
+  {
+   "line": 252,
+   "en": "40102\tDark Warrior",
+   "zh": "40102\t暗黑战士"
+  },
+  {
+   "line": 253,
+   "en": "40201\tIron Fist Assassin",
+   "zh": "40201\t铁拳杀手"
+  },
+  {
+   "line": 254,
+   "en": "40202\tIron Fist Assassin",
+   "zh": "40202\t铁拳杀手"
+  },
+  {
+   "line": 255,
+   "en": "40301\tBio Soldier",
+   "zh": "40301\t生化士兵"
+  },
+  {
+   "line": 256,
+   "en": "40302\tBio Soldier",
+   "zh": "40302\t生化士兵"
+  },
+  {
+   "line": 257,
+   "en": "40401\tHammer Bandit",
+   "zh": "40401\t悍马暴徒"
+  },
+  {
+   "line": 258,
+   "en": "40402\tHammer Bandit",
+   "zh": "40402\t悍马暴徒"
+  },
+  {
+   "line": 259,
+   "en": "40501\tCentral Eden",
+   "zh": "40501\t中心城伊甸园"
+  },
+  {
+   "line": 260,
+   "en": "40601\tCentral Office",
+   "zh": "40601\t中心城事务所"
+  },
+  {
+   "line": 261,
+   "en": "40701\tCentral Doctor",
+   "zh": "40701\t中心城医生"
+  },
+  {
+   "line": 262,
+   "en": "40801\tCentral Banker",
+   "zh": "40801\t中心城银行家"
+  },
+  {
+   "line": 263,
+   "en": "40901\tCentral Weapon Shop",
+   "zh": "40901\t中心城武器店"
+  },
+  {
+   "line": 264,
+   "en": "41101\tCentral Clothing Shop",
+   "zh": "41101\t中心城服装店"
+  },
+  {
+   "line": 265,
+   "en": "41201\tCentral Restaurant",
+   "zh": "41201\t中心城餐厅"
+  },
+  {
+   "line": 266,
+   "en": "41401\tSuper Warden Bot",
+   "zh": "41401\t超级典狱机甲"
+  },
+  {
+   "line": 267,
+   "en": "41402\tSuper Warden Bot",
+   "zh": "41402\t超级典狱机甲"
+  },
+  {
+   "line": 268,
+   "en": "41601\tUltimate Splitter",
+   "zh": "41601\t究极分裂者"
+  },
+  {
+   "line": 269,
+   "en": "41602\tUltimate Splitter",
+   "zh": "41602\t究极分裂者"
+  },
+  {
+   "line": 270,
+   "en": "41501\tBio Warrior",
+   "zh": "41501\t生化战士"
+  },
+  {
+   "line": 271,
+   "en": "41502\tBio Warrior",
+   "zh": "41502\t生化战士"
+  },
+  {
+   "line": 272,
+   "en": "41701\tThunder Instructor",
+   "zh": "41701\t雷霆教官"
+  },
+  {
+   "line": 273,
+   "en": "41702\tThunder Instructor",
+   "zh": "41702\t雷霆教官"
+  },
+  {
+   "line": 274,
+   "en": "-1\tEnd",
+   "zh": "-1\tEnd"
+  }
+ ],
+ "chatact.msg": [
+  {
+   "line": 1,
+   "en": "Bow",
+   "zh": "鞠躬"
+  },
+  {
+   "line": 2,
+   "en": "Hello sir",
+   "zh": "您好"
+  },
+  {
+   "line": 3,
+   "en": "Hello ma'am",
+   "zh": "你好呀"
+  },
+  {
+   "line": 4,
+   "en": "Thank you",
+   "zh": "谢谢"
+  },
+  {
+   "line": 5,
+   "en": "Thanks",
+   "zh": "多谢"
+  },
+  {
+   "line": 6,
+   "en": "Thank you!",
+   "zh": "感谢"
+  },
+  {
+   "line": 7,
+   "en": "Sorry",
+   "zh": "抱歉"
+  },
+  {
+   "line": 8,
+   "en": "I'm sorry",
+   "zh": "对不起"
+  },
+  {
+   "line": 9,
+   "en": "Excuse me",
+   "zh": "不好意思"
+  },
+  {
+   "line": 10,
+   "en": "Welcome",
+   "zh": "欢迎"
+  },
+  {
+   "line": 11,
+   "en": "WELCOME",
+   "zh": "WELCOME"
+  },
+  {
+   "line": 12,
+   "en": "welcome",
+   "zh": "welcome"
+  },
+  {
+   "line": 13,
+   "en": "Respect",
+   "zh": "拜托了"
+  },
+  {
+   "line": 14,
+   "en": "Please",
+   "zh": "请多关照"
+  },
+  {
+   "line": 17,
+   "en": "Hey there",
+   "zh": "嗨"
+  },
+  {
+   "line": 18,
+   "en": "Howdy",
+   "zh": "你好啊"
+  },
+  {
+   "line": 19,
+   "en": "Hiya",
+   "zh": "哈喽"
+  },
+  {
+   "line": 20,
+   "en": "hi",
+   "zh": "hi"
+  },
+  {
+   "line": 21,
+   "en": "HI",
+   "zh": "HI"
+  },
+  {
+   "line": 22,
+   "en": "Hi",
+   "zh": "Hi"
+  },
+  {
+   "line": 23,
+   "en": "hello",
+   "zh": "hello"
+  },
+  {
+   "line": 24,
+   "en": "HELLO",
+   "zh": "HELLO"
+  },
+  {
+   "line": 25,
+   "en": "See ya",
+   "zh": "拜"
+  },
+  {
+   "line": 26,
+   "en": "Bye bye",
+   "zh": "拜拜"
+  },
+  {
+   "line": 27,
+   "en": "bye",
+   "zh": "bye"
+  },
+  {
+   "line": 28,
+   "en": "BYE",
+   "zh": "BYE"
+  },
+  {
+   "line": 29,
+   "en": "See you",
+   "zh": "回头见"
+  },
+  {
+   "line": 30,
+   "en": "Gotta go",
+   "zh": "先走了"
+  },
+  {
+   "line": 31,
+   "en": "Safe trip",
+   "zh": "一路顺风"
+  },
+  {
+   "line": 32,
+   "en": "Over here",
+   "zh": "这边"
+  },
+  {
+   "line": 35,
+   "en": "Right",
+   "zh": "对"
+  },
+  {
+   "line": 36,
+   "en": "Indeed",
+   "zh": "没错"
+  },
+  {
+   "line": 37,
+   "en": "Correct",
+   "zh": "正确"
+  },
+  {
+   "line": 38,
+   "en": "Deal",
+   "zh": "成交"
+  },
+  {
+   "line": 39,
+   "en": "Sure",
+   "zh": "可以"
+  },
+  {
+   "line": 40,
+   "en": "Okay",
+   "zh": "好的"
+  },
+  {
+   "line": 41,
+   "en": "ok",
+   "zh": "ok"
+  },
+  {
+   "line": 42,
+   "en": "OK",
+   "zh": "OK"
+  },
+  {
+   "line": 43,
+   "en": "Ok",
+   "zh": "Ok"
+  },
+  {
+   "line": 44,
+   "en": "yes",
+   "zh": "yes"
+  },
+  {
+   "line": 45,
+   "en": "YES",
+   "zh": "YES"
+  },
+  {
+   "line": 46,
+   "en": "Agreed",
+   "zh": "同意"
+  },
+  {
+   "line": 47,
+   "en": "Awesome",
+   "zh": "棒"
+  },
+  {
+   "line": 48,
+   "en": "Great",
+   "zh": "太好了"
+  },
+  {
+   "line": 49,
+   "en": "Let's go",
+   "zh": "来吧"
+  },
+  {
+   "line": 52,
+   "en": "Nope",
+   "zh": "不"
+  },
+  {
+   "line": 53,
+   "en": "No way",
+   "zh": "不要"
+  },
+  {
+   "line": 54,
+   "en": "Can't",
+   "zh": "不行"
+  },
+  {
+   "line": 55,
+   "en": "Don't want",
+   "zh": "不想"
+  },
+  {
+   "line": 56,
+   "en": "Not so",
+   "zh": "不是"
+  },
+  {
+   "line": 57,
+   "en": "NO",
+   "zh": "NO"
+  },
+  {
+   "line": 58,
+   "en": "no",
+   "zh": "no"
+  },
+  {
+   "line": 59,
+   "en": "OH NO",
+   "zh": "OH NO"
+  },
+  {
+   "line": 60,
+   "en": "Oh no",
+   "zh": "不要啊"
+  },
+  {
+   "line": 68,
+   "en": "HAHA",
+   "zh": "HAHA"
+  },
+  {
+   "line": 69,
+   "en": "haha",
+   "zh": "haha"
+  },
+  {
+   "line": 70,
+   "en": "HEHE",
+   "zh": "HEHE"
+  },
+  {
+   "line": 71,
+   "en": "hehe",
+   "zh": "hehe"
+  },
+  {
+   "line": 72,
+   "en": "LALA",
+   "zh": "LALA"
+  },
+  {
+   "line": 73,
+   "en": "lala",
+   "zh": "lala"
+  },
+  {
+   "line": 76,
+   "en": "Haha!",
+   "zh": "哈哈"
+  },
+  {
+   "line": 77,
+   "en": "Hehe!",
+   "zh": "嘻嘻"
+  },
+  {
+   "line": 78,
+   "en": "Giggle",
+   "zh": "咯咯"
+  },
+  {
+   "line": 81,
+   "en": "^o^",
+   "zh": "^o^"
+  },
+  {
+   "line": 82,
+   "en": "^O^",
+   "zh": "^O^"
+  },
+  {
+   "line": 84,
+   "en": "Good",
+   "zh": "Good"
+  },
+  {
+   "line": 85,
+   "en": "good",
+   "zh": "good"
+  },
+  {
+   "line": 86,
+   "en": "GOOD",
+   "zh": "GOOD"
+  },
+  {
+   "line": 87,
+   "en": "So happy",
+   "zh": "好开心"
+  },
+  {
+   "line": 88,
+   "en": "Amazing",
+   "zh": "太棒了"
+  },
+  {
+   "line": 89,
+   "en": "Sweet",
+   "zh": "真赞"
+  },
+  {
+   "line": 95,
+   "en": "T-T",
+   "zh": "T-T"
+  },
+  {
+   "line": 96,
+   "en": "Y-Y",
+   "zh": "Y-Y"
+  },
+  {
+   "line": 97,
+   "en": "T.T",
+   "zh": "T.T"
+  },
+  {
+   "line": 98,
+   "en": "T_T",
+   "zh": "T_T"
+  },
+  {
+   "line": 99,
+   "en": "T^T",
+   "zh": "T^T"
+  },
+  {
+   "line": 101,
+   "en": "Sad",
+   "zh": "难过"
+  },
+  {
+   "line": 102,
+   "en": "Heartbroken",
+   "zh": "伤心"
+  },
+  {
+   "line": 103,
+   "en": "Cry",
+   "zh": "哭了"
+  },
+  {
+   "line": 104,
+   "en": "Sob",
+   "zh": "呜呜"
+  },
+  {
+   "line": 105,
+   "en": "Oh dear",
+   "zh": "糟了"
+  },
+  {
+   "line": 106,
+   "en": "Pitiful",
+   "zh": "好可怜"
+  },
+  {
+   "line": 107,
+   "en": "Lonely",
+   "zh": "好寂寞"
+  },
+  {
+   "line": 108,
+   "en": "What to do",
+   "zh": "怎么办"
+  },
+  {
+   "line": 111,
+   "en": "Angry",
+   "zh": "生气"
+  },
+  {
+   "line": 112,
+   "en": "Mad",
+   "zh": "发火"
+  },
+  {
+   "line": 117,
+   "en": "Furious",
+   "zh": "气死了"
+  },
+  {
+   "line": 118,
+   "en": "Livid",
+   "zh": "火大"
+  },
+  {
+   "line": 119,
+   "en": "Damn it",
+   "zh": "可恶"
+  },
+  {
+   "line": 120,
+   "en": "Annoyed",
+   "zh": "烦死了"
+  },
+  {
+   "line": 121,
+   "en": "Go away",
+   "zh": "走开"
+  },
+  {
+   "line": 122,
+   "en": "Tch",
+   "zh": "切"
+  },
+  {
+   "line": 125,
+   "en": "Yay",
+   "zh": "耶"
+  },
+  {
+   "line": 126,
+   "en": "Hooray",
+   "zh": "万岁"
+  },
+  {
+   "line": 127,
+   "en": "Fantastic",
+   "zh": "太厉害了"
+  },
+  {
+   "line": 128,
+   "en": "Wow",
+   "zh": "哇"
+  },
+  {
+   "line": 129,
+   "en": "Gorgeous",
+   "zh": "好美"
+  },
+  {
+   "line": 130,
+   "en": "Excited",
+   "zh": "好激动"
+  },
+  {
+   "line": 131,
+   "en": "ho ye",
+   "zh": "ho ye"
+  },
+  {
+   "line": 132,
+   "en": "HO YE",
+   "zh": "HO YE"
+  },
+  {
+   "line": 133,
+   "en": "Hey",
+   "zh": "嘿"
+  },
+  {
+   "line": 136,
+   "en": "Shy",
+   "zh": "害羞"
+  },
+  {
+   "line": 137,
+   "en": "Embarrassed",
+   "zh": "好丢脸"
+  },
+  {
+   "line": 138,
+   "en": "Blush",
+   "zh": "脸红了"
+  },
+  {
+   "line": 139,
+   "en": "Silly",
+   "zh": "讨厌啦"
+  },
+  {
+   "line": 140,
+   "en": "Nothing",
+   "zh": "没什么"
+  },
+  {
+   "line": 141,
+   "en": "Oh my",
+   "zh": "哎呀"
+  },
+  {
+   "line": 144,
+   "en": "Congrats",
+   "zh": "恭喜"
+  },
+  {
+   "line": 145,
+   "en": "Clap",
+   "zh": "鼓掌"
+  },
+  {
+   "line": 146,
+   "en": "Applause",
+   "zh": "啪啪啪"
+  },
+  {
+   "line": 147,
+   "en": "Well done",
+   "zh": "干得好"
+  },
+  {
+   "line": 148,
+   "en": "Superb",
+   "zh": "绝了"
+  },
+  {
+   "line": 151,
+   "en": "Really?",
+   "zh": "真的吗"
+  },
+  {
+   "line": 152,
+   "en": "Shocked",
+   "zh": "吓一跳"
+  },
+  {
+   "line": 153,
+   "en": "What!",
+   "zh": "啊！"
+  },
+  {
+   "line": 154,
+   "en": "Huh?",
+   "zh": "咦"
+  },
+  {
+   "line": 155,
+   "en": "Whoa",
+   "zh": "哦豁"
+  },
+  {
+   "line": 156,
+   "en": "No way!",
+   "zh": "怎么可能"
+  },
+  {
+   "line": 157,
+   "en": "Whoa!",
+   "zh": "喂喂"
+  },
+  {
+   "line": 160,
+   "en": "Tired",
+   "zh": "好累"
+  },
+  {
+   "line": 161,
+   "en": "Exhausted",
+   "zh": "累死了"
+  },
+  {
+   "line": 162,
+   "en": "Sore",
+   "zh": "好酸"
+  },
+  {
+   "line": 163,
+   "en": "Ouch",
+   "zh": "好痛"
+  },
+  {
+   "line": 164,
+   "en": "Weary",
+   "zh": "疲惫"
+  },
+  {
+   "line": 165,
+   "en": "Can't go on",
+   "zh": "撑不住了"
+  },
+  {
+   "line": 166,
+   "en": "Stiff neck",
+   "zh": "肩膀好酸"
+  },
+  {
+   "line": 169,
+   "en": "Hungry",
+   "zh": "饿了"
+  },
+  {
+   "line": 170,
+   "en": "Starving",
+   "zh": "好饿"
+  },
+  {
+   "line": 171,
+   "en": "Need food",
+   "zh": "饿死啦"
+  },
+  {
+   "line": 172,
+   "en": "Famished",
+   "zh": "饿扁了"
+  },
+  {
+   "line": 173,
+   "en": "Stomach growl",
+   "zh": "肚子叫了"
+  },
+  {
+   "line": 176,
+   "en": "Full",
+   "zh": "饱了"
+  },
+  {
+   "line": 177,
+   "en": "Stuffed",
+   "zh": "吃饱了"
+  },
+  {
+   "line": 178,
+   "en": "Satisfied",
+   "zh": "好饱"
+  },
+  {
+   "line": 181,
+   "en": "ZZZ",
+   "zh": "ZZZ"
+  },
+  {
+   "line": 182,
+   "en": "zzz",
+   "zh": "zzz"
+  },
+  {
+   "line": 183,
+   "en": "Zzz",
+   "zh": "Zzz"
+  },
+  {
+   "line": 184,
+   "en": "Sleepy",
+   "zh": "好困"
+  },
+  {
+   "line": 185,
+   "en": "Drowsy",
+   "zh": "想睡觉"
+  },
+  {
+   "line": 186,
+   "en": "So sleepy",
+   "zh": "困死了"
+  },
+  {
+   "line": 187,
+   "en": "Yawn",
+   "zh": "打哈欠"
+  },
+  {
+   "line": 188,
+   "en": "Stretch",
+   "zh": "伸懒腰"
+  },
+  {
+   "line": 191,
+   "en": "Please!",
+   "zh": "求你了"
+  },
+  {
+   "line": 192,
+   "en": "Help!",
+   "zh": "救命"
+  },
+  {
+   "line": 193,
+   "en": "Help me",
+   "zh": "帮帮忙"
+  },
+  {
+   "line": 194,
+   "en": "Forgive me",
+   "zh": "饶了我吧"
+  },
+  {
+   "line": 195,
+   "en": "Pretty please",
+   "zh": "拜托嘛"
+  },
+  {
+   "line": 198,
+   "en": "Scared",
+   "zh": "害怕"
+  },
+  {
+   "line": 199,
+   "en": "So scared",
+   "zh": "好害怕"
+  },
+  {
+   "line": 200,
+   "en": "Don't hit me",
+   "zh": "别打我"
+  },
+  {
+   "line": 201,
+   "en": "Scary",
+   "zh": "好可怕"
+  },
+  {
+   "line": 202,
+   "en": "Save me",
+   "zh": "救命啊"
+  },
+  {
+   "line": 203,
+   "en": "Stop teasing",
+   "zh": "别欺负我"
+  },
+  {
+   "line": 206,
+   "en": "Cool?",
+   "zh": "帅不帅"
+  },
+  {
+   "line": 207,
+   "en": "Handsome?",
+   "zh": "帅吧"
+  },
+  {
+   "line": 208,
+   "en": "Pretty?",
+   "zh": "美吧"
+  },
+  {
+   "line": 209,
+   "en": "Cute?",
+   "zh": "可爱吧"
+  },
+  {
+   "line": 210,
+   "en": "How is it?",
+   "zh": "怎么样"
+  },
+  {
+   "line": 211,
+   "en": "Confident",
+   "zh": "自信"
+  },
+  {
+   "line": 212,
+   "en": "Proud",
+   "zh": "得意"
+  },
+  {
+   "line": 213,
+   "en": "Look good?",
+   "zh": "好看吗"
+  },
+  {
+   "line": 216,
+   "en": "come on",
+   "zh": "come on"
+  },
+  {
+   "line": 217,
+   "en": "Bring it",
+   "zh": "放马过来"
+  },
+  {
+   "line": 218,
+   "en": "Try me",
+   "zh": "有本事来啊"
+  },
+  {
+   "line": 219,
+   "en": "Come here",
+   "zh": "来呀"
+  },
+  {
+   "line": 220,
+   "en": "Quiet down",
+   "zh": "安静点"
+  },
+  {
+   "line": 223,
+   "en": "Pose A",
+   "zh": "动作A"
+  },
+  {
+   "line": 224,
+   "en": "Pose B",
+   "zh": "动作B"
+  },
+  {
+   "line": 225,
+   "en": "Pose C",
+   "zh": "动作C"
+  },
+  {
+   "line": 226,
+   "en": "Pose D",
+   "zh": "动作D"
+  },
+  {
+   "line": 227,
+   "en": "Pose E",
+   "zh": "动作E"
+  },
+  {
+   "line": 228,
+   "en": "Pose F",
+   "zh": "动作F"
+  },
+  {
+   "line": 229,
+   "en": "Pose G",
+   "zh": "动作G"
+  },
+  {
+   "line": 230,
+   "en": "Pose H",
+   "zh": "动作H"
+  }
+ ]
+}
