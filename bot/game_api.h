@@ -138,6 +138,8 @@ namespace addr {
     constexpr uintptr_t FN_SEND_MILEAGE_NPC   = 0x00607480; // void __cdecl () -> 0x2A38
     constexpr uintptr_t FN_SEND_DETACH_MILEAGE= 0x00607590; // void __cdecl (uint16_t itemId, uint32_t idx, uint8_t invenType, uint8_t slotIndex) -> 0x2A3E
     constexpr uintptr_t FN_CDISPLAY_SET_WINRECT= 0x005602C0; // void __thiscall (CDisplay*, int x, int y)
+    constexpr uintptr_t FN_CDISPLAY_PRESENT    = 0x00560380; // HRESULT __thiscall (CDisplay*)
+    constexpr uintptr_t CDISPLAY_PRESENT_CALLSITE = 0x0055C819; // E8 62 3B 00 00 -> call 0x00560380
     constexpr uintptr_t FN_PATHFIND           = 0x0060FFA0; // int __thiscall (void* pathMgr, float curX, float curZ, float dstX, float dstZ)
 
     // Inventory Stack Transfer & Native Chat Message

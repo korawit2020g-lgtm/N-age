@@ -168,7 +168,7 @@ internal sealed class SettingsForm : Form
 
         _chkSound = CreateStyledCheckBox("เปิดเสียงเอฟเฟกต์ในเกม (Sound FX)", new Point(16, 30));
         _chkMusic = CreateStyledCheckBox("เปิดเพลงพื้นหลัง (BGM)", new Point(16, 58));
-        _chkVsync = CreateStyledCheckBox("เปิด VSync (ลดอาการภาพฉีกขาด)", new Point(16, 86));
+        _chkVsync = CreateStyledCheckBox("เปิด VSync (ล็อกเฟรมตามจอ — วิ่งลื่น ไม่กระตุก)", new Point(16, 86));
 
         audioPanel.Controls.Add(_chkSound);
         audioPanel.Controls.Add(_chkMusic);
@@ -328,14 +328,13 @@ internal sealed class SettingsForm : Form
         }
     }
 
-    private static CheckBox CreateStyledCheckBox(string text, Point location) => new()
+    private static CheckBox CreateStyledCheckBox(string text, Point location) => new SettingsCheckBox
     {
         Text = text,
         Location = location,
         Size = new Size(380, 22),
         ForeColor = TextBright,
-        BackColor = Color.Transparent,
-        FlatStyle = FlatStyle.Flat,
+        BackColor = InsetBg,
         Font = new Font("Tahoma", 8.5f, FontStyle.Regular),
         Cursor = Cursors.Hand
     };
@@ -398,6 +397,108 @@ internal sealed class SettingsForm : Form
         g.DrawRectangle(midPen, 0, 0, r.Width - 1, r.Height - 1);
         g.DrawLine(hiPen, 1, 1, r.Width - 2, 1);
         g.DrawRectangle(darkPen, 1, 21, r.Width - 3, r.Height - 23);
+    }
+
+    private sealed class SettingsCheckBox : CheckBox
+    {
+        private bool _hovered;
+
+        public SettingsCheckBox()
+        {
+            SetStyle(
+                ControlStyles.UserPaint |
+                ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.SupportsTransparentBackColor,
+                true);
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            _hovered = true;
+            Invalidate();
+            base.OnMouseEnter(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            _hovered = false;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnCheckedChanged(EventArgs e)
+        {
+            Invalidate();
+            base.OnCheckedChanged(e);
+        }
+
+        protected override void OnGotFocus(EventArgs e)
+        {
+            Invalidate();
+            base.OnGotFocus(e);
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            Invalidate();
+            base.OnLostFocus(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(InsetBg);
+
+            const int boxSize = 15;
+            int boxY = (Height - boxSize) / 2;
+            var boxRect = new Rectangle(0, boxY, boxSize, boxSize);
+
+            var fillColor = Checked
+                ? Color.FromArgb(24, 98, 88)
+                : Color.FromArgb(14, 30, 35);
+            var borderColor = (Checked || _hovered)
+                ? Color.FromArgb(92, 224, 196)
+                : Color.FromArgb(58, 114, 120);
+
+            using (var fill = new SolidBrush(fillColor))
+                g.FillRectangle(fill, boxRect);
+            using (var border = new Pen(borderColor, 1f))
+                g.DrawRectangle(border, boxRect);
+
+            if (Checked)
+            {
+                using var checkPen = new Pen(Color.White, 2f)
+                {
+                    StartCap = LineCap.Round,
+                    EndCap = LineCap.Round,
+                    LineJoin = LineJoin.Round
+                };
+                g.DrawLines(checkPen,
+                [
+                    new PointF(boxRect.X + 3.2f, boxRect.Y + 7.8f),
+                    new PointF(boxRect.X + 6.4f, boxRect.Y + 11.2f),
+                    new PointF(boxRect.X + 12.0f, boxRect.Y + 4.2f)
+                ]);
+            }
+
+            var textRect = new Rectangle(boxSize + 7, 0, Math.Max(0, Width - boxSize - 7), Height);
+            var textColor = _hovered ? Color.FromArgb(238, 250, 248) : ForeColor;
+            TextRenderer.DrawText(
+                g,
+                Text,
+                Font,
+                textRect,
+                textColor,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+
+            if (Focused && ShowFocusCues)
+            {
+                var focusRect = new Rectangle(boxSize + 5, 1, Math.Max(0, Width - boxSize - 6), Math.Max(0, Height - 2));
+                ControlPaint.DrawFocusRectangle(g, focusRect, textColor, InsetBg);
+            }
+        }
     }
 
     private sealed class SettingsBevelButton : Control

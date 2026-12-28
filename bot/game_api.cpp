@@ -5,6 +5,7 @@
 #include <cstdarg>
 #include <cstring>
 #include <algorithm>
+#include <atomic>
 #include <mutex>
 #include <unordered_map>
 
@@ -1073,6 +1074,175 @@ uint8_t g_origUpgClearFeeBytes[6] = {};
 bool g_setWinRectPatched = false;
 uint8_t g_origSetWinRectBytes[6] = {};
 
+std::atomic<bool> g_nageIniVsync{ true };
+bool g_presentHookPatched = false;
+uint8_t g_origPresentCallBytes[5] = {};
+bool g_timerPeriodActive = false;
+
+HMODULE g_dwmMod = nullptr;
+bool g_dwmInitAttempted = false;
+using FnDwmFlush = HRESULT(WINAPI*)();
+using FnDwmIsCompositionEnabled = HRESULT(WINAPI*)(BOOL*);
+FnDwmFlush g_pfnDwmFlush = nullptr;
+FnDwmIsCompositionEnabled g_pfnDwmIsCompositionEnabled = nullptr;
+
+void EnsureDwmLoaded() {
+    if (g_dwmInitAttempted) return;
+    g_dwmInitAttempted = true;
+    g_dwmMod = LoadLibraryA("dwmapi.dll");
+    if (g_dwmMod) {
+        g_pfnDwmFlush = reinterpret_cast<FnDwmFlush>(GetProcAddress(g_dwmMod, "DwmFlush"));
+        g_pfnDwmIsCompositionEnabled = reinterpret_cast<FnDwmIsCompositionEnabled>(
+            GetProcAddress(g_dwmMod, "DwmIsCompositionEnabled"));
+    }
+}
+
+int GetMonitorRefreshHz(HWND hwnd) {
+    static int s_cachedHz = 60;
+    static DWORD s_lastQueryTick = 0;
+    DWORD now = GetTickCount();
+    if (s_lastQueryTick != 0 && (now - s_lastQueryTick) < 2000) {
+        return s_cachedHz;
+    }
+    s_lastQueryTick = now;
+
+    int hz = 60;
+    if (hwnd && IsWindow(hwnd)) {
+        HMONITOR hMon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+        MONITORINFOEXW mi = {};
+        mi.cbSize = sizeof(mi);
+        if (GetMonitorInfoW(hMon, &mi)) {
+            DEVMODEW dm = {};
+            dm.dmSize = sizeof(dm);
+            if (EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) &&
+                dm.dmDisplayFrequency >= 30 && dm.dmDisplayFrequency <= 500) {
+                hz = static_cast<int>(dm.dmDisplayFrequency);
+            }
+        }
+    }
+    s_cachedHz = std::clamp(hz, 60, 144);
+    return s_cachedHz;
+}
+
+void UpdateSmoothGameClock() {
+    static LARGE_INTEGER s_qpcFreq = {};
+    static LARGE_INTEGER s_anchorQpc = {};
+    static double s_anchorClockSec = 0.0;
+    static double s_lastWrittenClock = 0.0;
+    static bool s_anchored = false;
+
+    double rawClock = 0.0;
+    if (!SafeRead<double>(addr::GAME_CLOCK_DOUBLE, rawClock) ||
+        !std::isfinite(rawClock) || rawClock <= 0.0) {
+        return;
+    }
+
+    if (s_qpcFreq.QuadPart <= 0) {
+        QueryPerformanceFrequency(&s_qpcFreq);
+        if (s_qpcFreq.QuadPart <= 0) return;
+    }
+
+    LARGE_INTEGER nowQpc = {};
+    QueryPerformanceCounter(&nowQpc);
+
+    if (!s_anchored) {
+        s_anchorClockSec = rawClock;
+        s_anchorQpc = nowQpc;
+        s_lastWrittenClock = rawClock;
+        s_anchored = true;
+        SafeWrite<double>(addr::GAME_CLOCK_DOUBLE, rawClock);
+        return;
+    }
+
+    double elapsedSec = static_cast<double>(nowQpc.QuadPart - s_anchorQpc.QuadPart) /
+                        static_cast<double>(s_qpcFreq.QuadPart);
+    double smoothClock = s_anchorClockSec + elapsedSec;
+
+    // Re-anchor on sleep/hibernation, timer wrap, or major external jump (> 0.5s)
+    if (elapsedSec < -0.5 || std::fabs(smoothClock - rawClock) > 0.5) {
+        s_anchorClockSec = rawClock;
+        s_anchorQpc = nowQpc;
+        s_lastWrittenClock = rawClock;
+        SafeWrite<double>(addr::GAME_CLOCK_DOUBLE, rawClock);
+        return;
+    }
+
+    if (smoothClock < s_lastWrittenClock) {
+        smoothClock = s_lastWrittenClock;
+    }
+    s_lastWrittenClock = smoothClock;
+    SafeWrite<double>(addr::GAME_CLOCK_DOUBLE, smoothClock);
+}
+
+HRESULT __fastcall HookedCDisplayPresent(void* pDisplay, void* /*edx*/) {
+    using FnPresent = HRESULT(__thiscall*)(void*);
+    HRESULT hr = reinterpret_cast<FnPresent>(addr::FN_CDISPLAY_PRESENT)(pDisplay);
+
+    static LARGE_INTEGER s_qpcFreq = {};
+    static LARGE_INTEGER s_lastFrameEndQpc = {};
+    if (s_qpcFreq.QuadPart <= 0) {
+        QueryPerformanceFrequency(&s_qpcFreq);
+    }
+
+    LARGE_INTEGER tNow = {};
+    QueryPerformanceCounter(&tNow);
+
+    if (s_qpcFreq.QuadPart > 0 && g_nageIniVsync.load(std::memory_order_relaxed)) {
+        bool pacedByDwm = false;
+        EnsureDwmLoaded();
+        if (g_pfnDwmFlush && g_pfnDwmIsCompositionEnabled) {
+            BOOL dwmOn = FALSE;
+            if (SUCCEEDED(g_pfnDwmIsCompositionEnabled(&dwmOn)) && dwmOn) {
+                if (SUCCEEDED(g_pfnDwmFlush())) {
+                    LARGE_INTEGER tAfter = {};
+                    QueryPerformanceCounter(&tAfter);
+                    double elapsedMs = (s_lastFrameEndQpc.QuadPart > 0)
+                        ? (static_cast<double>(tAfter.QuadPart - s_lastFrameEndQpc.QuadPart) * 1000.0 /
+                           static_cast<double>(s_qpcFreq.QuadPart))
+                        : 16.666;
+                    if (elapsedMs >= 3.0) {
+                        s_lastFrameEndQpc = tAfter;
+                        pacedByDwm = true;
+                    }
+                    tNow = tAfter;
+                }
+            }
+        }
+
+        if (!pacedByDwm) {
+            int hz = GetMonitorRefreshHz(GetGameHwnd());
+            LONGLONG targetTicks = static_cast<LONGLONG>(
+                static_cast<double>(s_qpcFreq.QuadPart) / static_cast<double>(hz));
+            if (s_lastFrameEndQpc.QuadPart > 0 && targetTicks > 0) {
+                LONGLONG deadline = s_lastFrameEndQpc.QuadPart + targetTicks;
+                double remainingMs = static_cast<double>(deadline - tNow.QuadPart) * 1000.0 /
+                                     static_cast<double>(s_qpcFreq.QuadPart);
+                if (remainingMs > 0.0 && remainingMs < 50.0) {
+                    if (remainingMs > 2.5) {
+                        Sleep(static_cast<DWORD>(remainingMs - 2.0));
+                    }
+                    do {
+                        Sleep(0);
+                        QueryPerformanceCounter(&tNow);
+                    } while (tNow.QuadPart < deadline);
+                }
+                if (tNow.QuadPart - s_lastFrameEndQpc.QuadPart > targetTicks * 2) {
+                    s_lastFrameEndQpc = tNow;
+                } else {
+                    s_lastFrameEndQpc.QuadPart = (tNow.QuadPart >= deadline) ? tNow.QuadPart : deadline;
+                }
+            } else {
+                s_lastFrameEndQpc = tNow;
+            }
+        }
+    } else {
+        s_lastFrameEndQpc = tNow;
+    }
+
+    UpdateSmoothGameClock();
+    return hr;
+}
+
 void UpdateDisplayWindowRectFromHwnd(uintptr_t pDisp, HWND hwnd) {
     if (pDisp < 0x10000) return;
     uint32_t bFull = 1;
@@ -1496,9 +1666,37 @@ void InstallClientStabilityPatches() {
     } else if (!g_setWinRectPatched) {
         BotLog("WARN: CDisplay::SetWindowRect prologue mismatch @ 0x%08X; skipping patch", addr::FN_CDISPLAY_SET_WINRECT);
     }
+
+    // 8. Smooth QPC game clock + real VSync (DwmFlush + QPC refresh pacer) on CDisplay::Present
+    if (!g_timerPeriodActive) {
+        timeBeginPeriod(1);
+        g_timerPeriodActive = true;
+    }
+    static const uint8_t kExpectedPresentCall[5] = { 0xE8, 0x62, 0x3B, 0x00, 0x00 };
+    if (!g_presentHookPatched && SafeMatchBytes(addr::CDISPLAY_PRESENT_CALLSITE, kExpectedPresentCall, 5)) {
+        std::memcpy(g_origPresentCallBytes, kExpectedPresentCall, 5);
+        uint8_t patch[5] = { 0xE8, 0, 0, 0, 0 };
+        int32_t rel = static_cast<int32_t>(
+            reinterpret_cast<uintptr_t>(&HookedCDisplayPresent) - (addr::CDISPLAY_PRESENT_CALLSITE + 5));
+        std::memcpy(patch + 1, &rel, sizeof(rel));
+        if (PatchCodeBytes(addr::CDISPLAY_PRESENT_CALLSITE, patch, 5)) {
+            g_presentHookPatched = true;
+            BotLog("Installed CDisplay::Present VSync + smooth game clock hook @ 0x%08X", addr::CDISPLAY_PRESENT_CALLSITE);
+        }
+    } else if (!g_presentHookPatched) {
+        BotLog("WARN: CDisplay::Present callsite mismatch @ 0x%08X; skipping patch", addr::CDISPLAY_PRESENT_CALLSITE);
+    }
 }
 
 void RemoveClientStabilityPatches() {
+    if (g_presentHookPatched) {
+        PatchCodeBytes(addr::CDISPLAY_PRESENT_CALLSITE, g_origPresentCallBytes, sizeof(g_origPresentCallBytes));
+        g_presentHookPatched = false;
+    }
+    if (g_timerPeriodActive) {
+        timeEndPeriod(1);
+        g_timerPeriodActive = false;
+    }
     if (g_setWinRectPatched) {
         PatchCodeBytes(addr::FN_CDISPLAY_SET_WINRECT, g_origSetWinRectBytes, sizeof(g_origSetWinRectBytes));
         g_setWinRectPatched = false;
@@ -1758,6 +1956,8 @@ void ApplyClientNageIni(HWND gameHwnd, bool applyWindowLayout) {
     int winMode = GetPrivateProfileIntA("nage", "window_mode", -1, iniPath.c_str());
     int music = GetPrivateProfileIntA("nage", "music", 1, iniPath.c_str());
     int sound = GetPrivateProfileIntA("nage", "sound", 1, iniPath.c_str());
+    int vsync = GetPrivateProfileIntA("nage", "vsync", 1, iniPath.c_str());
+    g_nageIniVsync.store(vsync != 0, std::memory_order_relaxed);
     char resBuf[64] = {};
     GetPrivateProfileStringA("nage", "resolution", "", resBuf, sizeof(resBuf) - 1, iniPath.c_str());
     int resW = 0, resH = 0;
@@ -1769,6 +1969,7 @@ void ApplyClientNageIni(HWND gameHwnd, bool applyWindowLayout) {
         g_nageIniMuteMusic = (music == 0);
         g_nageIniMuteSound = (sound == 0);
     }
+    BotLog("Applied nage.ini audio/vsync: music=%d sound=%d vsync=%d", music, sound, vsync != 0 ? 1 : 0);
 
     EnforceClientNageIniAudio();
 

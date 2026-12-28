@@ -1,8 +1,8 @@
 {
-    "version": "2026.12.28.1049",
-    "generatedUtc": "2026-12-28T03:49:58.4627780Z",
+    "version": "2026.12.28.1341",
+    "generatedUtc": "2026-12-28T06:41:22.3455190Z",
     "fileCount": 22,
-    "totalBytes": 446016639,
+    "totalBytes": 446023295,
     "files": [
         {
             "path": "chatact.msg",
@@ -12,8 +12,8 @@
         },
         {
             "path": "ijl11.dll",
-            "sha256": "c13ae63c3ce46e0a72e343d5a27d67708ce270dd51bb3721f5f9ac9d11a7b297",
-            "size": 747520,
+            "sha256": "549b470205d0d273da0cfd2b55f2edf751de7a55a193560a3efc7f23f4bd66c5",
+            "size": 750080,
             "url": "/patch/files/ijl11.dll"
         },
         {
@@ -114,8 +114,8 @@
         },
         {
             "path": "Nage9-Launcher.exe",
-            "sha256": "1b3ccbe67059e95096f8330e3b2af0ec52151fafbae26f74be2ec32f7e1b272a",
-            "size": 116902060,
+            "sha256": "c9ed7468005eae86bfce42919a36259fd291926af8c8b6495307a7734fd66a70",
+            "size": 116906156,
             "url": "/patch/files/Nage9-Launcher.exe"
         },
         {
