@@ -34,6 +34,31 @@ CREATE TABLE dbo.PackedBackups(
  BeforeJson nvarchar(max) NOT NULL,AfterHash varchar(64) NOT NULL,
  RestoredFrom varchar(32) NULL,CreatedUtc datetime NOT NULL DEFAULT(GETUTCDATE())
 );
+-- Databases created before equipment delete only allow inventory/skills backups.
+-- Replace that exact CHECK; anything unrecognized fails without changes.
+DECLARE @PackedCheckName sysname,@PackedCheck nvarchar(max),@PackedCheckCount int,@PackedSql nvarchar(max);
+SELECT @PackedCheckCount=COUNT(*),@PackedCheckName=MAX(name),@PackedCheck=MAX(LOWER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(definition,
+ N'[',N''),N']',N''),N'(',N''),N')',N''),N' ',N'')))
+FROM sys.check_constraints
+WHERE parent_object_id=OBJECT_ID(N'dbo.PackedBackups') AND LOWER(definition) LIKE N'%scope%';
+IF @PackedCheckCount=1 AND @PackedCheck IN(N'scope=''skills''orscope=''inventory''',N'scope=''inventory''orscope=''skills''')
+BEGIN
+ BEGIN TRY
+  BEGIN TRANSACTION;
+  SET @PackedSql=N'ALTER TABLE dbo.PackedBackups DROP CONSTRAINT '+QUOTENAME(@PackedCheckName);
+  EXEC sp_executesql @PackedSql;
+  ALTER TABLE dbo.PackedBackups WITH CHECK ADD CONSTRAINT CK_PackedBackups_Scope CHECK(Scope IN('inventory','skills','equipment'));
+  COMMIT TRANSACTION;
+ END TRY
+ BEGIN CATCH
+  IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
+  DECLARE @PackedError nvarchar(2048);
+  SET @PackedError=ERROR_MESSAGE();
+  RAISERROR(N'%s',16,1,@PackedError);
+ END CATCH;
+END
+ELSE IF @PackedCheckCount<>1 OR @PackedCheck NOT LIKE N'%''equipment''%'
+ RAISERROR(N'Unknown PackedBackups Scope CHECK. No constraint was changed.',16,1);
 IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID('dbo.PackedBackups') AND name='IX_PackedBackups_Char')
 CREATE INDEX IX_PackedBackups_Char ON dbo.PackedBackups(CharId,CreatedUtc DESC);
 UPDATE dbo.WebSchemaInfo SET Version=2 WHERE Id=1 AND Product='Nage9WebAdmin' AND Version=1;
