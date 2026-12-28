@@ -48,7 +48,7 @@ function Get-ClientConnection([int]$ProcessId) {
         Where-Object { $_.RemoteAddress -notmatch ':' })
 }
 function Close-ClientConnection($Connection) {
-    foreach ($c in @($Connection)) {
+    foreach ($c in @($Connection | Where-Object { $_ })) {   # an empty list arrives as $null
         $code = [NageTcpDrop]::Drop($c.LocalAddress, $c.LocalPort, $c.RemoteAddress, $c.RemotePort)
         if ($code -in 5, 317) { throw "Windows refused to close a connection (code $code). Run as Administrator." }
     }
