@@ -62,6 +62,8 @@ public:
 private:
     bool TryAutoPotion(const PlayerState& ps, DWORD now);
     bool TryAutoBuff(const PlayerState& ps, DWORD now);
+    bool HoldSupportCast(const PlayerState& ps, DWORD now);
+    int PickSupportTarget(const PlayerState& ps, int skillId) const;
     bool TryPartyAssist(const PlayerState& ps, DWORD now);
     bool TryAutoRest(const PlayerState& ps, DWORD now);
     bool TryAutoLoot(const PlayerState& ps, DWORD now);
@@ -94,6 +96,8 @@ private:
     DWORD lastBuffTick_[3] = { 0, 0, 0 };
     DWORD buffWaitStartTick_ = 0;
     DWORD buffCastHoldUntil_ = 0;
+    int supportCastTargetId_ = 0;      // non-zero while a support skill is being cast on a player
+    DWORD supportCastStartTick_ = 0;
     int savedSkillPageAfterBuff_ = -1;
     int nextSkillCursor_ = 0;
 

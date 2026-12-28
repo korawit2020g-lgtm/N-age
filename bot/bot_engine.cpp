@@ -194,6 +194,7 @@ void BotEngine::Start() {
     for (int i = 0; i < 3; ++i) lastBuffTick_[i] = 0;
     buffWaitStartTick_ = 0;
     buffCastHoldUntil_ = 0;
+    supportCastTargetId_ = 0;
     savedSkillPageAfterBuff_ = -1;
 
     if (!trackerInit_) {
@@ -220,6 +221,7 @@ void BotEngine::Stop(const std::wstring& reason) {
     currentTargetId_ = 0;
     buffWaitStartTick_ = 0;
     buffCastHoldUntil_ = 0;
+    supportCastTargetId_ = 0;
     savedSkillPageAfterBuff_ = -1;
     if (wasRunning && IsInWorld()) {
         ClearAttackLock();
@@ -253,6 +255,7 @@ void BotEngine::ForceCastBuffsNow() {
     lastSkillTick_ = 0;
     buffWaitStartTick_ = 0;
     buffCastHoldUntil_ = 0;
+    supportCastTargetId_ = 0;
     savedSkillPageAfterBuff_ = -1;
     PlayerState ps = ReadPlayerState();
     if (ps.inWorld && !ps.dead) {
@@ -395,7 +398,36 @@ bool BotEngine::TryAutoPotion(const PlayerState& ps, DWORD now) {
     return false;
 }
 
+// Keeps the player target while a support skill is being cast; hunting resumes when this returns false.
+bool BotEngine::HoldSupportCast(const PlayerState& ps, DWORD now) {
+    if (supportCastTargetId_ == 0) return false;
+    const DWORD elapsed = now - supportCastStartTick_;
+    const bool casting = IsSupportCastPending() && (elapsed < 400 || IsLocalPlayerSkillAnimBusy());
+    if (ps.dead || elapsed >= 8000 || !casting) {
+        supportCastTargetId_ = 0;
+        ClearAttackLock();
+        return false;
+    }
+    HoldSupportTarget(supportCastTargetId_);
+    return true;
+}
+
+// Player to cast a gunner support skill on, or 0 if there is none.
+int BotEngine::PickSupportTarget(const PlayerState& ps, int skillId) const {
+    const GunSkillTarget kind = GetGunSkillTarget(skillId);
+    if (kind == GunSkillTarget::Self) return GetLocalPlayerId();
+    if (kind != GunSkillTarget::OtherPlayer) return 0;
+    const auto party = ReadPartyMembers();
+    for (const auto& p : ScanNearbyPlayers(ps.x, ps.z, 10.0f)) { // nearest first, living only
+        for (const auto& m : party) {
+            if (!m.name.empty() && m.name == p.name) return p.entityId;
+        }
+    }
+    return 0;
+}
+
 bool BotEngine::TryAutoBuff(const PlayerState& ps, DWORD now) {
+    if (HoldSupportCast(ps, now)) return true;
     if (ps.dead || ps.modalOpen || ps.chatInputActive) return false;
 
     // Hold briefly after triggering a buff so TickAutoHunt does not overwrite LP_SKILL_GUN/CUR
@@ -443,6 +475,51 @@ bool BotEngine::TryAutoBuff(const PlayerState& ps, DWORD now) {
         }
 
         int cls = ClassifySkill(skillId);
+
+        // Gunner support skills: the client would send them to the locked monster, so cast them on a player instead.
+        if (ps.classId == 7 && GetGunSkillTarget(skillId) != GunSkillTarget::Default) {
+            const DWORD retryTick = (intervalMs > 5000ULL)
+                ? static_cast<DWORD>(now - static_cast<DWORD>(intervalMs) + 5000)
+                : now;
+            const int targetId = PickSupportTarget(ps, skillId);
+            if (targetId == 0) {
+                lastBuffTick_[i] = retryTick;
+                if (now - lastEmptyBuffLogTick[i] >= 15000) {
+                    lastEmptyBuffLogTick[i] = now;
+                    BotLog("AUTO-BUFF SKIP idx=%d slot=%d skillId=%d reason=no_player_target", i + 1, b.slot, skillId);
+                }
+                continue;
+            }
+            if (IsLocalPlayerSkillAnimBusy()) {
+                // Release the monster so auto-attack stops and the current shot can finish.
+                if (buffWaitStartTick_ == 0) buffWaitStartTick_ = now;
+                if (now - buffWaitStartTick_ < 4000) {
+                    ClearAttackLock();
+                    return true;
+                }
+                buffWaitStartTick_ = 0;
+                lastBuffTick_[i] = retryTick;
+                continue;
+            }
+            buffWaitStartTick_ = 0;
+
+            const int page = GetCurrentSkillPage();
+            const bool cast = CastSupportSkill(b.slot, targetId);
+            BotLog("AUTO-BUFF %s idx=%d slot=%d wpn=%d skillId=%d target=%s", cast ? "CAST" : "REFUSED",
+                i + 1, b.slot, GetWeaponType(), skillId, targetId == GetLocalPlayerId() ? "self" : "party");
+            if ((b.slot / 5) != page) SetSkillPage(page);
+            if (!cast) {
+                lastBuffTick_[i] = retryTick;
+                continue;
+            }
+            supportCastTargetId_ = targetId;
+            supportCastStartTick_ = now;
+            lastBuffTick_[i] = now;
+            lastSkillTick_ = now;
+            stats.buffCount++;
+            stats.statusText = std::wstring(nage::Tr(L"กำลังบัพ (ช่อง F", L"Casting Buff (F", L"施放增益 (F")) + std::to_wstring((b.slot % 5) + 1) + L")";
+            return true;
+        }
 
         // Gunner Group 2 skills (0x1DF..0x1ED, cls==1) require a target in client 0x005156CE;
         // defer without advancing lastBuffTick_ until a target is locked.
@@ -492,6 +569,23 @@ bool BotEngine::TryPartyAssist(const PlayerState& ps, DWORD now) {
     int skillId = GetHotbarSkillId(config.partyAssistSlot);
     if (skillId <= 0) return false;
     if ((ps.classId == 6 || ps.classId == 7) && IsRangeSkillOnCooldown(skillId)) return false;
+
+    if (ps.classId == 7 && GetGunSkillTarget(skillId) != GunSkillTarget::Default) {
+        lastPartyAssistTick_ = now;
+        const int targetId = PickSupportTarget(ps, skillId);
+        if (targetId == 0) return false;
+        const int page = GetCurrentSkillPage();
+        const bool cast = CastSupportSkill(config.partyAssistSlot, targetId);
+        if ((config.partyAssistSlot / 5) != page) SetSkillPage(page);
+        BotLog("PARTY-ASSIST %s slot=%d skillId=%d target=%s", cast ? "CAST" : "REFUSED",
+            config.partyAssistSlot, skillId, targetId == GetLocalPlayerId() ? "self" : "party");
+        if (!cast) return false;
+        supportCastTargetId_ = targetId;
+        supportCastStartTick_ = now;
+        lastSkillTick_ = now;
+        stats.partyAssistCount++;
+        return true;
+    }
 
     int prevPage = GetCurrentSkillPage();
     if (TriggerSkillSlot(config.partyAssistSlot)) {
@@ -797,6 +891,8 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
             if (skillId <= 0) continue;
             if (isRanged && IsRangeSkillOnCooldown(skillId)) continue;
             if (ps.classId == 7 && IsGunnerBuffActive(skillId)) continue;
+            // Support skills in the attack rotation would land on the monster.
+            if (ps.classId == 7 && GetGunSkillTarget(skillId) != GunSkillTarget::Default) continue;
 
             if (!isRanged) {
                 int cls = ClassifySkill(skillId);

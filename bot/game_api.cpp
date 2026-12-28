@@ -561,6 +561,63 @@ bool TriggerSkillSlot(int slot0to9) {
     return true;
 }
 
+GunSkillTarget GetGunSkillTarget(int skillId) {
+    if (skillId < 0x207 || skillId > 0x212) return GunSkillTarget::Default; // 0x213..0x21A (cls 8) always go to self
+    switch (skillId) {
+    case 0x207: case 0x208:
+        return GunSkillTarget::OtherPlayer;
+    case 0x20E: case 0x210: case 0x211: case 0x212:
+        return GunSkillTarget::Unsupported;
+    default:
+        return GunSkillTarget::Self;
+    }
+}
+
+int GetLocalPlayerId() {
+    int id = 0;
+    SafeRead<int>(addr::LP_ID, id);
+    return id;
+}
+
+bool IsSupportCastPending() {
+    int pending = 0;
+    return SafeRead<int>(addr::LP_CAST_PENDING, pending) && pending != 0;
+}
+
+// The client picks the final target when the cast animation fires, not when it starts:
+// auto-chase must stay off and the target id must stay put until then (0x0051A06C..0x0051A2B2).
+void HoldSupportTarget(int targetId) {
+    SafeWrite<int>(addr::LP_AUTO_CHASE, 0);
+    SafeWrite<int>(addr::LP_LOCKED_TARGET, 0);
+    SafeWrite<int>(addr::LP_TARGET_ID, targetId);
+}
+
+bool CastSupportSkill(int slot0to9, int targetId) {
+    if (targetId == 0 || IsSupportCastPending()) return false;
+    ClearAttackLock();
+    if (!TriggerSkillSlot(slot0to9)) return false;
+    // TriggerSkillSlot loads the skill; drop its deferred cast, which would wait for a clicked target.
+    SafeWrite<int>(addr::LP_SHIFT_CAST, 0);
+    SafeWrite<int>(addr::LP_SKILL_CAST, 0);
+    HoldSupportTarget(targetId);
+
+    double gt = GetClientGameTimeDouble();
+    uint32_t t[2] = { 0, 0 };
+    memcpy(t, &gt, sizeof(t));
+    __try {
+        using FnStartCast = int(__thiscall*)(void*, int, uint32_t, uint32_t);
+        reinterpret_cast<FnStartCast>(addr::FN_START_CAST)(
+            reinterpret_cast<void*>(addr::LOCAL_PLAYER), 1, t[0], t[1]);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        BotLog("Exception in CastSupportSkill(%d)", slot0to9);
+        ClearAttackLock();
+        return false;
+    }
+    if (IsSupportCastPending()) return true;
+    ClearAttackLock();
+    return false;
+}
+
 static bool ReadMonsterAt(int i, float playerX, float playerZ, float anchorX, float anchorZ, MonsterInfo& out) {
     uintptr_t base = addr::ENTITY_BASE + static_cast<uintptr_t>(i) * addr::ENTITY_STRIDE;
 

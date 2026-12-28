@@ -65,6 +65,7 @@ namespace addr {
     constexpr uintptr_t LP_SHIFT_CAST     = 0x027AAF60; // +0x7790 (int)
     constexpr uintptr_t LP_LOCKED_TARGET  = 0x027AAF64; // +0x7794 (int)
     constexpr uintptr_t LP_SKILL_LOCK     = 0x027AAF6C; // +0x779C (int): blocks copying LP_SKILL_GUN -> +0x76F8 when non-zero
+    constexpr uintptr_t LP_CAST_PENDING   = 0x027AAF88; // +0x77B8 (int): set when a skill starts, cleared once its packet is sent
     constexpr uintptr_t LP_COOLDOWN_ESP   = 0x027AAF8C; // +0x77BC (int[30])
     constexpr uintptr_t LP_COOLDOWN_GUN   = 0x027AB07C; // +0x78AC (int[30])
     constexpr uintptr_t LP_ACTIVE_GUN_BUFFS = 0x027AB0F4; // +0x7924 (int[30])
@@ -122,6 +123,7 @@ namespace addr {
     constexpr uintptr_t FN_INV_SLOT_BYTE      = 0x004C22D0; // uint8_t __thiscall (void* invMgr, int invIdx)
     constexpr uintptr_t FN_INV_FIND_ITEM      = 0x004C2A20; // int __thiscall (void* invMgr, int itemTblIdx)
     constexpr uintptr_t FN_INV_FIND_FREE      = 0x004C4AC0; // int __thiscall (void* invMgr, int itemTblIdx, int count)
+    constexpr uintptr_t FN_START_CAST         = 0x0051CFC0; // int __thiscall (void* localPlayer, int cls, uint32_t tLo, uint32_t tHi)
     constexpr uintptr_t FN_CLASSIFY_SKILL     = 0x00522A30; // int __thiscall (void* localPlayer, int skillId)
     constexpr uintptr_t FN_RANGE_SKILL_IDX    = 0x00532820; // int __thiscall (void* localPlayer, int skillId) -> 1..30 (idx = ret-1)
     constexpr uintptr_t FN_SET_MOVE_STATE     = 0x005340A0; // void __thiscall (void* player, int mode, int dirSign, uint32_t speedBits, uint32_t tLo, uint32_t tHi)
@@ -283,6 +285,20 @@ bool IsGunnerBuffActive(int skillId);
 void SetSkillPage(int page0or1);
 int ClassifySkill(int skillId);
 bool TriggerSkillSlot(int slot0to9);
+// Who a gunner skill may be cast on (client 0x0053FF30).
+enum class GunSkillTarget {
+    Default,    // attack skills and party-area buffs: the normal cast path is right
+    Self,       // self (or another player)
+    OtherPlayer,// another living player only
+    Unsupported // revive, or skills the client cannot cast on self
+};
+GunSkillTarget GetGunSkillTarget(int skillId);
+int GetLocalPlayerId();
+double GetClientGameTimeDouble();
+// Casts a support skill on self / a player without ever using the locked monster. False if the client refused it.
+bool CastSupportSkill(int slot0to9, int targetId);
+bool IsSupportCastPending();
+void HoldSupportTarget(int targetId);
 std::vector<MonsterInfo> ScanMonsters(float playerX, float playerZ, float anchorX, float anchorZ, float maxAnchorRadius);
 std::vector<OtherPlayerInfo> ScanNearbyPlayers(float playerX, float playerZ, float maxDist);
 bool FindEntityById(int entityId, MonsterInfo& outInfo);
