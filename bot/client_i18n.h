@@ -19,6 +19,10 @@ void InitClientI18nEarly();
 // Invoke on the game main thread from WM_BOT_INIT.
 void EnsureClientI18nUser32Hooks();
 
+// Logs active language, code page, IAT hook status, and redirected .msg files via BotLog.
+// Invoke on the game main thread (never inside DllMain or CreateFileA hook).
+void LogClientI18nStatus();
+
 // Restores all IAT hooks cleanly on teardown.
 void ShutdownClientI18n();
 

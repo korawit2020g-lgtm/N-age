@@ -1,6 +1,8 @@
 #include "client_i18n.h"
+#include "game_api.h"
 #include <cstring>
 #include <cctype>
+#include <cstdio>
 #include <vector>
 
 namespace nage {
@@ -10,6 +12,7 @@ namespace {
 constexpr uintptr_t kExeBase = 0x00400000;
 
 volatile LONG g_clientLang = static_cast<LONG>(ClientLang::Th);
+volatile LONG g_redirectedMask = 0;
 char g_gameDir[MAX_PATH] = {};
 bool g_gameDirReady = false;
 thread_local bool t_inCreateFileHook = false;
@@ -176,7 +179,7 @@ bool IsHostNageClient() {
     }
 }
 
-void** FindIatSlot(const char* targetDll, const char* targetFunc) {
+void** FindIatSlot(const char* targetDll, const char* targetFunc, DWORD fallbackFtRva, uintptr_t fallbackSlotVa) {
     __try {
         auto* dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(kExeBase);
         auto* nt = reinterpret_cast<const IMAGE_NT_HEADERS32*>(kExeBase + dos->e_lfanew);
@@ -188,14 +191,40 @@ void** FindIatSlot(const char* targetDll, const char* targetFunc) {
             const char* dllName = reinterpret_cast<const char*>(kExeBase + desc->Name);
             if (!StrIEqAscii(dllName, targetDll)) continue;
 
-            DWORD iltRva = desc->OriginalFirstThunk ? desc->OriginalFirstThunk : desc->FirstThunk;
-            auto* ilt = reinterpret_cast<const IMAGE_THUNK_DATA32*>(kExeBase + iltRva);
-            auto* iat = reinterpret_cast<IMAGE_THUNK_DATA32*>(kExeBase + desc->FirstThunk);
-            for (; ilt->u1.AddressOfData != 0; ++ilt, ++iat) {
-                if (IMAGE_SNAP_BY_ORDINAL32(ilt->u1.Ordinal)) continue;
-                auto* imp = reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(kExeBase + ilt->u1.AddressOfData);
-                if (std::strcmp(reinterpret_cast<const char*>(imp->Name), targetFunc) == 0) {
-                    return reinterpret_cast<void**>(&iat->u1.Function);
+            // Tier 1: OriginalFirstThunk present -> standard IMAGE_IMPORT_BY_NAME lookup.
+            if (desc->OriginalFirstThunk != 0) {
+                auto* ilt = reinterpret_cast<const IMAGE_THUNK_DATA32*>(kExeBase + desc->OriginalFirstThunk);
+                auto* iat = reinterpret_cast<IMAGE_THUNK_DATA32*>(kExeBase + desc->FirstThunk);
+                for (; ilt->u1.AddressOfData != 0; ++ilt, ++iat) {
+                    if (IMAGE_SNAP_BY_ORDINAL32(ilt->u1.Ordinal)) continue;
+                    auto* imp = reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(kExeBase + ilt->u1.AddressOfData);
+                    if (std::strcmp(reinterpret_cast<const char*>(imp->Name), targetFunc) == 0) {
+                        return reinterpret_cast<void**>(&iat->u1.Function);
+                    }
+                }
+                continue;
+            }
+
+            // Tier 2: OriginalFirstThunk == 0 -> match resolved runtime proc address in FirstThunk.
+            HMODULE hMod = GetModuleHandleA(targetDll);
+            FARPROC targetProc = hMod ? GetProcAddress(hMod, targetFunc) : nullptr;
+            if (targetProc != nullptr) {
+                auto* iat = reinterpret_cast<IMAGE_THUNK_DATA32*>(kExeBase + desc->FirstThunk);
+                for (int idx = 0; idx < 512 && iat->u1.Function != 0; ++idx, ++iat) {
+                    if (reinterpret_cast<void*>(iat->u1.Function) == reinterpret_cast<void*>(targetProc)) {
+                        return reinterpret_cast<void**>(&iat->u1.Function);
+                    }
+                }
+            }
+
+            // Tier 3: Compat-shim fallback when OriginalFirstThunk == 0 and proc address didn't match directly.
+            if (fallbackFtRva != 0 && desc->FirstThunk == fallbackFtRva &&
+                fallbackSlotVa >= kExeBase + desc->FirstThunk) {
+                auto* iat = reinterpret_cast<IMAGE_THUNK_DATA32*>(kExeBase + desc->FirstThunk);
+                for (int idx = 0; idx < 512 && iat->u1.Function != 0; ++idx, ++iat) {
+                    if (reinterpret_cast<uintptr_t>(&iat->u1.Function) == fallbackSlotVa) {
+                        return reinterpret_cast<void**>(&iat->u1.Function);
+                    }
                 }
             }
         }
@@ -205,9 +234,9 @@ void** FindIatSlot(const char* targetDll, const char* targetFunc) {
     return nullptr;
 }
 
-void InstallIatHook(IatSlot& rec, const char* dll, const char* fn, void* hookFn) {
+void InstallIatHook(IatSlot& rec, const char* dll, const char* fn, void* hookFn, DWORD fallbackFtRva, uintptr_t fallbackSlotVa) {
     if (rec.patched) return;
-    void** slot = FindIatSlot(dll, fn);
+    void** slot = FindIatSlot(dll, fn, fallbackFtRva, fallbackSlotVa);
     if (!slot) return;
     DWORD oldProt = 0;
     if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &oldProt)) return;
@@ -263,19 +292,24 @@ HANDLE WINAPI HookedCreateFileA(
     auto orig = reinterpret_cast<FnCreateFileA>(g_slotCreateFileA.original);
     if (!orig) return INVALID_HANDLE_VALUE;
 
-    if (!t_inCreateFileHook && lpFileName && lpFileName[0] != '\0') {
+    const bool isReadOpen = ((dwDesiredAccess & GENERIC_WRITE) == 0) &&
+                            (dwCreationDisposition == OPEN_EXISTING || dwCreationDisposition == OPEN_ALWAYS);
+
+    if (!t_inCreateFileHook && isReadOpen && lpFileName && lpFileName[0] != '\0') {
         const char* base = lpFileName;
         for (const char* p = lpFileName; *p; ++p) {
             if (*p == '\\' || *p == '/') base = p + 1;
         }
         const char* matched = nullptr;
-        for (const char* fn : kLocalizedMsgFiles) {
-            if (StrIEqAscii(base, fn)) {
-                matched = fn;
+        int matchedIdx = -1;
+        for (size_t i = 0; i < sizeof(kLocalizedMsgFiles) / sizeof(kLocalizedMsgFiles[0]); ++i) {
+            if (StrIEqAscii(base, kLocalizedMsgFiles[i])) {
+                matched = kLocalizedMsgFiles[i];
+                matchedIdx = static_cast<int>(i);
                 break;
             }
         }
-        if (matched) {
+        if (matched && matchedIdx >= 0) {
             EnsureGameDir();
             if (g_gameDirReady) {
                 char altPath[MAX_PATH] = {};
@@ -290,6 +324,7 @@ HANDLE WINAPI HookedCreateFileA(
                     HANDLE hAlt = orig(altPath, dwDesiredAccess, dwShareMode, lpSecurityAttributes, dwCreationDisposition, dwFlagsAndAttributes, hTemplateFile);
                     t_inCreateFileHook = false;
                     if (hAlt != INVALID_HANDLE_VALUE) {
+                        InterlockedOr(&g_redirectedMask, (1L << matchedIdx));
                         return hAlt;
                     }
                 }
@@ -435,24 +470,67 @@ void InitClientI18nEarly() {
     ClientLang lang = ReadLangFromIniRaw();
     InterlockedExchange(&g_clientLang, static_cast<LONG>(lang));
 
-    InstallIatHook(g_slotCreateFileA, "KERNEL32.DLL", "CreateFileA", reinterpret_cast<void*>(&HookedCreateFileA));
-    InstallIatHook(g_slotCreateFontA, "GDI32.dll", "CreateFontA", reinterpret_cast<void*>(&HookedCreateFontA));
-    InstallIatHook(g_slotCreateFontIndirectA, "GDI32.dll", "CreateFontIndirectA", reinterpret_cast<void*>(&HookedCreateFontIndirectA));
-    InstallIatHook(g_slotTextOutA, "GDI32.dll", "TextOutA", reinterpret_cast<void*>(&HookedTextOutA));
-    InstallIatHook(g_slotExtTextOutA, "GDI32.dll", "ExtTextOutA", reinterpret_cast<void*>(&HookedExtTextOutA));
-    InstallIatHook(g_slotGetTextExtent32A, "GDI32.dll", "GetTextExtentPoint32A", reinterpret_cast<void*>(&HookedGetTextExtentPoint32A));
+    InstallIatHook(g_slotCreateFileA, "KERNEL32.DLL", "CreateFileA", reinterpret_cast<void*>(&HookedCreateFileA), 0x2C63F0, 0x006C6620);
+    InstallIatHook(g_slotCreateFontA, "GDI32.dll", "CreateFontA", reinterpret_cast<void*>(&HookedCreateFontA), 0x2C60E0, 0x006C6220);
+    InstallIatHook(g_slotCreateFontIndirectA, "GDI32.dll", "CreateFontIndirectA", reinterpret_cast<void*>(&HookedCreateFontIndirectA), 0x2C60E0, 0x006C6168);
+    InstallIatHook(g_slotTextOutA, "GDI32.dll", "TextOutA", reinterpret_cast<void*>(&HookedTextOutA), 0x2C60E0, 0x006C6278);
+    InstallIatHook(g_slotExtTextOutA, "GDI32.dll", "ExtTextOutA", reinterpret_cast<void*>(&HookedExtTextOutA), 0x2C60E0, 0x006C613C);
+    InstallIatHook(g_slotGetTextExtent32A, "GDI32.dll", "GetTextExtentPoint32A", reinterpret_cast<void*>(&HookedGetTextExtentPoint32A), 0x2C60E0, 0x006C60E0);
+
+    // Never call LoadLibraryA inside DllMain; only patch USER32 immediately if already loaded.
+    if (GetModuleHandleA("USER32.dll") != nullptr) {
+        InstallIatHook(g_slotDrawTextA, "USER32.dll", "DrawTextA", reinterpret_cast<void*>(&HookedDrawTextA), 0x2C667C, 0x006C69A0);
+        InstallIatHook(g_slotTabbedTextOutA, "USER32.dll", "TabbedTextOutA", reinterpret_cast<void*>(&HookedTabbedTextOutA), 0x2C667C, 0x006C68D4);
+    }
 }
 
 void EnsureClientI18nUser32Hooks() {
     if (!IsHostNageClient()) return;
-    InstallIatHook(g_slotCreateFileA, "KERNEL32.DLL", "CreateFileA", reinterpret_cast<void*>(&HookedCreateFileA));
-    InstallIatHook(g_slotCreateFontA, "GDI32.dll", "CreateFontA", reinterpret_cast<void*>(&HookedCreateFontA));
-    InstallIatHook(g_slotCreateFontIndirectA, "GDI32.dll", "CreateFontIndirectA", reinterpret_cast<void*>(&HookedCreateFontIndirectA));
-    InstallIatHook(g_slotTextOutA, "GDI32.dll", "TextOutA", reinterpret_cast<void*>(&HookedTextOutA));
-    InstallIatHook(g_slotExtTextOutA, "GDI32.dll", "ExtTextOutA", reinterpret_cast<void*>(&HookedExtTextOutA));
-    InstallIatHook(g_slotGetTextExtent32A, "GDI32.dll", "GetTextExtentPoint32A", reinterpret_cast<void*>(&HookedGetTextExtentPoint32A));
-    InstallIatHook(g_slotDrawTextA, "USER32.dll", "DrawTextA", reinterpret_cast<void*>(&HookedDrawTextA));
-    InstallIatHook(g_slotTabbedTextOutA, "USER32.dll", "TabbedTextOutA", reinterpret_cast<void*>(&HookedTabbedTextOutA));
+    InstallIatHook(g_slotCreateFileA, "KERNEL32.DLL", "CreateFileA", reinterpret_cast<void*>(&HookedCreateFileA), 0x2C63F0, 0x006C6620);
+    InstallIatHook(g_slotCreateFontA, "GDI32.dll", "CreateFontA", reinterpret_cast<void*>(&HookedCreateFontA), 0x2C60E0, 0x006C6220);
+    InstallIatHook(g_slotCreateFontIndirectA, "GDI32.dll", "CreateFontIndirectA", reinterpret_cast<void*>(&HookedCreateFontIndirectA), 0x2C60E0, 0x006C6168);
+    InstallIatHook(g_slotTextOutA, "GDI32.dll", "TextOutA", reinterpret_cast<void*>(&HookedTextOutA), 0x2C60E0, 0x006C6278);
+    InstallIatHook(g_slotExtTextOutA, "GDI32.dll", "ExtTextOutA", reinterpret_cast<void*>(&HookedExtTextOutA), 0x2C60E0, 0x006C613C);
+    InstallIatHook(g_slotGetTextExtent32A, "GDI32.dll", "GetTextExtentPoint32A", reinterpret_cast<void*>(&HookedGetTextExtentPoint32A), 0x2C60E0, 0x006C60E0);
+    InstallIatHook(g_slotDrawTextA, "USER32.dll", "DrawTextA", reinterpret_cast<void*>(&HookedDrawTextA), 0x2C667C, 0x006C69A0);
+    InstallIatHook(g_slotTabbedTextOutA, "USER32.dll", "TabbedTextOutA", reinterpret_cast<void*>(&HookedTabbedTextOutA), 0x2C667C, 0x006C68D4);
+}
+
+void LogClientI18nStatus() {
+    const int cf = g_slotCreateFileA.patched ? 1 : 0;
+    const int cFont = g_slotCreateFontA.patched ? 1 : 0;
+    const int cFontInd = g_slotCreateFontIndirectA.patched ? 1 : 0;
+    const int textOut = g_slotTextOutA.patched ? 1 : 0;
+    const int extTextOut = g_slotExtTextOutA.patched ? 1 : 0;
+    const int extent = g_slotGetTextExtent32A.patched ? 1 : 0;
+    const int drawText = g_slotDrawTextA.patched ? 1 : 0;
+    const int tabbed = g_slotTabbedTextOutA.patched ? 1 : 0;
+    const int total = cf + cFont + cFontInd + textOut + extTextOut + extent + drawText + tabbed;
+
+    LONG mask = InterlockedCompareExchange(&g_redirectedMask, 0, 0);
+    char redirBuf[256] = {};
+    size_t pos = 0;
+    for (size_t i = 0; i < sizeof(kLocalizedMsgFiles) / sizeof(kLocalizedMsgFiles[0]); ++i) {
+        if ((mask & (1L << static_cast<int>(i))) != 0) {
+            const char* name = kLocalizedMsgFiles[i];
+            size_t nlen = std::strlen(name);
+            if (pos > 0 && pos + 2 < sizeof(redirBuf)) {
+                redirBuf[pos++] = ',';
+            }
+            if (pos + nlen < sizeof(redirBuf)) {
+                std::memcpy(redirBuf + pos, name, nlen);
+                pos += nlen;
+            }
+        }
+    }
+    redirBuf[pos] = '\0';
+
+    BotLog("ClientI18n: lang=%s cp=%u hooks=%d/8 (CF=%d CFont=%d CFontInd=%d TextOut=%d ExtTextOut=%d Extent=%d DrawText=%d Tabbed=%d) redirected=[%s]",
+           GetClientLangCode(),
+           GetClientAnsiCodePage(),
+           total,
+           cf, cFont, cFontInd, textOut, extTextOut, extent, drawText, tabbed,
+           pos > 0 ? redirBuf : "none");
 }
 
 void ShutdownClientI18n() {

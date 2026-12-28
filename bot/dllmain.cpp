@@ -141,6 +141,8 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         WPARAM expected = g_initNonce;
         if (expected != 0 && wp == expected && InterlockedCompareExchange(&g_botInited, 1, 0) == 0) {
             nage::EnsureClientI18nUser32Hooks();
+            nage::LogClientI18nStatus();
+            SetWindowTextW(hwnd, nage::Tr(L"ยินดีต้อนรับสู่ N-AGE", L"Welcome to N-AGE", L"欢迎来到 N-AGE"));
             nage::InstallClientStabilityPatches();
             nage::ApplyClientNageIni(hwnd, true);
             nage::AntiCheat::Init();
