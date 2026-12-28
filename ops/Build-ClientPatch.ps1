@@ -97,6 +97,10 @@ $ignoredOsNoise = New-Object 'System.Collections.Generic.HashSet[string]' ([Stri
 [void]$ignoredOsNoise.Add('Thumbs.db')
 [void]$ignoredOsNoise.Add('desktop.ini')
 
+# The game keeps map textures in these two folders; every other "source" folder stays blocked
+$mapTextureExtensions = @('.bmp', '.tga', '.ntb', '.ntt')
+function Test-MapTextureFolder([string]$RelSlash) { return $RelSlash -match '(?i)^map/(eif|obj)/source$' }
+
 function Test-ReservedDeviceName([string]$Segment) {
     $trimmed = $Segment.TrimEnd(' ', '.')
     return ($trimmed -match '^(?i)(CON|PRN|AUX|NUL|COM[0-9\u00B9\u00B2\u00B3]|LPT[0-9\u00B9\u00B2\u00B3])(\..*)?$')
@@ -104,6 +108,8 @@ function Test-ReservedDeviceName([string]$Segment) {
 
 function Assert-SafeClientPatchFile([string]$RelSlash) {
     $segments = $RelSlash -split '/'
+    $parent = if ($segments.Count -gt 1) { $segments[0..($segments.Count - 2)] -join '/' } else { '' }
+    $isMapTexture = (Test-MapTextureFolder $parent) -and ($mapTextureExtensions -contains [IO.Path]::GetExtension($RelSlash))
     foreach ($seg in $segments) {
         if ([string]::IsNullOrEmpty($seg) -or $seg -eq '.' -or $seg -eq '..' -or $seg.Contains(':')) {
             throw "Blocked unsafe relative path in patches\files\: '$RelSlash'"
@@ -112,7 +118,7 @@ function Assert-SafeClientPatchFile([string]$RelSlash) {
             throw "Blocked Windows reserved device name in patches\files\: '$RelSlash'"
         }
     }
-    if ($segments.Count -gt 1) {
+    if ($segments.Count -gt 1 -and -not $isMapTexture) {
         for ($i = 0; $i -lt $segments.Count - 1; $i++) {
             if ($privateFolders.Contains($segments[$i])) {
                 throw "Blocked private/server folder in patches\files\: '$RelSlash'"
@@ -164,7 +170,8 @@ while ($pendingDirs.Count -gt 0) {
             if (Test-ReservedDeviceName $dirName) {
                 throw "Blocked Windows reserved device directory name: '$entryPath'"
             }
-            if ($privateFolders.Contains($dirName)) {
+            $relDir = $entryPath.Substring($filesRootFull.Length).TrimStart('\') -replace '\\', '/'
+            if ($privateFolders.Contains($dirName) -and $relDir -ne 'map/obj' -and -not (Test-MapTextureFolder $relDir)) {
                 throw "Blocked private/server directory inside patches\files\: '$entryPath'"
             }
             $pendingDirs.Push($entryPath)

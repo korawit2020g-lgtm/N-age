@@ -1,8 +1,8 @@
 {
-    "version":  "2026.12.28.1923",
-    "generatedUtc":  "2026-12-28T12:23:18.7215654Z",
-    "fileCount":  41,
-    "totalBytes":  446701382,
+    "version":  "2026.12.28.2042",
+    "generatedUtc":  "2026-12-28T13:42:50.4416044Z",
+    "fileCount":  516,
+    "totalBytes":  603060189,
     "files":  [
                   {
                       "path":  "chatact.msg",
@@ -201,6 +201,2856 @@
                       "sha256":  "66a11b4ee4fdb3999610cded1feb8840b9cf31ff64983a08baacb4039962d738",
                       "size":  4275,
                       "url":  "/patch/files/lang/zh/npn.msg"
+                  },
+                  {
+                      "path":  "map/borbon.bmp",
+                      "sha256":  "7ba46a418bf29da2649fb2c3000e153f35ed24f9101f07c168bb209255a6f9f7",
+                      "size":  12582966,
+                      "url":  "/patch/files/map/borbon.bmp"
+                  },
+                  {
+                      "path":  "map/borbon.MAP",
+                      "sha256":  "ed222f78942d0caf4a20cffccd3eccef1cb9cd3619dcebb13309ccf95a912812",
+                      "size":  1901108,
+                      "url":  "/patch/files/map/borbon.MAP"
+                  },
+                  {
+                      "path":  "map/eif/source/_002b00ba.bmp",
+                      "sha256":  "ed896eec04f020ad8a07c465f94c24670fa9a8b6474be388a62446578fe40d20",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_002b00ba.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_002b00ba1.bmp",
+                      "sha256":  "cd9925f89c3d2b5b78d9caa9030017a2c5cccc131fafe3701633e1412e109ce2",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_002b00ba1.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_002b00bu.bmp",
+                      "sha256":  "9e7fbc1d43e0af5f0aeb6635aabb4355eafac449e199a1a430ecf869195cf32e",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_002b00bu.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_002b00ch.bmp",
+                      "sha256":  "fe59667fb3b01ffbcc1bbd67d7ed16d7edaba440307782276d39407600c26f17",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_002b00ch.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_002b00ci.bmp",
+                      "sha256":  "141abee3bfd56930d99924d896aa837e1d6ec67c750398ffd4953ef73c27c5db",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_002b00ci.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_002b00do.bmp",
+                      "sha256":  "1c0874a3b9136602fb728b6218c66e175a176bef698b99c91872a09b8ee782e4",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_002b00do.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_002b00el.bmp",
+                      "sha256":  "badda99a6095b771cbb2db9e7cd78ae808fa0e08a8bcc277e8f3d0408a80dc1c",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_002b00el.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_002b00gi.bmp",
+                      "sha256":  "ca940d59ac1e227288ce31a079e0eabdadba4fe8fbcf4090ce037f81a3861a3a",
+                      "size":  24630,
+                      "url":  "/patch/files/map/eif/source/_002b00gi.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_002b00gi1.bmp",
+                      "sha256":  "c010a82e67fdfcb9bdf3c028ed4ae8b7fac0317186707c7d60145b520afe93d2",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_002b00gi1.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_002b00li.bmp",
+                      "sha256":  "c8994f191c1d36b65497e782f5b3ea36d222b071ce6e25a2a86fb123da003ab2",
+                      "size":  12342,
+                      "url":  "/patch/files/map/eif/source/_002b00li.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_002b00ro.bmp",
+                      "sha256":  "0939b681e3e6aa848188a6fd212a1e5cb048c25eb1fd18c85195b81efb57e482",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_002b00ro.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_002b00ta.bmp",
+                      "sha256":  "6f293186fe82083395d30766c7159cc3ab06c1cee6fe0c9dacc7c9d8d97da08a",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_002b00ta.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_002b00ta1.bmp",
+                      "sha256":  "e37411098e5be261ddd651f9f8ed3058ae353abb8693437c8037846ae2e25bea",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_002b00ta1.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_002b00wa.bmp",
+                      "sha256":  "40fdf27c76fed7ddd3837c4425884f6045d1c20cdce028095eaa4a73bed96bd2",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_002b00wa.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00be.bmp",
+                      "sha256":  "e02a8628679289f9fc018312db6a2d201de00137890312cd55538bff120df7d4",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_003b00be.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00be01.bmp",
+                      "sha256":  "f52997b7410200f7486010b35faecce4147644d1d55ac1a590bb19161b04043e",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_003b00be01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00ch.bmp",
+                      "sha256":  "256a9c9443f80f2d13a0c86c8f0d31e1f9a3fee9875a47d96bf7d7959251268c",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_003b00ch.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00ch00.bmp",
+                      "sha256":  "6d7802a2775987938c9cceab59b57f587ee679742c9ff3fda1d2dd9f55db4b07",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_003b00ch00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00cu.bmp",
+                      "sha256":  "df84dfaf6caafaf97f4aebe3cde509dec195fbfd1ce2120426b8f1214ea369d3",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_003b00cu.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00dr0.bmp",
+                      "sha256":  "d2c14239aac873804cfe7a0ac10e75e59bc0ba33d7b9811d988478b09c7236e6",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_003b00dr0.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00dr2.bmp",
+                      "sha256":  "68accc0694b0f3d0fb69c915dbdd8059ec746e10f1522046913966aa46bce05c",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_003b00dr2.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00ee.bmp",
+                      "sha256":  "2315586e004341b41984cc8ea2d9ba76cd349834fc2dca73749adb4d344416a1",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_003b00ee.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00fe.bmp",
+                      "sha256":  "cf98177b06a56ab91b6b74d9bc74b62975dc58f57b2a2bcefe7812556d125b74",
+                      "size":  12342,
+                      "url":  "/patch/files/map/eif/source/_003b00fe.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00ja.bmp",
+                      "sha256":  "3762f5367a251b868911782d472310d8d9961aa416d511968b1d3ac4a5ad5638",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_003b00ja.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00ja01.bmp",
+                      "sha256":  "28d0f5b5d58b91039e784aaeae2eadacb59af01e5dc101f33e8c6cbc80c1595a",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_003b00ja01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00ju.bmp",
+                      "sha256":  "330d1d7ef29b2135e556980f2fe2a6bbc7f56740ddab9821840baeeaa5fa180e",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/_003b00ju.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00li00.bmp",
+                      "sha256":  "256338e1f0f528ce440f824752536a1b7c6f1e9bd3e55c820dc63d48ce99c6b2",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_003b00li00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00mo00.bmp",
+                      "sha256":  "97c5c2c3dfa0177f469428f1901dc565efe6e7d4e6ec179c66f3d87e1953b62f",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_003b00mo00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00mu00.bmp",
+                      "sha256":  "b69139268799e057a98815f79ebe1660cd56d7f2c38d5edaf0ddf248f2f022aa",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_003b00mu00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00po.ntb",
+                      "sha256":  "ef06cda7abdcc3e25d1ff47a004b1f75bff3818571cbc052a71a2f4f17c86ea3",
+                      "size":  393222,
+                      "url":  "/patch/files/map/eif/source/_003b00po.ntb"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00ta.bmp",
+                      "sha256":  "7af04a812c412aa7aeb0586fc4a9ff28fed6278d82c705cb073fd8782c531508",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/_003b00ta.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00tb.bmp",
+                      "sha256":  "f40ef76f36c41b5628e8fec213af38dc1f88ea84176beda132ce0ac72d46e9eb",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_003b00tb.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00ti.bmp",
+                      "sha256":  "dac4d874c41cac5b1013501ba2a3d5e2e26ff81dff49b4ca5eca52541f2990fd",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_003b00ti.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00wa1.bmp",
+                      "sha256":  "7d7524e8cb243d61a25da35040520f7130afe4931128f07404da07b922d488d8",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_003b00wa1.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00wa2.bmp",
+                      "sha256":  "b11aaab083a3f4c0653076a5653e81b585b02cc066ffbd9adea26bb2c4f28b20",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_003b00wa2.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_003b00wi.bmp",
+                      "sha256":  "daf286ca2f827d98ac069e3423bdd9b994b633cd1099c836025771e3fbdb087b",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_003b00wi.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_004b00_01.bmp",
+                      "sha256":  "e8f4d46872103181802be80efc9771aca9fe2ed847c5951fdab754039d825759",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_004b00_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_004b00_02.bmp",
+                      "sha256":  "f4c1e872ad1c25900a4a9496d147afda078e92919323813e90d7cf329beed5b9",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_004b00_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_004b00_03.bmp",
+                      "sha256":  "e917a1ecd42c72fe3c0af455ced719cf56f6d6b799918b9c97b6acff9f932c20",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_004b00_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_004b00_04.bmp",
+                      "sha256":  "16efd5e6963d3eadd9e99f302af3e867c52e280f92e7332932501d4198d30d90",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_004b00_04.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_004b00_05.bmp",
+                      "sha256":  "cb6907740022eb9137b4c4d4e3fd3a0a84ba79901cbc20d5f442009682761a6f",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_004b00_05.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_004b00_06.bmp",
+                      "sha256":  "a244ae7fd1df5f20f96337cd78839e4e193d561ad2d35dbdc2aafb29d6a0aaab",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_004b00_06.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_004b00_07.bmp",
+                      "sha256":  "92a45f928e6a2cd96f56e7d5ee2fc1e4414c26231323ce7878fe170091a603e0",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_004b00_07.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_004b00_08.bmp",
+                      "sha256":  "133f6d952dc885b20b066accbd55f3e8a0b17e1ce26935fb46ecc0073a7bb191",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_004b00_08.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_005b00ba01.bmp",
+                      "sha256":  "cf0b517d8d185c27ae4d560e04f4d3592090e8bf15d5cb302ae952a2c252be0d",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_005b00ba01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_005b00ca01.bmp",
+                      "sha256":  "e4b532c6978835c9e570f0d536a87404f4c1271b91a06924d61e8de4640217b1",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_005b00ca01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_005b00ca02.bmp",
+                      "sha256":  "d395d74b4b7ba88faa238b98c94557bf3e4be4b426b3f5ebb5d9300d2567ffd6",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_005b00ca02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_005b00ch01.bmp",
+                      "sha256":  "587e2430c772735dc29ad706d60b184aab46b6abbc11d36269b8f48c8001fc92",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_005b00ch01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_005b00dk00.bmp",
+                      "sha256":  "c0b0ebc9a79f2461b7f4ea542ef41a1a329f31f7496f2127002a3471f107bf95",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_005b00dk00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_005b00dr00.bmp",
+                      "sha256":  "39bbc6d30a1755cf88df5d8237aa3a556d7818a7b6edb3faeafcd828c7377ecb",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_005b00dr00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_005b00dr01.bmp",
+                      "sha256":  "ce35916027aae16a4b432f0011d7fce1fff473aa4d4b01378737217e6d90b9ef",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_005b00dr01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_005b00ga00.bmp",
+                      "sha256":  "a178b403d2e0423918e65d0151f6c31d5eb59c7436b6d60b8bd551ceb722fa96",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_005b00ga00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_005b00ga01.bmp",
+                      "sha256":  "409bbb73ecdf0471bbf8be1621eac3197abe5d43e04e3ebeebc58d9b6b726c3b",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_005b00ga01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_005b00pa00.bmp",
+                      "sha256":  "cc5fcc2650dd8671a20d68a2f21d02169373e7cebe66cb396532beec26fb67bc",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_005b00pa00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_005b00wa00.bmp",
+                      "sha256":  "643beeba40d0967db0750b547f57e59d257b285f6cbfcce5aeb65922e2308d69",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_005b00wa00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_005b00wa01.bmp",
+                      "sha256":  "202c84271acc500355513af7f541aa782bfba406c0a497dbec8597dd43ed2c3a",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_005b00wa01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_005boocl00.bmp",
+                      "sha256":  "80e1359e74a1ddd3dd53679f2b814608a934b0657dfffd006bf9ed6fbf939899",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_005boocl00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_017b00gi2.bmp",
+                      "sha256":  "cfccb0aa3abf82c5af1b75f2104b3beaabaf139ec557c786a96656e1d2ffe6ad",
+                      "size":  12342,
+                      "url":  "/patch/files/map/eif/source/_017b00gi2.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_017b00tv00.bmp",
+                      "sha256":  "d0c3c2d2ce702c8f2c3b4aeedad1a91a701be857b26e385e9ae325b966d33a9e",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_017b00tv00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_021b00_01.bmp",
+                      "sha256":  "9703e5ee8d009ab289532e293d230041f99910427b58065d9515700f56af3e61",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_021b00_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_021b00_02.bmp",
+                      "sha256":  "9f5e6475ebdd873504e7498114e7673134c71b1e4a9b796420b9af73e58b13fa",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_021b00_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_021b00_03.bmp",
+                      "sha256":  "4281a4e569fde3e57164e3ddc14aecff336c13d64998870571b51755671aabae",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_021b00_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_021b00_04.bmp",
+                      "sha256":  "5ed4a55630d1d53119f12990bc8d878359044a132770e0c413b1d5aa07e7a6be",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_021b00_04.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_021b00_05.bmp",
+                      "sha256":  "ce6e5fcdd0a5df89a2154f4d567f3dbec550a52da5775ba7f7f962b593e892bc",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_021b00_05.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_021b00_06.bmp",
+                      "sha256":  "9310bf530ce493aaf4cdf11e07965c31384cc2a0767f909af865e4eab610480f",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_021b00_06.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_021b00_07.bmp",
+                      "sha256":  "2e02fe82f544a4266a1546ae4e2d0282d65d4626e3b43e090c276f2f8770ab31",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_021b00_07.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_021b00_08.bmp",
+                      "sha256":  "63070cafc6c0a9669eb5a3cff17f7864e1523e99035e880c37d7ca63cb77850c",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_021b00_08.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_021b00_09.bmp",
+                      "sha256":  "f5e584ba51513bd7ac40cfc43a947133b2497a8e7a6b1dd80fa1dca52a045d75",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_021b00_09.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_021b00_10.bmp",
+                      "sha256":  "ae5b577629c8de4a563ef5c9c777bf5cb9f4edc32b4d4339bfb8266e1e222836",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/_021b00_10.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_024b01li01.bmp",
+                      "sha256":  "ddc4ba154552bd95969e8c965e56a88c9c06ada7e3a1208302f785459760348a",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_024b01li01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_030b00ba00.bmp",
+                      "sha256":  "697340a00604e3dbdb1ee143539330bea97b5914e65d0f1d3b200863f83d7115",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_030b00ba00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_030b00ch00.bmp",
+                      "sha256":  "a6725fca83cfc14639d9dd2995c6d597094a8a9a77aff2a2b0640dbc2b302c51",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_030b00ch00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_030b00ch01.bmp",
+                      "sha256":  "e7a59eda6c8d03d379a5a51f0d544a3a523d896a937395bb1d1b3ee10882a435",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_030b00ch01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_030b00dk00.bmp",
+                      "sha256":  "9b565347b0924cac5e1498adb5ae4d79e88211c8a8cfc22d5285867a521698c7",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_030b00dk00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_030b00dk01.bmp",
+                      "sha256":  "bd1898cd037a89556a19883fd34dc4b43d237718fd064d1a622091fdc59cd622",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_030b00dk01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_030b00dr00.bmp",
+                      "sha256":  "7ec656c4d26118467b1722c03c23aeed7dad8d0b49fff75ee02278311b6d4ae3",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_030b00dr00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_030b00gi00.bmp",
+                      "sha256":  "afc2a7d4c34db80dd47351483da013a293881776902ccf2f7014358f56e6caa0",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_030b00gi00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_030b00oj00.bmp",
+                      "sha256":  "5ed1fbc7c429ebe5c43dd667490ef70e217af5a73eecf5da816ef3fce88101bc",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/_030b00oj00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_030b00oj01.bmp",
+                      "sha256":  "be1b50c5be0ad765340cab4f35dde715624dfe0f07617dd96b57020624881a2c",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_030b00oj01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_030b00oj02.bmp",
+                      "sha256":  "3b19b23574a1077332a72827c2202952efacc111fbfb49fdd44f2432ff299567",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/_030b00oj02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_030b00ta00.bmp",
+                      "sha256":  "64e06fc13d9ba7b0d3161c4b0e55e6d1580d9c9a72779037369145203d9eedd1",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_030b00ta00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_030b00wa00.bmp",
+                      "sha256":  "f141a88abb14f316b45a2f837eecf9c5f73c9e39bea04c8368751707ec134a70",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_030b00wa00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_030b00wa01.bmp",
+                      "sha256":  "ecedec9347496aa1ec87fe9b851c441071ffcdbca4dc150a0fa2e52b06a71156",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/_030b00wa01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_036a00ba00.bmp",
+                      "sha256":  "d5d03d7d9d4a03a3d626dc965bd37c61bee5ffb6f744b8420fe8bef46809306f",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_036a00ba00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_036a00dr00.bmp",
+                      "sha256":  "8c7fbc1a07ce929e8b651259818c2f798ccad732a1907d9227cec334c360d545",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_036a00dr00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_036a00wa00.bmp",
+                      "sha256":  "f0e9046797a834b329af380b890828c243bdf500882253a22ea7ff36ef08441b",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_036a00wa00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_036a00wa01.bmp",
+                      "sha256":  "2eee71437327a16aeb614ae3b1ed9661ad4055cf947efd342b83846415af02b3",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_036a00wa01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_050a00wa00.bmp",
+                      "sha256":  "785b2b7308038b6b83a3a51a5933e95e8662160542b94e96f896109509849c4d",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/_050a00wa00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_050a00wa01.bmp",
+                      "sha256":  "4edef2d56cbb23783e274909fa6d1ba964af505ca31873d097fe59e6063a3f44",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_050a00wa01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_050a00wa03.bmp",
+                      "sha256":  "c6ffc5e655c677b81df8decba79449e0a875e5af00d09db6ad3b287eba2d93dd",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_050a00wa03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b001.tga",
+                      "sha256":  "6c69c683947bd2220955d2a77573eb6e70e24909cc2f178ed2471f079740bb6e",
+                      "size":  65554,
+                      "url":  "/patch/files/map/eif/source/_54b001.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b002.bmp",
+                      "sha256":  "3d46bc5edce94578f114745426350ec9d8b3b028eb0b7970a621730c31743f2e",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_54b002.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b002.tga",
+                      "sha256":  "845d4681f1457d3236eae2cac45feb1b03e1ccb3ad944987750ea0e5d9003060",
+                      "size":  65554,
+                      "url":  "/patch/files/map/eif/source/_54b002.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b004.tga",
+                      "sha256":  "9652c70cab1568dc051d7d04d63102d5b732dd412518aa541daed23f2ce65e9f",
+                      "size":  262162,
+                      "url":  "/patch/files/map/eif/source/_54b004.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b006.bmp",
+                      "sha256":  "9d5cdb7a5b3c103f4b09bba46a097429a78f920c64367b2375ba17138d75451c",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_54b006.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b007.bmp",
+                      "sha256":  "ab3ec93e17a866635b29d0a1a38678d37bd151091626f47fda525a95f3891015",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_54b007.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b008.bmp",
+                      "sha256":  "1f05584d59ed896f7c79be929dbad38413beb722833bfb28efd84161e68908fc",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_54b008.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b010.bmp",
+                      "sha256":  "7f01c6637b395e4ecbd4253eb85c166a09f9b0d7036df3d11feb8c2c1e1cc8ae",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_54b010.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b011.bmp",
+                      "sha256":  "09c21fb65b2bfc49e5fef133e7266d1334e3d05dc1da6059d8d47dc45f18a8e5",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_54b011.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b013.bmp",
+                      "sha256":  "397dd095a5f330062db98844bb181f8025f7c37f44536e87b1efd37a5bdf84a4",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_54b013.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b014.bmp",
+                      "sha256":  "447a9db35663f151e18d78e61aeb129c0afc35d55c2ed7f70ba6c4a3f12018d4",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_54b014.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b015.bmp",
+                      "sha256":  "459098d870421ebb98001b09e475058a83f610dd27ad9abeb8d77b9cdfb0e7fd",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_54b015.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b016.bmp",
+                      "sha256":  "ecf2534dabf059989741df40d8ffc38d0ee06cee15d7f5953dc10c617c14cd02",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_54b016.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b030.bmp",
+                      "sha256":  "160b82bbf7682849d73f9f6a69999874a4952ac61e89668a6f1d3337f85c1a45",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_54b030.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b035.bmp",
+                      "sha256":  "1ab24afb557d6cd1056a7be374630e7edafa557aabb0ff70a6fdb3fdd63e61fd",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_54b035.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b0b11.bmp",
+                      "sha256":  "5de74cc7e6d3028285af7ca244fa28e5e310b4043cd064b5357ce5abfae40ca7",
+                      "size":  294966,
+                      "url":  "/patch/files/map/eif/source/_54b0b11.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b0m01.bmp",
+                      "sha256":  "724bd62648f3bd73b54280b677700dc671d136fce1cfcb0d5ee70ddf1bc22836",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_54b0m01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b0w01.bmp",
+                      "sha256":  "9b4e289fe8f55bd6167c7b0addc8d8fa47c8c9bc3e1ecdafd77a6664861da87d",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_54b0w01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b0w02.bmp",
+                      "sha256":  "2347a30f994766a2712f86779a04b83f06c41053cdf1a5ec5bac3c9c093871ce",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_54b0w02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b0w06.bmp",
+                      "sha256":  "2f92f652c09167447272242db1992d554a128e8f363d38834dab8e6c58dfa6a2",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_54b0w06.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b0w08.bmp",
+                      "sha256":  "3965d0cda9045b71c7e4f96eb26d58ed983417b3e0a6327347b79b18cbba643a",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_54b0w08.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b0w12.bmp",
+                      "sha256":  "81847244e7e31f486c884b1613179c5f14e4f97e77f447658d63875bc4edd112",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_54b0w12.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b0w15.bmp",
+                      "sha256":  "b96a35c8138217605892eb0f0f8d35c92d8f9120a4f437d9074b338d8c423676",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_54b0w15.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b0w21.bmp",
+                      "sha256":  "04310f33952c5a05be54aab8e61b91f8011d5d57b49aecea89d5312e28765c98",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_54b0w21.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b0w24.bmp",
+                      "sha256":  "3a62932cc9c02a7669613d0a0e6631d131b74973dcecb7debd39673610374159",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_54b0w24.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b0w30.bmp",
+                      "sha256":  "435b66ac3261afaeb2eea3ca6cd337d4bb8d6b0d0ab7e29f35d467e379fd0dc7",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_54b0w30.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b0w31.bmp",
+                      "sha256":  "81ffd19bb0d94a65053b11a218bf057929bb40d0c2861be1f44ea5d50e726cba",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_54b0w31.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b0w32.bmp",
+                      "sha256":  "8deb1c7895a271c76fc8e514294f3325bb8db6b843e95ef946e3c30498bef5a6",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_54b0w32.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_54b0w33.bmp",
+                      "sha256":  "31b31c354c3355a6b277e3680f71706b043d183ebaed335babe9d3daf1722d0b",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_54b0w33.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b115.bmp",
+                      "sha256":  "eecdbd7bd67bd57b17fca4563ae457bc1f9ab105eb7d10184d740d4ae4cdd711",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_56b115.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b116.bmp",
+                      "sha256":  "32c35bb054f518d6ecaffdacb038093f996fbae2ee95a85dd200a4f28dae1e7c",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_56b116.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b127.bmp",
+                      "sha256":  "b3b235fdd986d60a5b2bd4332f068823c8199ed3142bae634b4aa135eaacd176",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_56b127.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b134.bmp",
+                      "sha256":  "c09ebaae3ce000cc0b878ecf3f9268eb0f84ce864e3ba8ae96a8bda7da1c53ce",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_56b134.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b135.bmp",
+                      "sha256":  "8999259bc4a000936545f629d980ebb6b602089d97898dc90f3740bd64a0c2fb",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_56b135.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b137.tga",
+                      "sha256":  "5b5adecb08e05f75b53453c09e66531c5694bef6f3ccb2bcf3f720196870d805",
+                      "size":  131090,
+                      "url":  "/patch/files/map/eif/source/_56b137.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b139.bmp",
+                      "sha256":  "1cd69e30107f12cc07886d065f74a85f66c1231a025e96be0f884632a40a3659",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_56b139.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b140.bmp",
+                      "sha256":  "c1a996d1ace4b261657cc9885a245972c40780e0eb35420f32800000dc7b6d0a",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_56b140.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b141.bmp",
+                      "sha256":  "26c40f18130d6a87be8a758bc815d472edaa6cdf619e95cc7ab481954ebfd88f",
+                      "size":  24630,
+                      "url":  "/patch/files/map/eif/source/_56b141.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b143.tga",
+                      "sha256":  "d7f0110f51ca154ce19e213a017cee1c54ea80274c3a0d7d0484d83b234e70a6",
+                      "size":  262162,
+                      "url":  "/patch/files/map/eif/source/_56b143.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b144.tga",
+                      "sha256":  "79facfaf4f57db1461160ff61548e8debb63c162ea10e37b3aa28bc3aab83d7b",
+                      "size":  131090,
+                      "url":  "/patch/files/map/eif/source/_56b144.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b145.bmp",
+                      "sha256":  "a92738f38bd53a0612b6df8449f98bcb31532f0e45516925b45a62da74715b62",
+                      "size":  6198,
+                      "url":  "/patch/files/map/eif/source/_56b145.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b146.bmp",
+                      "sha256":  "dce4cdd2c9750c65de6187a9b8bf27887c1c2cab19a78f52b09f91269f2eeb52",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_56b146.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b147.bmp",
+                      "sha256":  "b4249a8ea3128f88c2e52f28a938df909984f08ae4e1ae0e81e49d055cf22b50",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_56b147.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b148.bmp",
+                      "sha256":  "82b13b3cceab520088634da1300d2967d18ecf3ca2c712cf99bb18e7b7ad5a52",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_56b148.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b151.bmp",
+                      "sha256":  "5b9b86b38c24d37fe50151ac5e3e54c41bae3665dc77b68cea5172ac9de15d11",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_56b151.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b152.bmp",
+                      "sha256":  "880509cc57c50b3d311544a21f537c3d5e6e79a50acf127eef44e0607db650e0",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_56b152.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b153.bmp",
+                      "sha256":  "f37ed67ffbbbaf07beba40085abc430db4389b60c7b3bfe1832e93d8b0ae95df",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_56b153.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b154.bmp",
+                      "sha256":  "581ccaf457c472be5c124559f7148eb831e4254631d237532752606fbc75245e",
+                      "size":  24630,
+                      "url":  "/patch/files/map/eif/source/_56b154.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b155.bmp",
+                      "sha256":  "0ba1865e9a853fce09011e18ab6282db6f67ed628d2339433e1687accdaabb17",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_56b155.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b156.bmp",
+                      "sha256":  "f5c54c7bab13ddbf802bb2310eb52676fda819707060a0ce5ac079cdae47a727",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_56b156.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b157.bmp",
+                      "sha256":  "066de3ca91a2de9295ce77688881b8d589184fa5af7a963792643d6f13a6a1bf",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/_56b157.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b160.bmp",
+                      "sha256":  "da78522225c17fab5771a0e20427112781ca5d052320e8be9ffd5bf558d3588b",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_56b160.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b163.bmp",
+                      "sha256":  "53bf540fed8c452c0c17203c3642951a7b2f40f87a1d0615c1f3ddc45cdca22c",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/_56b163.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b164.bmp",
+                      "sha256":  "0e7e5dc94e123ae9ef15093fd8e82d55a82ad58f7efd12f4af380097c92b6813",
+                      "size":  24630,
+                      "url":  "/patch/files/map/eif/source/_56b164.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b193.bmp",
+                      "sha256":  "989454f134de507ecbc2f72a77d1a03c19fcd74936ca459267f7c9858d03bd7f",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_56b193.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b194.bmp",
+                      "sha256":  "8de5fb007c0ce697a4c6544d598cf606427149a62bfab4316d81d31920ac588c",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_56b194.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b195.bmp",
+                      "sha256":  "2d5e840b57123be7fb8fe68e6ccf29723db0cda287fa14fe7427fdc5b7afddec",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_56b195.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b196.bmp",
+                      "sha256":  "722cffd2c50fb7886a2673eb6807e7c65384c01feabe5efaf4f0c65885ca51f4",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_56b196.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b197.bmp",
+                      "sha256":  "2d5454b6d88a3927592c5e8efbe91900649abb2db54bbd3e04da534b21a70f24",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_56b197.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b198.bmp",
+                      "sha256":  "a544295c3dbddb9a81d822470abda8aa31b53eebaf4514bab35078fd5d4a3acd",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_56b198.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_56b199.bmp",
+                      "sha256":  "656925b2da77549367e7a3861aa48e5982398d5fd2391067110bd607bb163266",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/_56b199.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/_air00.bmp",
+                      "sha256":  "433ac7b09a5a298cd5d76a85dc79488fabc30da330dc0e6f3f10e28e44fb895d",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/_air00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab00_01.bmp",
+                      "sha256":  "82f1118f609068c0b882717cc33df3ea5e4ae87ccd945ffd14b03fe304bef1de",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab00_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab00_02.bmp",
+                      "sha256":  "74a16f6065d4e17d7ef0d4722d34f14875f9f349b6596653d567ea433437c4f1",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab00_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab00_03.bmp",
+                      "sha256":  "cc709bd3d7586b33062b934f1921bf0e3e6bec146663a80bb1813e6395e4cefb",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab00_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab00_04.bmp",
+                      "sha256":  "9e21438ecb14fe3b968510408be04bf29f0684ffcf1fcc23c6dfefa2e4f8376e",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab00_04.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab00_05.tga",
+                      "sha256":  "e3bc43058def0bd4eb7bf5b09a77f1f997dcfbfe3f2e54f1e01c95c4eaf5e018",
+                      "size":  131090,
+                      "url":  "/patch/files/map/eif/source/1ab00_05.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab00_06.tga",
+                      "sha256":  "fe739362f123d59706287d0521af01d529500ff6b2399a6693f5bfab7bfb22df",
+                      "size":  131090,
+                      "url":  "/patch/files/map/eif/source/1ab00_06.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab00_07.tga",
+                      "sha256":  "4b15506a9ebe563612fe13f3ba42b8099a73a953c65675b35f74304110d733f4",
+                      "size":  524306,
+                      "url":  "/patch/files/map/eif/source/1ab00_07.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab01_01.bmp",
+                      "sha256":  "6ba5997c650cc4ee77c7b56c4e7b6ff6d9b3c1314e1d51150bdd15ff8015dee9",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab01_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab01_02.bmp",
+                      "sha256":  "a04d0222ab42bf96684ccb9d6e762c9ffc958b921b718d90aa86622caad01d40",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab01_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab01_03.bmp",
+                      "sha256":  "94707b02a93177f33b51140fcffb00125d434f823053fe763615a81916c80826",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab01_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab01_04.bmp",
+                      "sha256":  "b144fb428e44f486f04357e2bc9ef2cc862898cafd2dca428f7fa7181b98582a",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab01_04.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab01_05.bmp",
+                      "sha256":  "a16ad3882c7fda5641887d924eb8438273b843fcfa2856e415ff34e4512a6335",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab01_05.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab01_06.bmp",
+                      "sha256":  "7be41b06dd85bdf7f3c4be2b2194539229a8a5a54d7f6561e9a842de09ebdc59",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab01_06.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab01_08.bmp",
+                      "sha256":  "fd5948a35c69339545f7f4ba373bc79bf2d59ebf59c3cadbedb4c041c9438ec4",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab01_08.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab01_09.bmp",
+                      "sha256":  "8568f2c3f31db18e13c80be84c5b7113f58cf474fdd8406dafe7e87e94233873",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab01_09.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab01_10.tga",
+                      "sha256":  "7d8a085e58deb92d18311642b34ddaa2a747c85aeaaad29e0b5dc1a22b7fe626",
+                      "size":  131090,
+                      "url":  "/patch/files/map/eif/source/1ab01_10.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab02_01.bmp",
+                      "sha256":  "ad2282fb2bc41f0aa1e9a96bb6af1e45a6d41ea977d30d17c97748de0fac9d02",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab02_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab02_02.bmp",
+                      "sha256":  "aa8eeb7f7da7f7631cde2b020cf3f1f95cfc06b9b9062e7da2ce455e284a382a",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/1ab02_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab02_03.bmp",
+                      "sha256":  "f43ff1fb8a2ec4a438558b8a6ec5b09c99091ca159202fc8507a6f57efdc465e",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab02_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab02_04.bmp",
+                      "sha256":  "259c8f451d30a5b6937159929c658eb7e85793030507da1bda6b1c827d2e7aac",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab02_04.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab03_01.bmp",
+                      "sha256":  "a2876156ff2cb1bf2043bf304cf827dc48368c27da2f12ec72276c79f346f1ec",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab03_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab03_02.bmp",
+                      "sha256":  "b01a1226b69d825f32e25d89f6d92e53ea34f12ccedc16a61b887785958bba3c",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab03_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab03_03.bmp",
+                      "sha256":  "2f090c8abf8021cdb62fefd954a2c76cbb28a8dae81172364f1c3caf04c9652e",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab03_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab03_04.tga",
+                      "sha256":  "ae26c654136c5c965754e3e90cff1cd7172ca94f033b53134887e56d0449775d",
+                      "size":  131090,
+                      "url":  "/patch/files/map/eif/source/1ab03_04.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab04_01.bmp",
+                      "sha256":  "ce8482bcb55ba4c0bce97b907dab90d442d113cc39233437fdf8767de922a28f",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab04_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab04_02.bmp",
+                      "sha256":  "670f2d412d47441b17256800c119a6391a780309df686c90a54664a5d0750115",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab04_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab04_03.bmp",
+                      "sha256":  "66af475b9368c39774886e51a5d9848e1fd9515145fa486e5e14459cd9b460c3",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab04_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab04_04.bmp",
+                      "sha256":  "29521a481ad31cbed32eb23bd4fc3635e140441a712d059dfa85db7d6baa6227",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/1ab04_04.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab05_01.bmp",
+                      "sha256":  "93deb17e8fed224005d2126327e043fd2b52c5dea2910afddacc8d8e5420db88",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/1ab05_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab05_02.bmp",
+                      "sha256":  "590561f9690d64e7f7b0500e25d11715faecd4bab072a4b200a1938aafd529a3",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab05_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab05_04.tga",
+                      "sha256":  "43e991ec1afa3ad55795a061cb369925e81aa7dc7e015feb9daccd5f0dc2c52f",
+                      "size":  65554,
+                      "url":  "/patch/files/map/eif/source/1ab05_04.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab05_05.tga",
+                      "sha256":  "0fa0da68e3cd57abeb1c18fcbe7ab3772acde793d1bbbcb970f601e92f1601ad",
+                      "size":  524306,
+                      "url":  "/patch/files/map/eif/source/1ab05_05.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab06_01.bmp",
+                      "sha256":  "422b3c431c58ebd66b1f3e4338f7f41f05289539e415736df6f6b318955d15ce",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab06_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab06_02.bmp",
+                      "sha256":  "6dff6e8b67e2eaffd2987b635c55dbbb22259bacf1e482e72a8818781d6ddcf3",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/1ab06_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab06_03.bmp",
+                      "sha256":  "dc6604c1d9896618dba5d85ecdaa784b52a68e90ac020d0b49fdd149d733b502",
+                      "size":  24630,
+                      "url":  "/patch/files/map/eif/source/1ab06_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab06_04.tga",
+                      "sha256":  "8c326b250c47f8ffb9602db2bdeb3b586e1c0404895aa6af8ff09d8bf82a2c66",
+                      "size":  524306,
+                      "url":  "/patch/files/map/eif/source/1ab06_04.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab07_01.bmp",
+                      "sha256":  "f93f7a1085197a3008901364b0b684ff1620e9ab96f2283600064a11eb8c5ca5",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab07_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab07_02.bmp",
+                      "sha256":  "b45f7544f8f660285cae54cf5407428a338ba14d0a20a5c64d5270b659829634",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab07_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab07_03.tga",
+                      "sha256":  "732246eae959265aebf492ecf51178974f625e4cce557f89ec6936cf25dc9d49",
+                      "size":  524306,
+                      "url":  "/patch/files/map/eif/source/1ab07_03.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab07_04.bmp",
+                      "sha256":  "5abcfeee580fac90cb1ebae1c699c8287ffb4a386b738cf411a8a248c39705be",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab07_04.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab08_01.bmp",
+                      "sha256":  "dc67c1c81d5e1b4c5e1a5fdadefe37ea01c95a65c38efda21d95b6998fc5bd91",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab08_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab08_02.bmp",
+                      "sha256":  "cc8d07effe306c7344568db0e08e140c0846bfde4050d0a3cc11237c66abec4d",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab08_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab08_03.tga",
+                      "sha256":  "c1d3d5e2b883931e613b883d6733bc3ee7f8306ce86e9541d3d22e5de9ff9109",
+                      "size":  524306,
+                      "url":  "/patch/files/map/eif/source/1ab08_03.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab08_04.bmp",
+                      "sha256":  "bcea31f5d07118729438345c8ca931c6e248f97e6425f7a1b09f9c14d1aeda51",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab08_04.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab09_01.bmp",
+                      "sha256":  "87718ec215d90c7379ee85324ac58bbf0a009dca3a71a555db67bcde1cb288cc",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/1ab09_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab09_02.bmp",
+                      "sha256":  "199e719323e257a81fb38935c35c18fa59339c5da3a6ac531e6e15e45cac516b",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab09_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab09_03.bmp",
+                      "sha256":  "b1cc30a6d0aedbe6467955502ed6a92a0bff819cb1e6afab699f377da5cb2f24",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/1ab09_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab09_04.tga",
+                      "sha256":  "8719ef5be82251fa956be8e821348b0bd9b9f60afe11cdacf5aa0eb3dd7e052e",
+                      "size":  262162,
+                      "url":  "/patch/files/map/eif/source/1ab09_04.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab09_05.bmp",
+                      "sha256":  "2817f6542e930a7c2874c79bfee36c8bdf117029be4284e72dcc3d55317853b4",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/1ab09_05.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab09_06.tga",
+                      "sha256":  "c7918a4691d739f7f81079dc0997f43217c03a6329fbb4324c1281f4f891b8cb",
+                      "size":  262162,
+                      "url":  "/patch/files/map/eif/source/1ab09_06.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab10_01.bmp",
+                      "sha256":  "2f318bbf11236d534aa8dc7cece975ba5a331394086b93358303eb96cee5fd4e",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab10_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab10_02.bmp",
+                      "sha256":  "5f2dd7ac0452a364c3a455012f6a2a29aa87cbcad16340b08d05ce2a72f61fd2",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/1ab10_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab10_03.bmp",
+                      "sha256":  "6b32dfc083b2bab8493e5bad62dde136f47b5092664f0907872c4ea6ca9d0acd",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab10_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab10_04.tga",
+                      "sha256":  "5d0c41c65d2a9f9bf6904ecfc7170b6d70caa09077786de444aef7ce29c73023",
+                      "size":  262162,
+                      "url":  "/patch/files/map/eif/source/1ab10_04.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab10_05.bmp",
+                      "sha256":  "916ccc0bac38d840aa509d1abfa411deae06568165264ae4a512b4223d2f4d1d",
+                      "size":  24630,
+                      "url":  "/patch/files/map/eif/source/1ab10_05.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab11_01.bmp",
+                      "sha256":  "7543693ac49a4ba6ca302a2e66d148d8340ad5ba19b8852970e2f10c7b34e1eb",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab11_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab11_02.bmp",
+                      "sha256":  "bf989531662a11d90932c8913220d70344d4100009a8d8efad7a1ab861f0ffee",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab11_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab11_03.tga",
+                      "sha256":  "f61c8c3b6d66c934d7236e3413048083b9efa488f8c7a747394e92ee258dee58",
+                      "size":  131090,
+                      "url":  "/patch/files/map/eif/source/1ab11_03.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab12_01.bmp",
+                      "sha256":  "83726cd4af2361e3ace43a0321895c0cf7f1c985e46287e6f9e0eb3311b1ee34",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/1ab12_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab12_02.bmp",
+                      "sha256":  "7a2872d84f0486e8c20dbf83e809cbacd105a5f5bbf031981a43a02d61c5f761",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/1ab12_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab12_03.tga",
+                      "sha256":  "c6789e00f2b5c19db44ac1af917a288c01461da508d6beec81fcb55007034350",
+                      "size":  1048594,
+                      "url":  "/patch/files/map/eif/source/1ab12_03.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab13_01.bmp",
+                      "sha256":  "535ef2c759e08d715533914d8764af9123888f3f52d16bf26c1caba86edbd61b",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab13_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab13_03.tga",
+                      "sha256":  "fbd509e1738ba7e01d518a1859248a8babe0979dd3f4a73e61747ea0b74f4614",
+                      "size":  524306,
+                      "url":  "/patch/files/map/eif/source/1ab13_03.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab13_04.bmp",
+                      "sha256":  "f083d53e88b957182105ed58e36f0e6d1ca6a0a4665f02ba2bf4132b0bd9a392",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab13_04.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab14_01.bmp",
+                      "sha256":  "30fab2ea3fa2058628e5642857222adc434b3cb59df746e0bc2c610167e25c48",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab14_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab14_02.bmp",
+                      "sha256":  "6ade4ad5e5653b924769bbfa485290c9c0fc30b69ed7a6e57bf8a752084dba5f",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab14_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab15_01.bmp",
+                      "sha256":  "3ce5c9803fbbd879a8f26ab3c65a10f8e0c9fb3f93c108e2b1471210ef361076",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab15_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab15_02.bmp",
+                      "sha256":  "8a2b7fc7162f7f44451fe32f0c7936fa07ad2940e2c472d46cf0de614e741d18",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab15_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab15_03.tga",
+                      "sha256":  "d9994213edd525c725f1376e2d86efc6f4ecc00f00b7cccd5b41f7e84d2a5a4e",
+                      "size":  524306,
+                      "url":  "/patch/files/map/eif/source/1ab15_03.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab16_01.bmp",
+                      "sha256":  "c1341fde319113ceb5ab6bb32e1315f20c46b037cb12631cf6a0c6f8c00b5edc",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab16_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab16_03.bmp",
+                      "sha256":  "d01c23ebd635480e90cc3ca0969e4ad383969176e1891a5cd0305de3672951b3",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab16_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab17_01.bmp",
+                      "sha256":  "d4c4daee0bdcf5b866171a32a2e6411d6e2341fafc4f66177affb858b6fd7b7d",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab17_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab17_02.tga",
+                      "sha256":  "8d3a5c2b0fc811c25a128a32e154cdd86171c6972c6b3c5b9d6a327ebaa58fe6",
+                      "size":  1048594,
+                      "url":  "/patch/files/map/eif/source/1ab17_02.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab17_03.bmp",
+                      "sha256":  "4652c535c9770446e7b16e5e4b11de448cc052dc5fb5e906dd57127982fe6c3b",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab17_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab19_01.bmp",
+                      "sha256":  "1df140a0961efd6221e42b5c206fae0162bffdf7ff2304352356349407989180",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab19_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab19_02.bmp",
+                      "sha256":  "c90c448d8a9c5ac1cd526b82fcbacb03213023d62d279d69ce4dd8de9b1e059c",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/1ab19_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab19_03.tga",
+                      "sha256":  "9b3d4014c1a9edeb4622e42ff4f6978e7e0b89d93a3a7d27298ab042b16c0e8a",
+                      "size":  524306,
+                      "url":  "/patch/files/map/eif/source/1ab19_03.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab20_96.bmp",
+                      "sha256":  "0a6096a4bd85393df89a918f792772a3cdd54332385e659824461f10aaadaafc",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab20_96.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab20_97.tga",
+                      "sha256":  "fa428e1c592d19012e2fbe843f135b20e6015687033ab40b09c13ed96c44b7c1",
+                      "size":  131090,
+                      "url":  "/patch/files/map/eif/source/1ab20_97.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab20_98.bmp",
+                      "sha256":  "d2ef12e9f8e8f38169d2766e76391e85ce99fd76f8e0f2262f3ce78fa7395620",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab20_98.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab21_01.bmp",
+                      "sha256":  "1c3aa54a9797e008cb95dfce97c2a2fef8b77be21acf89f53f58fc7e2302784c",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab21_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab21_02.bmp",
+                      "sha256":  "c0d2174b77f0366cb4550b5f43be3c65bbf57a3e867dd3c1accc5ef66de6299f",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab21_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab21_04.bmp",
+                      "sha256":  "a029421d75a75204cb99a9199b2c5ea9ce3bdef1a4b3fb6bf7f5596ece865d6f",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/1ab21_04.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab22_01.bmp",
+                      "sha256":  "a0bc5613d9c905798a261a694b13217ceff18b5f4224fb49bc445117ac9f5775",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab22_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab22_03.bmp",
+                      "sha256":  "83618ffb5eff4f8a0b95b0dcaacea0760cf1186f4a7031d94f897b325adf75bd",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab22_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab23_01.bmp",
+                      "sha256":  "829b360b52bb0bc9c6622a33d7103447ef82d09c17a9dcd33b7567a2aa86f638",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/1ab23_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab23_02.bmp",
+                      "sha256":  "2464c2d45ef81233a6b62854ed152ac70373ddfb90f63e6b29818a69e58786db",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab23_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab23_03.tga",
+                      "sha256":  "4cb8dd18162e4014aa37681ff62916b4c309bbf5a8b04865938bce643765987c",
+                      "size":  131090,
+                      "url":  "/patch/files/map/eif/source/1ab23_03.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab23_04.bmp",
+                      "sha256":  "70d099834070e052a2504b8f9653f2830727171bdb4c68d34ad21e7dcc8c3772",
+                      "size":  24630,
+                      "url":  "/patch/files/map/eif/source/1ab23_04.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab23_05.tga",
+                      "sha256":  "24986ea06518b2efcd8e0679f0158a588417b297cab5360fbffb8855153d1f1f",
+                      "size":  8210,
+                      "url":  "/patch/files/map/eif/source/1ab23_05.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab25_01.bmp",
+                      "sha256":  "5334dd21047d3978b7b5d4036c2b3cbe56148fc29a9d1e688b9d9f04678428ce",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab25_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab25_02.bmp",
+                      "sha256":  "e72a1dfc1cf897d0d0c049b69ab4036d7a7e8cc6f2c4010aacc4d7b23b74e601",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab25_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab25_03.TGA",
+                      "sha256":  "93bcf05ba6fc2bb9fe08a695d9dc0a94141cf9ce99b87c843e1f7548babe5319",
+                      "size":  524306,
+                      "url":  "/patch/files/map/eif/source/1ab25_03.TGA"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab27_02.bmp",
+                      "sha256":  "edab7f627a3f717c23ba28f8d2b93601d7cbff28f21e6a36a66ebcb63da4769d",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/1ab27_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab29_01.bmp",
+                      "sha256":  "cfc4d4e6e38e400eb2736d22352efd3d773f354dbffc75df4a24769787ee3824",
+                      "size":  12342,
+                      "url":  "/patch/files/map/eif/source/1ab29_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab35_01.bmp",
+                      "sha256":  "61355919084f9aeda7b926908103ed9248706adf4d17aef7d66e89862724ade0",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/1ab35_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab35_02.bmp",
+                      "sha256":  "e8aa373fe784ff03f2fe4aab0f54122b16de45405db63fbcb1567aa1afce658d",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab35_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab35_03.bmp",
+                      "sha256":  "a07b60c77b506ce9978ae310977bb9abf9aa6ed7543f430d2268967b8c80a32f",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab35_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab35_04.bmp",
+                      "sha256":  "121f715aa634b8fe4d645f797fc615d9274e4c1f96a8ba783792adbac68562c9",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab35_04.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab35_05.bmp",
+                      "sha256":  "c1c2cbe5ae5f66770d5e02e8f970d7bce65d79c90208a6241b7a45846ef67afd",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab35_05.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab35a_01.bmp",
+                      "sha256":  "81173b8f404ccd900db6a8dd7e186b990e5f13591d17e3d18a7815363d0d0154",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/1ab35a_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab35a_02.bmp",
+                      "sha256":  "3f248e6de73d6f847aaedcdf85300416f5cc0b157a88fb7c3556ce06d59f9cdd",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab35a_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab36_01.bmp",
+                      "sha256":  "0098835d0eb011a8ee2d449cfd6cc099ebc00711804690c8a3e6f80ff8f770d8",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab36_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab36_02.tga",
+                      "sha256":  "37c7c76767b1e9fd9723633a3aa7d79d0f5b22b2bc20b33762edf418a2f49ad5",
+                      "size":  262162,
+                      "url":  "/patch/files/map/eif/source/1ab36_02.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab36_03.bmp",
+                      "sha256":  "e12c6c9aa2115df694b69846383a408432e89202370d3db3e0627468f158f9fc",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab36_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab36_06.bmp",
+                      "sha256":  "17b1a52e6f4ed3ea28bb203e3bfb6b10bf8d2b5aa662400cab5c0c8795712a38",
+                      "size":  12342,
+                      "url":  "/patch/files/map/eif/source/1ab36_06.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab36_07.bmp",
+                      "sha256":  "4883d8db0c05610d5f39047537acd8a50b5e5f720242b9c75aa27573cf7f41f3",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab36_07.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab36_91.tga",
+                      "sha256":  "19b4d18d34c42c0fd38d21f126257a0fb30f8639ff7b07192e121b1303be10bf",
+                      "size":  131090,
+                      "url":  "/patch/files/map/eif/source/1ab36_91.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab36_93.tga",
+                      "sha256":  "ea7dd686473a3b1456f228119fba59f89ccee9173cedb8738683c5c3b13af322",
+                      "size":  262162,
+                      "url":  "/patch/files/map/eif/source/1ab36_93.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab37_02.bmp",
+                      "sha256":  "894e244d40b1b6e86f856823d6093ee78b4f6f73f7fb58e5b9f43532f3df1771",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/1ab37_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab37_03.bmp",
+                      "sha256":  "e8e2487410ed6ce25e99903222d4d554981b8e0a7e16661d693e83317f5f072a",
+                      "size":  24630,
+                      "url":  "/patch/files/map/eif/source/1ab37_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab37_04.bmp",
+                      "sha256":  "bbfea699d21bc4e27b2cd3de187268a33ad396f3bd800d60347363cbb7dc74bc",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab37_04.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab37_05.bmp",
+                      "sha256":  "63a02378c4dfde1eb7cc00844ce1a48fa93c897c865d63ac6b0fa14f6ea32908",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab37_05.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab37_06.tga",
+                      "sha256":  "2991ca791d171716ff225377be1df0b0785d0a331db9f84b3a92c7abc6fd7b18",
+                      "size":  262162,
+                      "url":  "/patch/files/map/eif/source/1ab37_06.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab37a_01.bmp",
+                      "sha256":  "ba0987969c68947672cae9120f32d8e57351086bd692e83bcb3e65d5f5a1ae34",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/1ab37a_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab47_03.bmp",
+                      "sha256":  "b4bd7380b6a0455f698f0d2259c1f31b4a7ab47d1e47d6188ca3db431268a140",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab47_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab47_04.bmp",
+                      "sha256":  "60c36744bfb83b9bf16eed505f549a11eef4017d0d72b57a6aba77578670710f",
+                      "size":  3126,
+                      "url":  "/patch/files/map/eif/source/1ab47_04.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab47_05.tga",
+                      "sha256":  "de75764e9d93f3599779f9ca3e5094da9caeac0a3b3dbfa65fefd0a9ec08efe2",
+                      "size":  524306,
+                      "url":  "/patch/files/map/eif/source/1ab47_05.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab51_01.bmp",
+                      "sha256":  "ac4a1035583cd8e767853165918237fbac7b7a938e0f2c365b74d4b4681722d5",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/1ab51_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab51_02.bmp",
+                      "sha256":  "2eee71437327a16aeb614ae3b1ed9661ad4055cf947efd342b83846415af02b3",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab51_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab51_03.bmp",
+                      "sha256":  "d5d03d7d9d4a03a3d626dc965bd37c61bee5ffb6f744b8420fe8bef46809306f",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab51_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab54_01.bmp",
+                      "sha256":  "0b9dc77625c232400298752838b9258e32d82a4a1609b7ba3e05946cfba05904",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab54_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab54_02.bmp",
+                      "sha256":  "fd4cef4a53c66d7d0d3324300c4ebaa0c8fb0beaa63e6bfd1323092a0903f167",
+                      "size":  12342,
+                      "url":  "/patch/files/map/eif/source/1ab54_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab54_03.tga",
+                      "sha256":  "ca703029b176535e4dfdf126f3a2856672e4b04050647c03c59e5c1e10feebc2",
+                      "size":  131090,
+                      "url":  "/patch/files/map/eif/source/1ab54_03.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab55_01.bmp",
+                      "sha256":  "8f42f155bfd199f80929f6391e5488f961b9dcefc920d8c279a742907cbc7b9f",
+                      "size":  6198,
+                      "url":  "/patch/files/map/eif/source/1ab55_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab55_02.tga",
+                      "sha256":  "14d38f72949081758558a31c232d69dde112aca9a8c3908be4aea5774ceedb36",
+                      "size":  524306,
+                      "url":  "/patch/files/map/eif/source/1ab55_02.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab56_01.ntb",
+                      "sha256":  "7f79c8771ba16e98a3823b81ce1bbeacc29e85924ee71783f3a80639b83ea9af",
+                      "size":  196614,
+                      "url":  "/patch/files/map/eif/source/1ab56_01.ntb"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab56_02.ntb",
+                      "sha256":  "82cafbd71b053616f083a9bd6f6aa0c387e60f14e1c7977989e3c2ccd86acc08",
+                      "size":  98310,
+                      "url":  "/patch/files/map/eif/source/1ab56_02.ntb"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab56_04.tga",
+                      "sha256":  "cb2614c8fcaff36a84c53ec4a1f5796f7ff18633c882b1b8a62a5a45830adcd1",
+                      "size":  131090,
+                      "url":  "/patch/files/map/eif/source/1ab56_04.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab57_01.bmp",
+                      "sha256":  "a7144d4545b32191eb3441f2abe2b4ec5ed5dab5f3168b39d338c34c50196976",
+                      "size":  24630,
+                      "url":  "/patch/files/map/eif/source/1ab57_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab57_02.bmp",
+                      "sha256":  "23b278ffa95e8566701812a8b29312b2189669b30799fc540b999e1426a63964",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab57_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab57_03.bmp",
+                      "sha256":  "841e739cf9292af76baebc960affae32ff2e3303c9c82fc9d9b1db4928122e4a",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/1ab57_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab57_04.bmp",
+                      "sha256":  "57834f14c3fe0f8be85bb328bf13bae57aa21de12d14611b174941ac0affe8c3",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/1ab57_04.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab57_05.bmp",
+                      "sha256":  "6d3f69af71b58253d0db18d080450a8b5f5750ddf9499d5349bdb621dbf0f8b2",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab57_05.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab57_06.bmp",
+                      "sha256":  "6cf2918d5bb195ffc92681fac76e20fe8ebf8c308ac106b0a785facf40adae78",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1ab57_06.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab57_07.bmp",
+                      "sha256":  "b3ecf598a0b2c3a8f01bdc70a6058f1af034ec6c539792fb393501288e0815f4",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab57_07.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab58_01.bmp",
+                      "sha256":  "20982a497412f5dc231dff36ffb79a7d890c191921a8618f630d0f4398b84323",
+                      "size":  24630,
+                      "url":  "/patch/files/map/eif/source/1ab58_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab58_02.tga",
+                      "sha256":  "2f9dd1fcdf31cc6502b7a8294585c77fd7f62716522b6a3efbf4617b01e345e5",
+                      "size":  65554,
+                      "url":  "/patch/files/map/eif/source/1ab58_02.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab58_03.ntb",
+                      "sha256":  "4d7e615e62adad275b52512434536e865012833a1043b41d9b1fd9fc4e881564",
+                      "size":  196614,
+                      "url":  "/patch/files/map/eif/source/1ab58_03.ntb"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab59_05.bmp",
+                      "sha256":  "31c80f8f8015538149cbe1fe841408e9d6860e770c06e42608dc345d6d4037ea",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab59_05.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab59_11.bmp",
+                      "sha256":  "054b1d5f29a0653ea31f2a1eaef027a5c56f33321c173338ebfff72abacf5018",
+                      "size":  12342,
+                      "url":  "/patch/files/map/eif/source/1ab59_11.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab59_12.bmp",
+                      "sha256":  "4333342004538e20848290dc691a77dc4937fcf1eab57246b35bff6bd9ee8e14",
+                      "size":  24630,
+                      "url":  "/patch/files/map/eif/source/1ab59_12.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab59_13.bmp",
+                      "sha256":  "43efbc43e699673e6a9a032de5f6297d089ad86171c97f4cb6c025b2d67885d3",
+                      "size":  24630,
+                      "url":  "/patch/files/map/eif/source/1ab59_13.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab59_14.bmp",
+                      "sha256":  "f1d5e0b452f7ce92c3ee253030e1c52c67eed0f39836978c9c2862eb9ea62ba0",
+                      "size":  12342,
+                      "url":  "/patch/files/map/eif/source/1ab59_14.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab59_15.bmp",
+                      "sha256":  "e08cdf2912f2cbfc35844580006c253f38d0db4870bfcb9e69e7582905982a7c",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab59_15.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab59_16.bmp",
+                      "sha256":  "e9ef46f92a387da1cc68b358f623d068ac3931805d9ff019188a17fdd839d450",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/1ab59_16.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1ab60_01.bmp",
+                      "sha256":  "19a9fa2a096ae1ae5eadce4d8d1d701ffece3a14b8e42ef20a9dfd7a7b7e7fbf",
+                      "size":  12342,
+                      "url":  "/patch/files/map/eif/source/1ab60_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/1abmun01.bmp",
+                      "sha256":  "17e29584a9bb22a8a4306910c4ff3c4709b49bb37a73002fabe6ee2fb562a8b9",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/1abmun01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/a_010.bmp",
+                      "sha256":  "368c4d0b22ec70d55acb7934c211face4f28269074d797b01d02d27870a7f88a",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/a_010.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_01.bmp",
+                      "sha256":  "5109d70f192129751f45ac81b565cba79614d9749eee309281a578e02032a689",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit01_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_01.tga",
+                      "sha256":  "0b51de6efdf31ce0644a647a3acfd45100e5456980830158919f7b86eb33a03b",
+                      "size":  65554,
+                      "url":  "/patch/files/map/eif/source/agit01_01.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_02.bmp",
+                      "sha256":  "95de7144aeb8de8e7aa1b0d0d6b4516bcc24bf353043d896c00610b4ca31cec5",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit01_02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_02.tga",
+                      "sha256":  "bedfb55d5fbed336c1c5a05c64aa0ad415f18fb10fed0d7a97382c093d209df9",
+                      "size":  524306,
+                      "url":  "/patch/files/map/eif/source/agit01_02.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_03.bmp",
+                      "sha256":  "4ee6778cfcce91cfd046447d2d86873303566f73e78b5e7e06f9ad7dee2a5700",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/agit01_03.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_03.tga",
+                      "sha256":  "ff154c4c71ac820a9bc42586f219c07f5ca26facd0db5437c632cf6f8eb8c1bb",
+                      "size":  262162,
+                      "url":  "/patch/files/map/eif/source/agit01_03.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_04.bmp",
+                      "sha256":  "248196ee99591cda41a14e4799508db60afed67d29761067f51ec90e09949a0b",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit01_04.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_05.bmp",
+                      "sha256":  "e391b1f1e14cf10f5e6c1c050395d922dd1c12da800b12d79ede312aa091aa16",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/agit01_05.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_06.bmp",
+                      "sha256":  "8e379d9f0ddc84b3109218246324e072489a7bfd4272b0a1a37f62983a394109",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/agit01_06.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_07.bmp",
+                      "sha256":  "aed0e0ee2d5d10445433189826a7b963951c2770b2a83cb6f35d82a5d7794398",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/agit01_07.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_08.bmp",
+                      "sha256":  "6f47eb9322263ec6302287fae352d56fcc629a02a10fdc05cb2f7c5356bfbde2",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/agit01_08.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_09.bmp",
+                      "sha256":  "c17bdab324f86ba9b0fe449fe2ce78bfc0688536237314f86f87b496e4c2e3cf",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/agit01_09.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_10.bmp",
+                      "sha256":  "3c88bb6a9b530fbe7524aa5e511316851dff1d9eea9228f7067c08d58954e4dd",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/agit01_10.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_11.bmp",
+                      "sha256":  "ae8763c46493d3739a22c9700036b53e316ae1ef4b82d6629c3494f7fe387f53",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/agit01_11.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_12.bmp",
+                      "sha256":  "e706e5beb102c38f7a11a14baa0cef3204d7a06f4fdfa58e20fee002f82dcff4",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/agit01_12.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_13.bmp",
+                      "sha256":  "9a4fa3532b25618dcd1f44463d0116173793bd313dbc7287dcb751a120375822",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit01_13.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_14.bmp",
+                      "sha256":  "a564d7e97af00a19a1c4d93e3be783ad39c416fb29e4af26880d9a116ceb3beb",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/agit01_14.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_15.bmp",
+                      "sha256":  "36c8ec773587dd865f08028d10dc78a8bf9c0ad5d33919647bcede8d404450fe",
+                      "size":  12342,
+                      "url":  "/patch/files/map/eif/source/agit01_15.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_16.bmp",
+                      "sha256":  "2213d1755a65874e8fb20d89a458c246f25a5ee2c3427db2f00ae9d242aea795",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/agit01_16.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_17.bmp",
+                      "sha256":  "c1b99ddbfe90f89b29a02428407973a9d49998e1c8c45ebb434a3d47548d6511",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/agit01_17.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_18.bmp",
+                      "sha256":  "cc458810928e853c19d82d873aa8718dac0bc4627d926b9f7538f61f1d2f99b1",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/agit01_18.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_19.bmp",
+                      "sha256":  "516dfbbc4b00fb4829e1be91c8cd80e111c3753931683cbbf55a287f7a297a4b",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/agit01_19.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_20.bmp",
+                      "sha256":  "d8e7fb179779b5565a742bade3bd3df7252234ab9c2a5ecaeefb686c682e1eec",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/agit01_20.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_21.bmp",
+                      "sha256":  "6affe839b76e884cd711f04e0c55be6c41a56c5e08f183780fff73654f2b074e",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/agit01_21.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_22.bmp",
+                      "sha256":  "8fe3543dde989af621795797d7f43a7b64778bb0558ed3db59c8ffeae1ad6d5e",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit01_22.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_23.bmp",
+                      "sha256":  "7cad3cbb1a075bb68a0779f7570c24a352f2d5f1e185424a283f3f82d7b45a34",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit01_23.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_24.bmp",
+                      "sha256":  "c95e98bf6e0475b2bdd02ff4f3709eb3abb9d9968d350943cd4d115e04acb59f",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit01_24.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_26.bmp",
+                      "sha256":  "db7f46d8ce703fb25561eee92c5ab04cb3fb9e2ecef27f049de6652247c07275",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit01_26.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_27.bmp",
+                      "sha256":  "40dc4fe145ed56c2d167f3b4976438a1da1b373dcc9b728f55f72e6693d88278",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit01_27.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_28.bmp",
+                      "sha256":  "d6f89218a61320e290a73916057d1a92c37b4bfcef649ed912a9941b0d7c48d9",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/agit01_28.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_29.bmp",
+                      "sha256":  "7156d89bad987d73d6670d536cea6b40607b9007e1408ba3d997cac58ccc6bf0",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit01_29.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_30.bmp",
+                      "sha256":  "38bd0a3471b1ccac1e3ee82f98d4dad7e498e48f552a5a3db98aab184d0b7f94",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit01_30.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_31.bmp",
+                      "sha256":  "aa007aeeab8ef6d3289eb5c308781e388a5a7eaced5ab09839ecdbc5625395a7",
+                      "size":  393270,
+                      "url":  "/patch/files/map/eif/source/agit01_31.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit01_32.bmp",
+                      "sha256":  "39178a80e4279505ce5b39d38ebd7fd7df23f4339536abc4fb5039ffbd937cd9",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/agit01_32.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_01.bmp",
+                      "sha256":  "dcb2dba9a884c1b3c46be2fd8e130cf8d790347b88103801b9c5bf315ebdb26b",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_05.bmp",
+                      "sha256":  "681554118dff618a26b76b66fabaeef752f377070153edefc5a6ea1e035d262a",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_05.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_06.tga",
+                      "sha256":  "14d81855d88e8ff651f7829a98fb4b0b0f9d7c4fe1c55902a9b1a830bcb78ca3",
+                      "size":  1048594,
+                      "url":  "/patch/files/map/eif/source/agit02_06.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_07.tga",
+                      "sha256":  "12d794ba3621eb8e082c4e09bb6287ec3ecf15ab048a4a8348b42e098ef657d3",
+                      "size":  1048594,
+                      "url":  "/patch/files/map/eif/source/agit02_07.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_08.bmp",
+                      "sha256":  "2a963a5a168b77b642f1e88af4d9bc94d51a104d2dda77a1601f81b59d71d674",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_08.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_09.tga",
+                      "sha256":  "2bafacd7b37066ebc52730da86d45936a777f46b49a66e06aae83f6d188fd06d",
+                      "size":  524306,
+                      "url":  "/patch/files/map/eif/source/agit02_09.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_10.tga",
+                      "sha256":  "c7545ce283e38a33c14222903e415111d62ff1229eaa128f438ccb44738152e0",
+                      "size":  65554,
+                      "url":  "/patch/files/map/eif/source/agit02_10.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_11.tga",
+                      "sha256":  "4fce62fabf4f19b3fbc3090b960e088453da8151d3ca53fb27a3991606b9382b",
+                      "size":  524306,
+                      "url":  "/patch/files/map/eif/source/agit02_11.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_15.bmp",
+                      "sha256":  "4d3e6ab0792d48fa76baa1d1e452f535e7d3c65dc26a1fa9966c30db8836aaca",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/agit02_15.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_16.bmp",
+                      "sha256":  "4a522cee3a99ae97365f66747dacb798d5b425b2b897e176248a90bbca53f442",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_16.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_17.tga",
+                      "sha256":  "52a7c4c89d26b170e2b4d3f7a786e3930c98322feb8e109303faf7a796cd6c62",
+                      "size":  1048594,
+                      "url":  "/patch/files/map/eif/source/agit02_17.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_18.bmp",
+                      "sha256":  "985ac9656ee19881e3b97f9ecb021a6bb50f8d1df4769c6614a5020b0f5c6703",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_18.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_19.bmp",
+                      "sha256":  "1b669a440e482d1a60c8cee4115bcfe7ba94a1639535bd6a0d638c5287a9920f",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/agit02_19.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_20.bmp",
+                      "sha256":  "be568f31d26c006f3b3f901904688188cd46084a365a9c261b014b9af5ec42e5",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_20.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_21.bmp",
+                      "sha256":  "2969378c44686c2c0043e1dbaa6b13625cbba5368bb45101c8309a03f3604d28",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_21.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_22.bmp",
+                      "sha256":  "cb05cb5f5e3b6f36f2b5409f879a461c473290a1fbd3f240706cddbc5e1e04f0",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_22.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_23.bmp",
+                      "sha256":  "6ccca41b5a0e27c325fc8db940178993d90de22367fa203087e5da201a19a823",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_23.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_24.bmp",
+                      "sha256":  "549a6470394b5bdafe08d7a882af7a63fb455ca1fc10e6183f3518a698be8c5a",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_24.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_25.bmp",
+                      "sha256":  "409b3b0ea8a9642c7e8bf9f77f5b756b686da9319ed06169133cf9352b4fc552",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_25.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_26.bmp",
+                      "sha256":  "4eda9ab3507187b332307cbbff97f6882243adb9583bcb638b60069b2b961e95",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_26.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_27.bmp",
+                      "sha256":  "114b89bf79702f58b0b226be75c373b9edccfadb852c302954431c38fe7a3ae1",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_27.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_75.bmp",
+                      "sha256":  "7bb0fabb55b9670fce5d40ea97c125457f6672230ae96aeaaed5f73da63172a2",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_75.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_76.bmp",
+                      "sha256":  "e393db3b263fbb9c11fc183219fa4aa07fb7fe2f95c198fe11e2becc148674bb",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_76.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_78.bmp",
+                      "sha256":  "a2ca4c92424488fb98c7716021800c02a2a1826646b8cc3818b1d848b4c7041b",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/agit02_78.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_79.bmp",
+                      "sha256":  "0876f2e1cb8f190e2c586c60ffd150d298ef4f0010934d9dfd863fe042398a2d",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/agit02_79.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_84.bmp",
+                      "sha256":  "fba4cfde3794100b62e1a12b47660050b7935f29d138c5df3b516a3a2323f771",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_84.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_85.bmp",
+                      "sha256":  "dfee0b77f3b54cc0898f01b10b4ae044453d532dc6ee5883f77b24a65248a07e",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_85.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_86.bmp",
+                      "sha256":  "3f71f9f9e1a0ed693306f7129b50ea14dcba40914d511d4285abffc8bc1a4746",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_86.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_87.bmp",
+                      "sha256":  "12e2137b995de4c1da522951dec101dacdb18b0fb483dd26506372112a6b309d",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_87.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_89.bmp",
+                      "sha256":  "d78dfacb6b52079e204cae00dea13cda335b3914fb1543e982426d1629516797",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/agit02_89.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/agit02_96.bmp",
+                      "sha256":  "273e1b55fb2bd34407cdeed318244cc3d4a96ef5b266264e826a824a735102ee",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/agit02_96.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/ban-s.bmp",
+                      "sha256":  "b40af592f806f42e97bfbf8b476014ea3545cef153c5fab7800cd2c2ffd441c2",
+                      "size":  6198,
+                      "url":  "/patch/files/map/eif/source/ban-s.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/chair00.bmp",
+                      "sha256":  "31c72ad8ead0fae35e5d5b11c98f40d05a8d0a6ed79f2ec243ba59d794ac9cf5",
+                      "size":  49206,
+                      "url":  "/patch/files/map/eif/source/chair00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/chair01.bmp",
+                      "sha256":  "b5bdf58be39feb1e33fc6d852394d6fcb492c369f44682d01c889d23ea57b0a5",
+                      "size":  98358,
+                      "url":  "/patch/files/map/eif/source/chair01.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/item_w_049.bmp",
+                      "sha256":  "8543c2573cbedd4f87c396ceaea1e2f26365ebc23865032316c7d5a6a37e21f8",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/item_w_049.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/na_p01.ntt",
+                      "sha256":  "b3f77e0d280a5bd80d23591810288152eece7c1bb229cff1c53bd647dd712501",
+                      "size":  262150,
+                      "url":  "/patch/files/map/eif/source/na_p01.ntt"
+                  },
+                  {
+                      "path":  "map/eif/source/namoos_p02.ntt",
+                      "sha256":  "92287e5014c825011839e483c83f61be7e88810ad4880021bee9985d42bb58c9",
+                      "size":  262150,
+                      "url":  "/patch/files/map/eif/source/namoos_p02.ntt"
+                  },
+                  {
+                      "path":  "map/eif/source/p1-51-s.bmp",
+                      "sha256":  "08a430472c6a2f7b67032ca713604df92a49c5a6cced5aad92176edca2d1618f",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/p1-51-s.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/p1-54-c.bmp",
+                      "sha256":  "59eed6678b65e6b4a7214392d3816f1ccb0973f703dc7c1d5c2b220b2f74f18a",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/p1-54-c.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/p1-54-l.bmp",
+                      "sha256":  "51ca50bed6adb8be8b42fd35d04675bb3806ea894a6e0329ba6d0fc57c5712d2",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/p1-54-l.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/p1-f.bmp",
+                      "sha256":  "22f3557dc0e4f8c59c27c9e34a52a3a9d3b58593af53dbe68df138e7942e8042",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/p1-f.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/s_009a00rf00.bmp",
+                      "sha256":  "90a216f83e47210d9c66fbd475aad3018b79de674ca2cfe931132be841cf6ce4",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/s_009a00rf00.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/s_026b00sh.bmp",
+                      "sha256":  "177f1fadfc2b42c20e8257d9ae30fb887e8f262baa19d6fad686525282086dc0",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/s_026b00sh.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/stp08.bmp",
+                      "sha256":  "d58cba671e1c3a83f2b519237f70ca7b9fc130122bf55d90ca7ef2a1dc0d6091",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/stp08.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/stp09.bmp",
+                      "sha256":  "932b89161c07491c222bae1616340f4d47370acbda381429031e5180b2f53e70",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/stp09.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/stp10.bmp",
+                      "sha256":  "0e713f5361e4648e44ef4bbeabf404b8486370e70b471460e3edfd42ac30719d",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/stp10.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/tree_a00.tga",
+                      "sha256":  "49e12ca68ac0be0ce2d1d71cf3fbde8358c34089777807560860e672d1e5cb81",
+                      "size":  262162,
+                      "url":  "/patch/files/map/eif/source/tree_a00.tga"
+                  },
+                  {
+                      "path":  "map/eif/source/tree_a02.bmp",
+                      "sha256":  "ea410f47eadb4e4540fe566e1c9bb65cb6037a43eda938041122019f1991785c",
+                      "size":  24630,
+                      "url":  "/patch/files/map/eif/source/tree_a02.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/w_135.bmp",
+                      "sha256":  "29079288df968c35711a99669f7a56213c86b63f6504aacd65c5df1543634e5c",
+                      "size":  196662,
+                      "url":  "/patch/files/map/eif/source/w_135.bmp"
+                  },
+                  {
+                      "path":  "map/eif/source/wate06_ja1.bmp",
+                      "sha256":  "0f4d69fd24a4f16ca48c260c561dad5974a9e76bdaafee06af261f228704bf82",
+                      "size":  786486,
+                      "url":  "/patch/files/map/eif/source/wate06_ja1.bmp"
+                  },
+                  {
+                      "path":  "map/imp/borbon.imp",
+                      "sha256":  "bb109b83fb7345e92fd675f37dc7cafa93a43c9b939b18e2821b5aca1811a47e",
+                      "size":  185217,
+                      "url":  "/patch/files/map/imp/borbon.imp"
+                  },
+                  {
+                      "path":  "map/obj/source/1ab27_02.bmp",
+                      "sha256":  "222f3d91535bc795a3108de5a04a259ea0fc716d76abaee181f470cf1cf325ec",
+                      "size":  786486,
+                      "url":  "/patch/files/map/obj/source/1ab27_02.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/1ab47_03.bmp",
+                      "sha256":  "b4bd7380b6a0455f698f0d2259c1f31b4a7ab47d1e47d6188ca3db431268a140",
+                      "size":  98358,
+                      "url":  "/patch/files/map/obj/source/1ab47_03.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/1ab47_04.bmp",
+                      "sha256":  "60c36744bfb83b9bf16eed505f549a11eef4017d0d72b57a6aba77578670710f",
+                      "size":  3126,
+                      "url":  "/patch/files/map/obj/source/1ab47_04.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/1ab47_05.tga",
+                      "sha256":  "de75764e9d93f3599779f9ca3e5094da9caeac0a3b3dbfa65fefd0a9ec08efe2",
+                      "size":  524306,
+                      "url":  "/patch/files/map/obj/source/1ab47_05.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/1ab47d_01.tga",
+                      "sha256":  "7676c89075cb52b4fa0d5694aa2c674b549f637b05124aa4947794364f72d562",
+                      "size":  524306,
+                      "url":  "/patch/files/map/obj/source/1ab47d_01.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/1ab47d_02.bmp",
+                      "sha256":  "b360a65cf29125356fd5c7f84543831f349c235d14fce47b7375d6fa64729171",
+                      "size":  49206,
+                      "url":  "/patch/files/map/obj/source/1ab47d_02.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/1ab54_01.bmp",
+                      "sha256":  "0b9dc77625c232400298752838b9258e32d82a4a1609b7ba3e05946cfba05904",
+                      "size":  49206,
+                      "url":  "/patch/files/map/obj/source/1ab54_01.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/1ab54_02.bmp",
+                      "sha256":  "1a74d0d5d6f2e5ff7f7d2704b3af6d876017db842752287f04aed60a97c0ebdb",
+                      "size":  12342,
+                      "url":  "/patch/files/map/obj/source/1ab54_02.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/1ab54_03.tga",
+                      "sha256":  "ca703029b176535e4dfdf126f3a2856672e4b04050647c03c59e5c1e10feebc2",
+                      "size":  131090,
+                      "url":  "/patch/files/map/obj/source/1ab54_03.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/1ab55_01.bmp",
+                      "sha256":  "dbbbe531166db7747d501dcccd19e37aa4b51bcbc92566e409f92eedf7944bed",
+                      "size":  6198,
+                      "url":  "/patch/files/map/obj/source/1ab55_01.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/1ab55_02.tga",
+                      "sha256":  "348837b6c31b8e2de822acea17fbbad9d799fe551ba56b061c2b1a6b7e8ed8b0",
+                      "size":  524306,
+                      "url":  "/patch/files/map/obj/source/1ab55_02.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/agit01_06.bmp",
+                      "sha256":  "8e379d9f0ddc84b3109218246324e072489a7bfd4272b0a1a37f62983a394109",
+                      "size":  196662,
+                      "url":  "/patch/files/map/obj/source/agit01_06.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/agit01_07.bmp",
+                      "sha256":  "aed0e0ee2d5d10445433189826a7b963951c2770b2a83cb6f35d82a5d7794398",
+                      "size":  49206,
+                      "url":  "/patch/files/map/obj/source/agit01_07.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/agit01_19.bmp",
+                      "sha256":  "516dfbbc4b00fb4829e1be91c8cd80e111c3753931683cbbf55a287f7a297a4b",
+                      "size":  196662,
+                      "url":  "/patch/files/map/obj/source/agit01_19.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/agit01_20.bmp",
+                      "sha256":  "d8e7fb179779b5565a742bade3bd3df7252234ab9c2a5ecaeefb686c682e1eec",
+                      "size":  196662,
+                      "url":  "/patch/files/map/obj/source/agit01_20.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/agit02_01.bmp",
+                      "sha256":  "dcb2dba9a884c1b3c46be2fd8e130cf8d790347b88103801b9c5bf315ebdb26b",
+                      "size":  786486,
+                      "url":  "/patch/files/map/obj/source/agit02_01.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/agit02_05.bmp",
+                      "sha256":  "681554118dff618a26b76b66fabaeef752f377070153edefc5a6ea1e035d262a",
+                      "size":  786486,
+                      "url":  "/patch/files/map/obj/source/agit02_05.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/agit02_13.bmp",
+                      "sha256":  "7c9e057a9f02cedd99f0c0feb748d113dfcad9a76da58bea2f0b21af8bc4482a",
+                      "size":  98358,
+                      "url":  "/patch/files/map/obj/source/agit02_13.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/agit02_16.bmp",
+                      "sha256":  "4a522cee3a99ae97365f66747dacb798d5b425b2b897e176248a90bbca53f442",
+                      "size":  786486,
+                      "url":  "/patch/files/map/obj/source/agit02_16.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/agit02_17.tga",
+                      "sha256":  "52a7c4c89d26b170e2b4d3f7a786e3930c98322feb8e109303faf7a796cd6c62",
+                      "size":  1048594,
+                      "url":  "/patch/files/map/obj/source/agit02_17.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/cv_022-1.ntt",
+                      "sha256":  "798c7134100780d1e4813f73699e02bc50862e6a36dad2b0a45c29b18ba81f20",
+                      "size":  1048582,
+                      "url":  "/patch/files/map/obj/source/cv_022-1.ntt"
+                  },
+                  {
+                      "path":  "map/obj/source/cv_024-1.ntb",
+                      "sha256":  "c4f01d277f84d604b69fc0ed6a6e36f652a853286bd0ff75debefd47e379805f",
+                      "size":  393222,
+                      "url":  "/patch/files/map/obj/source/cv_024-1.ntb"
+                  },
+                  {
+                      "path":  "map/obj/source/ob000_01.tga",
+                      "sha256":  "8cbc157664858bf1d45a11c66a5d2bd45cf4c91f1cf95e4e6b5bed35e23403e2",
+                      "size":  262162,
+                      "url":  "/patch/files/map/obj/source/ob000_01.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob005_01.tga",
+                      "sha256":  "d841a7f8bce3b85a42aebcc1d14a7808183debd35557cc34657202e48b02885d",
+                      "size":  262162,
+                      "url":  "/patch/files/map/obj/source/ob005_01.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob005_02.bmp",
+                      "sha256":  "3ca0b684ed807fc24272101b37d98b873a453e4ae9bc4fb50811c4200b6b76cd",
+                      "size":  49206,
+                      "url":  "/patch/files/map/obj/source/ob005_02.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob005_03.bmp",
+                      "sha256":  "d2f9e8961b8f917117f92fb04c73dd532731456e7cbb66da4c5c02925fd72c52",
+                      "size":  24630,
+                      "url":  "/patch/files/map/obj/source/ob005_03.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob005_04.tga",
+                      "sha256":  "60b4386ecee22d65dcfd6c8fc9e5220aecb17b8ad3b196a2e5f9656bbb6d80f0",
+                      "size":  262162,
+                      "url":  "/patch/files/map/obj/source/ob005_04.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob006_01.bmp",
+                      "sha256":  "f2f4aa9a735cc85397fe59872c42c27993cc7855427b250841c51e4bffa264ca",
+                      "size":  6198,
+                      "url":  "/patch/files/map/obj/source/ob006_01.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob006_02.bmp",
+                      "sha256":  "043bf8084784ccbd37fc343ed6d5826bbfe35e918d77dc345ce71b25c12f7b0e",
+                      "size":  24630,
+                      "url":  "/patch/files/map/obj/source/ob006_02.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob010_04.bmp",
+                      "sha256":  "f8f711d664abff5b8a76a749db82ecd80ff25dca6feea8c4f3461a24541453c4",
+                      "size":  98358,
+                      "url":  "/patch/files/map/obj/source/ob010_04.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob010_05.tga",
+                      "sha256":  "5edf76e52802afbf1429330e53f4c268c0c688cd5f31b3ce281ca648492a3e17",
+                      "size":  262162,
+                      "url":  "/patch/files/map/obj/source/ob010_05.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob010_06.tga",
+                      "sha256":  "ac9bd8fd10ec0650ba749b6ae2c4d8f952c0ba32dcd379057c1c0e1f860927f3",
+                      "size":  262162,
+                      "url":  "/patch/files/map/obj/source/ob010_06.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob010_07.bmp",
+                      "sha256":  "f36e07b3a9743d3bc3d1627fa0040d3d55ec286bb5eeeee72c59c5f2b05722a2",
+                      "size":  49206,
+                      "url":  "/patch/files/map/obj/source/ob010_07.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob010_11.tga",
+                      "sha256":  "50023514d11fecbae4638205114989cbe1677b9dc52fc851afb6103e59473a8d",
+                      "size":  4114,
+                      "url":  "/patch/files/map/obj/source/ob010_11.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob010_12.bmp",
+                      "sha256":  "002abb05088b08db5aa16bbf959fec196de609c49e0621509470d82f9dda3a50",
+                      "size":  12342,
+                      "url":  "/patch/files/map/obj/source/ob010_12.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob010_14.bmp",
+                      "sha256":  "e049a4d4da01a0be2afd03e093f78675c112ea4d0dd640ffa39c028e4aa8c1d7",
+                      "size":  98358,
+                      "url":  "/patch/files/map/obj/source/ob010_14.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob011_01.ntb",
+                      "sha256":  "f14a1fa32b06f969831be31b519f3418594444d185d2ca58cbd9285efcc0275e",
+                      "size":  49158,
+                      "url":  "/patch/files/map/obj/source/ob011_01.ntb"
+                  },
+                  {
+                      "path":  "map/obj/source/ob011_02.ntt",
+                      "sha256":  "9c2720c682a6b561c5424889e4b777fca5ff15bf35efeb7f4fa87c40e8e366bd",
+                      "size":  262150,
+                      "url":  "/patch/files/map/obj/source/ob011_02.ntt"
+                  },
+                  {
+                      "path":  "map/obj/source/ob016_01.bmp",
+                      "sha256":  "e1625568d64f9d5f64c15294e1c951fec4e61738d54cd10e95d1136a94d6cf4e",
+                      "size":  786486,
+                      "url":  "/patch/files/map/obj/source/ob016_01.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob016_02.bmp",
+                      "sha256":  "b5576c00764420e9ed3e7e96073318ea89c7ad3f5c069f5d57ca51f556d39baa",
+                      "size":  98358,
+                      "url":  "/patch/files/map/obj/source/ob016_02.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob027_01.bmp",
+                      "sha256":  "c8eab48e29bff4566fd579c623fa302bd63645f5bf3d92ab0abe8b44e170a4d3",
+                      "size":  98358,
+                      "url":  "/patch/files/map/obj/source/ob027_01.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob027_02.bmp",
+                      "sha256":  "d15557fe7cfdd6e79456b996a83f41999537c3ab858d0eb87d80c46e34206a6a",
+                      "size":  98358,
+                      "url":  "/patch/files/map/obj/source/ob027_02.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob027_03.bmp",
+                      "sha256":  "ffc2e4957b0e4adf0b8db54fdc71bc7784e13d578b2a61dea624290598c38b0e",
+                      "size":  98358,
+                      "url":  "/patch/files/map/obj/source/ob027_03.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob027_04.bmp",
+                      "sha256":  "9973f854b021f86812a0ae77aef5173e14897b3e155d632623caf24cdd2a30cf",
+                      "size":  98358,
+                      "url":  "/patch/files/map/obj/source/ob027_04.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob032_01.bmp",
+                      "sha256":  "59024c6571e4a56f8321b9dad306d564aaca48fc4e1e884ab8717b864adbf583",
+                      "size":  49206,
+                      "url":  "/patch/files/map/obj/source/ob032_01.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob045_01.bmp",
+                      "sha256":  "7b9fc9e9513b71a4b0c1fe143b5c8f263da9777123448557f42df9c86253fcc5",
+                      "size":  196662,
+                      "url":  "/patch/files/map/obj/source/ob045_01.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob045_02.bmp",
+                      "sha256":  "51f89b2beebf7fc5b2c0e8c44870ef079af9f48d426481993ecee3bf0fb54fbc",
+                      "size":  98358,
+                      "url":  "/patch/files/map/obj/source/ob045_02.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob051_01.tga",
+                      "sha256":  "9f88816fb4c7b1ebee456fe718e36b502b0f303ce6fe9042d314bf4560e61077",
+                      "size":  32786,
+                      "url":  "/patch/files/map/obj/source/ob051_01.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob051_02.tga",
+                      "sha256":  "f57cc5f00a2dda762d4f0b01b756c464cd5f539bfb6cdfc97fa9416954ce5497",
+                      "size":  131090,
+                      "url":  "/patch/files/map/obj/source/ob051_02.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob051_98.bmp",
+                      "sha256":  "205286da8c33c55c5ceb2d48d05ebb78bca3f1febd0dad3f6c81e410f7d56230",
+                      "size":  49206,
+                      "url":  "/patch/files/map/obj/source/ob051_98.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob051_99.bmp",
+                      "sha256":  "990f1c59155dad654d811dd3a955e16f2f483e5dfb21a41598f8bbba522cb1f9",
+                      "size":  49206,
+                      "url":  "/patch/files/map/obj/source/ob051_99.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob053_01.tga",
+                      "sha256":  "1094bae17f47a473c6ebd1ea1008a13628b58e52e7502fd2532e8083485f230d",
+                      "size":  65554,
+                      "url":  "/patch/files/map/obj/source/ob053_01.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob054b_01.bmp",
+                      "sha256":  "5703fd1763443636e95e026b6bfdaed88ae4ca3e042c14d9ddbc7cc5866bf2ae",
+                      "size":  98358,
+                      "url":  "/patch/files/map/obj/source/ob054b_01.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob054d_01.tga",
+                      "sha256":  "dcede6c4d89756204a10475f89d27f3cc38d94b386aa0c33498c81d2f0f15cb6",
+                      "size":  65554,
+                      "url":  "/patch/files/map/obj/source/ob054d_01.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob054d_02.tga",
+                      "sha256":  "3af416ef510e951ef630e1771fa57f7f5fab3658adbb79fb9a44fd2847841d9e",
+                      "size":  262162,
+                      "url":  "/patch/files/map/obj/source/ob054d_02.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob054d_04.tga",
+                      "sha256":  "41ae0e32043e824438fe043a7cf894635444d1be8a7e6a2340876b3bc76033dd",
+                      "size":  65554,
+                      "url":  "/patch/files/map/obj/source/ob054d_04.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob054d_05.bmp",
+                      "sha256":  "34f12a693f5cd0ba74479b9c886bf953b37345e19439f3bc0ff09439dd8a7b7f",
+                      "size":  49206,
+                      "url":  "/patch/files/map/obj/source/ob054d_05.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob054e_02.tga",
+                      "sha256":  "3515a936d6b4ce43ce21bb80bfed0b7f7d278189792d27b82b06ab0a614557de",
+                      "size":  262162,
+                      "url":  "/patch/files/map/obj/source/ob054e_02.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob054e_04.bmp",
+                      "sha256":  "d1ec97c0f4a4126935c1469c432ea59e700b44e4c7834d22c9706bc422a04a3b",
+                      "size":  196662,
+                      "url":  "/patch/files/map/obj/source/ob054e_04.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob054f_01.bmp",
+                      "sha256":  "b1ab32ae18d2fba1d6cfcb162924237a1d7b071f66a012d4be690f207a8de99c",
+                      "size":  49206,
+                      "url":  "/patch/files/map/obj/source/ob054f_01.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob054g_01.tga",
+                      "sha256":  "6b5dfad5624d9e391dfe761a2b908d5cb6e1ca7efa89aed3da6b660bcc27fda8",
+                      "size":  262162,
+                      "url":  "/patch/files/map/obj/source/ob054g_01.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob055a_01.bmp",
+                      "sha256":  "652fa972f86ad5f54ff150b14542db5797d982b4f4e2c4c5c305b88c3c477a77",
+                      "size":  12342,
+                      "url":  "/patch/files/map/obj/source/ob055a_01.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob055a_02.bmp",
+                      "sha256":  "10ff2f6e243dd864e866916ec0abe3cb94331c614d20239ed96ce056ddb36847",
+                      "size":  12342,
+                      "url":  "/patch/files/map/obj/source/ob055a_02.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob055a_03.bmp",
+                      "sha256":  "b5f95c7994bc50802ebf771f90de10c40288c8e23e43e37ff78a6d9878af747b",
+                      "size":  786486,
+                      "url":  "/patch/files/map/obj/source/ob055a_03.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob055a_04.bmp",
+                      "sha256":  "5aecec8373086daba9fdb33ee3fa96b2521c0ebf1ef574a472017dfdfecf9978",
+                      "size":  196662,
+                      "url":  "/patch/files/map/obj/source/ob055a_04.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob056a_01.bmp",
+                      "sha256":  "3cfe9aee9bf0efb3d09b50c71ff1f9d7dc9f31901fc9f22f0f8309b1fa36d6e2",
+                      "size":  196662,
+                      "url":  "/patch/files/map/obj/source/ob056a_01.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob056a_02.bmp",
+                      "sha256":  "10a8175d181a19abf21f06143a4e87bcc903447a8583ba64cbeb755498173338",
+                      "size":  12342,
+                      "url":  "/patch/files/map/obj/source/ob056a_02.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob056a_03.bmp",
+                      "sha256":  "ce8e94e5a7d2b9b5c5e047f24e0ef0cd3aecf16b54e87b4d60b9b5f266ef751d",
+                      "size":  12342,
+                      "url":  "/patch/files/map/obj/source/ob056a_03.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob057_01.tga",
+                      "sha256":  "2ace65200eefc7f0639bfdb874a05767c3a8ab071fff0749bb920e2724ab6210",
+                      "size":  524306,
+                      "url":  "/patch/files/map/obj/source/ob057_01.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob057_02.tga",
+                      "sha256":  "f1392b2d8536c8c1ef1986e64d8fb22d4958aa696e3788f30ffe5c59eb932116",
+                      "size":  524306,
+                      "url":  "/patch/files/map/obj/source/ob057_02.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob057_03.tga",
+                      "sha256":  "266bd8a10c322f3f4cb941ad2b405dc0cee26ccff289ea6d4a41027b7b67eefe",
+                      "size":  524306,
+                      "url":  "/patch/files/map/obj/source/ob057_03.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob057_04.tga",
+                      "sha256":  "c158e872df95036fa96eafc8189b6cc5b1d47a81b70059b28c9457f20dc550c5",
+                      "size":  131090,
+                      "url":  "/patch/files/map/obj/source/ob057_04.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob058_01.bmp",
+                      "sha256":  "80c086608b5b61e49d3e3e89e16a73f59f7bb297c20a9d715b97d851b35e2436",
+                      "size":  98358,
+                      "url":  "/patch/files/map/obj/source/ob058_01.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob058_02.bmp",
+                      "sha256":  "43443ff496d61dca06db6e4f1ee7cd59c5552f2c7605dacd743ebdffa53c7210",
+                      "size":  24630,
+                      "url":  "/patch/files/map/obj/source/ob058_02.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob116_01.bmp",
+                      "sha256":  "5d52ea95cceff5b68c8062611a9589fc10189a34a4dd520de8baa6d4980454b5",
+                      "size":  12342,
+                      "url":  "/patch/files/map/obj/source/ob116_01.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob-atm01.bmp",
+                      "sha256":  "7c54c6aa3698eece15fac821e2c05ae279fb3e9e84bc7efbee480e5980a11a81",
+                      "size":  98358,
+                      "url":  "/patch/files/map/obj/source/ob-atm01.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob-atm02.bmp",
+                      "sha256":  "032598296a26f12509ff3fa4d750e97d16c1f79e55c7246db750a7f5d344e6ae",
+                      "size":  196662,
+                      "url":  "/patch/files/map/obj/source/ob-atm02.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob-bo000_01.bmp",
+                      "sha256":  "199ec36cf10cdbf9682cf431c2165947fe264f0a3ba844ea6ee395288d280d53",
+                      "size":  196662,
+                      "url":  "/patch/files/map/obj/source/ob-bo000_01.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob-ch200-1.ntb",
+                      "sha256":  "6fae7bc66520b6f02bd95a165a15952e619916bcb87998d19473adecdb624f06",
+                      "size":  98310,
+                      "url":  "/patch/files/map/obj/source/ob-ch200-1.ntb"
+                  },
+                  {
+                      "path":  "map/obj/source/ob-dr000_01.tga",
+                      "sha256":  "499ad4214639b480cb06d7c0c768fb0f223b9d948be740b63a077bf8366b946e",
+                      "size":  262162,
+                      "url":  "/patch/files/map/obj/source/ob-dr000_01.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob-fl000001.bmp",
+                      "sha256":  "8f0378ac85b96c7f5dcf6daaf0acf3c5d30c441faec405512645fd354adc547d",
+                      "size":  12342,
+                      "url":  "/patch/files/map/obj/source/ob-fl000001.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob-fl000002.bmp",
+                      "sha256":  "2d6d3b23f982a44b01f87da59bae1266a204d5b7c3d7c87fe76ca9edcc1a5414",
+                      "size":  3126,
+                      "url":  "/patch/files/map/obj/source/ob-fl000002.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/ob-fl000003.tga",
+                      "sha256":  "479b9e6303d93deb442dd56eaa06226283932d2c815ac14c121d5ae5ab8d876a",
+                      "size":  16402,
+                      "url":  "/patch/files/map/obj/source/ob-fl000003.tga"
+                  },
+                  {
+                      "path":  "map/obj/source/ob-fl000004.bmp",
+                      "sha256":  "a4be975fd3966206a5d536dc849dd30d8aab802911c7579b1693cf39067bad16",
+                      "size":  49206,
+                      "url":  "/patch/files/map/obj/source/ob-fl000004.bmp"
+                  },
+                  {
+                      "path":  "map/obj/source/spring01.ntt",
+                      "sha256":  "be72651d5385982f0948c65a9e6093524850785219f421d2acf42ccbef93b570",
+                      "size":  1048582,
+                      "url":  "/patch/files/map/obj/source/spring01.ntt"
+                  },
+                  {
+                      "path":  "map/obj/source/spring02.ntt",
+                      "sha256":  "13bfdd2a6a6ea94e4c35036f01c4a7c2d457c0a6638fdb74b5d1656b0e974beb",
+                      "size":  1048582,
+                      "url":  "/patch/files/map/obj/source/spring02.ntt"
+                  },
+                  {
+                      "path":  "map/obj/source/spring03.ntb",
+                      "sha256":  "c453593c378e0df69b0911958267c0b5355f0400756b68d0682ca53ecb4e948f",
+                      "size":  196614,
+                      "url":  "/patch/files/map/obj/source/spring03.ntb"
                   },
                   {
                       "path":  "message.msg",
