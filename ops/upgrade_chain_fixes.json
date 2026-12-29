@@ -1,0 +1,2837 @@
+{
+  "comment": "Task #62b: fix 470 broken upgrade-chain items (240 female Bionic/Bloody +1..+3 wBaseItemID/bCreate_Upgrade/bAddClass + 200 Mirage/Mind +3 bCreate_Upgrade + 30 Power Gun +3..+5 bCreate_Upgrade).",
+  "backup": "iteminfo_bak_upgchain",
+  "items": [],
+  "edits": [
+    {
+      "id": 16791,
+      "expect": "BionicTop(W)+1",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16792,
+      "expect": "BionicTop(W)+1",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16793,
+      "expect": "BionicTop(W)+1",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16794,
+      "expect": "BionicTop(W)+1",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16795,
+      "expect": "BionicTop(W)+1",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16796,
+      "expect": "BionicTop(W)+1",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16797,
+      "expect": "BionicTop(W)+1",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16798,
+      "expect": "BionicTop(W)+1",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16799,
+      "expect": "BionicTop(W)+1",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16800,
+      "expect": "BionicTop(W)+1",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16801,
+      "expect": "BionicTop(W)+2",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16802,
+      "expect": "BionicTop(W)+2",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16803,
+      "expect": "BionicTop(W)+2",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16804,
+      "expect": "BionicTop(W)+2",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16805,
+      "expect": "BionicTop(W)+2",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16806,
+      "expect": "BionicTop(W)+2",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16807,
+      "expect": "BionicTop(W)+2",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16808,
+      "expect": "BionicTop(W)+2",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16809,
+      "expect": "BionicTop(W)+2",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16810,
+      "expect": "BionicTop(W)+2",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16811,
+      "expect": "BionicTop(W)+3",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16812,
+      "expect": "BionicTop(W)+3",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16813,
+      "expect": "BionicTop(W)+3",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16814,
+      "expect": "BionicTop(W)+3",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16815,
+      "expect": "BionicTop(W)+3",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16816,
+      "expect": "BionicTop(W)+3",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16817,
+      "expect": "BionicTop(W)+3",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16818,
+      "expect": "BionicTop(W)+3",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16819,
+      "expect": "BionicTop(W)+3",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16820,
+      "expect": "BionicTop(W)+3",
+      "wBaseItemID": 31019,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16821,
+      "expect": "BloodyTop(W)+1",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16822,
+      "expect": "BloodyTop(W)+1",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16823,
+      "expect": "BloodyTop(W)+1",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16824,
+      "expect": "BloodyTop(W)+1",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16825,
+      "expect": "BloodyTop(W)+1",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16826,
+      "expect": "BloodyTop(W)+1",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16827,
+      "expect": "BloodyTop(W)+1",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16828,
+      "expect": "BloodyTop(W)+1",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16829,
+      "expect": "BloodyTop(W)+1",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16830,
+      "expect": "BloodyTop(W)+1",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 16831,
+      "expect": "BloodyTop(W)+2",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16832,
+      "expect": "BloodyTop(W)+2",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16833,
+      "expect": "BloodyTop(W)+2",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16834,
+      "expect": "BloodyTop(W)+2",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16835,
+      "expect": "BloodyTop(W)+2",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16836,
+      "expect": "BloodyTop(W)+2",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16837,
+      "expect": "BloodyTop(W)+2",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16838,
+      "expect": "BloodyTop(W)+2",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16839,
+      "expect": "BloodyTop(W)+2",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16840,
+      "expect": "BloodyTop(W)+2",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 16841,
+      "expect": "BloodyTop(W)+3",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16842,
+      "expect": "BloodyTop(W)+3",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16843,
+      "expect": "BloodyTop(W)+3",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16844,
+      "expect": "BloodyTop(W)+3",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16845,
+      "expect": "BloodyTop(W)+3",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16846,
+      "expect": "BloodyTop(W)+3",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16847,
+      "expect": "BloodyTop(W)+3",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16848,
+      "expect": "BloodyTop(W)+3",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16849,
+      "expect": "BloodyTop(W)+3",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16850,
+      "expect": "BloodyTop(W)+3",
+      "wBaseItemID": 31020,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17811,
+      "expect": "BionicPants(W)+1",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17812,
+      "expect": "BionicPants(W)+1",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17813,
+      "expect": "BionicPants(W)+1",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17814,
+      "expect": "BionicPants(W)+1",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17815,
+      "expect": "BionicPants(W)+1",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17816,
+      "expect": "BionicPants(W)+1",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17817,
+      "expect": "BionicPants(W)+1",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17818,
+      "expect": "BionicPants(W)+1",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17819,
+      "expect": "BionicPants(W)+1",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17820,
+      "expect": "BionicPants(W)+1",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17821,
+      "expect": "BionicPants(W)+2",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17822,
+      "expect": "BionicPants(W)+2",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17823,
+      "expect": "BionicPants(W)+2",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17824,
+      "expect": "BionicPants(W)+2",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17825,
+      "expect": "BionicPants(W)+2",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17826,
+      "expect": "BionicPants(W)+2",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17827,
+      "expect": "BionicPants(W)+2",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17828,
+      "expect": "BionicPants(W)+2",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17829,
+      "expect": "BionicPants(W)+2",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17830,
+      "expect": "BionicPants(W)+2",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17831,
+      "expect": "BionicPants(W)+3",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17832,
+      "expect": "BionicPants(W)+3",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17833,
+      "expect": "BionicPants(W)+3",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17834,
+      "expect": "BionicPants(W)+3",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17835,
+      "expect": "BionicPants(W)+3",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17836,
+      "expect": "BionicPants(W)+3",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17837,
+      "expect": "BionicPants(W)+3",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17838,
+      "expect": "BionicPants(W)+3",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17839,
+      "expect": "BionicPants(W)+3",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17840,
+      "expect": "BionicPants(W)+3",
+      "wBaseItemID": 31039,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17841,
+      "expect": "BloodyPants(W)+1",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17842,
+      "expect": "BloodyPants(W)+1",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17843,
+      "expect": "BloodyPants(W)+1",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17844,
+      "expect": "BloodyPants(W)+1",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17845,
+      "expect": "BloodyPants(W)+1",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17846,
+      "expect": "BloodyPants(W)+1",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17847,
+      "expect": "BloodyPants(W)+1",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17848,
+      "expect": "BloodyPants(W)+1",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17849,
+      "expect": "BloodyPants(W)+1",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17850,
+      "expect": "BloodyPants(W)+1",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 17851,
+      "expect": "BloodyPants(W)+2",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17852,
+      "expect": "BloodyPants(W)+2",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17853,
+      "expect": "BloodyPants(W)+2",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17854,
+      "expect": "BloodyPants(W)+2",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17855,
+      "expect": "BloodyPants(W)+2",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17856,
+      "expect": "BloodyPants(W)+2",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17857,
+      "expect": "BloodyPants(W)+2",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17858,
+      "expect": "BloodyPants(W)+2",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17859,
+      "expect": "BloodyPants(W)+2",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17860,
+      "expect": "BloodyPants(W)+2",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 17861,
+      "expect": "BloodyPants(W)+3",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17862,
+      "expect": "BloodyPants(W)+3",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17863,
+      "expect": "BloodyPants(W)+3",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17864,
+      "expect": "BloodyPants(W)+3",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17865,
+      "expect": "BloodyPants(W)+3",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17866,
+      "expect": "BloodyPants(W)+3",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17867,
+      "expect": "BloodyPants(W)+3",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17868,
+      "expect": "BloodyPants(W)+3",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17869,
+      "expect": "BloodyPants(W)+3",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 17870,
+      "expect": "BloodyPants(W)+3",
+      "wBaseItemID": 31040,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18831,
+      "expect": "BionicShoes(W)+1",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18832,
+      "expect": "BionicShoes(W)+1",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18833,
+      "expect": "BionicShoes(W)+1",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18834,
+      "expect": "BionicShoes(W)+1",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18835,
+      "expect": "BionicShoes(W)+1",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18836,
+      "expect": "BionicShoes(W)+1",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18837,
+      "expect": "BionicShoes(W)+1",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18838,
+      "expect": "BionicShoes(W)+1",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18839,
+      "expect": "BionicShoes(W)+1",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18840,
+      "expect": "BionicShoes(W)+1",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18841,
+      "expect": "BionicShoes(W)+2",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18842,
+      "expect": "BionicShoes(W)+2",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18843,
+      "expect": "BionicShoes(W)+2",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18844,
+      "expect": "BionicShoes(W)+2",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18845,
+      "expect": "BionicShoes(W)+2",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18846,
+      "expect": "BionicShoes(W)+2",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18847,
+      "expect": "BionicShoes(W)+2",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18848,
+      "expect": "BionicShoes(W)+2",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18849,
+      "expect": "BionicShoes(W)+2",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18850,
+      "expect": "BionicShoes(W)+2",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18851,
+      "expect": "BionicShoes(W)+3",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18852,
+      "expect": "BionicShoes(W)+3",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18853,
+      "expect": "BionicShoes(W)+3",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18854,
+      "expect": "BionicShoes(W)+3",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18855,
+      "expect": "BionicShoes(W)+3",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18856,
+      "expect": "BionicShoes(W)+3",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18857,
+      "expect": "BionicShoes(W)+3",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18858,
+      "expect": "BionicShoes(W)+3",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18859,
+      "expect": "BionicShoes(W)+3",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18860,
+      "expect": "BionicShoes(W)+3",
+      "wBaseItemID": 35549,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18861,
+      "expect": "BloodyShoes(W)+1",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18862,
+      "expect": "BloodyShoes(W)+1",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18863,
+      "expect": "BloodyShoes(W)+1",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18864,
+      "expect": "BloodyShoes(W)+1",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18865,
+      "expect": "BloodyShoes(W)+1",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18866,
+      "expect": "BloodyShoes(W)+1",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18867,
+      "expect": "BloodyShoes(W)+1",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18868,
+      "expect": "BloodyShoes(W)+1",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18869,
+      "expect": "BloodyShoes(W)+1",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18870,
+      "expect": "BloodyShoes(W)+1",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 18871,
+      "expect": "BloodyShoes(W)+2",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18872,
+      "expect": "BloodyShoes(W)+2",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18873,
+      "expect": "BloodyShoes(W)+2",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18874,
+      "expect": "BloodyShoes(W)+2",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18875,
+      "expect": "BloodyShoes(W)+2",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18876,
+      "expect": "BloodyShoes(W)+2",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18877,
+      "expect": "BloodyShoes(W)+2",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18878,
+      "expect": "BloodyShoes(W)+2",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18879,
+      "expect": "BloodyShoes(W)+2",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18880,
+      "expect": "BloodyShoes(W)+2",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 18881,
+      "expect": "BloodyShoes(W)+3",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18882,
+      "expect": "BloodyShoes(W)+3",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18883,
+      "expect": "BloodyShoes(W)+3",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18884,
+      "expect": "BloodyShoes(W)+3",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18885,
+      "expect": "BloodyShoes(W)+3",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18886,
+      "expect": "BloodyShoes(W)+3",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18887,
+      "expect": "BloodyShoes(W)+3",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18888,
+      "expect": "BloodyShoes(W)+3",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18889,
+      "expect": "BloodyShoes(W)+3",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 18890,
+      "expect": "BloodyShoes(W)+3",
+      "wBaseItemID": 35550,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14751,
+      "expect": "BionicGogle(W)+1",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14752,
+      "expect": "BionicGogle(W)+1",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14753,
+      "expect": "BionicGogle(W)+1",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14754,
+      "expect": "BionicGogle(W)+1",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14755,
+      "expect": "BionicGogle(W)+1",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14756,
+      "expect": "BionicGogle(W)+1",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14757,
+      "expect": "BionicGogle(W)+1",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14758,
+      "expect": "BionicGogle(W)+1",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14759,
+      "expect": "BionicGogle(W)+1",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14760,
+      "expect": "BionicGogle(W)+1",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14761,
+      "expect": "BionicGogle(W)+2",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14762,
+      "expect": "BionicGogle(W)+2",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14763,
+      "expect": "BionicGogle(W)+2",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14764,
+      "expect": "BionicGogle(W)+2",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14765,
+      "expect": "BionicGogle(W)+2",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14766,
+      "expect": "BionicGogle(W)+2",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14767,
+      "expect": "BionicGogle(W)+2",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14768,
+      "expect": "BionicGogle(W)+2",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14769,
+      "expect": "BionicGogle(W)+2",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14770,
+      "expect": "BionicGogle(W)+2",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14771,
+      "expect": "BionicGogle(W)+3",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14772,
+      "expect": "BionicGogle(W)+3",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14773,
+      "expect": "BionicGogle(W)+3",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14774,
+      "expect": "BionicGogle(W)+3",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14775,
+      "expect": "BionicGogle(W)+3",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14776,
+      "expect": "BionicGogle(W)+3",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14777,
+      "expect": "BionicGogle(W)+3",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14778,
+      "expect": "BionicGogle(W)+3",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14779,
+      "expect": "BionicGogle(W)+3",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14780,
+      "expect": "BionicGogle(W)+3",
+      "wBaseItemID": 36050,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14781,
+      "expect": "BloodyGogle(W)+1",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14782,
+      "expect": "BloodyGogle(W)+1",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14783,
+      "expect": "BloodyGogle(W)+1",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14784,
+      "expect": "BloodyGogle(W)+1",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14785,
+      "expect": "BloodyGogle(W)+1",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14786,
+      "expect": "BloodyGogle(W)+1",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14787,
+      "expect": "BloodyGogle(W)+1",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14788,
+      "expect": "BloodyGogle(W)+1",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14789,
+      "expect": "BloodyGogle(W)+1",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14790,
+      "expect": "BloodyGogle(W)+1",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 14791,
+      "expect": "BloodyGogle(W)+2",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14792,
+      "expect": "BloodyGogle(W)+2",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14793,
+      "expect": "BloodyGogle(W)+2",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14794,
+      "expect": "BloodyGogle(W)+2",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14795,
+      "expect": "BloodyGogle(W)+2",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14796,
+      "expect": "BloodyGogle(W)+2",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14797,
+      "expect": "BloodyGogle(W)+2",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14798,
+      "expect": "BloodyGogle(W)+2",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14799,
+      "expect": "BloodyGogle(W)+2",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14800,
+      "expect": "BloodyGogle(W)+2",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 14801,
+      "expect": "BloodyGogle(W)+3",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14802,
+      "expect": "BloodyGogle(W)+3",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14803,
+      "expect": "BloodyGogle(W)+3",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14804,
+      "expect": "BloodyGogle(W)+3",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14805,
+      "expect": "BloodyGogle(W)+3",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14806,
+      "expect": "BloodyGogle(W)+3",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14807,
+      "expect": "BloodyGogle(W)+3",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14808,
+      "expect": "BloodyGogle(W)+3",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14809,
+      "expect": "BloodyGogle(W)+3",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 14810,
+      "expect": "BloodyGogle(W)+3",
+      "wBaseItemID": 36094,
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 16361,
+      "expect": "MirageTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16362,
+      "expect": "MirageTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16363,
+      "expect": "MirageTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16364,
+      "expect": "MirageTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16365,
+      "expect": "MirageTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16366,
+      "expect": "MirageTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16367,
+      "expect": "MirageTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16368,
+      "expect": "MirageTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16369,
+      "expect": "MirageTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16370,
+      "expect": "MirageTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16391,
+      "expect": "MindTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16392,
+      "expect": "MindTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16393,
+      "expect": "MindTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16394,
+      "expect": "MindTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16395,
+      "expect": "MindTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16396,
+      "expect": "MindTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16397,
+      "expect": "MindTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16398,
+      "expect": "MindTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16399,
+      "expect": "MindTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16400,
+      "expect": "MindTop(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16661,
+      "expect": "MirageTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16662,
+      "expect": "MirageTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16663,
+      "expect": "MirageTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16664,
+      "expect": "MirageTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16665,
+      "expect": "MirageTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16666,
+      "expect": "MirageTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16667,
+      "expect": "MirageTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16668,
+      "expect": "MirageTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16669,
+      "expect": "MirageTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16670,
+      "expect": "MirageTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16691,
+      "expect": "MindTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16692,
+      "expect": "MindTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16693,
+      "expect": "MindTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16694,
+      "expect": "MindTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16695,
+      "expect": "MindTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16696,
+      "expect": "MindTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16697,
+      "expect": "MindTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16698,
+      "expect": "MindTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16699,
+      "expect": "MindTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 16700,
+      "expect": "MindTop(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17381,
+      "expect": "MiragePants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17382,
+      "expect": "MiragePants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17383,
+      "expect": "MiragePants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17384,
+      "expect": "MiragePants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17385,
+      "expect": "MiragePants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17386,
+      "expect": "MiragePants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17387,
+      "expect": "MiragePants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17388,
+      "expect": "MiragePants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17389,
+      "expect": "MiragePants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17390,
+      "expect": "MiragePants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17411,
+      "expect": "MindPants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17412,
+      "expect": "MindPants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17413,
+      "expect": "MindPants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17414,
+      "expect": "MindPants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17415,
+      "expect": "MindPants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17416,
+      "expect": "MindPants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17417,
+      "expect": "MindPants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17418,
+      "expect": "MindPants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17419,
+      "expect": "MindPants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17420,
+      "expect": "MindPants(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17681,
+      "expect": "MiragePants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17682,
+      "expect": "MiragePants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17683,
+      "expect": "MiragePants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17684,
+      "expect": "MiragePants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17685,
+      "expect": "MiragePants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17686,
+      "expect": "MiragePants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17687,
+      "expect": "MiragePants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17688,
+      "expect": "MiragePants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17689,
+      "expect": "MiragePants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17690,
+      "expect": "MiragePants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17711,
+      "expect": "MindPants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17712,
+      "expect": "MindPants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17713,
+      "expect": "MindPants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17714,
+      "expect": "MindPants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17715,
+      "expect": "MindPants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17716,
+      "expect": "MindPants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17717,
+      "expect": "MindPants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17718,
+      "expect": "MindPants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17719,
+      "expect": "MindPants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 17720,
+      "expect": "MindPants(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18401,
+      "expect": "MirageShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18402,
+      "expect": "MirageShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18403,
+      "expect": "MirageShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18404,
+      "expect": "MirageShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18405,
+      "expect": "MirageShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18406,
+      "expect": "MirageShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18407,
+      "expect": "MirageShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18408,
+      "expect": "MirageShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18409,
+      "expect": "MirageShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18410,
+      "expect": "MirageShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18431,
+      "expect": "MindShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18432,
+      "expect": "MindShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18433,
+      "expect": "MindShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18434,
+      "expect": "MindShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18435,
+      "expect": "MindShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18436,
+      "expect": "MindShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18437,
+      "expect": "MindShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18438,
+      "expect": "MindShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18439,
+      "expect": "MindShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18440,
+      "expect": "MindShoes(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18701,
+      "expect": "MirageShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18702,
+      "expect": "MirageShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18703,
+      "expect": "MirageShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18704,
+      "expect": "MirageShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18705,
+      "expect": "MirageShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18706,
+      "expect": "MirageShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18707,
+      "expect": "MirageShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18708,
+      "expect": "MirageShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18709,
+      "expect": "MirageShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18710,
+      "expect": "MirageShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18731,
+      "expect": "MindShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18732,
+      "expect": "MindShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18733,
+      "expect": "MindShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18734,
+      "expect": "MindShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18735,
+      "expect": "MindShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18736,
+      "expect": "MindShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18737,
+      "expect": "MindShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18738,
+      "expect": "MindShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18739,
+      "expect": "MindShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 18740,
+      "expect": "MindShoes(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14321,
+      "expect": "MirageGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14322,
+      "expect": "MirageGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14323,
+      "expect": "MirageGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14324,
+      "expect": "MirageGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14325,
+      "expect": "MirageGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14326,
+      "expect": "MirageGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14327,
+      "expect": "MirageGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14328,
+      "expect": "MirageGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14329,
+      "expect": "MirageGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14330,
+      "expect": "MirageGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14351,
+      "expect": "MindGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14352,
+      "expect": "MindGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14353,
+      "expect": "MindGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14354,
+      "expect": "MindGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14355,
+      "expect": "MindGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14356,
+      "expect": "MindGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14357,
+      "expect": "MindGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14358,
+      "expect": "MindGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14359,
+      "expect": "MindGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14360,
+      "expect": "MindGogle(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14621,
+      "expect": "MirageGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14622,
+      "expect": "MirageGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14623,
+      "expect": "MirageGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14624,
+      "expect": "MirageGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14625,
+      "expect": "MirageGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14626,
+      "expect": "MirageGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14627,
+      "expect": "MirageGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14628,
+      "expect": "MirageGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14629,
+      "expect": "MirageGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14630,
+      "expect": "MirageGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14651,
+      "expect": "MindGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14652,
+      "expect": "MindGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14653,
+      "expect": "MindGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14654,
+      "expect": "MindGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14655,
+      "expect": "MindGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14656,
+      "expect": "MindGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14657,
+      "expect": "MindGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14658,
+      "expect": "MindGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14659,
+      "expect": "MindGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 14660,
+      "expect": "MindGogle(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15341,
+      "expect": "MirageHelm(M)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15342,
+      "expect": "MirageHelm(M)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15343,
+      "expect": "MirageHelm(M)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15344,
+      "expect": "MirageHelm(M)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15345,
+      "expect": "MirageHelm(M)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15346,
+      "expect": "MirageHelm(M)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15347,
+      "expect": "MirageHelm(M)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15348,
+      "expect": "MirageHelm(M)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15349,
+      "expect": "MirageHelm(M)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15350,
+      "expect": "MirageHelm(M)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15371,
+      "expect": "MindHelmet(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15372,
+      "expect": "MindHelmet(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15373,
+      "expect": "MindHelmet(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15374,
+      "expect": "MindHelmet(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15375,
+      "expect": "MindHelmet(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15376,
+      "expect": "MindHelmet(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15377,
+      "expect": "MindHelmet(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15378,
+      "expect": "MindHelmet(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15379,
+      "expect": "MindHelmet(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15380,
+      "expect": "MindHelmet(M)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15641,
+      "expect": "MirageHelm(W)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15642,
+      "expect": "MirageHelm(W)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15643,
+      "expect": "MirageHelm(W)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15644,
+      "expect": "MirageHelm(W)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15645,
+      "expect": "MirageHelm(W)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15646,
+      "expect": "MirageHelm(W)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15647,
+      "expect": "MirageHelm(W)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15648,
+      "expect": "MirageHelm(W)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15649,
+      "expect": "MirageHelm(W)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15650,
+      "expect": "MirageHelm(W)+1",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15671,
+      "expect": "MindHelmet(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15672,
+      "expect": "MindHelmet(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15673,
+      "expect": "MindHelmet(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15674,
+      "expect": "MindHelmet(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15675,
+      "expect": "MindHelmet(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15676,
+      "expect": "MindHelmet(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15677,
+      "expect": "MindHelmet(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15678,
+      "expect": "MindHelmet(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15679,
+      "expect": "MindHelmet(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 15680,
+      "expect": "MindHelmet(W)+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13181,
+      "expect": "PowerGun+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13182,
+      "expect": "PowerGun+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13183,
+      "expect": "PowerGun+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13184,
+      "expect": "PowerGun+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13185,
+      "expect": "PowerGun+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13186,
+      "expect": "PowerGun+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13187,
+      "expect": "PowerGun+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13188,
+      "expect": "PowerGun+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13189,
+      "expect": "PowerGun+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13190,
+      "expect": "PowerGun+3",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13821,
+      "expect": "PowerGun+4",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13822,
+      "expect": "PowerGun+4",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13823,
+      "expect": "PowerGun+4",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13824,
+      "expect": "PowerGun+4",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13825,
+      "expect": "PowerGun+4",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13826,
+      "expect": "PowerGun+4",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13827,
+      "expect": "PowerGun+4",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13828,
+      "expect": "PowerGun+4",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13829,
+      "expect": "PowerGun+4",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13830,
+      "expect": "PowerGun+4",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13831,
+      "expect": "PowerGun+5",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13832,
+      "expect": "PowerGun+5",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13833,
+      "expect": "PowerGun+5",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13834,
+      "expect": "PowerGun+5",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13835,
+      "expect": "PowerGun+5",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13836,
+      "expect": "PowerGun+5",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13837,
+      "expect": "PowerGun+5",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13838,
+      "expect": "PowerGun+5",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13839,
+      "expect": "PowerGun+5",
+      "bCreate_Upgrade": 1
+    },
+    {
+      "id": 13840,
+      "expect": "PowerGun+5",
+      "bCreate_Upgrade": 1
+    }
+  ]
+}

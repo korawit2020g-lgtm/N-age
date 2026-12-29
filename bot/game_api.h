@@ -376,6 +376,7 @@ bool CanDropItemTableIdx(int tblIdx, std::string* outReason = nullptr);
 bool CanAttachToQuickSlot(int tblIdx);
 int GridIdxToInvServerSlot(int gridIdx);
 bool ReadInventorySlot(int gridIdx, InvSlotInfo& outInfo);
+int CountInventoryItemByTblIdx(int tblIdx);
 bool HitTestInventorySlot(int gameX, int gameY, InvSlotInfo& outInfo);
 bool ReadContainerSlot(SlotContainer container, int slotIndex, InvSlotInfo& outInfo);
 bool HitTestAnyStackSlot(int gameX, int gameY, InvSlotInfo& outInfo);

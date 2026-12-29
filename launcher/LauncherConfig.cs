@@ -37,7 +37,7 @@ internal sealed class LauncherConfig
 
     internal const string DefaultEmbeddedServerHost = "140.99.98.179";
     internal const string DefaultEmbeddedCertSha256 = "7a62befb7096f8145a5fe279f0ec3cfabcb8271e55c867beeb750cb51e476f29";
-    internal const string DefaultEmbeddedOfflineGameSha256 = "f8240f31b46a62e10f56ce2cea0c6d3a8de629f21421a07085c754aefb814b66";
+    internal const string DefaultEmbeddedOfflineGameSha256 = "049edc1ea68ae1caeba7bf08ea57e8597e0d8342276a9c0e3c73518f464e0f71";
 
     private static string GetMetadata(string key, string fallback)
     {

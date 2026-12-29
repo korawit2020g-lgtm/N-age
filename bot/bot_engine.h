@@ -124,6 +124,8 @@ private:
     std::unordered_map<int, DWORD> monsterBlacklist_;
     std::unordered_map<uint32_t, DWORD> dropBlacklist_;
     std::unordered_map<uint32_t, int> dropAttempts_;
+    uint32_t lastLootSerial_ = 0;
+    int lastLootBagTotal_ = -1;
 };
 
 BotEngine& GetBotEngine();

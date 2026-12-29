@@ -513,13 +513,22 @@ void SetSkillPage(int page0or1) {
 
 int ClassifySkill(int skillId) {
     if (skillId <= 0) return -1;
+    int cls = -1;
     __try {
         using FnClassify = int(__thiscall*)(void*, int);
-        return reinterpret_cast<FnClassify>(addr::FN_CLASSIFY_SKILL)(
+        cls = reinterpret_cast<FnClassify>(addr::FN_CLASSIFY_SKILL)(
             reinterpret_cast<void*>(addr::LOCAL_PLAYER), skillId);
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return -1;
     }
+    // Client 0x0053FF8E..0x0053FF9E groups wand buffs 0x137..0x13A together and FN_RANGE_SKILL_IDX
+    // maps 0x13A -> slot 25 (EspPesAct_No=25), but 0x00522C20's switch omitted 0x13A (returns 0).
+    // Handle it in C++ so we do not patch the Anti-Cheat-protected SkillClassify .text region.
+    if (cls == 0 && skillId == 0x13A) {
+        int wpn = GetWeaponType();
+        if (wpn >= 0x14 && wpn < 0x19) return 8;
+    }
+    return cls;
 }
 
 bool TriggerSkillSlot(int slot0to9) {
@@ -2989,6 +2998,29 @@ bool ReadInventorySlot(int gridIdx, InvSlotInfo& outInfo) {
     outInfo.tblIdx = (outInfo.count > 0) ? tblIdx : -999;
     FillItemTableMeta(outInfo.tblIdx, outInfo);
     return true;
+}
+
+int CountInventoryItemByTblIdx(int tblIdx) {
+    if (!IsClientSupported() || !IsInWorld()) return -1;
+    if (tblIdx < 0 || tblIdx >= 200000) return -1;
+
+    uintptr_t gridBase = 0;
+    if (!SafeRead<uintptr_t>(addr::INV_MGR + 0x4A8, gridBase) || gridBase < 0x10000) return -1;
+
+    int total = 0;
+    for (int gridIdx : kValidInvGridIndices) {
+        uintptr_t cell = gridBase + static_cast<uintptr_t>(gridIdx) * 0x160;
+        int occupied = 0, count = 0, slotTbl = -999;
+        if (!SafeRead<int>(cell + 0x84, occupied) ||
+            !SafeRead<int>(cell + 0xFC, count) ||
+            !SafeRead<int>(cell + 0x108, slotTbl)) {
+            continue;
+        }
+        if (occupied != 0 && count > 0 && slotTbl == tblIdx) {
+            total += count;
+        }
+    }
+    return total;
 }
 
 bool ReadContainerSlot(SlotContainer container, int slotIndex, InvSlotInfo& outInfo) {

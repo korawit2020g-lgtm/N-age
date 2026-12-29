@@ -217,6 +217,8 @@ void BotEngine::Start() {
     monsterBlacklist_.clear();
     dropBlacklist_.clear();
     dropAttempts_.clear();
+    lastLootSerial_ = 0;
+    lastLootBagTotal_ = -1;
     for (int i = 0; i < 3; ++i) lastBuffTick_[i] = 0;
     buffWaitStartTick_ = 0;
     buffCastHoldUntil_ = 0;
@@ -248,6 +250,8 @@ void BotEngine::Stop(const std::wstring& reason) {
     stats.statusText = reason;
     stats.targetText = L"-";
     currentTargetId_ = 0;
+    lastLootSerial_ = 0;
+    lastLootBagTotal_ = -1;
     buffWaitStartTick_ = 0;
     buffCastHoldUntil_ = 0;
     supportCastTargetId_ = 0;
@@ -811,15 +815,31 @@ bool BotEngine::TryAutoLoot(const PlayerState& ps, DWORD now) {
 
         if (d.distFromPlayer <= 13.5f) {
             if (!CanActNow()) return true;
+            if (!d.isMoney && d.serial == lastLootSerial_ && lastLootBagTotal_ >= 0) {
+                int curBagTotal = CountInventoryItemByTblIdx(d.tblIdx);
+                if (curBagTotal > lastLootBagTotal_) {
+                    dropAttempts_[d.serial] = 0;
+                    lastLootBagTotal_ = curBagTotal;
+                }
+            }
             int& tries = dropAttempts_[d.serial];
             tries++;
             if (tries > 4) {
                 dropBlacklist_[d.serial] = now + 20000;
                 dropAttempts_.erase(d.serial);
+                if (lastLootSerial_ == d.serial) {
+                    lastLootSerial_ = 0;
+                    lastLootBagTotal_ = -1;
+                }
                 continue;
             }
+            int bagBefore = d.isMoney ? -1 : CountInventoryItemByTblIdx(d.tblIdx);
             PickupResult res = PickupGroundDropEx(d);
             if (res == PickupResult::Ok) {
+                if (!d.isMoney && bagBefore >= 0) {
+                    lastLootSerial_ = d.serial;
+                    lastLootBagTotal_ = bagBefore;
+                }
                 lastLootTick_ = now;
                 stats.lootCount++;
                 stats.statusText = stats.bagFull
