@@ -289,6 +289,7 @@ int NageGunPlus(WORD id) {
     if (id == 13439) return 100;                                          // web gun SH-Aegis Cannon
     if ((id >= 22501 && id <= 22521) || id == 55593) return 0;            // plain guns
     if (id >= 12881 && id <= 12884) return 7 + (id - 12881);               // 126LevelGun +7..+10, ops/high_guns.json
+    if (id == 13453 || id == 13454 || (id >= 13482 && id <= 13490)) return 7; // the other guns' +7, ops/plus7_items.json
     // +1..+3 come in blocks of ten, in this order, for each of these runs
     if (id >= 12861 && id <= 12890) return 1 + (id - 12861) / 10;
     if (id >= 12951 && id <= 13400) return 1 + ((id - 12951) / 10) % 3;
