@@ -491,6 +491,14 @@ bool IsGunnerBuffActive(int skillId) {
     return SafeRead<int>(addr::LP_ACTIVE_GUN_BUFFS + static_cast<uintptr_t>(idx) * 4, val) && val != 0;
 }
 
+bool IsWandBuffActive(int skillId) {
+    int classId = 0;
+    if (skillId <= 0 || !SafeRead<int>(addr::CLASS_ID, classId) || classId != 6) return false;
+    const int idx = GetRangeSkillSlotIndex(skillId);
+    int val = 0;
+    return idx >= 0 && SafeRead<int>(addr::LP_ACTIVE_ESP_BUFFS + static_cast<uintptr_t>(idx) * 4, val) && val != 0;
+}
+
 void SetSkillPage(int page0or1) {
     int page = (page0or1 == 1) ? 1 : 0;
     SafeWrite<int>(addr::SKILL_MGR + 0x78, page + 1);
@@ -592,6 +600,29 @@ void HoldSupportTarget(int targetId) {
     SafeWrite<int>(addr::LP_TARGET_ID, targetId);
 }
 
+// Runs one of the client's cast functions now, so a basic attack cannot take the frame first.
+// 0x0053FF30 refuses wand and gun buffs unless Shift is held; holdShift holds it for this one call only.
+static bool StartCastNow(uintptr_t fn, int cls, bool holdShift) {
+    double gt = GetClientGameTimeDouble();
+    uint32_t t[2] = { 0, 0 };
+    memcpy(t, &gt, sizeof(t));
+    int shift = 0;
+    if (holdShift) {
+        if (!SafeRead<int>(addr::KEY_STATE_SHIFT, shift)) return false;
+        SafeWrite<int>(addr::KEY_STATE_SHIFT, 1);
+    }
+    bool ok = true;
+    __try {
+        using FnStartCast = int(__thiscall*)(void*, int, uint32_t, uint32_t);
+        reinterpret_cast<FnStartCast>(fn)(reinterpret_cast<void*>(addr::LOCAL_PLAYER), cls, t[0], t[1]);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        BotLog("Exception in StartCastNow(0x%08X, %d)", static_cast<unsigned>(fn), cls);
+        ok = false;
+    }
+    if (holdShift) SafeWrite<int>(addr::KEY_STATE_SHIFT, shift);
+    return ok && IsSupportCastPending();
+}
+
 bool CastSupportSkill(int slot0to9, int targetId) {
     if (targetId == 0 || IsSupportCastPending()) return false;
     ClearAttackLock();
@@ -601,21 +632,61 @@ bool CastSupportSkill(int slot0to9, int targetId) {
     SafeWrite<int>(addr::LP_SKILL_CAST, 0);
     HoldSupportTarget(targetId);
 
-    double gt = GetClientGameTimeDouble();
-    uint32_t t[2] = { 0, 0 };
-    memcpy(t, &gt, sizeof(t));
-    __try {
-        using FnStartCast = int(__thiscall*)(void*, int, uint32_t, uint32_t);
-        reinterpret_cast<FnStartCast>(addr::FN_START_CAST)(
-            reinterpret_cast<void*>(addr::LOCAL_PLAYER), 1, t[0], t[1]);
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        BotLog("Exception in CastSupportSkill(%d)", slot0to9);
-        ClearAttackLock();
-        return false;
-    }
-    if (IsSupportCastPending()) return true;
+    if (StartCastNow(addr::FN_START_CAST, 1, true)) return true;
     ClearAttackLock();
     return false;
+}
+
+bool CastSelfBuff(int slot0to9) {
+    if (IsLocalPlayerSkillAnimBusy()) return false;
+    ClearAttackLock();
+    StopMoving();
+    if (!TriggerSkillSlot(slot0to9)) return false;
+    SafeWrite<int>(addr::LP_SHIFT_CAST, 0);
+    SafeWrite<int>(addr::LP_CAST_PENDING, 0);
+    const bool ok = StartCastNow(addr::FN_START_CAST, 8, true);
+    if (!ok) ClearAttackLock();
+    return ok;
+}
+
+int WandSkillReach(int skillId) {
+    if (ClassifySkill(skillId) == 6) return 3; // hits around the caster; 0x00520105 only takes targets closer than 4
+    __try {
+        using FnReach = int(__thiscall*)(void*, int);
+        return reinterpret_cast<FnReach>(addr::FN_SKILL_REACH)(reinterpret_cast<void*>(addr::LOCAL_PLAYER), skillId);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+
+// Same rounding as the client's own range check (0x005EC410).
+int TileDistance(float x1, float z1, float x2, float z2) {
+    const int dx = static_cast<int>(x1) - static_cast<int>(x2);
+    const int dz = static_cast<int>(z1) - static_cast<int>(z2);
+    return static_cast<int>(std::sqrt(static_cast<double>(dx) * dx + static_cast<double>(dz) * dz));
+}
+
+void PauseAutoAttack() {
+    SafeWrite<int>(addr::LP_AUTO_CHASE, 0);
+    SafeWrite<int>(addr::LP_LOCKED_TARGET, 0);
+    SafeWrite<int>(addr::LP_HAS_TARGET, 0);
+}
+
+bool CastWandAttack(int slot0to9, int targetId) {
+    if (targetId == 0 || IsLocalPlayerSkillAnimBusy()) return false;
+    const int cls = ClassifySkill(GetHotbarSkillId(slot0to9));
+    const bool area = (cls == 4 || cls == 6 || cls == 9);
+    if (!area && cls != 1) return false;
+    PauseAutoAttack();
+    StopMoving();
+    if (!TriggerSkillSlot(slot0to9)) return false;
+    SafeWrite<int>(addr::LP_SHIFT_CAST, 0);
+    SafeWrite<int>(addr::LP_CAST_PENDING, 0);
+    HoldSupportTarget(targetId);
+    SafeWrite<int>(addr::LP_SKILL_TARGET, area ? 1 : 0); // marks the hit as a multi-target one (0x00519F3B)
+    const bool ok = StartCastNow(area ? addr::FN_START_AREA_CAST : addr::FN_START_CAST, cls, false);
+    if (!ok) ClearAttackLock();
+    return ok;
 }
 
 static bool ReadMonsterAt(int i, float playerX, float playerZ, float anchorX, float anchorZ, MonsterInfo& out) {
@@ -1344,6 +1415,116 @@ int __fastcall HookedUiHoverCheckForCombat(void* thisPtr, void* /*edx*/, void* a
     return reinterpret_cast<FnOrigHover>(0x00461500)(thisPtr, arg);
 }
 
+bool PatchCodeBytes(uintptr_t targetVa, const uint8_t* newBytes, size_t len);
+
+// ---- Auto-chase must not depend on the mouse ----
+// 0x0053AE00 (start walking) first asks where the cursor points: no ground under it, the cursor over a window, or the
+// same ground tile as last time all mean "do not walk", even though auto-chase then replaces the destination with the
+// locked monster. While the bot is chasing, answer with the monster's position instead.
+bool GetBotChaseTarget(float out[3]) {
+    if (!g_botRunningHoverBypass.load(std::memory_order_relaxed)) return false;
+    int chase = 0, locked = 0, count = 0;
+    if (!SafeRead<int>(addr::LP_AUTO_CHASE, chase) || chase == 0) return false;
+    if (!SafeRead<int>(addr::LP_LOCKED_TARGET, locked) || locked == 0) return false;
+    if (!SafeRead<int>(addr::ENTITY_COUNT, count)) return false;
+    count = std::min(count, 512);
+    for (int i = 0; i < count; ++i) {
+        const uintptr_t base = addr::ENTITY_BASE + static_cast<uintptr_t>(i) * addr::ENTITY_STRIDE;
+        int id = 0;
+        if (!SafeRead<int>(base + 0x2D4, id) || id != locked) continue;
+        return SafeRead<float>(base + 0x32C, out[0]) && SafeRead<float>(base + 0x330, out[1]) &&
+               SafeRead<float>(base + 0x334, out[2]);
+    }
+    return false;
+}
+
+int CallMouseOnWorld() { // 1 when the cursor is over the game world, 0 when it is over a window
+    using FnMouseOnWorld = int(__fastcall*)(void*);
+    return reinterpret_cast<FnMouseOnWorld>(0x0046DC50)(reinterpret_cast<void*>(0x023B9AD0));
+}
+
+int __fastcall HookedPickGround(void* mapMgr, void* /*edx*/, void* camera, int x, int y, float* out) {
+    using FnPickGround = int(__thiscall*)(void*, void*, int, int, float*);
+    const int hit = reinterpret_cast<FnPickGround>(0x005EDD80)(mapMgr, camera, x, y, out);
+    return (hit == 0 && GetBotChaseTarget(out)) ? 1 : hit;
+}
+
+// frame is the EBP of 0x0053AE00: -0x10 picked ground (float[3]), -0x78 "picked ground is on screen" (byte)
+int __cdecl WalkMouseGate(uint8_t* frame, int recheck) {
+    float pos[3];
+    if (!GetBotChaseTarget(pos)) return CallMouseOnWorld();
+    std::memcpy(frame - 0x10, pos, sizeof(pos));
+    frame[-0x78] = 1;
+    if (recheck) SafeWrite<float>(addr::LP_LAST_WALK_PICK_X, -1.0f); // forget the tile, or the same one is refused
+    return 1;
+}
+
+__declspec(naked) void WalkMouseGateStub() {
+    __asm {
+        push 0
+        push ebp
+        call WalkMouseGate
+        add esp, 8
+        ret
+    }
+}
+
+__declspec(naked) void WalkMouseRecheckStub() {
+    __asm {
+        push 1
+        push ebp
+        call WalkMouseGate
+        add esp, 8
+        ret
+    }
+}
+
+int __fastcall HookedAreaCastMouseGate(void* /*thisPtr*/) {
+    return g_botRunningHoverBypass.load(std::memory_order_relaxed) ? 1 : CallMouseOnWorld();
+}
+
+struct CallPatch {
+    uintptr_t site;
+    uintptr_t original;
+    void* hook;
+    bool installed;
+};
+CallPatch g_mouseGatePatches[] = {
+    { 0x0053AFD2, 0x005EDD80, reinterpret_cast<void*>(&HookedPickGround), false },
+    { 0x0053B157, 0x0046DC50, reinterpret_cast<void*>(&WalkMouseGateStub), false },
+    { 0x0053B917, 0x0046DC50, reinterpret_cast<void*>(&WalkMouseRecheckStub), false },
+    { 0x0051EF49, 0x0046DC50, reinterpret_cast<void*>(&HookedAreaCastMouseGate), false },
+};
+
+void MakeCall(uintptr_t site, uintptr_t target, uint8_t out[5]) {
+    const int32_t rel = static_cast<int32_t>(target - (site + 5));
+    out[0] = 0xE8;
+    std::memcpy(out + 1, &rel, sizeof(rel));
+}
+
+void InstallMouseGatePatches() {
+    int installed = 0;
+    for (auto& p : g_mouseGatePatches) {
+        uint8_t expected[5], patch[5];
+        MakeCall(p.site, p.original, expected);
+        MakeCall(p.site, reinterpret_cast<uintptr_t>(p.hook), patch);
+        if (!p.installed && SafeMatchBytes(p.site, expected, 5)) p.installed = PatchCodeBytes(p.site, patch, 5);
+        if (p.installed) ++installed;
+        else BotLog("WARN: Mouse gate bytes mismatch @ 0x%08X; skipping patch", static_cast<unsigned>(p.site));
+    }
+    BotLog("Installed auto-chase mouse bypass (%d/4)", installed);
+}
+
+void RemoveMouseGatePatches() {
+    for (auto& p : g_mouseGatePatches) {
+        if (!p.installed) continue;
+        uint8_t original[5];
+        MakeCall(p.site, p.original, original);
+        PatchCodeBytes(p.site, original, 5);
+        p.installed = false;
+    }
+}
+
 __declspec(naked) void PetIndoorEquipBypassStub() {
     __asm {
         push eax
@@ -1661,6 +1842,8 @@ void InstallClientStabilityPatches() {
         BotLog("WARN: Hover check bytes mismatch @ 0x0051D01E; skipping patch");
     }
 
+    InstallMouseGatePatches();
+
     // 5. Allow pets (13402..13410) & speaker/ring (43525, 43529) to be equipped indoors/dungeons
     // while keeping vehicle/wing/skateboard indoor restrictions intact.
     static const uint8_t kExpectedPetIndoor[6] = { 0x8B, 0x0D, 0xF8, 0xDA, 0x0C, 0x03 };
@@ -1771,6 +1954,7 @@ void RemoveClientStabilityPatches() {
         PatchCodeBytes(0x004B4101, g_origPetIndoorBytes, sizeof(g_origPetIndoorBytes));
         g_petIndoorPatched = false;
     }
+    RemoveMouseGatePatches();
     if (g_hover51D01EPatched) {
         PatchCodeBytes(0x0051D01E, g_origHover51D01EBytes, sizeof(g_origHover51D01EBytes));
         g_hover51D01EPatched = false;

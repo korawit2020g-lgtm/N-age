@@ -195,6 +195,9 @@ void BotEngine::Start() {
     buffWaitStartTick_ = 0;
     buffCastHoldUntil_ = 0;
     supportCastTargetId_ = 0;
+    wandWaitStart_ = 0;
+    wandApproachStart_ = 0;
+    for (DWORD& t : wandSkipUntil_) t = 0;
     savedSkillPageAfterBuff_ = -1;
 
     if (!trackerInit_) {
@@ -222,6 +225,9 @@ void BotEngine::Stop(const std::wstring& reason) {
     buffWaitStartTick_ = 0;
     buffCastHoldUntil_ = 0;
     supportCastTargetId_ = 0;
+    wandWaitStart_ = 0;
+    wandApproachStart_ = 0;
+    for (DWORD& t : wandSkipUntil_) t = 0;
     savedSkillPageAfterBuff_ = -1;
     if (wasRunning && IsInWorld()) {
         ClearAttackLock();
@@ -256,6 +262,9 @@ void BotEngine::ForceCastBuffsNow() {
     buffWaitStartTick_ = 0;
     buffCastHoldUntil_ = 0;
     supportCastTargetId_ = 0;
+    wandWaitStart_ = 0;
+    wandApproachStart_ = 0;
+    for (DWORD& t : wandSkipUntil_) t = 0;
     savedSkillPageAfterBuff_ = -1;
     PlayerState ps = ReadPlayerState();
     if (ps.inWorld && !ps.dead) {
@@ -463,7 +472,7 @@ bool BotEngine::TryAutoBuff(const PlayerState& ps, DWORD now) {
             continue;
         }
 
-        if (ps.classId == 7 && IsGunnerBuffActive(skillId)) {
+        if (IsGunnerBuffActive(skillId) || IsWandBuffActive(skillId)) {
             lastBuffTick_[i] = (intervalMs > 5000ULL)
                 ? static_cast<DWORD>(now - static_cast<DWORD>(intervalMs) + 5000)
                 : now;
@@ -475,6 +484,41 @@ bool BotEngine::TryAutoBuff(const PlayerState& ps, DWORD now) {
         }
 
         int cls = ClassifySkill(skillId);
+
+        // Wand and gun self buffs: the client refuses them unless Shift is held and the character is idle.
+        if (isRanged && cls == 8) {
+            const DWORD retryTick = (intervalMs > 5000ULL)
+                ? static_cast<DWORD>(now - static_cast<DWORD>(intervalMs) + 5000)
+                : now;
+            if (IsLocalPlayerSkillAnimBusy()) {
+                if (buffWaitStartTick_ == 0) buffWaitStartTick_ = now;
+                if (now - buffWaitStartTick_ < 4000) {
+                    PauseAutoAttack();
+                    return true;
+                }
+                buffWaitStartTick_ = 0;
+                lastBuffTick_[i] = retryTick;
+                continue;
+            }
+            buffWaitStartTick_ = 0;
+
+            const int page = GetCurrentSkillPage();
+            const bool cast = CastSelfBuff(b.slot);
+            BotLog("AUTO-BUFF %s idx=%d slot=%d class=%d wpn=%d skillId=%d target=self", cast ? "CAST" : "REFUSED",
+                i + 1, b.slot, ps.classId, GetWeaponType(), skillId);
+            if ((b.slot / 5) != page) SetSkillPage(page);
+            if (!cast) {
+                lastBuffTick_[i] = retryTick;
+                continue;
+            }
+            supportCastTargetId_ = GetLocalPlayerId();
+            supportCastStartTick_ = now;
+            lastBuffTick_[i] = now;
+            lastSkillTick_ = now;
+            stats.buffCount++;
+            stats.statusText = std::wstring(nage::Tr(L"กำลังบัพ (ช่อง F", L"Casting Buff (F", L"施放增益 (F")) + std::to_wstring((b.slot % 5) + 1) + L")";
+            return true;
+        }
 
         // Gunner support skills: the client would send them to the locked monster, so cast them on a player instead.
         if (ps.classId == 7 && GetGunSkillTarget(skillId) != GunSkillTarget::Default) {
@@ -557,6 +601,74 @@ bool BotEngine::TryAutoBuff(const PlayerState& ps, DWORD now) {
     return false;
 }
 
+// Wand attack rotation. A skill only starts when the character is idle and the target is inside its reach,
+// so stop shooting first, and step in for the skills that hit around the caster (Meteor, Nova...).
+bool BotEngine::TryWandSkill(const PlayerState& ps, const MonsterInfo& target, DWORD now) {
+    if (ps.chatInputActive || now - lastSkillTick_ < static_cast<DWORD>(config.attackSkillIntervalMs)) return false;
+
+    const int page = GetCurrentSkillPage();
+    const int tiles = TileDistance(ps.x, ps.z, target.x, target.z);
+    for (int tries = 0; tries < 5; ++tries) {
+        const int s = (nextSkillCursor_ + tries) % 5;
+        if (!config.attackSkillEnabled[s]) continue;
+        if (wandSkipUntil_[s] != 0 && static_cast<int>(wandSkipUntil_[s] - now) > 0) continue;
+        const int slot = page * 5 + s;
+        bool isBuffSlot = false;
+        for (const auto& b : config.buffs) isBuffSlot = isBuffSlot || (b.enabled && b.slot == slot);
+        if (isBuffSlot) continue;
+
+        const int skillId = GetHotbarSkillId(slot);
+        if (skillId <= 0 || IsRangeSkillOnCooldown(skillId) || IsWandBuffActive(skillId)) continue;
+        const int cls = ClassifySkill(skillId);
+        if (cls != 1 && cls != 4 && cls != 6 && cls != 8 && cls != 9) continue;
+
+        if (cls != 8 && tiles > WandSkillReach(skillId)) {
+            if (cls != 6 || tiles > 8) continue; // auto-chase brings the character closer first
+            if (wandApproachStart_ == 0) wandApproachStart_ = now;
+            if (now - wandApproachStart_ > 3500) {
+                wandApproachStart_ = 0;
+                wandSkipUntil_[s] = now + 10000;
+                continue;
+            }
+            PauseAutoAttack();
+            if (!IsLocalPlayerSkillAnimBusy() && now - lastWalkTick_ >= 400) {
+                WalkStepToward(ps.x, ps.z, target.x, target.z, true);
+                lastWalkTick_ = now;
+            }
+            stats.statusText = nage::Tr(L"กำลังวิ่งเข้าหามอนสเตอร์", L"Moving to target", L"正在接近怪物");
+            return true;
+        }
+        wandApproachStart_ = 0;
+
+        if (IsLocalPlayerSkillAnimBusy()) {
+            if (wandWaitStart_ == 0) wandWaitStart_ = now;
+            if (now - wandWaitStart_ < 3000) {
+                PauseAutoAttack();
+                return true;
+            }
+            wandWaitStart_ = 0;
+            wandSkipUntil_[s] = now + 3000;
+            continue;
+        }
+        wandWaitStart_ = 0;
+
+        const bool cast = (cls == 8) ? CastSelfBuff(slot) : CastWandAttack(slot, target.entityId);
+        BotLog("WAND-SKILL %s F%d page=%d skillId=%d cls=%d tiles=%d target=%d", cast ? "CAST" : "REFUSED",
+            s + 1, page + 1, skillId, cls, tiles, target.entityId);
+        if (!cast) {
+            wandSkipUntil_[s] = now + 3000;
+            continue;
+        }
+        supportCastTargetId_ = (cls == 8) ? GetLocalPlayerId() : target.entityId;
+        supportCastStartTick_ = now;
+        lastSkillTick_ = now;
+        nextSkillCursor_ = (s + 1) % 5;
+        stats.statusText = std::wstring(nage::Tr(L"ใช้สกิลโจมตี (F", L"Casting Skill (F", L"施放技能 (F")) + std::to_wstring(s + 1) + L")";
+        return true;
+    }
+    return false;
+}
+
 bool BotEngine::TryPartyAssist(const PlayerState& ps, DWORD now) {
     if (!config.partyAssistEnabled || stats.partyCount <= 0) return false;
     if (ps.dead || ps.modalOpen || ps.chatInputActive) return false;
@@ -581,6 +693,20 @@ bool BotEngine::TryPartyAssist(const PlayerState& ps, DWORD now) {
             config.partyAssistSlot, skillId, targetId == GetLocalPlayerId() ? "self" : "party");
         if (!cast) return false;
         supportCastTargetId_ = targetId;
+        supportCastStartTick_ = now;
+        lastSkillTick_ = now;
+        stats.partyAssistCount++;
+        return true;
+    }
+
+    if ((ps.classId == 6 || ps.classId == 7) && ClassifySkill(skillId) == 8) {
+        lastPartyAssistTick_ = now;
+        if (IsGunnerBuffActive(skillId) || IsWandBuffActive(skillId)) return false;
+        const int page = GetCurrentSkillPage();
+        const bool cast = CastSelfBuff(config.partyAssistSlot);
+        if ((config.partyAssistSlot / 5) != page) SetSkillPage(page);
+        if (!cast) return false;
+        supportCastTargetId_ = GetLocalPlayerId();
         supportCastStartTick_ = now;
         lastSkillTick_ = now;
         stats.partyAssistCount++;
@@ -755,7 +881,7 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
 
     const bool isRanged = (ps.classId == 6 || ps.classId == 7);
     const float engageRange = isRanged ? 26.0f : 16.0f;
-    const float stuckDist = isRanged ? 26.0f : 14.0f;
+    const float stuckDist = isRanged ? 11.0f : 8.0f;   // out of basic attack reach
     const float walkNudgeDist = isRanged ? 30.0f : 24.0f;
     const float skillRange = isRanged ? 26.0f : ((ps.classId == 0) ? 4.5f : 6.5f);
 
@@ -805,6 +931,7 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
             targetAcquiredTick_ = now;
             targetAcquirePlayerX_ = ps.x;
             targetAcquirePlayerZ_ = ps.z;
+            idleSinceTick_ = now;
             LockAndAttackMonster(m.entityId);
             BotLog("TARGET ACQUIRED id=%d name='%s' dist=%.1f pos=(%.1f,%.1f)",
                 m.entityId, m.name.c_str(), m.distFromPlayer, m.x, m.z);
@@ -834,6 +961,8 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
     _snwprintf_s(tbuf, _countof(tbuf), _TRUNCATE, L"%s (%.0fm)", mname.c_str(), curTarget.distFromPlayer);
     stats.targetText = tbuf;
 
+    if (ps.classId == 6 && TryWandSkill(ps, curTarget, now)) return;
+
     if (ps.autoChaseActive == 0 || ps.lockedTargetId != currentTargetId_) {
         LockAndAttackMonster(currentTargetId_);
     }
@@ -848,6 +977,18 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
         }
         return;
     }
+    // The chase can still stall on a target that is out of reach; walk there ourselves instead of standing still.
+    if (Dist2D(ps.x, ps.z, idleX_, idleZ_) >= 0.5f || IsLocalPlayerSkillAnimBusy()) {
+        idleX_ = ps.x;
+        idleZ_ = ps.z;
+        idleSinceTick_ = now;
+    } else if (curTarget.distFromPlayer > (isRanged ? 10.0f : 5.0f) &&
+               now - idleSinceTick_ >= 1500 && now - lastWalkTick_ >= 1500) {
+        const bool walked = WalkStepToward(ps.x, ps.z, curTarget.x, curTarget.z, true);
+        BotLog("CHASE STALLED id=%d dist=%.1f -> walk %s", currentTargetId_, curTarget.distFromPlayer, walked ? "ok" : "failed");
+        lastWalkTick_ = now;
+        return;
+    }
     if (curTarget.distFromPlayer > skillRange) {
         stats.statusText = nage::Tr(L"กำลังวิ่งเข้าหามอนสเตอร์", L"Moving to target", L"正在接近怪物");
         return;
@@ -856,7 +997,7 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
     stats.statusText = stats.bagFull
         ? nage::Tr(L"โจมตีมอน (กระเป๋าเต็ม)", L"Attacking (Bag Full)", L"攻击怪物 (背包已满)")
         : nage::Tr(L"กำลังโจมตีมอนสเตอร์", L"Attacking monster", L"正在攻击怪物");
-    if (!ps.chatInputActive && (now - lastSkillTick_ >= static_cast<DWORD>(config.attackSkillIntervalMs))) {
+    if (ps.classId != 6 && !ps.chatInputActive && (now - lastSkillTick_ >= static_cast<DWORD>(config.attackSkillIntervalMs))) {
         if (!isRanged) {
             if (IsLocalPlayerSkillAnimBusy() || IsSkillCastPending()) {
                 return;

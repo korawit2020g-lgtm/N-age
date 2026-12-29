@@ -11,6 +11,7 @@
 #include "bot_ui.h"
 #include "shop_ui.h"
 #include "restart_notice.h"
+#include "buff_timer.h"
 #include "anti_cheat.h"
 #include "discord_rpc.h"
 #include "stack_mover.h"
@@ -235,6 +236,7 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             nage::GetBotUI().OnTimerTick();
             nage::GetShopUI().OnTimerTick();
             nage::UpdateRestartNotice(hwnd, ps.inWorld);
+            nage::UpdateBuffTimer(hwnd, ps.inWorld);
             return 0;
         }
         break;

@@ -68,6 +68,7 @@ private:
     bool TryAutoRest(const PlayerState& ps, DWORD now);
     bool TryAutoLoot(const PlayerState& ps, DWORD now);
     bool TryReturnToAnchor(const PlayerState& ps, DWORD now);
+    bool TryWandSkill(const PlayerState& ps, const MonsterInfo& target, DWORD now);
     void TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlayerInfo>& players, DWORD now);
     void UpdateSessionTracker(const PlayerState& ps, DWORD now);
 
@@ -90,6 +91,9 @@ private:
     DWORD lastSkillTick_ = 0;
     DWORD lastLootTick_ = 0;
     DWORD lastWalkTick_ = 0;
+    DWORD idleSinceTick_ = 0;          // last time the character moved or was attacking
+    float idleX_ = 0.0f;
+    float idleZ_ = 0.0f;
     DWORD lastPartyAssistTick_ = 0;
     DWORD bagFullUntilTick_ = 0;
     DWORD lastPvpAlertTick_ = 0;
@@ -98,6 +102,9 @@ private:
     DWORD buffCastHoldUntil_ = 0;
     int supportCastTargetId_ = 0;      // non-zero while a support skill is being cast on a player
     DWORD supportCastStartTick_ = 0;
+    DWORD wandWaitStart_ = 0;          // waiting for the current shot to end before a wand skill
+    DWORD wandApproachStart_ = 0;      // walking up to the target for a skill that hits around the caster
+    DWORD wandSkipUntil_[5] = { 0, 0, 0, 0, 0 };
     int savedSkillPageAfterBuff_ = -1;
     int nextSkillCursor_ = 0;
 

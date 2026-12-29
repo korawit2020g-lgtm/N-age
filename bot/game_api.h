@@ -59,6 +59,7 @@ namespace addr {
     constexpr uintptr_t LP_RUN_ACTIVE     = 0x027AAE78; // +0x76A8 (int)
     constexpr uintptr_t LP_SKILL_TARGET   = 0x027AAF2C; // +0x775C (int)
     constexpr uintptr_t LP_SKILL_CAST     = 0x027AAF30; // +0x7760 (int)
+    constexpr uintptr_t LP_LAST_WALK_PICK_X = 0x027AAF44; // +0x7774 (float[3]): ground the cursor pointed at on the last walk
     constexpr uintptr_t LP_AUTO_CHASE     = 0x027AAF54; // +0x7784 (int)
     constexpr uintptr_t LP_CHASE_FLAGS1   = 0x027AAF58; // +0x7788 (int)
     constexpr uintptr_t LP_CHASE_FLAGS2   = 0x027AAF5C; // +0x778C (int)
@@ -67,8 +68,21 @@ namespace addr {
     constexpr uintptr_t LP_SKILL_LOCK     = 0x027AAF6C; // +0x779C (int): blocks copying LP_SKILL_GUN -> +0x76F8 when non-zero
     constexpr uintptr_t LP_CAST_PENDING   = 0x027AAF88; // +0x77B8 (int): set when a skill starts, cleared once its packet is sent
     constexpr uintptr_t LP_COOLDOWN_ESP   = 0x027AAF8C; // +0x77BC (int[30])
+    constexpr uintptr_t LP_ACTIVE_ESP_BUFFS = 0x027AB004; // +0x7834 (int[30])
     constexpr uintptr_t LP_COOLDOWN_GUN   = 0x027AB07C; // +0x78AC (int[30])
     constexpr uintptr_t LP_ACTIVE_GUN_BUFFS = 0x027AB0F4; // +0x7924 (int[30])
+
+    // Gun and wand buffs on the local player (up to 10), as used by the icon loop 0x0049F6D0
+    constexpr uintptr_t LP_RANGE_BUFF_COUNT   = 0x027A693C; // +0x316C (byte)
+    constexpr uintptr_t LP_RANGE_BUFF_EFFECT  = 0x027A693D; // +0x316D (byte[10])
+    constexpr uintptr_t LP_RANGE_BUFF_BASE5   = 0x027A6948; // +0x3178 (float)
+    constexpr uintptr_t LP_RANGE_BUFF_BASE7   = 0x027A694C; // +0x317C (float)
+    constexpr uintptr_t LP_RANGE_BUFF_VALUE   = 0x027A6970; // +0x31A0 (float[10])
+    constexpr uintptr_t LP_RANGE_BUFF_END     = 0x027A69C0; // +0x31F0 (uint32[10]): GAME_CLOCK_MS when the buff ends
+    constexpr uintptr_t RANGE_BUFF_MAP_BONUS  = 0x02EA74B4; // float returned by 0x00404FC0
+    constexpr uintptr_t RANGE_BUFF_ICON       = 0x023FA884; // CUIImage[10], 0xFC apart
+    constexpr uintptr_t GAME_CLOCK_MS         = 0x028DD7D0; // uint32
+    constexpr uintptr_t KEY_STATE_SHIFT       = 0x02EA8DB4; // int: frames Shift has been held (key table 0x02EA8D68 + 0x0C + 0x10*4)
 
     // Managers & Frame Clock
     constexpr uintptr_t APP_PTR               = 0x029092D8; // CApp* -> *(CDisplay**)(pApp + 4)
@@ -124,6 +138,8 @@ namespace addr {
     constexpr uintptr_t FN_INV_FIND_ITEM      = 0x004C2A20; // int __thiscall (void* invMgr, int itemTblIdx)
     constexpr uintptr_t FN_INV_FIND_FREE      = 0x004C4AC0; // int __thiscall (void* invMgr, int itemTblIdx, int count)
     constexpr uintptr_t FN_START_CAST         = 0x0051CFC0; // int __thiscall (void* localPlayer, int cls, uint32_t tLo, uint32_t tHi)
+    constexpr uintptr_t FN_START_AREA_CAST    = 0x0051EEF0; // int __thiscall (void* localPlayer, int cls, uint32_t tLo, uint32_t tHi): cls 3..7, 9
+    constexpr uintptr_t FN_SKILL_REACH        = 0x0053F940; // int __thiscall (void* localPlayer, int skillId): cast distance in tiles
     constexpr uintptr_t FN_CLASSIFY_SKILL     = 0x00522A30; // int __thiscall (void* localPlayer, int skillId)
     constexpr uintptr_t FN_RANGE_SKILL_IDX    = 0x00532820; // int __thiscall (void* localPlayer, int skillId) -> 1..30 (idx = ret-1)
     constexpr uintptr_t FN_SET_MOVE_STATE     = 0x005340A0; // void __thiscall (void* player, int mode, int dirSign, uint32_t speedBits, uint32_t tLo, uint32_t tHi)
@@ -282,6 +298,7 @@ bool IsLocalPlayerSkillAnimBusy();
 bool IsSkillCastPending();
 bool IsRangeSkillOnCooldown(int skillId);
 bool IsGunnerBuffActive(int skillId);
+bool IsWandBuffActive(int skillId);
 void SetSkillPage(int page0or1);
 int ClassifySkill(int skillId);
 bool TriggerSkillSlot(int slot0to9);
@@ -297,6 +314,13 @@ int GetLocalPlayerId();
 double GetClientGameTimeDouble();
 // Casts a support skill on self / a player without ever using the locked monster. False if the client refused it.
 bool CastSupportSkill(int slot0to9, int targetId);
+// Wand and gun buffs that always land on the caster (class 8).
+bool CastSelfBuff(int slot0to9);
+// Wand attack skills. The player must be idle and within WandSkillReach of the target.
+int WandSkillReach(int skillId);
+int TileDistance(float x1, float z1, float x2, float z2);
+bool CastWandAttack(int slot0to9, int targetId);
+void PauseAutoAttack();
 bool IsSupportCastPending();
 void HoldSupportTarget(int targetId);
 std::vector<MonsterInfo> ScanMonsters(float playerX, float playerZ, float anchorX, float anchorZ, float maxAnchorRadius);
