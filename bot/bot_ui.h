@@ -2,6 +2,8 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <string>
+#include <vector>
 
 namespace nage {
 
@@ -34,6 +36,10 @@ private:
     void SwitchTab(int tabIndex);
     void SyncControlsFromConfig();
     void ApplyControlsToConfig();
+    void MarkConfigDirty();
+    void FlushConfig();
+    void RefreshDropList();
+    void OnDropListClick();
     void RefreshLiveReadout();
     void RefreshQuickSlotCombos();
     void UpdateHudPosition();
@@ -148,6 +154,9 @@ private:
     HWND edtLootFilterList_ = nullptr;
     HWND lblBagStatus_ = nullptr;
     HWND lstDrops_ = nullptr;
+    std::vector<std::string> dropRowNames_; // name behind each row of lstDrops_
+    std::vector<std::wstring> dropRowText_;
+    DWORD configDirtyTick_ = 0;             // last unsaved change, 0 = saved
 
     // Tab 3: Safety Guards + Farm Stats
     HWND chkDurGuard_ = nullptr;

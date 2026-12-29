@@ -39,6 +39,12 @@ struct BotTelemetry {
     PlayerState lastPlayer;
 };
 
+// Names typed or picked in a filter box; "," ";" "|" and line breaks separate them.
+std::vector<std::string> SplitNameList(const std::string& list);
+// Adds the name to the list, or removes it if it is already there (case-insensitive).
+std::string ToggleNameInList(const std::string& list, const std::string& name);
+bool IsNameInList(const std::string& list, const std::string& name);
+
 class BotEngine {
 public:
     BotConfig config;

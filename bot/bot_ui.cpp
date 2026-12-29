@@ -103,6 +103,8 @@ enum CtrlId {
     ID_TOG_INFO_HUD     = 1162,
     ID_TOG_HUD_MOVE     = 1163,
 
+    ID_LST_DROPS        = 1170,
+
     ID_EDT_BASE         = 1200,
     ID_CMB_BASE         = 1300,
 };
@@ -193,6 +195,9 @@ void DrawProgressBar(HDC hdc, const RECT& rc, int cur, int maxVal, COLORREF barC
     SelectObject(hdc, oldF);
 }
 
+constexpr int MAX_LIST_CHARS = 480; // the .ini reader takes 511
+constexpr DWORD AUTOSAVE_DELAY_MS = 1500;
+
 int GetEditInt(HWND hwnd, int fallback) {
     wchar_t buf[32] = {};
     GetWindowTextW(hwnd, buf, 31);
@@ -207,8 +212,11 @@ void SetEditInt(HWND hwnd, int val) {
 }
 
 std::string GetEditAnsi(HWND hwnd) {
-    wchar_t buf[256] = {};
-    GetWindowTextW(hwnd, buf, 255);
+    wchar_t buf[MAX_LIST_CHARS + 1] = {};
+    GetWindowTextW(hwnd, buf, MAX_LIST_CHARS + 1);
+    for (wchar_t& c : buf) { // full-width separators from a Chinese keyboard
+        if (c == 0xFF0C || c == 0x3001 || c == 0xFF1B) c = L',';
+    }
     return WideToAnsiCP874(buf);
 }
 
@@ -277,6 +285,7 @@ bool BotUI::Init(HWND gameHwnd) {
 
 void BotUI::Shutdown() {
     if (!initialized_) return;
+    FlushConfig();
     RestoreGameCursor();
     panelDragging_ = false;
     hudDragging_ = false;
@@ -493,7 +502,9 @@ void BotUI::BuildPanelControls() {
     SendMessageW(cmbLootFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(nage::Tr(L"เฉพาะชื่อนี้", L"Only Listed", L"仅拾指定")));
     SendMessageW(cmbLootFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(nage::Tr(L"ยกเว้นชื่อนี้", L"Skip Listed", L"排除指定")));
     edtLootFilterList_ = makeCtrl(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL, 148, ty + 131, 220, 22, ID_EDT_BASE + 45);
-    lstDrops_          = makeCtrl(L"LISTBOX", L"", WS_BORDER | WS_VSCROLL | LBS_NOINTEGRALHEIGHT, 20, ty + 160, 348, 102, 0);
+    SendMessageW(edtLootFilterList_, EM_LIMITTEXT, MAX_LIST_CHARS, 0);
+    SendMessageW(edtMonFilterList_, EM_LIMITTEXT, MAX_LIST_CHARS, 0);
+    lstDrops_          = makeCtrl(L"LISTBOX", L"", WS_BORDER | WS_VSCROLL | LBS_NOINTEGRALHEIGHT | LBS_NOTIFY, 20, ty + 180, 348, 82, ID_LST_DROPS);
 
     // ===== TAB 3: ป้องกัน (Safety Guards + Farm Stats) =====
     chkDurGuard_   = makeCtrl(L"BUTTON", nage::Tr(L"กันของพัง", L"Durability Guard", L"耐久保护"), BS_OWNERDRAW, 20, ty + 4, 140, 28, ID_TOG_DUR_GUARD);
@@ -992,6 +1003,7 @@ void BotUI::OnGameWindowMoved() {
 void BotUI::SetPanelVisible(bool show) {
     if (!initialized_ || !IsInWorld()) return;
     panelOpen_ = show;
+    if (!show) FlushConfig();
     UpdateHudPosition();
     if (panelOpen_) {
         RefreshLiveReadout();
@@ -1040,18 +1052,7 @@ void BotUI::RefreshLiveReadout() {
         : nage::Tr(L"กระเป๋า: ปกติ", L"Bag: OK", L"背包: 正常"));
 
     if (activeTab_ == 2 && IsWindowVisible(lstDrops_)) {
-        auto drops = ScanGroundDrops(ps.x, ps.z, eng.config.lootRange);
-        SendMessageW(lstDrops_, LB_RESETCONTENT, 0, 0);
-        if (drops.empty()) {
-            SendMessageW(lstDrops_, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(nage::Tr(L"(ไม่มีของตกในระยะ)", L"(No drops in range)", L"(范围内无掉落)")));
-        } else {
-            for (size_t i = 0; i < drops.size() && i < 20; ++i) {
-                wchar_t line[128];
-                std::wstring nm = AnsiToWideCP874(drops[i].name);
-                _snwprintf_s(line, _countof(line), _TRUNCATE, L"%s (%.0fm)", nm.c_str(), drops[i].distFromPlayer);
-                SendMessageW(lstDrops_, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(line));
-            }
-        }
+        RefreshDropList();
     }
 
     // Tab 3: Durability & Session Stats
@@ -1097,6 +1098,75 @@ void BotUI::RefreshLiveReadout() {
     InvalidateRect(panelHwnd_, &topHdr, FALSE);
 }
 
+// Picked names first (marked), then the other items on the ground nearby. Rebuilt only when it changed,
+// so scrolling and clicking are not interrupted by the timer.
+void BotUI::RefreshDropList() {
+    const auto& eng = GetBotEngine();
+    const auto& ps = eng.stats.lastPlayer;
+    const std::string& list = eng.config.lootFilterList;
+    std::vector<std::string> names;
+    std::vector<std::wstring> text;
+    for (const std::string& n : SplitNameList(list)) {
+        names.push_back(n);
+        text.push_back(L"[x] " + AnsiToWideCP874(n));
+    }
+    int shown = 0;
+    for (const auto& d : ScanGroundDrops(ps.x, ps.z, eng.config.lootRange)) {
+        if (d.isMoney || IsNameInList(list, d.name)) continue;
+        if (std::find(names.begin(), names.end(), d.name) != names.end()) continue;
+        names.push_back(d.name);
+        text.push_back(L"[  ] " + AnsiToWideCP874(d.name));
+        if (++shown >= 20) break;
+    }
+    if (text.empty()) text.push_back(nage::Tr(L"(ไม่มีของตกในระยะ)", L"(No drops in range)", L"(范围内无掉落)"));
+    if (text == dropRowText_) return;
+
+    LRESULT top = SendMessageW(lstDrops_, LB_GETTOPINDEX, 0, 0);
+    SendMessageW(lstDrops_, WM_SETREDRAW, FALSE, 0);
+    SendMessageW(lstDrops_, LB_RESETCONTENT, 0, 0);
+    for (const std::wstring& t : text) {
+        SendMessageW(lstDrops_, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(t.c_str()));
+    }
+    SendMessageW(lstDrops_, LB_SETTOPINDEX, top, 0);
+    SendMessageW(lstDrops_, WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(lstDrops_, nullptr, TRUE);
+    dropRowNames_.swap(names);
+    dropRowText_.swap(text);
+}
+
+void BotUI::OnDropListClick() {
+    LRESULT row = SendMessageW(lstDrops_, LB_GETCURSEL, 0, 0);
+    SendMessageW(lstDrops_, LB_SETCURSEL, static_cast<WPARAM>(-1), 0);
+    if (row < 0 || row >= static_cast<LRESULT>(dropRowNames_.size())) return;
+
+    auto& cfg = GetBotEngine().config;
+    std::string next = ToggleNameInList(cfg.lootFilterList, dropRowNames_[static_cast<size_t>(row)]);
+    if (next.size() > static_cast<size_t>(MAX_LIST_CHARS)) {
+        GetBotEngine().stats.statusText = nage::Tr(L"รายชื่อเต็มแล้ว", L"The list is full", L"列表已满");
+        return;
+    }
+    cfg.lootFilterList = next;
+    // The name list is only used by the last two modes.
+    // An empty list picks up everything, so say so instead of leaving "Only Listed" selected.
+    if (next.empty()) cfg.lootFilterMode = 0;
+    else if (cfg.lootFilterMode < 2) cfg.lootFilterMode = 2;
+    SyncControlsFromConfig();
+    MarkConfigDirty();
+    RefreshDropList();
+}
+
+void BotUI::MarkConfigDirty() {
+    if (syncingControls_) return;
+    configDirtyTick_ = GetTickCount();
+    if (configDirtyTick_ == 0) configDirtyTick_ = 1;
+}
+
+void BotUI::FlushConfig() {
+    if (configDirtyTick_ == 0) return;
+    configDirtyTick_ = 0;
+    GetBotEngine().SaveConfig();
+}
+
 void BotUI::RefreshFromEngine() {
     if (!initialized_) return;
     if (hudHwnd_ && IsWindowVisible(hudHwnd_)) {
@@ -1115,6 +1185,9 @@ void BotUI::OnTimerTick() {
     UpdateHudPosition();
     RefreshFromEngine();
     SyncCursorVisibility();
+    if (configDirtyTick_ != 0 && (!IsInWorld() || GetTickCount() - configDirtyTick_ >= AUTOSAVE_DELAY_MS)) {
+        FlushConfig();
+    }
 }
 
 void BotUI::DrawBevelButton(HDC hdc, const RECT& rc, const wchar_t* text,
@@ -1687,6 +1760,8 @@ void BotUI::PaintPanel(HDC hdcScreen, const RECT& rc) {
         DrawTextW(hdc, L"m", -1, &rm, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
         drawSep(ty + 124);
+        RECT hint = { 20, ty + 157, 368, ty + 178 };
+        DrawTextW(hdc, nage::Tr(L"คลิกของด้านล่างเพื่อเลือก/ยกเลิก ได้หลายอย่าง (พิมพ์เองคั่นด้วย ,)", L"Click items below to pick several (typed: use ,)", L"点击下方物品可多选 (手动输入用 , 分隔)"), -1, &hint, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     } else if (activeTab_ == 3) {
         RECT le = { 166, ty + 7, 184, ty + 29 };
         DrawTextW(hdc, L"<=", -1, &le, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -2016,6 +2091,7 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         }
         if (id == ID_BTN_SAVE && code == BN_CLICKED) {
             self->ApplyControlsToConfig();
+            self->configDirtyTick_ = 0;
             GetBotEngine().SaveConfig();
             GetBotEngine().stats.statusText = nage::Tr(L"บันทึกการตั้งค่าเรียบร้อยแล้ว", L"Settings saved", L"设置已保存");
             self->RefreshFromEngine();
@@ -2034,6 +2110,7 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         }
         if (id == ID_BTN_PRESET_FULL && code == BN_CLICKED) {
             GetBotEngine().ApplyPresetFullFarm();
+            self->MarkConfigDirty();
             self->SyncControlsFromConfig();
             self->InvalidateToggleButtons();
             GetBotEngine().stats.statusText = nage::Tr(L"ฟาร์มเต็มระบบ", L"Full Auto Farm", L"全自动挂机");
@@ -2042,6 +2119,7 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         }
         if (id == ID_BTN_PRESET_ASST && code == BN_CLICKED) {
             GetBotEngine().ApplyPresetManualAssist();
+            self->MarkConfigDirty();
             self->SyncControlsFromConfig();
             self->InvalidateToggleButtons();
             GetBotEngine().stats.statusText = nage::Tr(L"ช่วยเล่นมือ", L"Manual Assist", L"手动辅助");
@@ -2067,10 +2145,16 @@ LRESULT CALLBACK BotUI::PanelWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         }
         if (code == BN_CLICKED && id >= ID_TOG_HUNT && id <= ID_TOG_HUD_MOVE) {
             self->HandleToggleClick(id);
+            self->MarkConfigDirty();
+            return 0;
+        }
+        if (id == ID_LST_DROPS) {
+            if (code == LBN_SELCHANGE) self->OnDropListClick(); // same number as CBN_SELCHANGE
             return 0;
         }
         if (code == CBN_SELCHANGE || code == EN_CHANGE) {
             self->ApplyControlsToConfig();
+            self->MarkConfigDirty();
             return 0;
         }
         break;

@@ -39,22 +39,48 @@ bool MatchesCsvList(const std::string& candidate, const std::string& csvList) {
     std::string needle = ToLowerTrim(candidate);
     if (needle.empty()) return false;
 
-    size_t pos = 0;
-    while (pos <= csvList.size()) {
-        size_t comma = csvList.find(',', pos);
-        std::string token = (comma == std::string::npos)
-            ? csvList.substr(pos)
-            : csvList.substr(pos, comma - pos);
-        std::string clean = ToLowerTrim(token);
-        if (!clean.empty() && needle.find(clean) != std::string::npos) {
-            return true;
-        }
-        if (comma == std::string::npos) break;
-        pos = comma + 1;
+    for (const std::string& token : SplitNameList(csvList)) {
+        if (needle.find(ToLowerTrim(token)) != std::string::npos) return true;
     }
     return false;
 }
 } // namespace
+
+std::vector<std::string> SplitNameList(const std::string& list) {
+    std::vector<std::string> out;
+    size_t pos = 0;
+    while (pos <= list.size()) {
+        size_t end = list.find_first_of(",;|\r\n", pos);
+        if (end == std::string::npos) end = list.size();
+        size_t b = pos, e = end;
+        while (b < e && (list[b] == ' ' || list[b] == '\t')) ++b;
+        while (e > b && (list[e - 1] == ' ' || list[e - 1] == '\t')) --e;
+        if (e > b) out.push_back(list.substr(b, e - b));
+        pos = end + 1;
+    }
+    return out;
+}
+
+bool IsNameInList(const std::string& list, const std::string& name) {
+    const std::string want = ToLowerTrim(name);
+    for (const std::string& n : SplitNameList(list)) {
+        if (ToLowerTrim(n) == want) return true;
+    }
+    return false;
+}
+
+std::string ToggleNameInList(const std::string& list, const std::string& name) {
+    const std::string want = ToLowerTrim(name);
+    std::string out;
+    bool removed = false;
+    auto add = [&out](const std::string& n) { out += (out.empty() ? "" : ", ") + n; };
+    for (const std::string& n : SplitNameList(list)) {
+        if (ToLowerTrim(n) == want) removed = true;
+        else add(n);
+    }
+    if (!removed && !want.empty()) add(name);
+    return out;
+}
 
 BotEngine& GetBotEngine() {
     static BotEngine instance;
