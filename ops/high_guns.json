@@ -1,0 +1,10 @@
+{
+  "comment": "126LevelGun +7..+10. Built in item slots 12881..12884 (duplicate Lv115Wnd+3 rows nobody owns); every other field is copied from 126LevelGun+6 (14201). Kept below the web gun 13439.",
+  "template": 14201, "base": 22521,
+  "guns": [
+    { "id": 12881, "ItemName": "126LevelGun+7",  "attack": 310, "bAddAp": 650, "bAddApPer": 52, "wAddHp": 680, "wAddSp": 620, "sp_skill9": 23, "sp_skill14": 23, "sp_skill16": 23, "add_esp": 42, "add_spt": 42, "att_spec_ratio": 75,  "wBaseItemID": 12881, "bAddClass": 6, "bCreate_Upgrade": 1 },
+    { "id": 12882, "ItemName": "126LevelGun+8",  "attack": 320, "bAddAp": 700, "bAddApPer": 54, "wAddHp": 760, "wAddSp": 640, "sp_skill9": 23, "sp_skill14": 23, "sp_skill16": 23, "add_esp": 44, "add_spt": 44, "att_spec_ratio": 90,  "wBaseItemID": 12882, "bAddClass": 6, "bCreate_Upgrade": 1 },
+    { "id": 12883, "ItemName": "126LevelGun+9",  "attack": 335, "bAddAp": 750, "bAddApPer": 56, "wAddHp": 840, "wAddSp": 660, "sp_skill9": 24, "sp_skill14": 24, "sp_skill16": 24, "add_esp": 46, "add_spt": 46, "att_spec_ratio": 105, "wBaseItemID": 12883, "bAddClass": 6, "bCreate_Upgrade": 1 },
+    { "id": 12884, "ItemName": "126LevelGun+10", "attack": 350, "bAddAp": 800, "bAddApPer": 58, "wAddHp": 920, "wAddSp": 680, "sp_skill9": 24, "sp_skill14": 24, "sp_skill16": 24, "add_esp": 48, "add_spt": 48, "att_spec_ratio": 120, "wBaseItemID": 12884, "bAddClass": 7, "bCreate_Upgrade": 0 }
+  ]
+}
