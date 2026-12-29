@@ -168,6 +168,10 @@ void BotLog(const char* fmt, ...) {
     }
 }
 
+namespace {
+bool IsOwnUseQSlotHookInstalled();
+}
+
 bool IsClientSupported() {
     // 1. Verify PE image header at fixed ImageBase 0x00400000 ('MZ' + 'PE\0\0')
     constexpr uintptr_t kImageBase = 0x00400000;
@@ -186,7 +190,9 @@ bool IsClientSupported() {
     static const uint8_t kSigSetMove[]     = { 0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x54, 0x53, 0x56, 0x57 };
 
     return SafeMatchBytes(addr::FN_CAN_ACT,          kSigCanAct,     sizeof(kSigCanAct))
-        && SafeMatchBytes(addr::FN_SEND_USE_QSLOT,   kSigUseQSlot,   sizeof(kSigUseQSlot))
+        // InstallClientStabilityPatches() replaces this prologue with our own throttle hook.
+        && (SafeMatchBytes(addr::FN_SEND_USE_QSLOT,  kSigUseQSlot,   sizeof(kSigUseQSlot))
+            || IsOwnUseQSlotHookInstalled())
         && SafeMatchBytes(addr::FN_SEND_PICKUP_ITEM, kSigPickupItem, sizeof(kSigPickupItem))
         && SafeMatchBytes(addr::FN_PATHFIND,         kSigPathfind,   sizeof(kSigPathfind))
         && SafeMatchBytes(addr::FN_SET_MOVE_STATE,   kSigSetMove,    sizeof(kSigSetMove));
@@ -1197,6 +1203,8 @@ uint8_t g_origPetIndoorBytes[6] = {};
 
 bool g_upgFeeGrade0Patched = false;
 uint8_t g_origUpgFeeGrade0Bytes[10] = {};
+bool g_upgGrade6Patched = false;
+uint8_t g_origUpgGrade6Bytes[10] = {};
 bool g_upgClearFeePatched = false;
 uint8_t g_origUpgClearFeeBytes[6] = {};
 
@@ -1562,6 +1570,25 @@ __declspec(naked) void UpgradeFeeGrade0Stub() {
     }
 }
 
+// The window stopped at +6 although the servers can make +7 (the top step). Items without a +7 are not
+// flagged as upgradable and never get here. The fee is UpgradeProb.cost of grade 6; the game adds the shop's share.
+__declspec(naked) void UpgradeGrade6Stub() {
+    __asm {
+        cmp dword ptr [ebp-0x30], 6
+        jl  below_six
+        jg  too_high
+        mov dword ptr ds:[0x023B8DB8], 2000000
+        push 0x00449A01
+        ret
+    below_six:
+        push 0x0044998F
+        ret
+    too_high:
+        push 0x00449A5F
+        ret
+    }
+}
+
 __declspec(naked) void UpgradeClearFeeStub() {
     __asm {
         mov dword ptr ds:[0x023B8DB8], 0
@@ -1610,6 +1637,22 @@ void __cdecl ThrottledSendUseInvItem(uint8_t invSlotByte) {
     if (g_useInvItemTrampoline) {
         reinterpret_cast<FnSendUseByte>(g_useInvItemTrampoline)(invSlotByte);
     }
+}
+
+void MakeUseQSlotHook(uint8_t out[6]) {
+    const int32_t rel = static_cast<int32_t>(
+        reinterpret_cast<uintptr_t>(&ThrottledSendUseQSlot) - (addr::FN_SEND_USE_QSLOT + 5));
+    out[0] = 0xE9;
+    std::memcpy(out + 1, &rel, sizeof(rel));
+    out[5] = 0x90;
+}
+
+// True only for the exact jump written by this DLL, so any other change still fails the check.
+bool IsOwnUseQSlotHookInstalled() {
+    if (!g_useQSlotPatched) return false;
+    uint8_t hook[6];
+    MakeUseQSlotHook(hook);
+    return SafeMatchBytes(addr::FN_SEND_USE_QSLOT, hook, sizeof(hook));
 }
 
 uintptr_t g_itemIdMapTablePtr = 0;
@@ -1784,10 +1827,8 @@ void InstallClientStabilityPatches() {
         std::memcpy(g_origUseQSlotBytes, kExpectedUsePrologue, 6);
         g_useQSlotTrampoline = CreateSixByteTrampoline(addr::FN_SEND_USE_QSLOT, g_origUseQSlotBytes);
         if (g_useQSlotTrampoline) {
-            uint8_t patch[6] = { 0xE9, 0, 0, 0, 0, 0x90 };
-            int32_t rel = static_cast<int32_t>(
-                reinterpret_cast<uintptr_t>(&ThrottledSendUseQSlot) - (addr::FN_SEND_USE_QSLOT + 5));
-            std::memcpy(patch + 1, &rel, sizeof(rel));
+            uint8_t patch[6];
+            MakeUseQSlotHook(patch);
             if (PatchCodeBytes(addr::FN_SEND_USE_QSLOT, patch, sizeof(patch))) {
                 g_useQSlotPatched = true;
                 BotLog("Installed anti-flood potion throttle @ 0x%08X (%ums)", addr::FN_SEND_USE_QSLOT, MIN_USE_ITEM_INTERVAL_MS);
@@ -1877,6 +1918,21 @@ void InstallClientStabilityPatches() {
         BotLog("WARN: Upgrade fee grade0 bytes mismatch @ 0x0044998F; skipping patch");
     }
 
+    static const uint8_t kExpectedUpgGrade6[10] = { 0x83, 0x7D, 0xD0, 0x06, 0x0F, 0x8D, 0xD0, 0x00, 0x00, 0x00 };
+    if (!g_upgGrade6Patched && SafeMatchBytes(0x00449985, kExpectedUpgGrade6, 10)) {
+        std::memcpy(g_origUpgGrade6Bytes, kExpectedUpgGrade6, 10);
+        uint8_t patch[10] = { 0xE9, 0, 0, 0, 0, 0x90, 0x90, 0x90, 0x90, 0x90 };
+        int32_t rel = static_cast<int32_t>(
+            reinterpret_cast<uintptr_t>(&UpgradeGrade6Stub) - (0x00449985 + 5));
+        std::memcpy(patch + 1, &rel, sizeof(rel));
+        if (PatchCodeBytes(0x00449985, patch, 10)) {
+            g_upgGrade6Patched = true;
+            BotLog("Installed upgrade window +6 to +7 @ 0x00449985");
+        }
+    } else if (!g_upgGrade6Patched) {
+        BotLog("WARN: Upgrade grade6 bytes mismatch @ 0x00449985; skipping patch");
+    }
+
     static const uint8_t kExpectedUpgClearFee[6] = { 0x8B, 0x55, 0xFC, 0xC6, 0x02, 0x00 };
     if (!g_upgClearFeePatched && SafeMatchBytes(0x0044AE6C, kExpectedUpgClearFee, 6)) {
         std::memcpy(g_origUpgClearFeeBytes, kExpectedUpgClearFee, 6);
@@ -1945,6 +2001,10 @@ void RemoveClientStabilityPatches() {
     if (g_upgClearFeePatched) {
         PatchCodeBytes(0x0044AE6C, g_origUpgClearFeeBytes, sizeof(g_origUpgClearFeeBytes));
         g_upgClearFeePatched = false;
+    }
+    if (g_upgGrade6Patched) {
+        PatchCodeBytes(0x00449985, g_origUpgGrade6Bytes, sizeof(g_origUpgGrade6Bytes));
+        g_upgGrade6Patched = false;
     }
     if (g_upgFeeGrade0Patched) {
         PatchCodeBytes(0x0044998F, g_origUpgFeeGrade0Bytes, sizeof(g_origUpgFeeGrade0Bytes));
@@ -2908,15 +2968,17 @@ bool ReadContainerSlot(SlotContainer container, int slotIndex, InvSlotInfo& outI
         if (slotIndex < 7 || slotIndex > 10) return false;
         uintptr_t cell = addr::QUICKSLOT_MGR + static_cast<uintptr_t>(slotIndex) * 0x160;
         int occupied = 0;
-        int count = 0;
         int tblIdx = -999;
-        if (!SafeRead<int>(cell + 0x460, occupied) || !SafeRead<int>(cell + 0x4D8, count) || !SafeRead<int>(cell + 0x4E4, tblIdx)) return false;
+        if (!SafeRead<int>(cell + 0x460, occupied) || !SafeRead<int>(cell + 0x4E4, tblIdx)) return false;
         outInfo.container = SlotContainer::QuickSlot;
         outInfo.gridIdx = slotIndex;
         outInfo.serverSlot = slotIndex - 7;
-        outInfo.count = (occupied != 0 && count > 0) ? count : 0;
+        // A quick slot holds one item (CharInfo.qitem keeps only its id); the number drawn on it is the
+        // bag total and cell+0x4D8 stays 0, so a filled slot must not look like an empty stack.
+        outInfo.count = (occupied != 0 && tblIdx >= 0) ? 1 : 0;
         outInfo.tblIdx = (outInfo.count > 0) ? tblIdx : -999;
         FillItemTableMeta(outInfo.tblIdx, outInfo);
+        outInfo.maxCount = 1;
         return true;
     }
 

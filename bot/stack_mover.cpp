@@ -576,6 +576,7 @@ bool StackMover::StartTransfer(HWND hwnd, const InvSlotInfo& src, const InvSlotI
     if (dst.count > 0 && dst.maxCount >= 1) {
         maxCnt = std::min(maxCnt, dst.maxCount);
     }
+    if (dst.container == SlotContainer::QuickSlot) maxCnt = 1;
     int room = (dst.count == 0) ? maxCnt : (maxCnt - dst.count);
     int want = isSplit ? std::min(splitAmount_, src.count) : src.count;
     int planned = std::min(want, room);
