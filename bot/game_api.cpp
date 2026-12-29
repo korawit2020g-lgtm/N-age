@@ -1207,6 +1207,10 @@ bool g_upgGrade6Patched = false;
 uint8_t g_origUpgGrade6Bytes[10] = {};
 bool g_upgClearFeePatched = false;
 uint8_t g_origUpgClearFeeBytes[6] = {};
+bool g_upgFeeGrade1Patched = false;
+uint8_t g_origUpgFeeGrade1Bytes[10] = {};
+bool g_upgFeeGrade2Patched = false;
+uint8_t g_origUpgFeeGrade2Bytes[10] = {};
 
 bool g_setWinRectPatched = false;
 uint8_t g_origSetWinRectBytes[6] = {};
@@ -1594,7 +1598,7 @@ __declspec(naked) void UpgradeClearFeeStub() {
         mov dword ptr ds:[0x023B8DB8], 0
         mov edx, dword ptr [ebp-0x04]
         mov byte ptr [edx], 0
-        push 0x0044AE72
+        push 0x0044AE71
         ret
     }
 }
@@ -1934,18 +1938,43 @@ void InstallClientStabilityPatches() {
     }
 
     static const uint8_t kExpectedUpgClearFee[6] = { 0x8B, 0x55, 0xFC, 0xC6, 0x02, 0x00 };
-    if (!g_upgClearFeePatched && SafeMatchBytes(0x0044AE6C, kExpectedUpgClearFee, 6)) {
+    if (!g_upgClearFeePatched && SafeMatchBytes(0x0044AE6B, kExpectedUpgClearFee, 6)) {
         std::memcpy(g_origUpgClearFeeBytes, kExpectedUpgClearFee, 6);
         uint8_t patch[6] = { 0xE9, 0, 0, 0, 0, 0x90 };
         int32_t rel = static_cast<int32_t>(
-            reinterpret_cast<uintptr_t>(&UpgradeClearFeeStub) - (0x0044AE6C + 5));
+            reinterpret_cast<uintptr_t>(&UpgradeClearFeeStub) - (0x0044AE6B + 5));
         std::memcpy(patch + 1, &rel, sizeof(rel));
-        if (PatchCodeBytes(0x0044AE6C, patch, 6)) {
+        if (PatchCodeBytes(0x0044AE6B, patch, 6)) {
             g_upgClearFeePatched = true;
-            BotLog("Installed upgrade window clear fee reset @ 0x0044AE6C");
+            BotLog("Installed upgrade window clear fee reset @ 0x0044AE6B");
         }
     } else if (!g_upgClearFeePatched) {
-        BotLog("WARN: Upgrade clear fee bytes mismatch @ 0x0044AE6C; skipping patch");
+        BotLog("WARN: Upgrade clear fee bytes mismatch @ 0x0044AE6B; skipping patch");
+    }
+
+    // Match NPC upgrade fee display for +1/+2 to dbo.UpgradeProb (50,000 / 150,000)
+    static const uint8_t kExpectedUpgFeeGrade1[10] = { 0xC7, 0x05, 0xB8, 0x8D, 0x3B, 0x02, 0x10, 0x27, 0x00, 0x00 };
+    if (!g_upgFeeGrade1Patched && SafeMatchBytes(0x004499C7, kExpectedUpgFeeGrade1, 10)) {
+        std::memcpy(g_origUpgFeeGrade1Bytes, kExpectedUpgFeeGrade1, 10);
+        static const uint8_t kPatchedUpgFeeGrade1[10] = { 0xC7, 0x05, 0xB8, 0x8D, 0x3B, 0x02, 0x50, 0xC3, 0x00, 0x00 };
+        if (PatchCodeBytes(0x004499C7, kPatchedUpgFeeGrade1, 10)) {
+            g_upgFeeGrade1Patched = true;
+            BotLog("Installed upgrade fee grade 1 (50,000) @ 0x004499C7");
+        }
+    } else if (!g_upgFeeGrade1Patched) {
+        BotLog("WARN: Upgrade fee grade 1 bytes mismatch @ 0x004499C7; skipping patch");
+    }
+
+    static const uint8_t kExpectedUpgFeeGrade2[10] = { 0xC7, 0x05, 0xB8, 0x8D, 0x3B, 0x02, 0x20, 0x4E, 0x00, 0x00 };
+    if (!g_upgFeeGrade2Patched && SafeMatchBytes(0x004499D3, kExpectedUpgFeeGrade2, 10)) {
+        std::memcpy(g_origUpgFeeGrade2Bytes, kExpectedUpgFeeGrade2, 10);
+        static const uint8_t kPatchedUpgFeeGrade2[10] = { 0xC7, 0x05, 0xB8, 0x8D, 0x3B, 0x02, 0xF0, 0x49, 0x02, 0x00 };
+        if (PatchCodeBytes(0x004499D3, kPatchedUpgFeeGrade2, 10)) {
+            g_upgFeeGrade2Patched = true;
+            BotLog("Installed upgrade fee grade 2 (150,000) @ 0x004499D3");
+        }
+    } else if (!g_upgFeeGrade2Patched) {
+        BotLog("WARN: Upgrade fee grade 2 bytes mismatch @ 0x004499D3; skipping patch");
     }
 
     // 7. Stretch DirectDraw7 windowed blits to actual GetClientRect + ClientToScreen
@@ -1998,8 +2027,16 @@ void RemoveClientStabilityPatches() {
         PatchCodeBytes(addr::FN_CDISPLAY_SET_WINRECT, g_origSetWinRectBytes, sizeof(g_origSetWinRectBytes));
         g_setWinRectPatched = false;
     }
+    if (g_upgFeeGrade2Patched) {
+        PatchCodeBytes(0x004499D3, g_origUpgFeeGrade2Bytes, sizeof(g_origUpgFeeGrade2Bytes));
+        g_upgFeeGrade2Patched = false;
+    }
+    if (g_upgFeeGrade1Patched) {
+        PatchCodeBytes(0x004499C7, g_origUpgFeeGrade1Bytes, sizeof(g_origUpgFeeGrade1Bytes));
+        g_upgFeeGrade1Patched = false;
+    }
     if (g_upgClearFeePatched) {
-        PatchCodeBytes(0x0044AE6C, g_origUpgClearFeeBytes, sizeof(g_origUpgClearFeeBytes));
+        PatchCodeBytes(0x0044AE6B, g_origUpgClearFeeBytes, sizeof(g_origUpgClearFeeBytes));
         g_upgClearFeePatched = false;
     }
     if (g_upgGrade6Patched) {

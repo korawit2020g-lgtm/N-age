@@ -1,0 +1,7850 @@
+{
+  "comment": "Task #62 (#7 + #10): populate 748 empty +4..+6 Bionic/Bloody/Mirage/Mind armor/goggles/helmets and SteelHelmet(M) defence=100 from matching-tier working counterparts (never lowering existing values), plus set bCreate_Upgrade=1 & bAddClass=1..3 on 15771..15830 for 36123/36124 upgrade chains.",
+  "backup": "iteminfo_bak_armorfix2",
+  "items": [],
+  "edits": [
+    {
+      "id": 17211,
+      "expect": "BionicTop(W)+4",
+      "defence": 300,
+      "bAddAp": 5,
+      "bAddDp": 27,
+      "add_Str": 13,
+      "add_Dex": 13,
+      "add_esp": 13,
+      "add_spt": 13,
+      "wAddHp": 184,
+      "wAddSp": 65
+    },
+    {
+      "id": 17212,
+      "expect": "BionicTop(W)+4",
+      "defence": 300,
+      "bAddAp": 5,
+      "bAddDp": 27,
+      "add_Str": 15,
+      "add_Dex": 15,
+      "add_esp": 15,
+      "add_spt": 15,
+      "wAddHp": 46,
+      "wAddSp": 72
+    },
+    {
+      "id": 17213,
+      "expect": "BionicTop(W)+4",
+      "defence": 300,
+      "bAddAp": 12,
+      "bAddDp": 34,
+      "add_Str": 15,
+      "add_Dex": 13,
+      "add_esp": 15,
+      "add_spt": 13,
+      "wAddHp": 67,
+      "wAddSp": 79
+    },
+    {
+      "id": 17214,
+      "expect": "BionicTop(W)+4",
+      "defence": 300,
+      "bAddAp": 5,
+      "bAddDp": 34,
+      "add_Str": 13,
+      "add_Dex": 15,
+      "add_esp": 13,
+      "add_spt": 15,
+      "wAddHp": 92,
+      "wAddSp": 86
+    },
+    {
+      "id": 17215,
+      "expect": "BionicTop(W)+4",
+      "defence": 300,
+      "bAddAp": 5,
+      "bAddDp": 34,
+      "add_Str": 17,
+      "add_Dex": 13,
+      "add_esp": 17,
+      "add_spt": 13,
+      "wAddHp": 113,
+      "wAddSp": 95
+    },
+    {
+      "id": 17216,
+      "expect": "BionicTop(W)+4",
+      "defence": 300,
+      "bAddAp": 12,
+      "bAddDp": 27,
+      "add_Str": 16,
+      "add_Dex": 16,
+      "add_esp": 16,
+      "add_spt": 16,
+      "wAddHp": 171,
+      "wAddSp": 71
+    },
+    {
+      "id": 17217,
+      "expect": "BionicTop(W)+4",
+      "defence": 300,
+      "bAddAp": 5,
+      "bAddDp": 27,
+      "add_Str": 19,
+      "add_Dex": 19,
+      "add_esp": 19,
+      "add_spt": 19,
+      "wAddHp": 46,
+      "wAddSp": 79
+    },
+    {
+      "id": 17218,
+      "expect": "BionicTop(W)+4",
+      "defence": 300,
+      "bAddAp": 5,
+      "bAddDp": 34,
+      "add_Str": 17,
+      "add_Dex": 15,
+      "add_esp": 17,
+      "add_spt": 15,
+      "wAddHp": 67,
+      "wAddSp": 85
+    },
+    {
+      "id": 17219,
+      "expect": "BionicTop(W)+4",
+      "defence": 300,
+      "bAddAp": 5,
+      "bAddDp": 34,
+      "add_Str": 15,
+      "add_Dex": 19,
+      "add_esp": 15,
+      "add_spt": 19,
+      "wAddHp": 92,
+      "wAddSp": 93
+    },
+    {
+      "id": 17220,
+      "expect": "BionicTop(W)+4",
+      "defence": 300,
+      "bAddAp": 5,
+      "bAddDp": 34,
+      "add_Str": 30,
+      "add_Dex": 30,
+      "add_esp": 30,
+      "add_spt": 30,
+      "wAddHp": 300,
+      "wAddSp": 102
+    },
+    {
+      "id": 17221,
+      "expect": "BionicTop(W)+5",
+      "defence": 310,
+      "bAddAp": 6,
+      "bAddDp": 34,
+      "add_Str": 15,
+      "add_Dex": 15,
+      "add_esp": 15,
+      "add_spt": 15,
+      "wAddHp": 262,
+      "wAddSp": 102
+    },
+    {
+      "id": 17222,
+      "expect": "BionicTop(W)+5",
+      "defence": 310,
+      "bAddAp": 6,
+      "bAddDp": 34,
+      "add_Str": 18,
+      "add_Dex": 18,
+      "add_esp": 18,
+      "add_spt": 18,
+      "wAddHp": 104,
+      "wAddSp": 100
+    },
+    {
+      "id": 17223,
+      "expect": "BionicTop(W)+5",
+      "defence": 310,
+      "bAddAp": 13,
+      "bAddDp": 42,
+      "add_Str": 18,
+      "add_Dex": 15,
+      "add_esp": 18,
+      "add_spt": 15,
+      "wAddHp": 129,
+      "wAddSp": 116
+    },
+    {
+      "id": 17224,
+      "expect": "BionicTop(W)+5",
+      "defence": 310,
+      "bAddAp": 6,
+      "bAddDp": 42,
+      "add_Str": 15,
+      "add_Dex": 18,
+      "add_esp": 15,
+      "add_spt": 18,
+      "wAddHp": 156,
+      "wAddSp": 125
+    },
+    {
+      "id": 17225,
+      "expect": "BionicTop(W)+5",
+      "defence": 310,
+      "bAddAp": 6,
+      "bAddDp": 42,
+      "add_Str": 20,
+      "add_Dex": 15,
+      "add_esp": 20,
+      "add_spt": 15,
+      "wAddHp": 184,
+      "wAddSp": 133
+    },
+    {
+      "id": 17226,
+      "expect": "BionicTop(W)+5",
+      "defence": 310,
+      "bAddAp": 13,
+      "bAddDp": 34,
+      "add_Str": 19,
+      "add_Dex": 19,
+      "add_esp": 19,
+      "add_spt": 19,
+      "wAddHp": 248,
+      "wAddSp": 110
+    },
+    {
+      "id": 17227,
+      "expect": "BionicTop(W)+5",
+      "defence": 310,
+      "bAddAp": 6,
+      "bAddDp": 34,
+      "add_Str": 23,
+      "add_Dex": 23,
+      "add_esp": 23,
+      "add_spt": 23,
+      "wAddHp": 104,
+      "wAddSp": 116
+    },
+    {
+      "id": 17228,
+      "expect": "BionicTop(W)+5",
+      "defence": 310,
+      "bAddAp": 6,
+      "bAddDp": 42,
+      "add_Str": 20,
+      "add_Dex": 18,
+      "add_esp": 20,
+      "add_spt": 18,
+      "wAddHp": 129,
+      "wAddSp": 124
+    },
+    {
+      "id": 17229,
+      "expect": "BionicTop(W)+5",
+      "defence": 310,
+      "bAddAp": 6,
+      "bAddDp": 42,
+      "add_Str": 18,
+      "add_Dex": 23,
+      "add_esp": 18,
+      "add_spt": 23,
+      "wAddHp": 156,
+      "wAddSp": 129
+    },
+    {
+      "id": 17230,
+      "expect": "BionicTop(W)+5",
+      "defence": 310,
+      "bAddAp": 6,
+      "bAddDp": 42,
+      "add_Str": 40,
+      "add_Dex": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 400,
+      "wAddSp": 139
+    },
+    {
+      "id": 17231,
+      "expect": "BionicTop(W)+6",
+      "defence": 320,
+      "bAddAp": 7,
+      "bAddDp": 46,
+      "add_Str": 17,
+      "add_Dex": 17,
+      "add_esp": 17,
+      "add_spt": 17,
+      "wAddHp": 330,
+      "wAddSp": 134
+    },
+    {
+      "id": 17232,
+      "expect": "BionicTop(W)+6",
+      "defence": 320,
+      "bAddAp": 7,
+      "bAddDp": 46,
+      "add_Str": 20,
+      "add_Dex": 20,
+      "add_esp": 20,
+      "add_spt": 20,
+      "wAddHp": 164,
+      "wAddSp": 141
+    },
+    {
+      "id": 17233,
+      "expect": "BionicTop(W)+6",
+      "defence": 320,
+      "bAddAp": 14,
+      "bAddDp": 54,
+      "add_Str": 20,
+      "add_Dex": 17,
+      "add_esp": 20,
+      "add_spt": 17,
+      "wAddHp": 192,
+      "wAddSp": 148
+    },
+    {
+      "id": 17234,
+      "expect": "BionicTop(W)+6",
+      "defence": 320,
+      "bAddAp": 7,
+      "bAddDp": 54,
+      "add_Str": 17,
+      "add_Dex": 20,
+      "add_esp": 17,
+      "add_spt": 20,
+      "wAddHp": 219,
+      "wAddSp": 155
+    },
+    {
+      "id": 17235,
+      "expect": "BionicTop(W)+6",
+      "defence": 320,
+      "bAddAp": 7,
+      "bAddDp": 54,
+      "add_Str": 23,
+      "add_Dex": 17,
+      "add_esp": 23,
+      "add_spt": 17,
+      "wAddHp": 248,
+      "wAddSp": 163
+    },
+    {
+      "id": 17236,
+      "expect": "BionicTop(W)+6",
+      "defence": 320,
+      "bAddAp": 14,
+      "bAddDp": 46,
+      "add_Str": 21,
+      "add_Dex": 21,
+      "add_esp": 21,
+      "add_spt": 21,
+      "wAddHp": 316,
+      "wAddSp": 140
+    },
+    {
+      "id": 17237,
+      "expect": "BionicTop(W)+6",
+      "defence": 320,
+      "bAddAp": 7,
+      "bAddDp": 46,
+      "add_Str": 26,
+      "add_Dex": 26,
+      "add_esp": 26,
+      "add_spt": 26,
+      "wAddHp": 164,
+      "wAddSp": 148
+    },
+    {
+      "id": 17238,
+      "expect": "BionicTop(W)+6",
+      "defence": 320,
+      "bAddAp": 7,
+      "bAddDp": 54,
+      "add_Str": 23,
+      "add_Dex": 20,
+      "add_esp": 23,
+      "add_spt": 20,
+      "wAddHp": 192,
+      "wAddSp": 154
+    },
+    {
+      "id": 17239,
+      "expect": "BionicTop(W)+6",
+      "defence": 320,
+      "bAddAp": 7,
+      "bAddDp": 54,
+      "add_Str": 20,
+      "add_Dex": 26,
+      "add_esp": 20,
+      "add_spt": 26,
+      "wAddHp": 1000,
+      "wAddSp": 200
+    },
+    {
+      "id": 17240,
+      "expect": "BionicTop(W)+6",
+      "defence": 320,
+      "bAddAp": 20,
+      "bAddDp": 100,
+      "add_Str": 50,
+      "add_Dex": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1200,
+      "wAddSp": 300
+    },
+    {
+      "id": 17241,
+      "expect": "BloodyTop(W)+4",
+      "defence": 300,
+      "bAddAp": 5,
+      "bAddDp": 27,
+      "add_Str": 13,
+      "add_Dex": 13,
+      "add_esp": 13,
+      "add_spt": 13,
+      "wAddHp": 184,
+      "wAddSp": 65
+    },
+    {
+      "id": 17242,
+      "expect": "BloodyTop(W)+4",
+      "defence": 300,
+      "bAddAp": 5,
+      "bAddDp": 27,
+      "add_Str": 15,
+      "add_Dex": 15,
+      "add_esp": 15,
+      "add_spt": 15,
+      "wAddHp": 46,
+      "wAddSp": 72
+    },
+    {
+      "id": 17243,
+      "expect": "BloodyTop(W)+4",
+      "defence": 300,
+      "bAddAp": 12,
+      "bAddDp": 34,
+      "add_Str": 15,
+      "add_Dex": 13,
+      "add_esp": 15,
+      "add_spt": 13,
+      "wAddHp": 67,
+      "wAddSp": 79
+    },
+    {
+      "id": 17244,
+      "expect": "BloodyTop(W)+4",
+      "defence": 300,
+      "bAddAp": 5,
+      "bAddDp": 34,
+      "add_Str": 13,
+      "add_Dex": 15,
+      "add_esp": 13,
+      "add_spt": 15,
+      "wAddHp": 92,
+      "wAddSp": 86
+    },
+    {
+      "id": 17245,
+      "expect": "BloodyTop(W)+4",
+      "defence": 300,
+      "bAddAp": 5,
+      "bAddDp": 34,
+      "add_Str": 17,
+      "add_Dex": 13,
+      "add_esp": 17,
+      "add_spt": 13,
+      "wAddHp": 113,
+      "wAddSp": 95
+    },
+    {
+      "id": 17246,
+      "expect": "BloodyTop(W)+4",
+      "defence": 300,
+      "bAddAp": 12,
+      "bAddDp": 27,
+      "add_Str": 16,
+      "add_Dex": 16,
+      "add_esp": 16,
+      "add_spt": 16,
+      "wAddHp": 171,
+      "wAddSp": 71
+    },
+    {
+      "id": 17247,
+      "expect": "BloodyTop(W)+4",
+      "defence": 300,
+      "bAddAp": 5,
+      "bAddDp": 27,
+      "add_Str": 19,
+      "add_Dex": 19,
+      "add_esp": 19,
+      "add_spt": 19,
+      "wAddHp": 46,
+      "wAddSp": 79
+    },
+    {
+      "id": 17248,
+      "expect": "BloodyTop(W)+4",
+      "defence": 300,
+      "bAddAp": 5,
+      "bAddDp": 34,
+      "add_Str": 17,
+      "add_Dex": 15,
+      "add_esp": 17,
+      "add_spt": 15,
+      "wAddHp": 67,
+      "wAddSp": 85
+    },
+    {
+      "id": 17249,
+      "expect": "BloodyTop(W)+4",
+      "defence": 300,
+      "bAddAp": 5,
+      "bAddDp": 34,
+      "add_Str": 15,
+      "add_Dex": 19,
+      "add_esp": 15,
+      "add_spt": 19,
+      "wAddHp": 92,
+      "wAddSp": 93
+    },
+    {
+      "id": 17250,
+      "expect": "BloodyTop(W)+4",
+      "defence": 300,
+      "bAddAp": 5,
+      "bAddDp": 34,
+      "add_Str": 30,
+      "add_Dex": 30,
+      "add_esp": 30,
+      "add_spt": 30,
+      "wAddHp": 300,
+      "wAddSp": 102
+    },
+    {
+      "id": 17251,
+      "expect": "BloodyTop(W)+5",
+      "defence": 310,
+      "bAddAp": 6,
+      "bAddDp": 34,
+      "add_Str": 15,
+      "add_Dex": 15,
+      "add_esp": 15,
+      "add_spt": 15,
+      "wAddHp": 262,
+      "wAddSp": 102
+    },
+    {
+      "id": 17252,
+      "expect": "BloodyTop(W)+5",
+      "defence": 310,
+      "bAddAp": 6,
+      "bAddDp": 34,
+      "add_Str": 18,
+      "add_Dex": 18,
+      "add_esp": 18,
+      "add_spt": 18,
+      "wAddHp": 104,
+      "wAddSp": 100
+    },
+    {
+      "id": 17253,
+      "expect": "BloodyTop(W)+5",
+      "defence": 310,
+      "bAddAp": 13,
+      "bAddDp": 42,
+      "add_Str": 18,
+      "add_Dex": 15,
+      "add_esp": 18,
+      "add_spt": 15,
+      "wAddHp": 129,
+      "wAddSp": 116
+    },
+    {
+      "id": 17254,
+      "expect": "BloodyTop(W)+5",
+      "defence": 310,
+      "bAddAp": 6,
+      "bAddDp": 42,
+      "add_Str": 15,
+      "add_Dex": 18,
+      "add_esp": 15,
+      "add_spt": 18,
+      "wAddHp": 156,
+      "wAddSp": 125
+    },
+    {
+      "id": 17255,
+      "expect": "BloodyTop(W)+5",
+      "defence": 310,
+      "bAddAp": 6,
+      "bAddDp": 42,
+      "add_Str": 20,
+      "add_Dex": 15,
+      "add_esp": 20,
+      "add_spt": 15,
+      "wAddHp": 184,
+      "wAddSp": 133
+    },
+    {
+      "id": 17256,
+      "expect": "BloodyTop(W)+5",
+      "defence": 310,
+      "bAddAp": 13,
+      "bAddDp": 34,
+      "add_Str": 19,
+      "add_Dex": 19,
+      "add_esp": 19,
+      "add_spt": 19,
+      "wAddHp": 248,
+      "wAddSp": 110
+    },
+    {
+      "id": 17257,
+      "expect": "BloodyTop(W)+5",
+      "defence": 310,
+      "bAddAp": 6,
+      "bAddDp": 34,
+      "add_Str": 23,
+      "add_Dex": 23,
+      "add_esp": 23,
+      "add_spt": 23,
+      "wAddHp": 104,
+      "wAddSp": 116
+    },
+    {
+      "id": 17258,
+      "expect": "BloodyTop(W)+5",
+      "defence": 310,
+      "bAddAp": 6,
+      "bAddDp": 42,
+      "add_Str": 20,
+      "add_Dex": 18,
+      "add_esp": 20,
+      "add_spt": 18,
+      "wAddHp": 129,
+      "wAddSp": 124
+    },
+    {
+      "id": 17259,
+      "expect": "BloodyTop(W)+5",
+      "defence": 310,
+      "bAddAp": 6,
+      "bAddDp": 42,
+      "add_Str": 18,
+      "add_Dex": 23,
+      "add_esp": 18,
+      "add_spt": 23,
+      "wAddHp": 156,
+      "wAddSp": 129
+    },
+    {
+      "id": 17260,
+      "expect": "BloodyTop(W)+5",
+      "defence": 310,
+      "bAddAp": 6,
+      "bAddDp": 42,
+      "add_Str": 40,
+      "add_Dex": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 400,
+      "wAddSp": 139
+    },
+    {
+      "id": 17261,
+      "expect": "BloodyTop(W)+6",
+      "defence": 320,
+      "bAddAp": 7,
+      "bAddDp": 46,
+      "add_Str": 17,
+      "add_Dex": 17,
+      "add_esp": 17,
+      "add_spt": 17,
+      "wAddHp": 330,
+      "wAddSp": 134
+    },
+    {
+      "id": 17262,
+      "expect": "BloodyTop(W)+6",
+      "defence": 320,
+      "bAddAp": 7,
+      "bAddDp": 46,
+      "add_Str": 20,
+      "add_Dex": 20,
+      "add_esp": 20,
+      "add_spt": 20,
+      "wAddHp": 164,
+      "wAddSp": 141
+    },
+    {
+      "id": 17263,
+      "expect": "BloodyTop(W)+6",
+      "defence": 320,
+      "bAddAp": 14,
+      "bAddDp": 54,
+      "add_Str": 20,
+      "add_Dex": 17,
+      "add_esp": 20,
+      "add_spt": 17,
+      "wAddHp": 192,
+      "wAddSp": 148
+    },
+    {
+      "id": 17264,
+      "expect": "BloodyTop(W)+6",
+      "defence": 320,
+      "bAddAp": 7,
+      "bAddDp": 54,
+      "add_Str": 17,
+      "add_Dex": 20,
+      "add_esp": 17,
+      "add_spt": 20,
+      "wAddHp": 219,
+      "wAddSp": 155
+    },
+    {
+      "id": 17265,
+      "expect": "BloodyTop(W)+6",
+      "defence": 320,
+      "bAddAp": 7,
+      "bAddDp": 54,
+      "add_Str": 23,
+      "add_Dex": 17,
+      "add_esp": 23,
+      "add_spt": 17,
+      "wAddHp": 248,
+      "wAddSp": 163
+    },
+    {
+      "id": 17266,
+      "expect": "BloodyTop(W)+6",
+      "defence": 320,
+      "bAddAp": 14,
+      "bAddDp": 46,
+      "add_Str": 21,
+      "add_Dex": 21,
+      "add_esp": 21,
+      "add_spt": 21,
+      "wAddHp": 316,
+      "wAddSp": 140
+    },
+    {
+      "id": 17267,
+      "expect": "BloodyTop(W)+6",
+      "defence": 320,
+      "bAddAp": 7,
+      "bAddDp": 46,
+      "add_Str": 26,
+      "add_Dex": 26,
+      "add_esp": 26,
+      "add_spt": 26,
+      "wAddHp": 164,
+      "wAddSp": 148
+    },
+    {
+      "id": 17268,
+      "expect": "BloodyTop(W)+6",
+      "defence": 320,
+      "bAddAp": 7,
+      "bAddDp": 54,
+      "add_Str": 23,
+      "add_Dex": 20,
+      "add_esp": 23,
+      "add_spt": 20,
+      "wAddHp": 192,
+      "wAddSp": 154
+    },
+    {
+      "id": 17269,
+      "expect": "BloodyTop(W)+6",
+      "defence": 320,
+      "bAddAp": 7,
+      "bAddDp": 54,
+      "add_Str": 20,
+      "add_Dex": 26,
+      "add_esp": 20,
+      "add_spt": 26,
+      "wAddHp": 1000,
+      "wAddSp": 200
+    },
+    {
+      "id": 17270,
+      "expect": "BloodyTop(W)+6",
+      "defence": 320,
+      "bAddAp": 20,
+      "bAddDp": 100,
+      "add_Str": 50,
+      "add_Dex": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1200,
+      "wAddSp": 300
+    },
+    {
+      "id": 18231,
+      "expect": "BionicPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 24,
+      "add_Str": 8,
+      "add_Dex": 8,
+      "add_esp": 8,
+      "add_spt": 8,
+      "wAddSp": 198
+    },
+    {
+      "id": 18232,
+      "expect": "BionicPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 24,
+      "add_Str": 11,
+      "add_Dex": 11,
+      "add_esp": 11,
+      "add_spt": 11,
+      "wAddSp": 79
+    },
+    {
+      "id": 18233,
+      "expect": "BionicPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 24,
+      "add_Str": 8,
+      "add_Dex": 8,
+      "add_esp": 8,
+      "add_spt": 8,
+      "wAddSp": 58
+    },
+    {
+      "id": 18234,
+      "expect": "BionicPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 32,
+      "add_Str": 11,
+      "add_Dex": 11,
+      "add_esp": 11,
+      "add_spt": 11,
+      "wAddSp": 39
+    },
+    {
+      "id": 18235,
+      "expect": "BionicPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 32,
+      "add_Str": 14,
+      "add_Dex": 14,
+      "add_esp": 14,
+      "add_spt": 14,
+      "wAddSp": 79
+    },
+    {
+      "id": 18236,
+      "expect": "BionicPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 19,
+      "add_Str": 11,
+      "add_Dex": 11,
+      "add_esp": 11,
+      "add_spt": 11,
+      "wAddSp": 198
+    },
+    {
+      "id": 18237,
+      "expect": "BionicPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 20,
+      "add_Str": 13,
+      "add_Dex": 13,
+      "add_esp": 13,
+      "add_spt": 13,
+      "wAddSp": 79
+    },
+    {
+      "id": 18238,
+      "expect": "BionicPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 21,
+      "add_Str": 11,
+      "add_Dex": 11,
+      "add_esp": 11,
+      "add_spt": 11,
+      "wAddSp": 58
+    },
+    {
+      "id": 18239,
+      "expect": "BionicPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 18,
+      "add_Str": 13,
+      "add_Dex": 13,
+      "add_esp": 13,
+      "add_spt": 13,
+      "wAddSp": 39
+    },
+    {
+      "id": 18240,
+      "expect": "BionicPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 19,
+      "add_Str": 30,
+      "add_Dex": 30,
+      "add_esp": 30,
+      "add_spt": 30,
+      "wAddHp": 300,
+      "wAddSp": 83
+    },
+    {
+      "id": 18241,
+      "expect": "BionicPants(W)+5",
+      "defence": 240,
+      "bAddAp": 9,
+      "bAddDp": 33,
+      "add_Str": 10,
+      "add_Dex": 10,
+      "add_esp": 10,
+      "add_spt": 10,
+      "wAddSp": 221
+    },
+    {
+      "id": 18242,
+      "expect": "BionicPants(W)+5",
+      "defence": 240,
+      "bAddAp": 9,
+      "bAddDp": 33,
+      "add_Str": 13,
+      "add_Dex": 13,
+      "add_esp": 13,
+      "add_spt": 13,
+      "wAddSp": 87
+    },
+    {
+      "id": 18243,
+      "expect": "BionicPants(W)+5",
+      "defence": 240,
+      "bAddAp": 12,
+      "bAddDp": 33,
+      "add_Str": 10,
+      "add_Dex": 10,
+      "add_esp": 10,
+      "add_spt": 10,
+      "wAddSp": 65
+    },
+    {
+      "id": 18244,
+      "expect": "BionicPants(W)+5",
+      "defence": 240,
+      "bAddAp": 9,
+      "bAddDp": 41,
+      "add_Str": 13,
+      "add_Dex": 13,
+      "add_esp": 13,
+      "add_spt": 13,
+      "wAddSp": 42
+    },
+    {
+      "id": 18245,
+      "expect": "BionicPants(W)+5",
+      "defence": 240,
+      "bAddAp": 9,
+      "bAddDp": 41,
+      "add_Str": 16,
+      "add_Dex": 16,
+      "add_esp": 16,
+      "add_spt": 16,
+      "wAddSp": 87
+    },
+    {
+      "id": 18246,
+      "expect": "BionicPants(W)+5",
+      "defence": 240,
+      "bAddAp": 9,
+      "bAddDp": 26,
+      "add_Str": 13,
+      "add_Dex": 13,
+      "add_esp": 13,
+      "add_spt": 13,
+      "wAddSp": 221
+    },
+    {
+      "id": 18247,
+      "expect": "BionicPants(W)+5",
+      "defence": 240,
+      "bAddAp": 9,
+      "bAddDp": 28,
+      "add_Str": 15,
+      "add_Dex": 15,
+      "add_esp": 15,
+      "add_spt": 15,
+      "wAddSp": 87
+    },
+    {
+      "id": 18248,
+      "expect": "BionicPants(W)+5",
+      "defence": 240,
+      "bAddAp": 12,
+      "bAddDp": 29,
+      "add_Str": 13,
+      "add_Dex": 13,
+      "add_esp": 13,
+      "add_spt": 13,
+      "wAddSp": 65
+    },
+    {
+      "id": 18249,
+      "expect": "BionicPants(W)+5",
+      "defence": 240,
+      "bAddAp": 9,
+      "bAddDp": 25,
+      "add_Str": 15,
+      "add_Dex": 15,
+      "add_esp": 15,
+      "add_spt": 15,
+      "wAddSp": 42
+    },
+    {
+      "id": 18250,
+      "expect": "BionicPants(W)+5",
+      "defence": 240,
+      "bAddAp": 9,
+      "bAddDp": 26,
+      "add_Str": 40,
+      "add_Dex": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 400,
+      "wAddSp": 95
+    },
+    {
+      "id": 18251,
+      "expect": "BionicPants(W)+6",
+      "defence": 250,
+      "bAddAp": 10,
+      "bAddDp": 45,
+      "add_Str": 11,
+      "add_Dex": 11,
+      "add_esp": 11,
+      "add_spt": 11,
+      "wAddSp": 244
+    },
+    {
+      "id": 18252,
+      "expect": "BionicPants(W)+6",
+      "defence": 250,
+      "bAddAp": 10,
+      "bAddDp": 45,
+      "add_Str": 14,
+      "add_Dex": 14,
+      "add_esp": 14,
+      "add_spt": 14,
+      "wAddSp": 97
+    },
+    {
+      "id": 18253,
+      "expect": "BionicPants(W)+6",
+      "defence": 250,
+      "bAddAp": 15,
+      "bAddDp": 45,
+      "add_Str": 11,
+      "add_Dex": 11,
+      "add_esp": 11,
+      "add_spt": 11,
+      "wAddSp": 72
+    },
+    {
+      "id": 18254,
+      "expect": "BionicPants(W)+6",
+      "defence": 250,
+      "bAddAp": 10,
+      "bAddDp": 53,
+      "add_Str": 14,
+      "add_Dex": 14,
+      "add_esp": 14,
+      "add_spt": 14,
+      "wAddSp": 49
+    },
+    {
+      "id": 18255,
+      "expect": "BionicPants(W)+6",
+      "defence": 250,
+      "bAddAp": 10,
+      "bAddDp": 53,
+      "add_Str": 18,
+      "add_Dex": 18,
+      "add_esp": 18,
+      "add_spt": 18,
+      "wAddSp": 97
+    },
+    {
+      "id": 18256,
+      "expect": "BionicPants(W)+6",
+      "defence": 250,
+      "bAddAp": 10,
+      "bAddDp": 37,
+      "add_Str": 14,
+      "add_Dex": 14,
+      "add_esp": 14,
+      "add_spt": 14,
+      "wAddSp": 244
+    },
+    {
+      "id": 18257,
+      "expect": "BionicPants(W)+6",
+      "defence": 250,
+      "bAddAp": 10,
+      "bAddDp": 39,
+      "add_Str": 17,
+      "add_Dex": 17,
+      "add_esp": 17,
+      "add_spt": 17,
+      "wAddSp": 97
+    },
+    {
+      "id": 18258,
+      "expect": "BionicPants(W)+6",
+      "defence": 250,
+      "bAddAp": 15,
+      "bAddDp": 41,
+      "add_Str": 14,
+      "add_Dex": 14,
+      "add_esp": 14,
+      "add_spt": 14,
+      "wAddSp": 72
+    },
+    {
+      "id": 18259,
+      "expect": "BionicPants(W)+6",
+      "defence": 250,
+      "bAddAp": 10,
+      "bAddDp": 36,
+      "add_Str": 17,
+      "add_Dex": 17,
+      "add_esp": 17,
+      "add_spt": 17,
+      "wAddHp": 1000,
+      "wAddSp": 200
+    },
+    {
+      "id": 18260,
+      "expect": "BionicPants(W)+6",
+      "defence": 250,
+      "bAddAp": 15,
+      "bAddDp": 90,
+      "add_Str": 50,
+      "add_Dex": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1200,
+      "wAddSp": 300
+    },
+    {
+      "id": 18261,
+      "expect": "BloodyPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 24,
+      "add_Str": 8,
+      "add_Dex": 8,
+      "add_esp": 8,
+      "add_spt": 8,
+      "wAddSp": 198
+    },
+    {
+      "id": 18262,
+      "expect": "BloodyPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 24,
+      "add_Str": 11,
+      "add_Dex": 11,
+      "add_esp": 11,
+      "add_spt": 11,
+      "wAddSp": 79
+    },
+    {
+      "id": 18263,
+      "expect": "BloodyPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 24,
+      "add_Str": 8,
+      "add_Dex": 8,
+      "add_esp": 8,
+      "add_spt": 8,
+      "wAddSp": 58
+    },
+    {
+      "id": 18264,
+      "expect": "BloodyPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 32,
+      "add_Str": 11,
+      "add_Dex": 11,
+      "add_esp": 11,
+      "add_spt": 11,
+      "wAddSp": 39
+    },
+    {
+      "id": 18265,
+      "expect": "BloodyPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 32,
+      "add_Str": 14,
+      "add_Dex": 14,
+      "add_esp": 14,
+      "add_spt": 14,
+      "wAddSp": 79
+    },
+    {
+      "id": 18266,
+      "expect": "BloodyPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 19,
+      "add_Str": 11,
+      "add_Dex": 11,
+      "add_esp": 11,
+      "add_spt": 11,
+      "wAddSp": 198
+    },
+    {
+      "id": 18267,
+      "expect": "BloodyPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 20,
+      "add_Str": 13,
+      "add_Dex": 13,
+      "add_esp": 13,
+      "add_spt": 13,
+      "wAddSp": 79
+    },
+    {
+      "id": 18268,
+      "expect": "BloodyPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 21,
+      "add_Str": 11,
+      "add_Dex": 11,
+      "add_esp": 11,
+      "add_spt": 11,
+      "wAddSp": 58
+    },
+    {
+      "id": 18269,
+      "expect": "BloodyPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 18,
+      "add_Str": 13,
+      "add_Dex": 13,
+      "add_esp": 13,
+      "add_spt": 13,
+      "wAddSp": 39
+    },
+    {
+      "id": 18270,
+      "expect": "BloodyPants(W)+4",
+      "defence": 230,
+      "bAddAp": 8,
+      "bAddDp": 19,
+      "add_Str": 30,
+      "add_Dex": 30,
+      "add_esp": 30,
+      "add_spt": 30,
+      "wAddHp": 300,
+      "wAddSp": 83
+    },
+    {
+      "id": 18271,
+      "expect": "BloodyPants(W)+5",
+      "defence": 240,
+      "bAddAp": 9,
+      "bAddDp": 33,
+      "add_Str": 10,
+      "add_Dex": 10,
+      "add_esp": 10,
+      "add_spt": 10,
+      "wAddSp": 221
+    },
+    {
+      "id": 18272,
+      "expect": "BloodyPants(W)+5",
+      "defence": 240,
+      "bAddAp": 9,
+      "bAddDp": 33,
+      "add_Str": 13,
+      "add_Dex": 13,
+      "add_esp": 13,
+      "add_spt": 13,
+      "wAddSp": 87
+    },
+    {
+      "id": 18273,
+      "expect": "BloodyPants(W)+5",
+      "defence": 240,
+      "bAddAp": 12,
+      "bAddDp": 33,
+      "add_Str": 10,
+      "add_Dex": 10,
+      "add_esp": 10,
+      "add_spt": 10,
+      "wAddSp": 65
+    },
+    {
+      "id": 18274,
+      "expect": "BloodyPants(W)+5",
+      "defence": 240,
+      "bAddAp": 9,
+      "bAddDp": 41,
+      "add_Str": 13,
+      "add_Dex": 13,
+      "add_esp": 13,
+      "add_spt": 13,
+      "wAddSp": 42
+    },
+    {
+      "id": 18275,
+      "expect": "BloodyPants(W)+5",
+      "defence": 240,
+      "bAddAp": 9,
+      "bAddDp": 41,
+      "add_Str": 16,
+      "add_Dex": 16,
+      "add_esp": 16,
+      "add_spt": 16,
+      "wAddSp": 87
+    },
+    {
+      "id": 18276,
+      "expect": "BloodyPants(W)+5",
+      "defence": 240,
+      "bAddAp": 9,
+      "bAddDp": 26,
+      "add_Str": 13,
+      "add_Dex": 13,
+      "add_esp": 13,
+      "add_spt": 13,
+      "wAddSp": 221
+    },
+    {
+      "id": 18277,
+      "expect": "BloodyPants(W)+5",
+      "defence": 240,
+      "bAddAp": 9,
+      "bAddDp": 28,
+      "add_Str": 15,
+      "add_Dex": 15,
+      "add_esp": 15,
+      "add_spt": 15,
+      "wAddSp": 87
+    },
+    {
+      "id": 18278,
+      "expect": "BloodyPants(W)+5",
+      "defence": 240,
+      "bAddAp": 12,
+      "bAddDp": 29,
+      "add_Str": 13,
+      "add_Dex": 13,
+      "add_esp": 13,
+      "add_spt": 13,
+      "wAddSp": 65
+    },
+    {
+      "id": 18279,
+      "expect": "BloodyPants(W)+5",
+      "defence": 240,
+      "bAddAp": 9,
+      "bAddDp": 25,
+      "add_Str": 15,
+      "add_Dex": 15,
+      "add_esp": 15,
+      "add_spt": 15,
+      "wAddSp": 42
+    },
+    {
+      "id": 18280,
+      "expect": "BloodyPants(W)+5",
+      "defence": 240,
+      "bAddAp": 9,
+      "bAddDp": 26,
+      "add_Str": 40,
+      "add_Dex": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 400,
+      "wAddSp": 95
+    },
+    {
+      "id": 18281,
+      "expect": "BloodyPants(W)+6",
+      "defence": 250,
+      "bAddAp": 10,
+      "bAddDp": 45,
+      "add_Str": 11,
+      "add_Dex": 11,
+      "add_esp": 11,
+      "add_spt": 11,
+      "wAddSp": 244
+    },
+    {
+      "id": 18282,
+      "expect": "BloodyPants(W)+6",
+      "defence": 250,
+      "bAddAp": 10,
+      "bAddDp": 45,
+      "add_Str": 14,
+      "add_Dex": 14,
+      "add_esp": 14,
+      "add_spt": 14,
+      "wAddSp": 97
+    },
+    {
+      "id": 18283,
+      "expect": "BloodyPants(W)+6",
+      "defence": 250,
+      "bAddAp": 15,
+      "bAddDp": 45,
+      "add_Str": 11,
+      "add_Dex": 11,
+      "add_esp": 11,
+      "add_spt": 11,
+      "wAddSp": 72
+    },
+    {
+      "id": 18284,
+      "expect": "BloodyPants(W)+6",
+      "defence": 250,
+      "bAddAp": 10,
+      "bAddDp": 53,
+      "add_Str": 14,
+      "add_Dex": 14,
+      "add_esp": 14,
+      "add_spt": 14,
+      "wAddSp": 49
+    },
+    {
+      "id": 18285,
+      "expect": "BloodyPants(W)+6",
+      "defence": 250,
+      "bAddAp": 10,
+      "bAddDp": 53,
+      "add_Str": 18,
+      "add_Dex": 18,
+      "add_esp": 18,
+      "add_spt": 18,
+      "wAddSp": 97
+    },
+    {
+      "id": 18286,
+      "expect": "BloodyPants(W)+6",
+      "defence": 250,
+      "bAddAp": 10,
+      "bAddDp": 37,
+      "add_Str": 14,
+      "add_Dex": 14,
+      "add_esp": 14,
+      "add_spt": 14,
+      "wAddSp": 244
+    },
+    {
+      "id": 18287,
+      "expect": "BloodyPants(W)+6",
+      "defence": 250,
+      "bAddAp": 10,
+      "bAddDp": 39,
+      "add_Str": 17,
+      "add_Dex": 17,
+      "add_esp": 17,
+      "add_spt": 17,
+      "wAddSp": 97
+    },
+    {
+      "id": 18288,
+      "expect": "BloodyPants(W)+6",
+      "defence": 250,
+      "bAddAp": 15,
+      "bAddDp": 41,
+      "add_Str": 14,
+      "add_Dex": 14,
+      "add_esp": 14,
+      "add_spt": 14,
+      "wAddSp": 72
+    },
+    {
+      "id": 18289,
+      "expect": "BloodyPants(W)+6",
+      "defence": 250,
+      "bAddAp": 10,
+      "bAddDp": 36,
+      "add_Str": 17,
+      "add_Dex": 17,
+      "add_esp": 17,
+      "add_spt": 17,
+      "wAddHp": 1000,
+      "wAddSp": 200
+    },
+    {
+      "id": 18290,
+      "expect": "BloodyPants(W)+6",
+      "defence": 250,
+      "bAddAp": 15,
+      "bAddDp": 90,
+      "add_Str": 50,
+      "add_Dex": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1200,
+      "wAddSp": 300
+    },
+    {
+      "id": 19041,
+      "expect": "BionicShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 10,
+      "bAddDp": 18
+    },
+    {
+      "id": 19042,
+      "expect": "BionicShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 11,
+      "bAddDp": 16
+    },
+    {
+      "id": 19043,
+      "expect": "BionicShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 13,
+      "bAddDp": 14
+    },
+    {
+      "id": 19044,
+      "expect": "BionicShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 15,
+      "bAddDp": 12,
+      "add_Dex": 15,
+      "add_esp": 15,
+      "add_spt": 15
+    },
+    {
+      "id": 19045,
+      "expect": "BionicShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 17,
+      "bAddDp": 10
+    },
+    {
+      "id": 19046,
+      "expect": "BionicShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 11,
+      "bAddDp": 19
+    },
+    {
+      "id": 19047,
+      "expect": "BionicShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 13,
+      "bAddDp": 18
+    },
+    {
+      "id": 19048,
+      "expect": "BionicShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 15,
+      "bAddDp": 16
+    },
+    {
+      "id": 19049,
+      "expect": "BionicShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 17,
+      "bAddDp": 14,
+      "add_Dex": 17,
+      "add_esp": 17,
+      "add_spt": 17
+    },
+    {
+      "id": 19050,
+      "expect": "BionicShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 18,
+      "bAddDp": 12,
+      "wAddHp": 300
+    },
+    {
+      "id": 19051,
+      "expect": "BionicShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 12,
+      "bAddDp": 26
+    },
+    {
+      "id": 19052,
+      "expect": "BionicShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 14,
+      "bAddDp": 23
+    },
+    {
+      "id": 19053,
+      "expect": "BionicShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 16,
+      "bAddDp": 21
+    },
+    {
+      "id": 19054,
+      "expect": "BionicShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 18,
+      "bAddDp": 19,
+      "add_Dex": 20,
+      "add_esp": 20,
+      "add_spt": 20
+    },
+    {
+      "id": 19055,
+      "expect": "BionicShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 21,
+      "bAddDp": 17
+    },
+    {
+      "id": 19056,
+      "expect": "BionicShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 14,
+      "bAddDp": 28
+    },
+    {
+      "id": 19057,
+      "expect": "BionicShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 16,
+      "bAddDp": 26
+    },
+    {
+      "id": 19058,
+      "expect": "BionicShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 18,
+      "bAddDp": 23
+    },
+    {
+      "id": 19059,
+      "expect": "BionicShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 21,
+      "bAddDp": 21,
+      "add_Dex": 23,
+      "add_esp": 23,
+      "add_spt": 23
+    },
+    {
+      "id": 19060,
+      "expect": "BionicShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 35,
+      "bAddDp": 50,
+      "wAddHp": 400
+    },
+    {
+      "id": 19061,
+      "expect": "BionicShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 14,
+      "bAddDp": 34
+    },
+    {
+      "id": 19062,
+      "expect": "BionicShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 16,
+      "bAddDp": 31
+    },
+    {
+      "id": 19063,
+      "expect": "BionicShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 19,
+      "bAddDp": 28
+    },
+    {
+      "id": 19064,
+      "expect": "BionicShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 22,
+      "bAddDp": 26,
+      "add_Dex": 32,
+      "add_esp": 32,
+      "add_spt": 32
+    },
+    {
+      "id": 19065,
+      "expect": "BionicShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 25,
+      "bAddDp": 23
+    },
+    {
+      "id": 19066,
+      "expect": "BionicShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 16,
+      "bAddDp": 36
+    },
+    {
+      "id": 19067,
+      "expect": "BionicShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 19,
+      "bAddDp": 34
+    },
+    {
+      "id": 19068,
+      "expect": "BionicShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 22,
+      "bAddDp": 31
+    },
+    {
+      "id": 19069,
+      "expect": "BionicShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 25,
+      "bAddDp": 28,
+      "add_Dex": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 1000
+    },
+    {
+      "id": 19070,
+      "expect": "BionicShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 50,
+      "bAddDp": 100,
+      "add_Dex": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1200
+    },
+    {
+      "id": 19071,
+      "expect": "BloodyShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 10,
+      "bAddDp": 18
+    },
+    {
+      "id": 19072,
+      "expect": "BloodyShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 11,
+      "bAddDp": 16
+    },
+    {
+      "id": 19073,
+      "expect": "BloodyShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 13,
+      "bAddDp": 14
+    },
+    {
+      "id": 19074,
+      "expect": "BloodyShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 15,
+      "bAddDp": 12,
+      "add_Dex": 15,
+      "add_esp": 15,
+      "add_spt": 15
+    },
+    {
+      "id": 19075,
+      "expect": "BloodyShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 17,
+      "bAddDp": 10
+    },
+    {
+      "id": 19076,
+      "expect": "BloodyShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 11,
+      "bAddDp": 19
+    },
+    {
+      "id": 19077,
+      "expect": "BloodyShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 13,
+      "bAddDp": 18
+    },
+    {
+      "id": 19078,
+      "expect": "BloodyShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 15,
+      "bAddDp": 16
+    },
+    {
+      "id": 19079,
+      "expect": "BloodyShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 17,
+      "bAddDp": 14,
+      "add_Dex": 17,
+      "add_esp": 17,
+      "add_spt": 17
+    },
+    {
+      "id": 19080,
+      "expect": "BloodyShoes(M)+4",
+      "defence": 31,
+      "bAddAp": 18,
+      "bAddDp": 12,
+      "wAddHp": 300
+    },
+    {
+      "id": 19081,
+      "expect": "BloodyShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 12,
+      "bAddDp": 26
+    },
+    {
+      "id": 19082,
+      "expect": "BloodyShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 14,
+      "bAddDp": 23
+    },
+    {
+      "id": 19083,
+      "expect": "BloodyShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 16,
+      "bAddDp": 21
+    },
+    {
+      "id": 19084,
+      "expect": "BloodyShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 18,
+      "bAddDp": 19,
+      "add_Dex": 20,
+      "add_esp": 20,
+      "add_spt": 20
+    },
+    {
+      "id": 19085,
+      "expect": "BloodyShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 21,
+      "bAddDp": 17
+    },
+    {
+      "id": 19086,
+      "expect": "BloodyShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 14,
+      "bAddDp": 28
+    },
+    {
+      "id": 19087,
+      "expect": "BloodyShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 16,
+      "bAddDp": 26
+    },
+    {
+      "id": 19088,
+      "expect": "BloodyShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 18,
+      "bAddDp": 23
+    },
+    {
+      "id": 19089,
+      "expect": "BloodyShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 21,
+      "bAddDp": 21,
+      "add_Dex": 23,
+      "add_esp": 23,
+      "add_spt": 23
+    },
+    {
+      "id": 19090,
+      "expect": "BloodyShoes(M)+5",
+      "defence": 36,
+      "bAddAp": 35,
+      "bAddDp": 50,
+      "wAddHp": 400
+    },
+    {
+      "id": 19091,
+      "expect": "BloodyShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 14,
+      "bAddDp": 34
+    },
+    {
+      "id": 19092,
+      "expect": "BloodyShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 16,
+      "bAddDp": 31
+    },
+    {
+      "id": 19093,
+      "expect": "BloodyShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 19,
+      "bAddDp": 28
+    },
+    {
+      "id": 19094,
+      "expect": "BloodyShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 22,
+      "bAddDp": 26,
+      "add_Dex": 32,
+      "add_esp": 32,
+      "add_spt": 32
+    },
+    {
+      "id": 19095,
+      "expect": "BloodyShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 25,
+      "bAddDp": 23
+    },
+    {
+      "id": 19096,
+      "expect": "BloodyShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 16,
+      "bAddDp": 36
+    },
+    {
+      "id": 19097,
+      "expect": "BloodyShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 19,
+      "bAddDp": 34
+    },
+    {
+      "id": 19098,
+      "expect": "BloodyShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 22,
+      "bAddDp": 31
+    },
+    {
+      "id": 19099,
+      "expect": "BloodyShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 25,
+      "bAddDp": 28,
+      "add_Dex": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 1000
+    },
+    {
+      "id": 19100,
+      "expect": "BloodyShoes(M)+6",
+      "defence": 41,
+      "bAddAp": 50,
+      "bAddDp": 100,
+      "add_Dex": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1200
+    },
+    {
+      "id": 19251,
+      "expect": "BionicShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 10,
+      "bAddDp": 18
+    },
+    {
+      "id": 19252,
+      "expect": "BionicShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 11,
+      "bAddDp": 16
+    },
+    {
+      "id": 19253,
+      "expect": "BionicShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 13,
+      "bAddDp": 14
+    },
+    {
+      "id": 19254,
+      "expect": "BionicShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 15,
+      "bAddDp": 12,
+      "add_Dex": 15,
+      "add_esp": 15,
+      "add_spt": 15
+    },
+    {
+      "id": 19255,
+      "expect": "BionicShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 17,
+      "bAddDp": 10
+    },
+    {
+      "id": 19256,
+      "expect": "BionicShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 11,
+      "bAddDp": 19
+    },
+    {
+      "id": 19257,
+      "expect": "BionicShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 13,
+      "bAddDp": 18
+    },
+    {
+      "id": 19258,
+      "expect": "BionicShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 15,
+      "bAddDp": 16
+    },
+    {
+      "id": 19259,
+      "expect": "BionicShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 17,
+      "bAddDp": 14,
+      "add_Dex": 17,
+      "add_esp": 17,
+      "add_spt": 17
+    },
+    {
+      "id": 19260,
+      "expect": "BionicShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 18,
+      "bAddDp": 12,
+      "wAddHp": 300
+    },
+    {
+      "id": 19261,
+      "expect": "BionicShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 12,
+      "bAddDp": 26
+    },
+    {
+      "id": 19262,
+      "expect": "BionicShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 14,
+      "bAddDp": 23
+    },
+    {
+      "id": 19263,
+      "expect": "BionicShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 16,
+      "bAddDp": 21
+    },
+    {
+      "id": 19264,
+      "expect": "BionicShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 18,
+      "bAddDp": 19,
+      "add_Dex": 20,
+      "add_esp": 20,
+      "add_spt": 20
+    },
+    {
+      "id": 19265,
+      "expect": "BionicShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 21,
+      "bAddDp": 17
+    },
+    {
+      "id": 19266,
+      "expect": "BionicShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 14,
+      "bAddDp": 28
+    },
+    {
+      "id": 19267,
+      "expect": "BionicShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 16,
+      "bAddDp": 26
+    },
+    {
+      "id": 19268,
+      "expect": "BionicShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 18,
+      "bAddDp": 23
+    },
+    {
+      "id": 19269,
+      "expect": "BionicShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 21,
+      "bAddDp": 21,
+      "add_Dex": 23,
+      "add_esp": 23,
+      "add_spt": 23
+    },
+    {
+      "id": 19270,
+      "expect": "BionicShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 35,
+      "bAddDp": 50,
+      "wAddHp": 400
+    },
+    {
+      "id": 19271,
+      "expect": "BionicShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 14,
+      "bAddDp": 34
+    },
+    {
+      "id": 19272,
+      "expect": "BionicShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 16,
+      "bAddDp": 31
+    },
+    {
+      "id": 19273,
+      "expect": "BionicShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 19,
+      "bAddDp": 28
+    },
+    {
+      "id": 19274,
+      "expect": "BionicShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 22,
+      "bAddDp": 26,
+      "add_Dex": 32,
+      "add_esp": 32,
+      "add_spt": 32
+    },
+    {
+      "id": 19275,
+      "expect": "BionicShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 25,
+      "bAddDp": 23
+    },
+    {
+      "id": 19276,
+      "expect": "BionicShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 16,
+      "bAddDp": 36
+    },
+    {
+      "id": 19277,
+      "expect": "BionicShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 19,
+      "bAddDp": 34
+    },
+    {
+      "id": 19278,
+      "expect": "BionicShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 22,
+      "bAddDp": 31
+    },
+    {
+      "id": 19279,
+      "expect": "BionicShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 25,
+      "bAddDp": 28,
+      "add_Dex": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 1000
+    },
+    {
+      "id": 19280,
+      "expect": "BionicShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 50,
+      "bAddDp": 100,
+      "add_Dex": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1200
+    },
+    {
+      "id": 19281,
+      "expect": "BloodyShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 10,
+      "bAddDp": 18
+    },
+    {
+      "id": 19282,
+      "expect": "BloodyShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 11,
+      "bAddDp": 16
+    },
+    {
+      "id": 19283,
+      "expect": "BloodyShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 13,
+      "bAddDp": 14
+    },
+    {
+      "id": 19284,
+      "expect": "BloodyShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 15,
+      "bAddDp": 12,
+      "add_Dex": 15,
+      "add_esp": 15,
+      "add_spt": 15
+    },
+    {
+      "id": 19285,
+      "expect": "BloodyShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 17,
+      "bAddDp": 10
+    },
+    {
+      "id": 19286,
+      "expect": "BloodyShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 11,
+      "bAddDp": 19
+    },
+    {
+      "id": 19287,
+      "expect": "BloodyShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 13,
+      "bAddDp": 18
+    },
+    {
+      "id": 19288,
+      "expect": "BloodyShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 15,
+      "bAddDp": 16
+    },
+    {
+      "id": 19289,
+      "expect": "BloodyShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 17,
+      "bAddDp": 14,
+      "add_Dex": 17,
+      "add_esp": 17,
+      "add_spt": 17
+    },
+    {
+      "id": 19290,
+      "expect": "BloodyShoes(W)+4",
+      "defence": 31,
+      "bAddAp": 18,
+      "bAddDp": 12,
+      "wAddHp": 300
+    },
+    {
+      "id": 19291,
+      "expect": "BloodyShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 12,
+      "bAddDp": 26
+    },
+    {
+      "id": 19292,
+      "expect": "BloodyShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 14,
+      "bAddDp": 23
+    },
+    {
+      "id": 19293,
+      "expect": "BloodyShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 16,
+      "bAddDp": 21
+    },
+    {
+      "id": 19294,
+      "expect": "BloodyShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 18,
+      "bAddDp": 19,
+      "add_Dex": 20,
+      "add_esp": 20,
+      "add_spt": 20
+    },
+    {
+      "id": 19295,
+      "expect": "BloodyShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 21,
+      "bAddDp": 17
+    },
+    {
+      "id": 19296,
+      "expect": "BloodyShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 14,
+      "bAddDp": 28
+    },
+    {
+      "id": 19297,
+      "expect": "BloodyShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 16,
+      "bAddDp": 26
+    },
+    {
+      "id": 19298,
+      "expect": "BloodyShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 18,
+      "bAddDp": 23
+    },
+    {
+      "id": 19299,
+      "expect": "BloodyShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 21,
+      "bAddDp": 21,
+      "add_Dex": 23,
+      "add_esp": 23,
+      "add_spt": 23
+    },
+    {
+      "id": 19300,
+      "expect": "BloodyShoes(W)+5",
+      "defence": 36,
+      "bAddAp": 35,
+      "bAddDp": 50,
+      "wAddHp": 400
+    },
+    {
+      "id": 19301,
+      "expect": "BloodyShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 14,
+      "bAddDp": 34
+    },
+    {
+      "id": 19302,
+      "expect": "BloodyShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 16,
+      "bAddDp": 31
+    },
+    {
+      "id": 19303,
+      "expect": "BloodyShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 19,
+      "bAddDp": 28
+    },
+    {
+      "id": 19304,
+      "expect": "BloodyShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 22,
+      "bAddDp": 26,
+      "add_Dex": 32,
+      "add_esp": 32,
+      "add_spt": 32
+    },
+    {
+      "id": 19305,
+      "expect": "BloodyShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 25,
+      "bAddDp": 23
+    },
+    {
+      "id": 19306,
+      "expect": "BloodyShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 16,
+      "bAddDp": 36
+    },
+    {
+      "id": 19307,
+      "expect": "BloodyShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 19,
+      "bAddDp": 34
+    },
+    {
+      "id": 19308,
+      "expect": "BloodyShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 22,
+      "bAddDp": 31
+    },
+    {
+      "id": 19309,
+      "expect": "BloodyShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 25,
+      "bAddDp": 28,
+      "add_Dex": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 1000
+    },
+    {
+      "id": 19310,
+      "expect": "BloodyShoes(W)+6",
+      "defence": 41,
+      "bAddAp": 50,
+      "bAddDp": 100,
+      "add_Dex": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1200
+    },
+    {
+      "id": 14811,
+      "expect": "MirageGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 13,
+      "bAddDp": 9,
+      "wAddHp": 25,
+      "wAddSp": 71
+    },
+    {
+      "id": 14812,
+      "expect": "MirageGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 15,
+      "bAddDp": 12,
+      "wAddHp": 25,
+      "wAddSp": 74
+    },
+    {
+      "id": 14813,
+      "expect": "MirageGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 14,
+      "bAddDp": 11,
+      "wAddHp": 26,
+      "wAddSp": 72
+    },
+    {
+      "id": 14814,
+      "expect": "MirageGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 15,
+      "bAddDp": 12,
+      "wAddHp": 26,
+      "wAddSp": 73
+    },
+    {
+      "id": 14815,
+      "expect": "MirageGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 13,
+      "bAddDp": 14,
+      "wAddHp": 27,
+      "wAddSp": 75
+    },
+    {
+      "id": 14816,
+      "expect": "MirageGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 15,
+      "bAddDp": 12,
+      "wAddHp": 27,
+      "wAddSp": 77
+    },
+    {
+      "id": 14817,
+      "expect": "MirageGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 14,
+      "bAddDp": 15,
+      "wAddHp": 28,
+      "wAddSp": 76
+    },
+    {
+      "id": 14818,
+      "expect": "MirageGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 13,
+      "bAddDp": 9,
+      "wAddHp": 28,
+      "wAddSp": 73
+    },
+    {
+      "id": 14819,
+      "expect": "MirageGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 15,
+      "bAddDp": 15,
+      "wAddHp": 30,
+      "wAddSp": 78
+    },
+    {
+      "id": 14820,
+      "expect": "MirageGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 20,
+      "bAddDp": 20,
+      "wAddHp": 45,
+      "wAddSp": 100
+    },
+    {
+      "id": 14821,
+      "expect": "MirageGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 25,
+      "bAddDp": 25,
+      "wAddHp": 45,
+      "wAddSp": 101
+    },
+    {
+      "id": 14822,
+      "expect": "MirageGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 29,
+      "bAddDp": 27,
+      "wAddHp": 45,
+      "wAddSp": 104
+    },
+    {
+      "id": 14823,
+      "expect": "MirageGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 30,
+      "bAddDp": 25,
+      "wAddHp": 46,
+      "wAddSp": 102
+    },
+    {
+      "id": 14824,
+      "expect": "MirageGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 29,
+      "bAddDp": 26,
+      "wAddHp": 46,
+      "wAddSp": 103
+    },
+    {
+      "id": 14825,
+      "expect": "MirageGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 25,
+      "bAddDp": 25,
+      "wAddHp": 47,
+      "wAddSp": 105
+    },
+    {
+      "id": 14826,
+      "expect": "MirageGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 29,
+      "bAddDp": 28,
+      "wAddHp": 47,
+      "wAddSp": 107
+    },
+    {
+      "id": 14827,
+      "expect": "MirageGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 25,
+      "bAddDp": 25,
+      "wAddHp": 48,
+      "wAddSp": 106
+    },
+    {
+      "id": 14828,
+      "expect": "MirageGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 29,
+      "bAddDp": 25,
+      "wAddHp": 48,
+      "wAddSp": 103
+    },
+    {
+      "id": 14829,
+      "expect": "MirageGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 30,
+      "bAddDp": 30,
+      "wAddHp": 50,
+      "wAddSp": 108
+    },
+    {
+      "id": 14830,
+      "expect": "MirageGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 35,
+      "bAddDp": 35,
+      "wAddHp": 65,
+      "wAddSp": 135
+    },
+    {
+      "id": 14831,
+      "expect": "MirageGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 40,
+      "bAddDp": 40,
+      "wAddHp": 65,
+      "wAddSp": 141
+    },
+    {
+      "id": 14832,
+      "expect": "MirageGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 44,
+      "bAddDp": 41,
+      "wAddHp": 65,
+      "wAddSp": 144
+    },
+    {
+      "id": 14833,
+      "expect": "MirageGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 40,
+      "bAddDp": 40,
+      "wAddHp": 66,
+      "wAddSp": 142
+    },
+    {
+      "id": 14834,
+      "expect": "MirageGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 45,
+      "bAddDp": 42,
+      "wAddHp": 66,
+      "wAddSp": 143
+    },
+    {
+      "id": 14835,
+      "expect": "MirageGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 40,
+      "bAddDp": 40,
+      "wAddHp": 67,
+      "wAddSp": 145
+    },
+    {
+      "id": 14836,
+      "expect": "MirageGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 42,
+      "bAddDp": 43,
+      "wAddHp": 67,
+      "wAddSp": 147
+    },
+    {
+      "id": 14837,
+      "expect": "MirageGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 40,
+      "bAddDp": 44,
+      "wAddHp": 68,
+      "wAddSp": 146
+    },
+    {
+      "id": 14838,
+      "expect": "MirageGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 44,
+      "bAddDp": 40,
+      "wAddHp": 68,
+      "wAddSp": 143
+    },
+    {
+      "id": 14839,
+      "expect": "MirageGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 45,
+      "bAddDp": 45,
+      "wAddHp": 70,
+      "wAddSp": 148
+    },
+    {
+      "id": 14840,
+      "expect": "MirageGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 50,
+      "bAddDp": 50,
+      "wAddHp": 85,
+      "wAddSp": 160
+    },
+    {
+      "id": 14841,
+      "expect": "MindGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 13,
+      "bAddDp": 9,
+      "wAddHp": 25,
+      "wAddSp": 71
+    },
+    {
+      "id": 14842,
+      "expect": "MindGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 15,
+      "bAddDp": 12,
+      "wAddHp": 25,
+      "wAddSp": 74
+    },
+    {
+      "id": 14843,
+      "expect": "MindGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 14,
+      "bAddDp": 11,
+      "wAddHp": 26,
+      "wAddSp": 72
+    },
+    {
+      "id": 14844,
+      "expect": "MindGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 15,
+      "bAddDp": 12,
+      "wAddHp": 26,
+      "wAddSp": 73
+    },
+    {
+      "id": 14845,
+      "expect": "MindGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 13,
+      "bAddDp": 14,
+      "wAddHp": 27,
+      "wAddSp": 75
+    },
+    {
+      "id": 14846,
+      "expect": "MindGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 15,
+      "bAddDp": 12,
+      "wAddHp": 27,
+      "wAddSp": 77
+    },
+    {
+      "id": 14847,
+      "expect": "MindGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 14,
+      "bAddDp": 15,
+      "wAddHp": 28,
+      "wAddSp": 76
+    },
+    {
+      "id": 14848,
+      "expect": "MindGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 13,
+      "bAddDp": 9,
+      "wAddHp": 28,
+      "wAddSp": 73
+    },
+    {
+      "id": 14849,
+      "expect": "MindGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 15,
+      "bAddDp": 15,
+      "wAddHp": 30,
+      "wAddSp": 78
+    },
+    {
+      "id": 14850,
+      "expect": "MindGogle(M)+4",
+      "attack": 17,
+      "bAddAp": 20,
+      "bAddDp": 20,
+      "wAddHp": 45,
+      "wAddSp": 100
+    },
+    {
+      "id": 14851,
+      "expect": "MindGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 25,
+      "bAddDp": 25,
+      "wAddHp": 45,
+      "wAddSp": 101
+    },
+    {
+      "id": 14852,
+      "expect": "MindGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 29,
+      "bAddDp": 27,
+      "wAddHp": 45,
+      "wAddSp": 104
+    },
+    {
+      "id": 14853,
+      "expect": "MindGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 30,
+      "bAddDp": 25,
+      "wAddHp": 46,
+      "wAddSp": 102
+    },
+    {
+      "id": 14854,
+      "expect": "MindGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 29,
+      "bAddDp": 26,
+      "wAddHp": 46,
+      "wAddSp": 103
+    },
+    {
+      "id": 14855,
+      "expect": "MindGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 25,
+      "bAddDp": 25,
+      "wAddHp": 47,
+      "wAddSp": 105
+    },
+    {
+      "id": 14856,
+      "expect": "MindGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 29,
+      "bAddDp": 28,
+      "wAddHp": 47,
+      "wAddSp": 107
+    },
+    {
+      "id": 14857,
+      "expect": "MindGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 25,
+      "bAddDp": 25,
+      "wAddHp": 48,
+      "wAddSp": 106
+    },
+    {
+      "id": 14858,
+      "expect": "MindGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 29,
+      "bAddDp": 25,
+      "wAddHp": 48,
+      "wAddSp": 103
+    },
+    {
+      "id": 14859,
+      "expect": "MindGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 30,
+      "bAddDp": 30,
+      "wAddHp": 50,
+      "wAddSp": 108
+    },
+    {
+      "id": 14860,
+      "expect": "MindGogle(M)+5",
+      "attack": 22,
+      "bAddAp": 35,
+      "bAddDp": 35,
+      "wAddHp": 65,
+      "wAddSp": 135
+    },
+    {
+      "id": 14861,
+      "expect": "MindGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 40,
+      "bAddDp": 40,
+      "wAddHp": 65,
+      "wAddSp": 141
+    },
+    {
+      "id": 14862,
+      "expect": "MindGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 44,
+      "bAddDp": 41,
+      "wAddHp": 65,
+      "wAddSp": 144
+    },
+    {
+      "id": 14863,
+      "expect": "MindGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 40,
+      "bAddDp": 40,
+      "wAddHp": 66,
+      "wAddSp": 142
+    },
+    {
+      "id": 14864,
+      "expect": "MindGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 45,
+      "bAddDp": 42,
+      "wAddHp": 66,
+      "wAddSp": 143
+    },
+    {
+      "id": 14865,
+      "expect": "MindGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 40,
+      "bAddDp": 40,
+      "wAddHp": 67,
+      "wAddSp": 145
+    },
+    {
+      "id": 14866,
+      "expect": "MindGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 42,
+      "bAddDp": 43,
+      "wAddHp": 67,
+      "wAddSp": 147
+    },
+    {
+      "id": 14867,
+      "expect": "MindGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 40,
+      "bAddDp": 44,
+      "wAddHp": 68,
+      "wAddSp": 146
+    },
+    {
+      "id": 14868,
+      "expect": "MindGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 44,
+      "bAddDp": 40,
+      "wAddHp": 68,
+      "wAddSp": 143
+    },
+    {
+      "id": 14869,
+      "expect": "MindGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 45,
+      "bAddDp": 45,
+      "wAddHp": 70,
+      "wAddSp": 148
+    },
+    {
+      "id": 14870,
+      "expect": "MindGogle(M)+6",
+      "attack": 27,
+      "bAddAp": 50,
+      "bAddDp": 50,
+      "wAddHp": 85,
+      "wAddSp": 160
+    },
+    {
+      "id": 14961,
+      "expect": "BionicGogle(M)+4",
+      "attack": 25,
+      "bAddAp": 20,
+      "bAddDp": 15,
+      "wAddHp": 50,
+      "wAddSp": 91
+    },
+    {
+      "id": 14962,
+      "expect": "BionicGogle(M)+4",
+      "attack": 25,
+      "bAddAp": 25,
+      "bAddDp": 16,
+      "wAddHp": 50,
+      "wAddSp": 94
+    },
+    {
+      "id": 14963,
+      "expect": "BionicGogle(M)+4",
+      "attack": 25,
+      "bAddAp": 22,
+      "bAddDp": 15,
+      "wAddHp": 52,
+      "wAddSp": 92
+    },
+    {
+      "id": 14964,
+      "expect": "BionicGogle(M)+4",
+      "attack": 25,
+      "bAddAp": 23,
+      "bAddDp": 17,
+      "wAddHp": 52,
+      "wAddSp": 93
+    },
+    {
+      "id": 14965,
+      "expect": "BionicGogle(M)+4",
+      "attack": 25,
+      "bAddAp": 22,
+      "bAddDp": 15,
+      "wAddHp": 54,
+      "wAddSp": 95
+    },
+    {
+      "id": 14966,
+      "expect": "BionicGogle(M)+4",
+      "attack": 25,
+      "bAddAp": 23,
+      "bAddDp": 18,
+      "wAddHp": 54,
+      "wAddSp": 94
+    },
+    {
+      "id": 14967,
+      "expect": "BionicGogle(M)+4",
+      "attack": 25,
+      "bAddAp": 22,
+      "bAddDp": 19,
+      "wAddHp": 56,
+      "wAddSp": 96
+    },
+    {
+      "id": 14968,
+      "expect": "BionicGogle(M)+4",
+      "attack": 25,
+      "bAddAp": 23,
+      "bAddDp": 15,
+      "wAddHp": 56,
+      "wAddSp": 93
+    },
+    {
+      "id": 14969,
+      "expect": "BionicGogle(M)+4",
+      "attack": 25,
+      "bAddAp": 25,
+      "bAddDp": 20,
+      "wAddHp": 58,
+      "wAddSp": 98
+    },
+    {
+      "id": 14970,
+      "expect": "BionicGogle(M)+4",
+      "attack": 25,
+      "bAddAp": 30,
+      "bAddDp": 25,
+      "wAddHp": 80,
+      "wAddSp": 120
+    },
+    {
+      "id": 14971,
+      "expect": "BionicGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 35,
+      "bAddDp": 30,
+      "wAddHp": 70,
+      "wAddSp": 121
+    },
+    {
+      "id": 14972,
+      "expect": "BionicGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 40,
+      "bAddDp": 31,
+      "wAddHp": 70,
+      "wAddSp": 124
+    },
+    {
+      "id": 14973,
+      "expect": "BionicGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 36,
+      "bAddDp": 30,
+      "wAddHp": 72,
+      "wAddSp": 122
+    },
+    {
+      "id": 14974,
+      "expect": "BionicGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 35,
+      "bAddDp": 32,
+      "wAddHp": 72,
+      "wAddSp": 123
+    },
+    {
+      "id": 14975,
+      "expect": "BionicGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 37,
+      "bAddDp": 30,
+      "wAddHp": 74,
+      "wAddSp": 125
+    },
+    {
+      "id": 14976,
+      "expect": "BionicGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 35,
+      "bAddDp": 33,
+      "wAddHp": 74,
+      "wAddSp": 127
+    },
+    {
+      "id": 14977,
+      "expect": "BionicGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 38,
+      "bAddDp": 34,
+      "wAddHp": 76,
+      "wAddSp": 126
+    },
+    {
+      "id": 14978,
+      "expect": "BionicGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 35,
+      "bAddDp": 30,
+      "wAddHp": 76,
+      "wAddSp": 123
+    },
+    {
+      "id": 14979,
+      "expect": "BionicGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 40,
+      "bAddDp": 35,
+      "wAddHp": 78,
+      "wAddSp": 128
+    },
+    {
+      "id": 14980,
+      "expect": "BionicGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 45,
+      "bAddDp": 40,
+      "wAddHp": 100,
+      "wAddSp": 150
+    },
+    {
+      "id": 14981,
+      "expect": "BionicGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 50,
+      "bAddDp": 45,
+      "wAddHp": 100,
+      "wAddSp": 162
+    },
+    {
+      "id": 14982,
+      "expect": "BionicGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 55,
+      "bAddDp": 46,
+      "wAddHp": 100,
+      "wAddSp": 164
+    },
+    {
+      "id": 14983,
+      "expect": "BionicGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 52,
+      "bAddDp": 45,
+      "wAddHp": 105,
+      "wAddSp": 162
+    },
+    {
+      "id": 14984,
+      "expect": "BionicGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 50,
+      "bAddDp": 47,
+      "wAddHp": 105,
+      "wAddSp": 163
+    },
+    {
+      "id": 14985,
+      "expect": "BionicGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 53,
+      "bAddDp": 45,
+      "wAddHp": 108,
+      "wAddSp": 165
+    },
+    {
+      "id": 14986,
+      "expect": "BionicGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 51,
+      "bAddDp": 48,
+      "wAddHp": 108,
+      "wAddSp": 167
+    },
+    {
+      "id": 14987,
+      "expect": "BionicGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 54,
+      "bAddDp": 49,
+      "wAddHp": 105,
+      "wAddSp": 170
+    },
+    {
+      "id": 14988,
+      "expect": "BionicGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 52,
+      "bAddDp": 45,
+      "wAddHp": 105,
+      "wAddSp": 175
+    },
+    {
+      "id": 14989,
+      "expect": "BionicGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 55,
+      "bAddDp": 50,
+      "wAddHp": 110,
+      "wAddSp": 172
+    },
+    {
+      "id": 14990,
+      "expect": "BionicGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 60,
+      "bAddDp": 55,
+      "wAddHp": 130,
+      "wAddSp": 200
+    },
+    {
+      "id": 14991,
+      "expect": "BloodyGogle(M)+4",
+      "attack": 25,
+      "bAddAp": 20,
+      "bAddDp": 15,
+      "wAddHp": 50,
+      "wAddSp": 91
+    },
+    {
+      "id": 14992,
+      "expect": "BloodyGogle(M)+4",
+      "attack": 25,
+      "bAddAp": 25,
+      "bAddDp": 16,
+      "wAddHp": 50,
+      "wAddSp": 94
+    },
+    {
+      "id": 14993,
+      "expect": "BloodyGogle(M)+4",
+      "attack": 25,
+      "bAddAp": 22,
+      "bAddDp": 15,
+      "wAddHp": 52,
+      "wAddSp": 92
+    },
+    {
+      "id": 14994,
+      "expect": "BloodyGogle(M)+4",
+      "attack": 25,
+      "bAddAp": 23,
+      "bAddDp": 17,
+      "wAddHp": 52,
+      "wAddSp": 93
+    },
+    {
+      "id": 14995,
+      "expect": "BloodyGogle(M)+4",
+      "attack": 25,
+      "bAddAp": 22,
+      "bAddDp": 15,
+      "wAddHp": 54,
+      "wAddSp": 95
+    },
+    {
+      "id": 14996,
+      "expect": "BloodyGogle(M)+4",
+      "attack": 25,
+      "bAddAp": 23,
+      "bAddDp": 18,
+      "wAddHp": 54,
+      "wAddSp": 94
+    },
+    {
+      "id": 14997,
+      "expect": "BloodyGogle(M)+4",
+      "attack": 25,
+      "bAddAp": 22,
+      "bAddDp": 19,
+      "wAddHp": 56,
+      "wAddSp": 96
+    },
+    {
+      "id": 14998,
+      "expect": "BloodyGogle(M)+4",
+      "attack": 25,
+      "bAddAp": 23,
+      "bAddDp": 15,
+      "wAddHp": 56,
+      "wAddSp": 93
+    },
+    {
+      "id": 14999,
+      "expect": "BloodyGogle(M)+4",
+      "attack": 25,
+      "bAddAp": 25,
+      "bAddDp": 20,
+      "wAddHp": 58,
+      "wAddSp": 98
+    },
+    {
+      "id": 15001,
+      "expect": "BloodyGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 35,
+      "bAddDp": 30,
+      "wAddHp": 70,
+      "wAddSp": 121
+    },
+    {
+      "id": 15002,
+      "expect": "BloodyGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 40,
+      "bAddDp": 31,
+      "wAddHp": 70,
+      "wAddSp": 124
+    },
+    {
+      "id": 15003,
+      "expect": "BloodyGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 36,
+      "bAddDp": 30,
+      "wAddHp": 72,
+      "wAddSp": 122
+    },
+    {
+      "id": 15004,
+      "expect": "BloodyGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 35,
+      "bAddDp": 32,
+      "wAddHp": 72,
+      "wAddSp": 123
+    },
+    {
+      "id": 15005,
+      "expect": "BloodyGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 37,
+      "bAddDp": 30,
+      "wAddHp": 74,
+      "wAddSp": 125
+    },
+    {
+      "id": 15006,
+      "expect": "BloodyGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 35,
+      "bAddDp": 33,
+      "wAddHp": 74,
+      "wAddSp": 127
+    },
+    {
+      "id": 15007,
+      "expect": "BloodyGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 38,
+      "bAddDp": 34,
+      "wAddHp": 76,
+      "wAddSp": 126
+    },
+    {
+      "id": 15008,
+      "expect": "BloodyGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 35,
+      "bAddDp": 30,
+      "wAddHp": 76,
+      "wAddSp": 123
+    },
+    {
+      "id": 15009,
+      "expect": "BloodyGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 40,
+      "bAddDp": 35,
+      "wAddHp": 78,
+      "wAddSp": 128
+    },
+    {
+      "id": 15010,
+      "expect": "BloodyGogle(M)+5",
+      "attack": 32,
+      "bAddAp": 45,
+      "bAddDp": 40,
+      "wAddHp": 100,
+      "wAddSp": 150
+    },
+    {
+      "id": 15011,
+      "expect": "BloodyGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 50,
+      "bAddDp": 45,
+      "wAddHp": 100,
+      "wAddSp": 162
+    },
+    {
+      "id": 15012,
+      "expect": "BloodyGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 55,
+      "bAddDp": 46,
+      "wAddHp": 100,
+      "wAddSp": 164
+    },
+    {
+      "id": 15013,
+      "expect": "BloodyGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 52,
+      "bAddDp": 45,
+      "wAddHp": 105,
+      "wAddSp": 162
+    },
+    {
+      "id": 15014,
+      "expect": "BloodyGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 50,
+      "bAddDp": 47,
+      "wAddHp": 105,
+      "wAddSp": 163
+    },
+    {
+      "id": 15015,
+      "expect": "BloodyGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 53,
+      "bAddDp": 45,
+      "wAddHp": 108,
+      "wAddSp": 165
+    },
+    {
+      "id": 15016,
+      "expect": "BloodyGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 51,
+      "bAddDp": 48,
+      "wAddHp": 108,
+      "wAddSp": 167
+    },
+    {
+      "id": 15017,
+      "expect": "BloodyGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 54,
+      "bAddDp": 49,
+      "wAddHp": 105,
+      "wAddSp": 170
+    },
+    {
+      "id": 15018,
+      "expect": "BloodyGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 52,
+      "bAddDp": 45,
+      "wAddHp": 105,
+      "wAddSp": 175
+    },
+    {
+      "id": 15019,
+      "expect": "BloodyGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 55,
+      "bAddDp": 50,
+      "wAddHp": 110,
+      "wAddSp": 172
+    },
+    {
+      "id": 15020,
+      "expect": "BloodyGogle(M)+6",
+      "attack": 40,
+      "bAddAp": 60,
+      "bAddDp": 55,
+      "wAddHp": 130,
+      "wAddSp": 200
+    },
+    {
+      "id": 15021,
+      "expect": "MirageGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 31,
+      "add_Dex": 19,
+      "add_esp": 19,
+      "add_spt": 19,
+      "wAddSp": 335
+    },
+    {
+      "id": 15022,
+      "expect": "MirageGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 33,
+      "bAddDp": 11,
+      "wAddSp": 294
+    },
+    {
+      "id": 15023,
+      "expect": "MirageGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 35,
+      "add_Dex": 22,
+      "add_esp": 22,
+      "add_spt": 22,
+      "wAddHp": 67,
+      "wAddSp": 257
+    },
+    {
+      "id": 15024,
+      "expect": "MirageGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 37,
+      "bAddDp": 10,
+      "wAddHp": 77,
+      "wAddSp": 223
+    },
+    {
+      "id": 15025,
+      "expect": "MirageGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 39,
+      "wAddHp": 83,
+      "wAddSp": 192
+    },
+    {
+      "id": 15026,
+      "expect": "MirageGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 32,
+      "add_Dex": 19,
+      "add_esp": 19,
+      "add_spt": 19,
+      "wAddSp": 278
+    },
+    {
+      "id": 15027,
+      "expect": "MirageGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 34,
+      "bAddDp": 9,
+      "wAddSp": 241
+    },
+    {
+      "id": 15028,
+      "expect": "MirageGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 36,
+      "add_Dex": 22,
+      "add_esp": 22,
+      "add_spt": 22,
+      "wAddHp": 67,
+      "wAddSp": 216
+    },
+    {
+      "id": 15029,
+      "expect": "MirageGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 38,
+      "wAddHp": 77,
+      "wAddSp": 192
+    },
+    {
+      "id": 15030,
+      "expect": "MirageGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 40,
+      "bAddDp": 9,
+      "wAddHp": 300,
+      "wAddSp": 169
+    },
+    {
+      "id": 15031,
+      "expect": "MirageGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 36,
+      "bAddDp": 5,
+      "add_Dex": 23,
+      "add_esp": 23,
+      "add_spt": 23,
+      "wAddHp": 244,
+      "wAddSp": 373
+    },
+    {
+      "id": 15032,
+      "expect": "MirageGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 38,
+      "bAddDp": 17,
+      "wAddHp": 236,
+      "wAddSp": 290
+    },
+    {
+      "id": 15033,
+      "expect": "MirageGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 40,
+      "bAddDp": 5,
+      "add_Dex": 26,
+      "add_esp": 26,
+      "add_spt": 26,
+      "wAddHp": 230,
+      "wAddSp": 265
+    },
+    {
+      "id": 15034,
+      "expect": "MirageGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 42,
+      "bAddDp": 16,
+      "wAddHp": 221,
+      "wAddSp": 216
+    },
+    {
+      "id": 15035,
+      "expect": "MirageGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 44,
+      "bAddDp": 5,
+      "wAddHp": 213,
+      "wAddSp": 192
+    },
+    {
+      "id": 15036,
+      "expect": "MirageGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 37,
+      "bAddDp": 5,
+      "add_Dex": 23,
+      "add_esp": 23,
+      "add_spt": 23,
+      "wAddHp": 251,
+      "wAddSp": 324
+    },
+    {
+      "id": 15037,
+      "expect": "MirageGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 39,
+      "bAddDp": 15,
+      "wAddHp": 244,
+      "wAddSp": 294
+    },
+    {
+      "id": 15038,
+      "expect": "MirageGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 41,
+      "bAddDp": 5,
+      "add_Dex": 26,
+      "add_esp": 26,
+      "add_spt": 26,
+      "wAddHp": 236,
+      "wAddSp": 257
+    },
+    {
+      "id": 15039,
+      "expect": "MirageGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 43,
+      "bAddDp": 5,
+      "wAddHp": 230,
+      "wAddSp": 223
+    },
+    {
+      "id": 15040,
+      "expect": "MirageGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 45,
+      "bAddDp": 15,
+      "wAddHp": 400,
+      "wAddSp": 192
+    },
+    {
+      "id": 15041,
+      "expect": "MirageGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 41,
+      "bAddDp": 16,
+      "add_Dex": 28,
+      "add_esp": 28,
+      "add_spt": 28,
+      "wAddHp": 305,
+      "wAddSp": 405
+    },
+    {
+      "id": 15042,
+      "expect": "MirageGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 43,
+      "bAddDp": 23,
+      "wAddHp": 290,
+      "wAddSp": 318
+    },
+    {
+      "id": 15043,
+      "expect": "MirageGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 45,
+      "bAddDp": 16,
+      "add_Dex": 32,
+      "add_esp": 32,
+      "add_spt": 32,
+      "wAddHp": 276,
+      "wAddSp": 281
+    },
+    {
+      "id": 15044,
+      "expect": "MirageGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 47,
+      "bAddDp": 22,
+      "wAddHp": 261,
+      "wAddSp": 249
+    },
+    {
+      "id": 15045,
+      "expect": "MirageGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 49,
+      "bAddDp": 16,
+      "wAddHp": 244,
+      "wAddSp": 231
+    },
+    {
+      "id": 15046,
+      "expect": "MirageGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 42,
+      "bAddDp": 17,
+      "add_Dex": 28,
+      "add_esp": 28,
+      "add_spt": 28,
+      "wAddHp": 313,
+      "wAddSp": 373
+    },
+    {
+      "id": 15047,
+      "expect": "MirageGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 44,
+      "bAddDp": 21,
+      "wAddHp": 297,
+      "wAddSp": 290
+    },
+    {
+      "id": 15048,
+      "expect": "MirageGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 46,
+      "bAddDp": 17,
+      "add_Dex": 32,
+      "add_esp": 32,
+      "add_spt": 32,
+      "wAddHp": 281,
+      "wAddSp": 265
+    },
+    {
+      "id": 15049,
+      "expect": "MirageGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 48,
+      "bAddDp": 17,
+      "add_Dex": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 900,
+      "wAddSp": 216
+    },
+    {
+      "id": 15050,
+      "expect": "MirageGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 50,
+      "bAddDp": 21,
+      "add_Dex": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1000,
+      "wAddSp": 192
+    },
+    {
+      "id": 15051,
+      "expect": "MindGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 31,
+      "add_Dex": 19,
+      "add_esp": 19,
+      "add_spt": 19,
+      "wAddSp": 335
+    },
+    {
+      "id": 15052,
+      "expect": "MindGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 33,
+      "bAddDp": 11,
+      "wAddSp": 294
+    },
+    {
+      "id": 15053,
+      "expect": "MindGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 35,
+      "add_Dex": 22,
+      "add_esp": 22,
+      "add_spt": 22,
+      "wAddHp": 67,
+      "wAddSp": 257
+    },
+    {
+      "id": 15054,
+      "expect": "MindGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 37,
+      "bAddDp": 10,
+      "wAddHp": 77,
+      "wAddSp": 223
+    },
+    {
+      "id": 15055,
+      "expect": "MindGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 39,
+      "wAddHp": 83,
+      "wAddSp": 192
+    },
+    {
+      "id": 15056,
+      "expect": "MindGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 32,
+      "add_Dex": 19,
+      "add_esp": 19,
+      "add_spt": 19,
+      "wAddSp": 278
+    },
+    {
+      "id": 15057,
+      "expect": "MindGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 34,
+      "bAddDp": 9,
+      "wAddSp": 241
+    },
+    {
+      "id": 15058,
+      "expect": "MindGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 36,
+      "add_Dex": 22,
+      "add_esp": 22,
+      "add_spt": 22,
+      "wAddHp": 67,
+      "wAddSp": 216
+    },
+    {
+      "id": 15059,
+      "expect": "MindGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 38,
+      "wAddHp": 77,
+      "wAddSp": 192
+    },
+    {
+      "id": 15060,
+      "expect": "MindGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 40,
+      "bAddDp": 9,
+      "wAddHp": 300,
+      "wAddSp": 169
+    },
+    {
+      "id": 15061,
+      "expect": "MindGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 36,
+      "bAddDp": 5,
+      "add_Dex": 23,
+      "add_esp": 23,
+      "add_spt": 23,
+      "wAddHp": 244,
+      "wAddSp": 373
+    },
+    {
+      "id": 15062,
+      "expect": "MindGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 38,
+      "bAddDp": 17,
+      "wAddHp": 236,
+      "wAddSp": 290
+    },
+    {
+      "id": 15063,
+      "expect": "MindGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 40,
+      "bAddDp": 5,
+      "add_Dex": 26,
+      "add_esp": 26,
+      "add_spt": 26,
+      "wAddHp": 230,
+      "wAddSp": 265
+    },
+    {
+      "id": 15064,
+      "expect": "MindGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 42,
+      "bAddDp": 16,
+      "wAddHp": 221,
+      "wAddSp": 216
+    },
+    {
+      "id": 15065,
+      "expect": "MindGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 44,
+      "bAddDp": 5,
+      "wAddHp": 213,
+      "wAddSp": 192
+    },
+    {
+      "id": 15066,
+      "expect": "MindGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 37,
+      "bAddDp": 5,
+      "add_Dex": 23,
+      "add_esp": 23,
+      "add_spt": 23,
+      "wAddHp": 251,
+      "wAddSp": 324
+    },
+    {
+      "id": 15067,
+      "expect": "MindGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 39,
+      "bAddDp": 15,
+      "wAddHp": 244,
+      "wAddSp": 294
+    },
+    {
+      "id": 15068,
+      "expect": "MindGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 41,
+      "bAddDp": 5,
+      "add_Dex": 26,
+      "add_esp": 26,
+      "add_spt": 26,
+      "wAddHp": 236,
+      "wAddSp": 257
+    },
+    {
+      "id": 15069,
+      "expect": "MindGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 43,
+      "bAddDp": 5,
+      "wAddHp": 230,
+      "wAddSp": 223
+    },
+    {
+      "id": 15070,
+      "expect": "MindGogle(W)+5",
+      "attack": 50,
+      "bAddAp": 45,
+      "bAddDp": 15,
+      "wAddHp": 400,
+      "wAddSp": 192
+    },
+    {
+      "id": 15071,
+      "expect": "MindGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 41,
+      "bAddDp": 16,
+      "add_Dex": 28,
+      "add_esp": 28,
+      "add_spt": 28,
+      "wAddHp": 305,
+      "wAddSp": 405
+    },
+    {
+      "id": 15072,
+      "expect": "MindGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 43,
+      "bAddDp": 23,
+      "wAddHp": 290,
+      "wAddSp": 318
+    },
+    {
+      "id": 15073,
+      "expect": "MindGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 45,
+      "bAddDp": 16,
+      "add_Dex": 32,
+      "add_esp": 32,
+      "add_spt": 32,
+      "wAddHp": 276,
+      "wAddSp": 281
+    },
+    {
+      "id": 15074,
+      "expect": "MindGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 47,
+      "bAddDp": 22,
+      "wAddHp": 261,
+      "wAddSp": 249
+    },
+    {
+      "id": 15075,
+      "expect": "MindGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 49,
+      "bAddDp": 16,
+      "wAddHp": 244,
+      "wAddSp": 231
+    },
+    {
+      "id": 15076,
+      "expect": "MindGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 42,
+      "bAddDp": 17,
+      "add_Dex": 28,
+      "add_esp": 28,
+      "add_spt": 28,
+      "wAddHp": 313,
+      "wAddSp": 373
+    },
+    {
+      "id": 15077,
+      "expect": "MindGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 44,
+      "bAddDp": 21,
+      "wAddHp": 297,
+      "wAddSp": 290
+    },
+    {
+      "id": 15078,
+      "expect": "MindGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 46,
+      "bAddDp": 17,
+      "add_Dex": 32,
+      "add_esp": 32,
+      "add_spt": 32,
+      "wAddHp": 281,
+      "wAddSp": 265
+    },
+    {
+      "id": 15079,
+      "expect": "MindGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 48,
+      "bAddDp": 17,
+      "add_Dex": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 900,
+      "wAddSp": 216
+    },
+    {
+      "id": 15080,
+      "expect": "MindGogle(W)+6",
+      "attack": 50,
+      "bAddAp": 50,
+      "bAddDp": 21,
+      "add_Dex": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1000,
+      "wAddSp": 192
+    },
+    {
+      "id": 15171,
+      "expect": "BionicGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 31,
+      "add_Dex": 19,
+      "add_esp": 19,
+      "add_spt": 19,
+      "wAddSp": 335
+    },
+    {
+      "id": 15172,
+      "expect": "BionicGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 33,
+      "bAddDp": 11,
+      "wAddSp": 294
+    },
+    {
+      "id": 15173,
+      "expect": "BionicGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 35,
+      "add_Dex": 22,
+      "add_esp": 22,
+      "add_spt": 22,
+      "wAddHp": 67,
+      "wAddSp": 257
+    },
+    {
+      "id": 15174,
+      "expect": "BionicGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 37,
+      "bAddDp": 10,
+      "wAddHp": 77,
+      "wAddSp": 223
+    },
+    {
+      "id": 15175,
+      "expect": "BionicGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 39,
+      "wAddHp": 83,
+      "wAddSp": 192
+    },
+    {
+      "id": 15176,
+      "expect": "BionicGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 32,
+      "add_Dex": 19,
+      "add_esp": 19,
+      "add_spt": 19,
+      "wAddSp": 278
+    },
+    {
+      "id": 15177,
+      "expect": "BionicGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 34,
+      "bAddDp": 9,
+      "wAddSp": 241
+    },
+    {
+      "id": 15178,
+      "expect": "BionicGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 36,
+      "add_Dex": 22,
+      "add_esp": 22,
+      "add_spt": 22,
+      "wAddHp": 67,
+      "wAddSp": 216
+    },
+    {
+      "id": 15179,
+      "expect": "BionicGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 38,
+      "wAddHp": 77,
+      "wAddSp": 192
+    },
+    {
+      "id": 15180,
+      "expect": "BionicGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 40,
+      "bAddDp": 9,
+      "wAddHp": 300,
+      "wAddSp": 169
+    },
+    {
+      "id": 15181,
+      "expect": "BionicGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 36,
+      "bAddDp": 5,
+      "add_Dex": 23,
+      "add_esp": 23,
+      "add_spt": 23,
+      "wAddHp": 244,
+      "wAddSp": 373
+    },
+    {
+      "id": 15182,
+      "expect": "BionicGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 38,
+      "bAddDp": 17,
+      "wAddHp": 236,
+      "wAddSp": 290
+    },
+    {
+      "id": 15183,
+      "expect": "BionicGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 40,
+      "bAddDp": 5,
+      "add_Dex": 26,
+      "add_esp": 26,
+      "add_spt": 26,
+      "wAddHp": 230,
+      "wAddSp": 265
+    },
+    {
+      "id": 15184,
+      "expect": "BionicGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 42,
+      "bAddDp": 16,
+      "wAddHp": 221,
+      "wAddSp": 216
+    },
+    {
+      "id": 15185,
+      "expect": "BionicGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 44,
+      "bAddDp": 5,
+      "wAddHp": 213,
+      "wAddSp": 192
+    },
+    {
+      "id": 15186,
+      "expect": "BionicGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 37,
+      "bAddDp": 5,
+      "add_Dex": 23,
+      "add_esp": 23,
+      "add_spt": 23,
+      "wAddHp": 251,
+      "wAddSp": 324
+    },
+    {
+      "id": 15187,
+      "expect": "BionicGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 39,
+      "bAddDp": 15,
+      "wAddHp": 244,
+      "wAddSp": 294
+    },
+    {
+      "id": 15188,
+      "expect": "BionicGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 41,
+      "bAddDp": 5,
+      "add_Dex": 26,
+      "add_esp": 26,
+      "add_spt": 26,
+      "wAddHp": 236,
+      "wAddSp": 257
+    },
+    {
+      "id": 15189,
+      "expect": "BionicGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 43,
+      "bAddDp": 5,
+      "wAddHp": 230,
+      "wAddSp": 223
+    },
+    {
+      "id": 15190,
+      "expect": "BionicGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 45,
+      "bAddDp": 15,
+      "wAddHp": 400,
+      "wAddSp": 192
+    },
+    {
+      "id": 15191,
+      "expect": "BionicGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 41,
+      "bAddDp": 16,
+      "add_Dex": 28,
+      "add_esp": 28,
+      "add_spt": 28,
+      "wAddHp": 305,
+      "wAddSp": 405
+    },
+    {
+      "id": 15192,
+      "expect": "BionicGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 43,
+      "bAddDp": 23,
+      "wAddHp": 290,
+      "wAddSp": 318
+    },
+    {
+      "id": 15193,
+      "expect": "BionicGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 45,
+      "bAddDp": 16,
+      "add_Dex": 32,
+      "add_esp": 32,
+      "add_spt": 32,
+      "wAddHp": 276,
+      "wAddSp": 281
+    },
+    {
+      "id": 15194,
+      "expect": "BionicGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 47,
+      "bAddDp": 22,
+      "wAddHp": 261,
+      "wAddSp": 249
+    },
+    {
+      "id": 15195,
+      "expect": "BionicGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 49,
+      "bAddDp": 16,
+      "wAddHp": 244,
+      "wAddSp": 231
+    },
+    {
+      "id": 15196,
+      "expect": "BionicGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 42,
+      "bAddDp": 17,
+      "add_Dex": 28,
+      "add_esp": 28,
+      "add_spt": 28,
+      "wAddHp": 313,
+      "wAddSp": 373
+    },
+    {
+      "id": 15197,
+      "expect": "BionicGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 44,
+      "bAddDp": 21,
+      "wAddHp": 297,
+      "wAddSp": 290
+    },
+    {
+      "id": 15198,
+      "expect": "BionicGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 46,
+      "bAddDp": 17,
+      "add_Dex": 32,
+      "add_esp": 32,
+      "add_spt": 32,
+      "wAddHp": 281,
+      "wAddSp": 265
+    },
+    {
+      "id": 15199,
+      "expect": "BionicGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 48,
+      "bAddDp": 17,
+      "add_Dex": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 1000,
+      "wAddSp": 216
+    },
+    {
+      "id": 15200,
+      "expect": "BionicGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 50,
+      "bAddDp": 21,
+      "add_Dex": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1200,
+      "wAddSp": 192
+    },
+    {
+      "id": 15201,
+      "expect": "BloodyGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 31,
+      "add_Dex": 19,
+      "add_esp": 19,
+      "add_spt": 19,
+      "wAddSp": 335
+    },
+    {
+      "id": 15202,
+      "expect": "BloodyGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 33,
+      "bAddDp": 11,
+      "wAddSp": 294
+    },
+    {
+      "id": 15203,
+      "expect": "BloodyGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 35,
+      "add_Dex": 22,
+      "add_esp": 22,
+      "add_spt": 22,
+      "wAddHp": 67,
+      "wAddSp": 257
+    },
+    {
+      "id": 15204,
+      "expect": "BloodyGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 37,
+      "bAddDp": 10,
+      "wAddHp": 77,
+      "wAddSp": 223
+    },
+    {
+      "id": 15205,
+      "expect": "BloodyGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 39,
+      "wAddHp": 83,
+      "wAddSp": 192
+    },
+    {
+      "id": 15206,
+      "expect": "BloodyGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 32,
+      "add_Dex": 19,
+      "add_esp": 19,
+      "add_spt": 19,
+      "wAddSp": 278
+    },
+    {
+      "id": 15207,
+      "expect": "BloodyGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 34,
+      "bAddDp": 9,
+      "wAddSp": 241
+    },
+    {
+      "id": 15208,
+      "expect": "BloodyGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 36,
+      "add_Dex": 22,
+      "add_esp": 22,
+      "add_spt": 22,
+      "wAddHp": 67,
+      "wAddSp": 216
+    },
+    {
+      "id": 15209,
+      "expect": "BloodyGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 38,
+      "wAddHp": 77,
+      "wAddSp": 192
+    },
+    {
+      "id": 15210,
+      "expect": "BloodyGogle(W)+4",
+      "attack": 50,
+      "bAddAp": 40,
+      "bAddDp": 9,
+      "wAddHp": 300,
+      "wAddSp": 169
+    },
+    {
+      "id": 15211,
+      "expect": "BloodyGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 36,
+      "bAddDp": 5,
+      "add_Dex": 23,
+      "add_esp": 23,
+      "add_spt": 23,
+      "wAddHp": 244,
+      "wAddSp": 373
+    },
+    {
+      "id": 15212,
+      "expect": "BloodyGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 38,
+      "bAddDp": 17,
+      "wAddHp": 236,
+      "wAddSp": 290
+    },
+    {
+      "id": 15213,
+      "expect": "BloodyGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 40,
+      "bAddDp": 5,
+      "add_Dex": 26,
+      "add_esp": 26,
+      "add_spt": 26,
+      "wAddHp": 230,
+      "wAddSp": 265
+    },
+    {
+      "id": 15214,
+      "expect": "BloodyGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 42,
+      "bAddDp": 16,
+      "wAddHp": 221,
+      "wAddSp": 216
+    },
+    {
+      "id": 15215,
+      "expect": "BloodyGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 44,
+      "bAddDp": 5,
+      "wAddHp": 213,
+      "wAddSp": 192
+    },
+    {
+      "id": 15216,
+      "expect": "BloodyGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 37,
+      "bAddDp": 5,
+      "add_Dex": 23,
+      "add_esp": 23,
+      "add_spt": 23,
+      "wAddHp": 251,
+      "wAddSp": 324
+    },
+    {
+      "id": 15217,
+      "expect": "BloodyGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 39,
+      "bAddDp": 15,
+      "wAddHp": 244,
+      "wAddSp": 294
+    },
+    {
+      "id": 15218,
+      "expect": "BloodyGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 41,
+      "bAddDp": 5,
+      "add_Dex": 26,
+      "add_esp": 26,
+      "add_spt": 26,
+      "wAddHp": 236,
+      "wAddSp": 257
+    },
+    {
+      "id": 15219,
+      "expect": "BloodyGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 43,
+      "bAddDp": 5,
+      "wAddHp": 230,
+      "wAddSp": 223
+    },
+    {
+      "id": 15220,
+      "expect": "BloodyGogle(W)+5",
+      "attack": 60,
+      "bAddAp": 45,
+      "bAddDp": 15,
+      "wAddHp": 400,
+      "wAddSp": 192
+    },
+    {
+      "id": 15221,
+      "expect": "BloodyGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 41,
+      "bAddDp": 16,
+      "add_Dex": 28,
+      "add_esp": 28,
+      "add_spt": 28,
+      "wAddHp": 305,
+      "wAddSp": 405
+    },
+    {
+      "id": 15222,
+      "expect": "BloodyGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 43,
+      "bAddDp": 23,
+      "wAddHp": 290,
+      "wAddSp": 318
+    },
+    {
+      "id": 15223,
+      "expect": "BloodyGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 45,
+      "bAddDp": 16,
+      "add_Dex": 32,
+      "add_esp": 32,
+      "add_spt": 32,
+      "wAddHp": 276,
+      "wAddSp": 281
+    },
+    {
+      "id": 15224,
+      "expect": "BloodyGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 47,
+      "bAddDp": 22,
+      "wAddHp": 261,
+      "wAddSp": 249
+    },
+    {
+      "id": 15225,
+      "expect": "BloodyGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 49,
+      "bAddDp": 16,
+      "wAddHp": 244,
+      "wAddSp": 231
+    },
+    {
+      "id": 15226,
+      "expect": "BloodyGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 42,
+      "bAddDp": 17,
+      "add_Dex": 28,
+      "add_esp": 28,
+      "add_spt": 28,
+      "wAddHp": 313,
+      "wAddSp": 373
+    },
+    {
+      "id": 15227,
+      "expect": "BloodyGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 44,
+      "bAddDp": 21,
+      "wAddHp": 297,
+      "wAddSp": 290
+    },
+    {
+      "id": 15228,
+      "expect": "BloodyGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 46,
+      "bAddDp": 17,
+      "add_Dex": 32,
+      "add_esp": 32,
+      "add_spt": 32,
+      "wAddHp": 281,
+      "wAddSp": 265
+    },
+    {
+      "id": 15229,
+      "expect": "BloodyGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 48,
+      "bAddDp": 17,
+      "add_Dex": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 1000,
+      "wAddSp": 216
+    },
+    {
+      "id": 15230,
+      "expect": "BloodyGogle(W)+6",
+      "attack": 70,
+      "bAddAp": 50,
+      "bAddDp": 21,
+      "add_Dex": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1200,
+      "wAddSp": 192
+    },
+    {
+      "id": 15831,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 11,
+      "bAddDp": 20,
+      "add_Str": 15,
+      "add_esp": 15,
+      "add_spt": 15,
+      "wAddHp": 161,
+      "wAddSp": 71
+    },
+    {
+      "id": 15832,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 15,
+      "bAddDp": 28,
+      "wAddHp": 140,
+      "wAddSp": 74
+    },
+    {
+      "id": 15833,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 18,
+      "bAddDp": 20,
+      "add_Str": 17,
+      "add_esp": 17,
+      "add_spt": 17,
+      "wAddHp": 134,
+      "wAddSp": 72
+    },
+    {
+      "id": 15834,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 23,
+      "bAddDp": 30,
+      "wAddHp": 108,
+      "wAddSp": 73
+    },
+    {
+      "id": 15835,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 25,
+      "bAddDp": 24,
+      "wAddHp": 101,
+      "wAddSp": 75
+    },
+    {
+      "id": 15836,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 15,
+      "bAddDp": 20,
+      "add_Str": 14,
+      "add_esp": 14,
+      "add_spt": 14,
+      "wAddHp": 171,
+      "wAddSp": 77
+    },
+    {
+      "id": 15837,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 18,
+      "bAddDp": 28,
+      "wAddHp": 152,
+      "wAddSp": 76
+    },
+    {
+      "id": 15838,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 23,
+      "bAddDp": 20,
+      "add_Str": 16,
+      "add_esp": 16,
+      "add_spt": 16,
+      "wAddHp": 135,
+      "wAddSp": 73
+    },
+    {
+      "id": 15839,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 25,
+      "bAddDp": 30,
+      "wAddHp": 118,
+      "wAddSp": 78
+    },
+    {
+      "id": 15840,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 29,
+      "bAddDp": 24,
+      "wAddHp": 300,
+      "wAddSp": 100
+    },
+    {
+      "id": 15841,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 14,
+      "bAddDp": 27,
+      "add_Str": 23,
+      "add_esp": 23,
+      "add_spt": 23,
+      "wAddHp": 171,
+      "wAddSp": 101
+    },
+    {
+      "id": 15842,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 19,
+      "bAddDp": 34,
+      "wAddHp": 150,
+      "wAddSp": 104
+    },
+    {
+      "id": 15843,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 24,
+      "bAddDp": 27,
+      "add_Str": 26,
+      "add_esp": 26,
+      "add_spt": 26,
+      "wAddHp": 142,
+      "wAddSp": 102
+    },
+    {
+      "id": 15844,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 29,
+      "bAddDp": 36,
+      "wAddHp": 113,
+      "wAddSp": 103
+    },
+    {
+      "id": 15845,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 32,
+      "bAddDp": 30,
+      "wAddHp": 110,
+      "wAddSp": 105
+    },
+    {
+      "id": 15846,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 19,
+      "bAddDp": 27,
+      "add_Str": 22,
+      "add_esp": 22,
+      "add_spt": 22,
+      "wAddHp": 184,
+      "wAddSp": 107
+    },
+    {
+      "id": 15847,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 24,
+      "bAddDp": 34,
+      "wAddHp": 164,
+      "wAddSp": 106
+    },
+    {
+      "id": 15848,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 29,
+      "bAddDp": 27,
+      "add_Str": 24,
+      "add_esp": 24,
+      "add_spt": 24,
+      "wAddHp": 147,
+      "wAddSp": 103
+    },
+    {
+      "id": 15849,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 32,
+      "bAddDp": 36,
+      "wAddHp": 127,
+      "wAddSp": 108
+    },
+    {
+      "id": 15850,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 37,
+      "bAddDp": 30,
+      "wAddHp": 400,
+      "wAddSp": 135
+    },
+    {
+      "id": 15851,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 15,
+      "bAddDp": 34,
+      "add_Str": 28,
+      "add_esp": 28,
+      "add_spt": 28,
+      "wAddHp": 200,
+      "wAddSp": 141
+    },
+    {
+      "id": 15852,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 22,
+      "bAddDp": 42,
+      "wAddHp": 175,
+      "wAddSp": 144
+    },
+    {
+      "id": 15853,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 26,
+      "bAddDp": 34,
+      "add_Str": 32,
+      "add_esp": 32,
+      "add_spt": 32,
+      "wAddHp": 167,
+      "wAddSp": 142
+    },
+    {
+      "id": 15854,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 31,
+      "bAddDp": 44,
+      "wAddHp": 133,
+      "wAddSp": 143
+    },
+    {
+      "id": 15855,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 34,
+      "bAddDp": 37,
+      "wAddHp": 127,
+      "wAddSp": 145
+    },
+    {
+      "id": 15856,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 22,
+      "bAddDp": 34,
+      "add_Str": 27,
+      "add_esp": 27,
+      "add_spt": 27,
+      "wAddHp": 213,
+      "wAddSp": 147
+    },
+    {
+      "id": 15857,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 26,
+      "bAddDp": 42,
+      "wAddHp": 192,
+      "wAddSp": 146
+    },
+    {
+      "id": 15858,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 31,
+      "bAddDp": 34,
+      "add_Str": 30,
+      "add_esp": 30,
+      "add_spt": 30,
+      "wAddHp": 171,
+      "wAddSp": 143
+    },
+    {
+      "id": 15859,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 34,
+      "bAddDp": 44,
+      "add_Str": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 900,
+      "wAddSp": 148
+    },
+    {
+      "id": 15860,
+      "expect": "MirageHelm(M)+1",
+      "defence": 100,
+      "bAddAp": 40,
+      "bAddDp": 37,
+      "add_Str": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1000,
+      "wAddSp": 160
+    },
+    {
+      "id": 15861,
+      "expect": "MindHelmet(M)+4",
+      "defence": 100,
+      "bAddAp": 11,
+      "bAddDp": 20,
+      "add_Str": 15,
+      "add_esp": 15,
+      "add_spt": 15,
+      "wAddHp": 161,
+      "wAddSp": 71
+    },
+    {
+      "id": 15862,
+      "expect": "MindHelmet(M)+4",
+      "defence": 100,
+      "bAddAp": 15,
+      "bAddDp": 28,
+      "wAddHp": 140,
+      "wAddSp": 74
+    },
+    {
+      "id": 15863,
+      "expect": "MindHelmet(M)+4",
+      "defence": 100,
+      "bAddAp": 18,
+      "bAddDp": 20,
+      "add_Str": 17,
+      "add_esp": 17,
+      "add_spt": 17,
+      "wAddHp": 134,
+      "wAddSp": 72
+    },
+    {
+      "id": 15864,
+      "expect": "MindHelmet(M)+4",
+      "defence": 100,
+      "bAddAp": 23,
+      "bAddDp": 30,
+      "wAddHp": 108,
+      "wAddSp": 73
+    },
+    {
+      "id": 15865,
+      "expect": "MindHelmet(M)+4",
+      "defence": 100,
+      "bAddAp": 25,
+      "bAddDp": 24,
+      "wAddHp": 101,
+      "wAddSp": 75
+    },
+    {
+      "id": 15866,
+      "expect": "MindHelmet(M)+4",
+      "defence": 100,
+      "bAddAp": 15,
+      "bAddDp": 20,
+      "add_Str": 14,
+      "add_esp": 14,
+      "add_spt": 14,
+      "wAddHp": 171,
+      "wAddSp": 77
+    },
+    {
+      "id": 15867,
+      "expect": "MindHelmet(M)+4",
+      "defence": 100,
+      "bAddAp": 18,
+      "bAddDp": 28,
+      "wAddHp": 152,
+      "wAddSp": 76
+    },
+    {
+      "id": 15868,
+      "expect": "MindHelmet(M)+4",
+      "defence": 100,
+      "bAddAp": 23,
+      "bAddDp": 20,
+      "add_Str": 16,
+      "add_esp": 16,
+      "add_spt": 16,
+      "wAddHp": 135,
+      "wAddSp": 73
+    },
+    {
+      "id": 15869,
+      "expect": "MindHelmet(M)+4",
+      "defence": 100,
+      "bAddAp": 25,
+      "bAddDp": 30,
+      "wAddHp": 118,
+      "wAddSp": 78
+    },
+    {
+      "id": 15870,
+      "expect": "MindHelmet(M)+4",
+      "defence": 100,
+      "bAddAp": 29,
+      "bAddDp": 24,
+      "wAddHp": 300,
+      "wAddSp": 100
+    },
+    {
+      "id": 15871,
+      "expect": "MindHelmet(M)+5",
+      "defence": 100,
+      "bAddAp": 14,
+      "bAddDp": 27,
+      "add_Str": 23,
+      "add_esp": 23,
+      "add_spt": 23,
+      "wAddHp": 171,
+      "wAddSp": 101
+    },
+    {
+      "id": 15872,
+      "expect": "MindHelmet(M)+5",
+      "defence": 100,
+      "bAddAp": 19,
+      "bAddDp": 34,
+      "wAddHp": 150,
+      "wAddSp": 104
+    },
+    {
+      "id": 15873,
+      "expect": "MindHelmet(M)+5",
+      "defence": 100,
+      "bAddAp": 24,
+      "bAddDp": 27,
+      "add_Str": 26,
+      "add_esp": 26,
+      "add_spt": 26,
+      "wAddHp": 142,
+      "wAddSp": 102
+    },
+    {
+      "id": 15874,
+      "expect": "MindHelmet(M)+5",
+      "defence": 100,
+      "bAddAp": 29,
+      "bAddDp": 36,
+      "wAddHp": 113,
+      "wAddSp": 103
+    },
+    {
+      "id": 15875,
+      "expect": "MindHelmet(M)+5",
+      "defence": 100,
+      "bAddAp": 32,
+      "bAddDp": 30,
+      "wAddHp": 110,
+      "wAddSp": 105
+    },
+    {
+      "id": 15876,
+      "expect": "MindHelmet(M)+5",
+      "defence": 100,
+      "bAddAp": 19,
+      "bAddDp": 27,
+      "add_Str": 22,
+      "add_esp": 22,
+      "add_spt": 22,
+      "wAddHp": 184,
+      "wAddSp": 107
+    },
+    {
+      "id": 15877,
+      "expect": "MindHelmet(M)+5",
+      "defence": 100,
+      "bAddAp": 24,
+      "bAddDp": 34,
+      "wAddHp": 164,
+      "wAddSp": 106
+    },
+    {
+      "id": 15878,
+      "expect": "MindHelmet(M)+5",
+      "defence": 100,
+      "bAddAp": 29,
+      "bAddDp": 27,
+      "add_Str": 24,
+      "add_esp": 24,
+      "add_spt": 24,
+      "wAddHp": 147,
+      "wAddSp": 103
+    },
+    {
+      "id": 15879,
+      "expect": "MindHelmet(M)+5",
+      "defence": 100,
+      "bAddAp": 32,
+      "bAddDp": 36,
+      "wAddHp": 127,
+      "wAddSp": 108
+    },
+    {
+      "id": 15880,
+      "expect": "MindHelmet(M)+5",
+      "defence": 100,
+      "bAddAp": 37,
+      "bAddDp": 30,
+      "wAddHp": 400,
+      "wAddSp": 135
+    },
+    {
+      "id": 15881,
+      "expect": "MindHelmet(M)+6",
+      "defence": 100,
+      "bAddAp": 15,
+      "bAddDp": 34,
+      "add_Str": 28,
+      "add_esp": 28,
+      "add_spt": 28,
+      "wAddHp": 200,
+      "wAddSp": 141
+    },
+    {
+      "id": 15882,
+      "expect": "MindHelmet(M)+6",
+      "defence": 100,
+      "bAddAp": 22,
+      "bAddDp": 42,
+      "wAddHp": 175,
+      "wAddSp": 144
+    },
+    {
+      "id": 15883,
+      "expect": "MindHelmet(M)+6",
+      "defence": 100,
+      "bAddAp": 26,
+      "bAddDp": 34,
+      "add_Str": 32,
+      "add_esp": 32,
+      "add_spt": 32,
+      "wAddHp": 167,
+      "wAddSp": 142
+    },
+    {
+      "id": 15884,
+      "expect": "MindHelmet(M)+6",
+      "defence": 100,
+      "bAddAp": 31,
+      "bAddDp": 44,
+      "wAddHp": 133,
+      "wAddSp": 143
+    },
+    {
+      "id": 15885,
+      "expect": "MindHelmet(M)+6",
+      "defence": 100,
+      "bAddAp": 34,
+      "bAddDp": 37,
+      "wAddHp": 127,
+      "wAddSp": 145
+    },
+    {
+      "id": 15886,
+      "expect": "MindHelmet(M)+6",
+      "defence": 100,
+      "bAddAp": 22,
+      "bAddDp": 34,
+      "add_Str": 27,
+      "add_esp": 27,
+      "add_spt": 27,
+      "wAddHp": 213,
+      "wAddSp": 147
+    },
+    {
+      "id": 15887,
+      "expect": "MindHelmet(M)+6",
+      "defence": 100,
+      "bAddAp": 26,
+      "bAddDp": 42,
+      "wAddHp": 192,
+      "wAddSp": 146
+    },
+    {
+      "id": 15888,
+      "expect": "MindHelmet(M)+6",
+      "defence": 100,
+      "bAddAp": 31,
+      "bAddDp": 34,
+      "add_Str": 30,
+      "add_esp": 30,
+      "add_spt": 30,
+      "wAddHp": 171,
+      "wAddSp": 143
+    },
+    {
+      "id": 15889,
+      "expect": "MindHelmet(M)+6",
+      "defence": 100,
+      "bAddAp": 34,
+      "bAddDp": 44,
+      "add_Str": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 900,
+      "wAddSp": 148
+    },
+    {
+      "id": 15890,
+      "expect": "MindHelmet(M)+6",
+      "defence": 100,
+      "bAddAp": 40,
+      "bAddDp": 37,
+      "add_Str": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1000,
+      "wAddSp": 160
+    },
+    {
+      "id": 15891,
+      "expect": "SteelHelmet(M)+4",
+      "defence": 100
+    },
+    {
+      "id": 15892,
+      "expect": "SteelHelmet(M)+4",
+      "defence": 100
+    },
+    {
+      "id": 15893,
+      "expect": "SteelHelmet(M)+4",
+      "defence": 100
+    },
+    {
+      "id": 15894,
+      "expect": "SteelHelmet(M)+4",
+      "defence": 100
+    },
+    {
+      "id": 15895,
+      "expect": "SteelHelmet(M)+4",
+      "defence": 100
+    },
+    {
+      "id": 15896,
+      "expect": "SteelHelmet(M)+4",
+      "defence": 100
+    },
+    {
+      "id": 15897,
+      "expect": "SteelHelmet(M)+4",
+      "defence": 100
+    },
+    {
+      "id": 15898,
+      "expect": "SteelHelmet(M)+4",
+      "defence": 100
+    },
+    {
+      "id": 15899,
+      "expect": "SteelHelmet(M)+4",
+      "defence": 100
+    },
+    {
+      "id": 15900,
+      "expect": "SteelHelmet(M)+4",
+      "defence": 100
+    },
+    {
+      "id": 15901,
+      "expect": "SteelHelmet(M)+5",
+      "defence": 100
+    },
+    {
+      "id": 15902,
+      "expect": "SteelHelmet(M)+5",
+      "defence": 100
+    },
+    {
+      "id": 15903,
+      "expect": "SteelHelmet(M)+5",
+      "defence": 100
+    },
+    {
+      "id": 15904,
+      "expect": "SteelHelmet(M)+5",
+      "defence": 100
+    },
+    {
+      "id": 15905,
+      "expect": "SteelHelmet(M)+5",
+      "defence": 100
+    },
+    {
+      "id": 15906,
+      "expect": "SteelHelmet(M)+5",
+      "defence": 100
+    },
+    {
+      "id": 15907,
+      "expect": "SteelHelmet(M)+5",
+      "defence": 100
+    },
+    {
+      "id": 15908,
+      "expect": "SteelHelmet(M)+5",
+      "defence": 100
+    },
+    {
+      "id": 15909,
+      "expect": "SteelHelmet(M)+5",
+      "defence": 100
+    },
+    {
+      "id": 15910,
+      "expect": "SteelHelmet(M)+5",
+      "defence": 100
+    },
+    {
+      "id": 15911,
+      "expect": "SteelHelmet(M)+6",
+      "defence": 100
+    },
+    {
+      "id": 15912,
+      "expect": "SteelHelmet(M)+6",
+      "defence": 100
+    },
+    {
+      "id": 15913,
+      "expect": "SteelHelmet(M)+6",
+      "defence": 100
+    },
+    {
+      "id": 15914,
+      "expect": "SteelHelmet(M)+6",
+      "defence": 100
+    },
+    {
+      "id": 15915,
+      "expect": "SteelHelmet(M)+6",
+      "defence": 100
+    },
+    {
+      "id": 15916,
+      "expect": "SteelHelmet(M)+6",
+      "defence": 100
+    },
+    {
+      "id": 15917,
+      "expect": "SteelHelmet(M)+6",
+      "defence": 100
+    },
+    {
+      "id": 15918,
+      "expect": "SteelHelmet(M)+6",
+      "defence": 100
+    },
+    {
+      "id": 15919,
+      "expect": "SteelHelmet(M)+6",
+      "defence": 100
+    },
+    {
+      "id": 15920,
+      "expect": "SteelHelmet(M)+6",
+      "defence": 100
+    },
+    {
+      "id": 15981,
+      "expect": "BioncHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 11,
+      "bAddDp": 20,
+      "add_Str": 15,
+      "add_esp": 15,
+      "add_spt": 15,
+      "wAddHp": 161,
+      "wAddSp": 91
+    },
+    {
+      "id": 15982,
+      "expect": "BioncHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 15,
+      "bAddDp": 28,
+      "wAddHp": 140,
+      "wAddSp": 94
+    },
+    {
+      "id": 15983,
+      "expect": "BioncHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 18,
+      "bAddDp": 20,
+      "add_Str": 17,
+      "add_esp": 17,
+      "add_spt": 17,
+      "wAddHp": 134,
+      "wAddSp": 92
+    },
+    {
+      "id": 15984,
+      "expect": "BioncHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 23,
+      "bAddDp": 30,
+      "wAddHp": 108,
+      "wAddSp": 93
+    },
+    {
+      "id": 15985,
+      "expect": "BioncHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 25,
+      "bAddDp": 24,
+      "wAddHp": 101,
+      "wAddSp": 95
+    },
+    {
+      "id": 15986,
+      "expect": "BioncHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 15,
+      "bAddDp": 20,
+      "add_Str": 14,
+      "add_esp": 14,
+      "add_spt": 14,
+      "wAddHp": 171,
+      "wAddSp": 94
+    },
+    {
+      "id": 15987,
+      "expect": "BioncHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 18,
+      "bAddDp": 28,
+      "wAddHp": 152,
+      "wAddSp": 96
+    },
+    {
+      "id": 15988,
+      "expect": "BioncHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 23,
+      "bAddDp": 20,
+      "add_Str": 16,
+      "add_esp": 16,
+      "add_spt": 16,
+      "wAddHp": 135,
+      "wAddSp": 93
+    },
+    {
+      "id": 15989,
+      "expect": "BioncHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 25,
+      "bAddDp": 30,
+      "wAddHp": 118,
+      "wAddSp": 98
+    },
+    {
+      "id": 15990,
+      "expect": "BioncHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 29,
+      "bAddDp": 24,
+      "wAddHp": 300,
+      "wAddSp": 120
+    },
+    {
+      "id": 15991,
+      "expect": "BioncHelm(M)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 14,
+      "bAddDp": 27,
+      "add_Str": 23,
+      "add_esp": 23,
+      "add_spt": 23,
+      "wAddHp": 171,
+      "wAddSp": 121
+    },
+    {
+      "id": 15992,
+      "expect": "BioncHelm(M)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 19,
+      "bAddDp": 34,
+      "wAddHp": 150,
+      "wAddSp": 124
+    },
+    {
+      "id": 15993,
+      "expect": "BioncHelm(M)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 24,
+      "bAddDp": 27,
+      "add_Str": 26,
+      "add_esp": 26,
+      "add_spt": 26,
+      "wAddHp": 142,
+      "wAddSp": 122
+    },
+    {
+      "id": 15994,
+      "expect": "BioncHelm(M)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 29,
+      "bAddDp": 36,
+      "wAddHp": 113,
+      "wAddSp": 123
+    },
+    {
+      "id": 15995,
+      "expect": "BioncHelm(M)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 32,
+      "bAddDp": 30,
+      "wAddHp": 110,
+      "wAddSp": 125
+    },
+    {
+      "id": 15996,
+      "expect": "BioncHelm(M)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 19,
+      "bAddDp": 27,
+      "add_Str": 22,
+      "add_esp": 22,
+      "add_spt": 22,
+      "wAddHp": 184,
+      "wAddSp": 127
+    },
+    {
+      "id": 15997,
+      "expect": "BioncHelm(M)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 24,
+      "bAddDp": 34,
+      "wAddHp": 164,
+      "wAddSp": 126
+    },
+    {
+      "id": 15998,
+      "expect": "BioncHelm(M)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 29,
+      "bAddDp": 27,
+      "add_Str": 24,
+      "add_esp": 24,
+      "add_spt": 24,
+      "wAddHp": 147,
+      "wAddSp": 123
+    },
+    {
+      "id": 15999,
+      "expect": "BioncHelm(M)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 32,
+      "bAddDp": 36,
+      "wAddHp": 127,
+      "wAddSp": 128
+    },
+    {
+      "id": 16001,
+      "expect": "BioncHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 15,
+      "bAddDp": 34,
+      "add_Str": 28,
+      "add_esp": 28,
+      "add_spt": 28,
+      "wAddHp": 200,
+      "wAddSp": 162
+    },
+    {
+      "id": 16002,
+      "expect": "BioncHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 22,
+      "bAddDp": 42,
+      "wAddHp": 175,
+      "wAddSp": 164
+    },
+    {
+      "id": 16003,
+      "expect": "BioncHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 26,
+      "bAddDp": 34,
+      "add_Str": 32,
+      "add_esp": 32,
+      "add_spt": 32,
+      "wAddHp": 167,
+      "wAddSp": 162
+    },
+    {
+      "id": 16004,
+      "expect": "BioncHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 31,
+      "bAddDp": 44,
+      "wAddHp": 133,
+      "wAddSp": 163
+    },
+    {
+      "id": 16005,
+      "expect": "BioncHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 34,
+      "bAddDp": 37,
+      "wAddHp": 127,
+      "wAddSp": 165
+    },
+    {
+      "id": 16006,
+      "expect": "BioncHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 22,
+      "bAddDp": 34,
+      "add_Str": 27,
+      "add_esp": 27,
+      "add_spt": 27,
+      "wAddHp": 213,
+      "wAddSp": 167
+    },
+    {
+      "id": 16007,
+      "expect": "BioncHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 26,
+      "bAddDp": 42,
+      "wAddHp": 192,
+      "wAddSp": 170
+    },
+    {
+      "id": 16008,
+      "expect": "BioncHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 31,
+      "bAddDp": 34,
+      "add_Str": 30,
+      "add_esp": 30,
+      "add_spt": 30,
+      "wAddHp": 171,
+      "wAddSp": 175
+    },
+    {
+      "id": 16009,
+      "expect": "BioncHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 34,
+      "bAddDp": 44,
+      "add_Str": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 1000,
+      "wAddSp": 172
+    },
+    {
+      "id": 16010,
+      "expect": "BioncHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 40,
+      "bAddDp": 37,
+      "add_Str": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1200,
+      "wAddSp": 200
+    },
+    {
+      "id": 16011,
+      "expect": "BloodHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 11,
+      "bAddDp": 20,
+      "add_Str": 15,
+      "add_esp": 15,
+      "add_spt": 15,
+      "wAddHp": 161,
+      "wAddSp": 91
+    },
+    {
+      "id": 16012,
+      "expect": "BloodHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 15,
+      "bAddDp": 28,
+      "wAddHp": 140,
+      "wAddSp": 94
+    },
+    {
+      "id": 16013,
+      "expect": "BloodHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 18,
+      "bAddDp": 20,
+      "add_Str": 17,
+      "add_esp": 17,
+      "add_spt": 17,
+      "wAddHp": 134,
+      "wAddSp": 92
+    },
+    {
+      "id": 16014,
+      "expect": "BloodHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 23,
+      "bAddDp": 30,
+      "wAddHp": 108,
+      "wAddSp": 93
+    },
+    {
+      "id": 16015,
+      "expect": "BloodHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 25,
+      "bAddDp": 24,
+      "wAddHp": 101,
+      "wAddSp": 95
+    },
+    {
+      "id": 16016,
+      "expect": "BloodHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 15,
+      "bAddDp": 20,
+      "add_Str": 14,
+      "add_esp": 14,
+      "add_spt": 14,
+      "wAddHp": 171,
+      "wAddSp": 94
+    },
+    {
+      "id": 16017,
+      "expect": "BloodHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 18,
+      "bAddDp": 28,
+      "wAddHp": 152,
+      "wAddSp": 96
+    },
+    {
+      "id": 16018,
+      "expect": "BloodHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 23,
+      "bAddDp": 20,
+      "add_Str": 16,
+      "add_esp": 16,
+      "add_spt": 16,
+      "wAddHp": 135,
+      "wAddSp": 93
+    },
+    {
+      "id": 16019,
+      "expect": "BloodHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 25,
+      "bAddDp": 30,
+      "wAddHp": 118,
+      "wAddSp": 98
+    },
+    {
+      "id": 16020,
+      "expect": "BloodHelm(M)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 29,
+      "bAddDp": 24,
+      "wAddHp": 300,
+      "wAddSp": 120
+    },
+    {
+      "id": 16021,
+      "expect": "BloodHelm(M)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 14,
+      "bAddDp": 27,
+      "add_Str": 23,
+      "add_esp": 23,
+      "add_spt": 23,
+      "wAddHp": 171,
+      "wAddSp": 121
+    },
+    {
+      "id": 16022,
+      "expect": "BloodHelm(M)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 19,
+      "bAddDp": 34,
+      "wAddHp": 150,
+      "wAddSp": 124
+    },
+    {
+      "id": 16023,
+      "expect": "BloodHelm(M)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 24,
+      "bAddDp": 27,
+      "add_Str": 26,
+      "add_esp": 26,
+      "add_spt": 26,
+      "wAddHp": 142,
+      "wAddSp": 122
+    },
+    {
+      "id": 16024,
+      "expect": "BloodHelm(M)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 29,
+      "bAddDp": 36,
+      "wAddHp": 113,
+      "wAddSp": 123
+    },
+    {
+      "id": 16025,
+      "expect": "BloodHelm(M)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 32,
+      "bAddDp": 30,
+      "wAddHp": 110,
+      "wAddSp": 125
+    },
+    {
+      "id": 16026,
+      "expect": "BloodHelm(M)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 19,
+      "bAddDp": 27,
+      "add_Str": 22,
+      "add_esp": 22,
+      "add_spt": 22,
+      "wAddHp": 184,
+      "wAddSp": 127
+    },
+    {
+      "id": 16027,
+      "expect": "BloodHelm(M)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 24,
+      "bAddDp": 34,
+      "wAddHp": 164,
+      "wAddSp": 126
+    },
+    {
+      "id": 16028,
+      "expect": "BloodHelm(M)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 29,
+      "bAddDp": 27,
+      "add_Str": 24,
+      "add_esp": 24,
+      "add_spt": 24,
+      "wAddHp": 147,
+      "wAddSp": 123
+    },
+    {
+      "id": 16029,
+      "expect": "BloodHelm(M)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 32,
+      "bAddDp": 36,
+      "wAddHp": 127,
+      "wAddSp": 128
+    },
+    {
+      "id": 16030,
+      "expect": "BloodHelm(M)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 37,
+      "bAddDp": 30,
+      "wAddHp": 400,
+      "wAddSp": 150
+    },
+    {
+      "id": 16031,
+      "expect": "BloodHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 15,
+      "bAddDp": 34,
+      "add_Str": 28,
+      "add_esp": 28,
+      "add_spt": 28,
+      "wAddHp": 200,
+      "wAddSp": 162
+    },
+    {
+      "id": 16032,
+      "expect": "BloodHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 22,
+      "bAddDp": 42,
+      "wAddHp": 175,
+      "wAddSp": 164
+    },
+    {
+      "id": 16033,
+      "expect": "BloodHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 26,
+      "bAddDp": 34,
+      "add_Str": 32,
+      "add_esp": 32,
+      "add_spt": 32,
+      "wAddHp": 167,
+      "wAddSp": 162
+    },
+    {
+      "id": 16034,
+      "expect": "BloodHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 31,
+      "bAddDp": 44,
+      "wAddHp": 133,
+      "wAddSp": 163
+    },
+    {
+      "id": 16035,
+      "expect": "BloodHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 34,
+      "bAddDp": 37,
+      "wAddHp": 127,
+      "wAddSp": 165
+    },
+    {
+      "id": 16036,
+      "expect": "BloodHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 22,
+      "bAddDp": 34,
+      "add_Str": 27,
+      "add_esp": 27,
+      "add_spt": 27,
+      "wAddHp": 213,
+      "wAddSp": 167
+    },
+    {
+      "id": 16037,
+      "expect": "BloodHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 26,
+      "bAddDp": 42,
+      "wAddHp": 192,
+      "wAddSp": 170
+    },
+    {
+      "id": 16038,
+      "expect": "BloodHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 31,
+      "bAddDp": 34,
+      "add_Str": 30,
+      "add_esp": 30,
+      "add_spt": 30,
+      "wAddHp": 171,
+      "wAddSp": 175
+    },
+    {
+      "id": 16039,
+      "expect": "BloodHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 34,
+      "bAddDp": 44,
+      "add_Str": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 1000,
+      "wAddSp": 172
+    },
+    {
+      "id": 16040,
+      "expect": "BloodHelm(M)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 40,
+      "bAddDp": 37,
+      "add_Str": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1200,
+      "wAddSp": 200
+    },
+    {
+      "id": 16041,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 11,
+      "bAddDp": 20,
+      "add_Str": 15,
+      "add_esp": 15,
+      "add_spt": 15,
+      "wAddHp": 161,
+      "wAddSp": 71
+    },
+    {
+      "id": 16042,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 15,
+      "bAddDp": 28,
+      "wAddHp": 140,
+      "wAddSp": 74
+    },
+    {
+      "id": 16043,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 18,
+      "bAddDp": 20,
+      "add_Str": 17,
+      "add_esp": 17,
+      "add_spt": 17,
+      "wAddHp": 134,
+      "wAddSp": 72
+    },
+    {
+      "id": 16044,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 23,
+      "bAddDp": 30,
+      "wAddHp": 108,
+      "wAddSp": 73
+    },
+    {
+      "id": 16045,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 25,
+      "bAddDp": 24,
+      "wAddHp": 101,
+      "wAddSp": 75
+    },
+    {
+      "id": 16046,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 15,
+      "bAddDp": 20,
+      "add_Str": 14,
+      "add_esp": 14,
+      "add_spt": 14,
+      "wAddHp": 171,
+      "wAddSp": 77
+    },
+    {
+      "id": 16047,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 18,
+      "bAddDp": 28,
+      "wAddHp": 152,
+      "wAddSp": 76
+    },
+    {
+      "id": 16048,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 23,
+      "bAddDp": 20,
+      "add_Str": 16,
+      "add_esp": 16,
+      "add_spt": 16,
+      "wAddHp": 135,
+      "wAddSp": 73
+    },
+    {
+      "id": 16049,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 25,
+      "bAddDp": 30,
+      "wAddHp": 118,
+      "wAddSp": 78
+    },
+    {
+      "id": 16050,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 29,
+      "bAddDp": 24,
+      "wAddHp": 300,
+      "wAddSp": 100
+    },
+    {
+      "id": 16051,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 14,
+      "bAddDp": 27,
+      "add_Str": 23,
+      "add_esp": 23,
+      "add_spt": 23,
+      "wAddHp": 171,
+      "wAddSp": 101
+    },
+    {
+      "id": 16052,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 19,
+      "bAddDp": 34,
+      "wAddHp": 150,
+      "wAddSp": 104
+    },
+    {
+      "id": 16053,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 24,
+      "bAddDp": 27,
+      "add_Str": 26,
+      "add_esp": 26,
+      "add_spt": 26,
+      "wAddHp": 142,
+      "wAddSp": 102
+    },
+    {
+      "id": 16054,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 29,
+      "bAddDp": 36,
+      "wAddHp": 113,
+      "wAddSp": 103
+    },
+    {
+      "id": 16055,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 32,
+      "bAddDp": 30,
+      "wAddHp": 110,
+      "wAddSp": 105
+    },
+    {
+      "id": 16056,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 19,
+      "bAddDp": 27,
+      "add_Str": 22,
+      "add_esp": 22,
+      "add_spt": 22,
+      "wAddHp": 184,
+      "wAddSp": 107
+    },
+    {
+      "id": 16057,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 24,
+      "bAddDp": 34,
+      "wAddHp": 164,
+      "wAddSp": 106
+    },
+    {
+      "id": 16058,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 29,
+      "bAddDp": 27,
+      "add_Str": 24,
+      "add_esp": 24,
+      "add_spt": 24,
+      "wAddHp": 147,
+      "wAddSp": 103
+    },
+    {
+      "id": 16059,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 32,
+      "bAddDp": 36,
+      "wAddHp": 127,
+      "wAddSp": 108
+    },
+    {
+      "id": 16060,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 37,
+      "bAddDp": 30,
+      "wAddHp": 400,
+      "wAddSp": 135
+    },
+    {
+      "id": 16061,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 15,
+      "bAddDp": 34,
+      "add_Str": 28,
+      "add_esp": 28,
+      "add_spt": 28,
+      "wAddHp": 200,
+      "wAddSp": 141
+    },
+    {
+      "id": 16062,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 22,
+      "bAddDp": 42,
+      "wAddHp": 175,
+      "wAddSp": 144
+    },
+    {
+      "id": 16063,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 26,
+      "bAddDp": 34,
+      "add_Str": 32,
+      "add_esp": 32,
+      "add_spt": 32,
+      "wAddHp": 167,
+      "wAddSp": 142
+    },
+    {
+      "id": 16064,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 31,
+      "bAddDp": 44,
+      "wAddHp": 133,
+      "wAddSp": 143
+    },
+    {
+      "id": 16065,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 34,
+      "bAddDp": 37,
+      "wAddHp": 127,
+      "wAddSp": 145
+    },
+    {
+      "id": 16066,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 22,
+      "bAddDp": 34,
+      "add_Str": 27,
+      "add_esp": 27,
+      "add_spt": 27,
+      "wAddHp": 213,
+      "wAddSp": 147
+    },
+    {
+      "id": 16067,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 26,
+      "bAddDp": 42,
+      "wAddHp": 192,
+      "wAddSp": 146
+    },
+    {
+      "id": 16068,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 31,
+      "bAddDp": 34,
+      "add_Str": 30,
+      "add_esp": 30,
+      "add_spt": 30,
+      "wAddHp": 171,
+      "wAddSp": 143
+    },
+    {
+      "id": 16069,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 34,
+      "bAddDp": 44,
+      "add_Str": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 900,
+      "wAddSp": 148
+    },
+    {
+      "id": 16070,
+      "expect": "MirageHelm(W)+1",
+      "defence": 100,
+      "bAddAp": 40,
+      "bAddDp": 37,
+      "add_Str": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1000,
+      "wAddSp": 160
+    },
+    {
+      "id": 16071,
+      "expect": "MindHelmet(W)+4",
+      "defence": 100,
+      "bAddAp": 11,
+      "bAddDp": 20,
+      "add_Str": 15,
+      "add_esp": 15,
+      "add_spt": 15,
+      "wAddHp": 161,
+      "wAddSp": 71
+    },
+    {
+      "id": 16072,
+      "expect": "MindHelmet(W)+4",
+      "defence": 100,
+      "bAddAp": 15,
+      "bAddDp": 28,
+      "wAddHp": 140,
+      "wAddSp": 74
+    },
+    {
+      "id": 16073,
+      "expect": "MindHelmet(W)+4",
+      "defence": 100,
+      "bAddAp": 18,
+      "bAddDp": 20,
+      "add_Str": 17,
+      "add_esp": 17,
+      "add_spt": 17,
+      "wAddHp": 134,
+      "wAddSp": 72
+    },
+    {
+      "id": 16074,
+      "expect": "MindHelmet(W)+4",
+      "defence": 100,
+      "bAddAp": 23,
+      "bAddDp": 30,
+      "wAddHp": 108,
+      "wAddSp": 73
+    },
+    {
+      "id": 16075,
+      "expect": "MindHelmet(W)+4",
+      "defence": 100,
+      "bAddAp": 25,
+      "bAddDp": 24,
+      "wAddHp": 101,
+      "wAddSp": 75
+    },
+    {
+      "id": 16076,
+      "expect": "MindHelmet(W)+4",
+      "defence": 100,
+      "bAddAp": 15,
+      "bAddDp": 20,
+      "add_Str": 14,
+      "add_esp": 14,
+      "add_spt": 14,
+      "wAddHp": 171,
+      "wAddSp": 77
+    },
+    {
+      "id": 16077,
+      "expect": "MindHelmet(W)+4",
+      "defence": 100,
+      "bAddAp": 18,
+      "bAddDp": 28,
+      "wAddHp": 152,
+      "wAddSp": 76
+    },
+    {
+      "id": 16078,
+      "expect": "MindHelmet(W)+4",
+      "defence": 100,
+      "bAddAp": 23,
+      "bAddDp": 20,
+      "add_Str": 16,
+      "add_esp": 16,
+      "add_spt": 16,
+      "wAddHp": 135,
+      "wAddSp": 73
+    },
+    {
+      "id": 16079,
+      "expect": "MindHelmet(W)+4",
+      "defence": 100,
+      "bAddAp": 25,
+      "bAddDp": 30,
+      "wAddHp": 118,
+      "wAddSp": 78
+    },
+    {
+      "id": 16080,
+      "expect": "MindHelmet(W)+4",
+      "defence": 100,
+      "bAddAp": 29,
+      "bAddDp": 24,
+      "wAddHp": 300,
+      "wAddSp": 100
+    },
+    {
+      "id": 16081,
+      "expect": "MindHelmet(W)+5",
+      "defence": 100,
+      "bAddAp": 14,
+      "bAddDp": 27,
+      "add_Str": 23,
+      "add_esp": 23,
+      "add_spt": 23,
+      "wAddHp": 171,
+      "wAddSp": 101
+    },
+    {
+      "id": 16082,
+      "expect": "MindHelmet(W)+5",
+      "defence": 100,
+      "bAddAp": 19,
+      "bAddDp": 34,
+      "wAddHp": 150,
+      "wAddSp": 104
+    },
+    {
+      "id": 16083,
+      "expect": "MindHelmet(W)+5",
+      "defence": 100,
+      "bAddAp": 24,
+      "bAddDp": 27,
+      "add_Str": 26,
+      "add_esp": 26,
+      "add_spt": 26,
+      "wAddHp": 142,
+      "wAddSp": 102
+    },
+    {
+      "id": 16084,
+      "expect": "MindHelmet(W)+5",
+      "defence": 100,
+      "bAddAp": 29,
+      "bAddDp": 36,
+      "wAddHp": 113,
+      "wAddSp": 103
+    },
+    {
+      "id": 16085,
+      "expect": "MindHelmet(W)+5",
+      "defence": 100,
+      "bAddAp": 32,
+      "bAddDp": 30,
+      "wAddHp": 110,
+      "wAddSp": 105
+    },
+    {
+      "id": 16086,
+      "expect": "MindHelmet(W)+5",
+      "defence": 100,
+      "bAddAp": 19,
+      "bAddDp": 27,
+      "add_Str": 22,
+      "add_esp": 22,
+      "add_spt": 22,
+      "wAddHp": 184,
+      "wAddSp": 107
+    },
+    {
+      "id": 16087,
+      "expect": "MindHelmet(W)+5",
+      "defence": 100,
+      "bAddAp": 24,
+      "bAddDp": 34,
+      "wAddHp": 164,
+      "wAddSp": 106
+    },
+    {
+      "id": 16088,
+      "expect": "MindHelmet(W)+5",
+      "defence": 100,
+      "bAddAp": 29,
+      "bAddDp": 27,
+      "add_Str": 24,
+      "add_esp": 24,
+      "add_spt": 24,
+      "wAddHp": 147,
+      "wAddSp": 103
+    },
+    {
+      "id": 16089,
+      "expect": "MindHelmet(W)+5",
+      "defence": 100,
+      "bAddAp": 32,
+      "bAddDp": 36,
+      "wAddHp": 127,
+      "wAddSp": 108
+    },
+    {
+      "id": 16090,
+      "expect": "MindHelmet(W)+5",
+      "defence": 100,
+      "bAddAp": 37,
+      "bAddDp": 30,
+      "wAddHp": 400,
+      "wAddSp": 135
+    },
+    {
+      "id": 16091,
+      "expect": "MindHelmet(W)+6",
+      "defence": 100,
+      "bAddAp": 15,
+      "bAddDp": 34,
+      "add_Str": 28,
+      "add_esp": 28,
+      "add_spt": 28,
+      "wAddHp": 200,
+      "wAddSp": 141
+    },
+    {
+      "id": 16092,
+      "expect": "MindHelmet(W)+6",
+      "defence": 100,
+      "bAddAp": 22,
+      "bAddDp": 42,
+      "wAddHp": 175,
+      "wAddSp": 144
+    },
+    {
+      "id": 16093,
+      "expect": "MindHelmet(W)+6",
+      "defence": 100,
+      "bAddAp": 26,
+      "bAddDp": 34,
+      "add_Str": 32,
+      "add_esp": 32,
+      "add_spt": 32,
+      "wAddHp": 167,
+      "wAddSp": 142
+    },
+    {
+      "id": 16094,
+      "expect": "MindHelmet(W)+6",
+      "defence": 100,
+      "bAddAp": 31,
+      "bAddDp": 44,
+      "wAddHp": 133,
+      "wAddSp": 143
+    },
+    {
+      "id": 16095,
+      "expect": "MindHelmet(W)+6",
+      "defence": 100,
+      "bAddAp": 34,
+      "bAddDp": 37,
+      "wAddHp": 127,
+      "wAddSp": 145
+    },
+    {
+      "id": 16096,
+      "expect": "MindHelmet(W)+6",
+      "defence": 100,
+      "bAddAp": 22,
+      "bAddDp": 34,
+      "add_Str": 27,
+      "add_esp": 27,
+      "add_spt": 27,
+      "wAddHp": 213,
+      "wAddSp": 147
+    },
+    {
+      "id": 16097,
+      "expect": "MindHelmet(W)+6",
+      "defence": 100,
+      "bAddAp": 26,
+      "bAddDp": 42,
+      "wAddHp": 192,
+      "wAddSp": 146
+    },
+    {
+      "id": 16098,
+      "expect": "MindHelmet(W)+6",
+      "defence": 100,
+      "bAddAp": 31,
+      "bAddDp": 34,
+      "add_Str": 30,
+      "add_esp": 30,
+      "add_spt": 30,
+      "wAddHp": 171,
+      "wAddSp": 143
+    },
+    {
+      "id": 16099,
+      "expect": "MindHelmet(W)+6",
+      "defence": 100,
+      "bAddAp": 34,
+      "bAddDp": 44,
+      "add_Str": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 900,
+      "wAddSp": 148
+    },
+    {
+      "id": 16100,
+      "expect": "MindHelmet(W)+6",
+      "defence": 100,
+      "bAddAp": 40,
+      "bAddDp": 37,
+      "add_Str": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1000,
+      "wAddSp": 160
+    },
+    {
+      "id": 16191,
+      "expect": "BioncHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 11,
+      "bAddDp": 20,
+      "add_Str": 15,
+      "add_esp": 15,
+      "add_spt": 15,
+      "wAddHp": 161,
+      "wAddSp": 91
+    },
+    {
+      "id": 16192,
+      "expect": "BioncHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 15,
+      "bAddDp": 28,
+      "wAddHp": 140,
+      "wAddSp": 94
+    },
+    {
+      "id": 16193,
+      "expect": "BioncHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 18,
+      "bAddDp": 20,
+      "add_Str": 17,
+      "add_esp": 17,
+      "add_spt": 17,
+      "wAddHp": 134,
+      "wAddSp": 92
+    },
+    {
+      "id": 16194,
+      "expect": "BioncHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 23,
+      "bAddDp": 30,
+      "wAddHp": 108,
+      "wAddSp": 93
+    },
+    {
+      "id": 16195,
+      "expect": "BioncHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 25,
+      "bAddDp": 24,
+      "wAddHp": 101,
+      "wAddSp": 95
+    },
+    {
+      "id": 16196,
+      "expect": "BioncHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 15,
+      "bAddDp": 20,
+      "add_Str": 14,
+      "add_esp": 14,
+      "add_spt": 14,
+      "wAddHp": 171,
+      "wAddSp": 94
+    },
+    {
+      "id": 16197,
+      "expect": "BioncHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 18,
+      "bAddDp": 28,
+      "wAddHp": 152,
+      "wAddSp": 96
+    },
+    {
+      "id": 16198,
+      "expect": "BioncHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 23,
+      "bAddDp": 20,
+      "add_Str": 16,
+      "add_esp": 16,
+      "add_spt": 16,
+      "wAddHp": 135,
+      "wAddSp": 93
+    },
+    {
+      "id": 16199,
+      "expect": "BioncHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 25,
+      "bAddDp": 30,
+      "wAddHp": 118,
+      "wAddSp": 98
+    },
+    {
+      "id": 16200,
+      "expect": "BioncHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 29,
+      "bAddDp": 24,
+      "wAddHp": 300,
+      "wAddSp": 120
+    },
+    {
+      "id": 16201,
+      "expect": "BioncHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 14,
+      "bAddDp": 27,
+      "add_Str": 23,
+      "add_esp": 23,
+      "add_spt": 23,
+      "wAddHp": 171,
+      "wAddSp": 121
+    },
+    {
+      "id": 16202,
+      "expect": "BioncHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 19,
+      "bAddDp": 34,
+      "wAddHp": 150,
+      "wAddSp": 124
+    },
+    {
+      "id": 16203,
+      "expect": "BioncHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 24,
+      "bAddDp": 27,
+      "add_Str": 26,
+      "add_esp": 26,
+      "add_spt": 26,
+      "wAddHp": 142,
+      "wAddSp": 122
+    },
+    {
+      "id": 16204,
+      "expect": "BioncHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 29,
+      "bAddDp": 36,
+      "wAddHp": 113,
+      "wAddSp": 123
+    },
+    {
+      "id": 16205,
+      "expect": "BioncHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 32,
+      "bAddDp": 30,
+      "wAddHp": 110,
+      "wAddSp": 125
+    },
+    {
+      "id": 16206,
+      "expect": "BioncHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 19,
+      "bAddDp": 27,
+      "add_Str": 22,
+      "add_esp": 22,
+      "add_spt": 22,
+      "wAddHp": 184,
+      "wAddSp": 127
+    },
+    {
+      "id": 16207,
+      "expect": "BioncHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 24,
+      "bAddDp": 34,
+      "wAddHp": 164,
+      "wAddSp": 126
+    },
+    {
+      "id": 16208,
+      "expect": "BioncHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 29,
+      "bAddDp": 27,
+      "add_Str": 24,
+      "add_esp": 24,
+      "add_spt": 24,
+      "wAddHp": 147,
+      "wAddSp": 123
+    },
+    {
+      "id": 16209,
+      "expect": "BioncHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 32,
+      "bAddDp": 36,
+      "wAddHp": 127,
+      "wAddSp": 128
+    },
+    {
+      "id": 16210,
+      "expect": "BioncHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 37,
+      "bAddDp": 30,
+      "wAddHp": 400,
+      "wAddSp": 150
+    },
+    {
+      "id": 16211,
+      "expect": "BioncHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 15,
+      "bAddDp": 34,
+      "add_Str": 28,
+      "add_esp": 28,
+      "add_spt": 28,
+      "wAddHp": 200,
+      "wAddSp": 162
+    },
+    {
+      "id": 16212,
+      "expect": "BioncHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 22,
+      "bAddDp": 42,
+      "wAddHp": 175,
+      "wAddSp": 164
+    },
+    {
+      "id": 16213,
+      "expect": "BioncHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 26,
+      "bAddDp": 34,
+      "add_Str": 32,
+      "add_esp": 32,
+      "add_spt": 32,
+      "wAddHp": 167,
+      "wAddSp": 162
+    },
+    {
+      "id": 16214,
+      "expect": "BioncHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 31,
+      "bAddDp": 44,
+      "wAddHp": 133,
+      "wAddSp": 163
+    },
+    {
+      "id": 16215,
+      "expect": "BioncHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 34,
+      "bAddDp": 37,
+      "wAddHp": 127,
+      "wAddSp": 165
+    },
+    {
+      "id": 16216,
+      "expect": "BioncHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 22,
+      "bAddDp": 34,
+      "add_Str": 27,
+      "add_esp": 27,
+      "add_spt": 27,
+      "wAddHp": 213,
+      "wAddSp": 167
+    },
+    {
+      "id": 16217,
+      "expect": "BioncHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 26,
+      "bAddDp": 42,
+      "wAddHp": 192,
+      "wAddSp": 170
+    },
+    {
+      "id": 16218,
+      "expect": "BioncHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 31,
+      "bAddDp": 34,
+      "add_Str": 30,
+      "add_esp": 30,
+      "add_spt": 30,
+      "wAddHp": 171,
+      "wAddSp": 175
+    },
+    {
+      "id": 16219,
+      "expect": "BioncHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 34,
+      "bAddDp": 44,
+      "add_Str": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 1000,
+      "wAddSp": 172
+    },
+    {
+      "id": 16220,
+      "expect": "BioncHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 40,
+      "bAddDp": 37,
+      "add_Str": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1200,
+      "wAddSp": 200
+    },
+    {
+      "id": 16221,
+      "expect": "BloodHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 11,
+      "bAddDp": 20,
+      "add_Str": 15,
+      "add_esp": 15,
+      "add_spt": 15,
+      "wAddHp": 161,
+      "wAddSp": 91
+    },
+    {
+      "id": 16222,
+      "expect": "BloodHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 15,
+      "bAddDp": 28,
+      "wAddHp": 140,
+      "wAddSp": 94
+    },
+    {
+      "id": 16223,
+      "expect": "BloodHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 18,
+      "bAddDp": 20,
+      "add_Str": 17,
+      "add_esp": 17,
+      "add_spt": 17,
+      "wAddHp": 134,
+      "wAddSp": 92
+    },
+    {
+      "id": 16224,
+      "expect": "BloodHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 23,
+      "bAddDp": 30,
+      "wAddHp": 108,
+      "wAddSp": 93
+    },
+    {
+      "id": 16225,
+      "expect": "BloodHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 25,
+      "bAddDp": 24,
+      "wAddHp": 101,
+      "wAddSp": 95
+    },
+    {
+      "id": 16226,
+      "expect": "BloodHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 15,
+      "bAddDp": 20,
+      "add_Str": 14,
+      "add_esp": 14,
+      "add_spt": 14,
+      "wAddHp": 171,
+      "wAddSp": 94
+    },
+    {
+      "id": 16227,
+      "expect": "BloodHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 18,
+      "bAddDp": 28,
+      "wAddHp": 152,
+      "wAddSp": 96
+    },
+    {
+      "id": 16228,
+      "expect": "BloodHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 23,
+      "bAddDp": 20,
+      "add_Str": 16,
+      "add_esp": 16,
+      "add_spt": 16,
+      "wAddHp": 135,
+      "wAddSp": 93
+    },
+    {
+      "id": 16229,
+      "expect": "BloodHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 25,
+      "bAddDp": 30,
+      "wAddHp": 118,
+      "wAddSp": 98
+    },
+    {
+      "id": 16230,
+      "expect": "BloodHelm(W)+1",
+      "defence": 100,
+      "attack": 25,
+      "bAddAp": 29,
+      "bAddDp": 24,
+      "wAddHp": 300,
+      "wAddSp": 120
+    },
+    {
+      "id": 16231,
+      "expect": "BloodHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 14,
+      "bAddDp": 27,
+      "add_Str": 23,
+      "add_esp": 23,
+      "add_spt": 23,
+      "wAddHp": 171,
+      "wAddSp": 121
+    },
+    {
+      "id": 16232,
+      "expect": "BloodHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 19,
+      "bAddDp": 34,
+      "wAddHp": 150,
+      "wAddSp": 124
+    },
+    {
+      "id": 16233,
+      "expect": "BloodHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 24,
+      "bAddDp": 27,
+      "add_Str": 26,
+      "add_esp": 26,
+      "add_spt": 26,
+      "wAddHp": 142,
+      "wAddSp": 122
+    },
+    {
+      "id": 16234,
+      "expect": "BloodHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 29,
+      "bAddDp": 36,
+      "wAddHp": 113,
+      "wAddSp": 123
+    },
+    {
+      "id": 16235,
+      "expect": "BloodHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 32,
+      "bAddDp": 30,
+      "wAddHp": 110,
+      "wAddSp": 125
+    },
+    {
+      "id": 16236,
+      "expect": "BloodHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 19,
+      "bAddDp": 27,
+      "add_Str": 22,
+      "add_esp": 22,
+      "add_spt": 22,
+      "wAddHp": 184,
+      "wAddSp": 127
+    },
+    {
+      "id": 16237,
+      "expect": "BloodHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 24,
+      "bAddDp": 34,
+      "wAddHp": 164,
+      "wAddSp": 126
+    },
+    {
+      "id": 16238,
+      "expect": "BloodHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 29,
+      "bAddDp": 27,
+      "add_Str": 24,
+      "add_esp": 24,
+      "add_spt": 24,
+      "wAddHp": 147,
+      "wAddSp": 123
+    },
+    {
+      "id": 16239,
+      "expect": "BloodHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 32,
+      "bAddDp": 36,
+      "wAddHp": 127,
+      "wAddSp": 128
+    },
+    {
+      "id": 16240,
+      "expect": "BloodHelm(W)+1",
+      "defence": 110,
+      "attack": 32,
+      "bAddAp": 37,
+      "bAddDp": 30,
+      "wAddHp": 400,
+      "wAddSp": 150
+    },
+    {
+      "id": 16241,
+      "expect": "BloodHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 15,
+      "bAddDp": 34,
+      "add_Str": 28,
+      "add_esp": 28,
+      "add_spt": 28,
+      "wAddHp": 200,
+      "wAddSp": 162
+    },
+    {
+      "id": 16242,
+      "expect": "BloodHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 22,
+      "bAddDp": 42,
+      "wAddHp": 175,
+      "wAddSp": 164
+    },
+    {
+      "id": 16243,
+      "expect": "BloodHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 26,
+      "bAddDp": 34,
+      "add_Str": 32,
+      "add_esp": 32,
+      "add_spt": 32,
+      "wAddHp": 167,
+      "wAddSp": 162
+    },
+    {
+      "id": 16244,
+      "expect": "BloodHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 31,
+      "bAddDp": 44,
+      "wAddHp": 133,
+      "wAddSp": 163
+    },
+    {
+      "id": 16245,
+      "expect": "BloodHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 34,
+      "bAddDp": 37,
+      "wAddHp": 127,
+      "wAddSp": 165
+    },
+    {
+      "id": 16246,
+      "expect": "BloodHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 22,
+      "bAddDp": 34,
+      "add_Str": 27,
+      "add_esp": 27,
+      "add_spt": 27,
+      "wAddHp": 213,
+      "wAddSp": 167
+    },
+    {
+      "id": 16247,
+      "expect": "BloodHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 26,
+      "bAddDp": 42,
+      "wAddHp": 192,
+      "wAddSp": 170
+    },
+    {
+      "id": 16248,
+      "expect": "BloodHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 31,
+      "bAddDp": 34,
+      "add_Str": 30,
+      "add_esp": 30,
+      "add_spt": 30,
+      "wAddHp": 171,
+      "wAddSp": 175
+    },
+    {
+      "id": 16249,
+      "expect": "BloodHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 34,
+      "bAddDp": 44,
+      "add_Str": 40,
+      "add_esp": 40,
+      "add_spt": 40,
+      "wAddHp": 1000,
+      "wAddSp": 172
+    },
+    {
+      "id": 16250,
+      "expect": "BloodHelm(W)+1",
+      "defence": 120,
+      "attack": 40,
+      "bAddAp": 40,
+      "bAddDp": 37,
+      "add_Str": 50,
+      "add_esp": 50,
+      "add_spt": 50,
+      "wAddHp": 1200,
+      "wAddSp": 200
+    },
+    {
+      "id": 15771,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15772,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15773,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15774,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15775,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15776,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15777,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15778,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15779,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15780,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15781,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15782,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15783,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15784,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15785,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15786,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15787,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15788,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15789,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15790,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15791,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 15792,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 15793,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 15794,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 15795,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 15796,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 15797,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 15798,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 15799,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 15800,
+      "expect": "BioncHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 15801,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15802,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15803,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15804,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15805,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15806,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15807,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15808,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15809,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15810,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 1
+    },
+    {
+      "id": 15811,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15812,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15813,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15814,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15815,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15816,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15817,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15818,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15819,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15820,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 2
+    },
+    {
+      "id": 15821,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 15822,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 15823,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 15824,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 15825,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 15826,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 15827,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 15828,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 15829,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    },
+    {
+      "id": 15830,
+      "expect": "BloodHelm(W)+1",
+      "bCreate_Upgrade": 1,
+      "bAddClass": 3
+    }
+  ]
+}
