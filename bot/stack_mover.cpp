@@ -1,5 +1,6 @@
 #include "stack_mover.h"
 #include "game_api.h"
+#include "bot_ui.h"
 #include "client_i18n.h"
 #include <algorithm>
 #include <cstdio>
@@ -106,6 +107,15 @@ bool StackMover::IsActive() const {
     return state_ != State::Idle;
 }
 
+bool StackMover::IsSplitWindow(HWND h) const {
+    if (!h || !splitWnd_ || !IsWindow(splitWnd_)) return false;
+    return (h == splitWnd_ || IsChild(splitWnd_, h) != FALSE);
+}
+
+bool StackMover::IsSplitPromptOpen() const {
+    return (splitWnd_ != nullptr && IsWindow(splitWnd_) && IsWindowVisible(splitWnd_) != FALSE);
+}
+
 void StackMover::ResetToIdle(HWND hwnd) {
     CloseSplitPrompt(false);
     if (hwnd && IsWindow(hwnd)) {
@@ -159,6 +169,10 @@ bool StackMover::ClientToGameCoords(HWND hwnd, int mx, int my, int& outGx, int& 
 
 LRESULT CALLBACK StackMover::SplitEditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     StackMover* self = reinterpret_cast<StackMover*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (msg == WM_SETCURSOR) {
+        GetBotUI().EnsureBotCursorVisible(LoadCursorW(nullptr, IDC_IBEAM));
+        return TRUE;
+    }
     if (msg == WM_KEYDOWN) {
         if (wp == VK_RETURN && self) {
             self->ConfirmSplitPrompt();
@@ -194,6 +208,22 @@ LRESULT CALLBACK StackMover::SplitWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM
     switch (msg) {
     case WM_ERASEBKGND:
         return 1;
+
+    case WM_SETCURSOR: {
+        HWND target = reinterpret_cast<HWND>(wp);
+        HCURSOR cur = LoadCursorW(nullptr, IDC_ARROW);
+        if (target && IsWindow(target)) {
+            wchar_t cls[32] = {};
+            GetClassNameW(target, cls, 31);
+            if (_wcsicmp(cls, L"Edit") == 0) {
+                cur = LoadCursorW(nullptr, IDC_IBEAM);
+            } else if (_wcsicmp(cls, L"Button") == 0) {
+                cur = LoadCursorW(nullptr, IDC_HAND);
+            }
+        }
+        GetBotUI().EnsureBotCursorVisible(cur);
+        return TRUE;
+    }
 
     case WM_PAINT: {
         PAINTSTRUCT ps = {};
@@ -344,6 +374,7 @@ void StackMover::CloseSplitPrompt(bool restoreFocus) {
     }
     splitEdit_ = nullptr;
     splitWnd_ = nullptr;
+    GetBotUI().SyncCursorVisibility();
 
     if (splitFont_) {
         DeleteObject(splitFont_);
@@ -489,6 +520,7 @@ void StackMover::OpenSplitPrompt(HWND hwnd, const InvSlotInfo& slot, int clientX
         SetFocus(splitEdit_);
         SendMessageW(splitEdit_, EM_SETSEL, 0, -1);
     }
+    GetBotUI().SyncCursorVisibility();
 }
 
 void StackMover::ConfirmSplitPrompt() {

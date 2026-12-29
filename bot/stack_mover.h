@@ -21,6 +21,8 @@ public:
     void OnSlowWatchdogTick(HWND hwnd);
     void Shutdown(HWND hwnd);
     bool IsActive() const;
+    bool IsSplitWindow(HWND h) const;
+    bool IsSplitPromptOpen() const;
 
 private:
     enum class State {

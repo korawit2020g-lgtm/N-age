@@ -2,6 +2,7 @@
 #include "bot_engine.h"
 #include "game_api.h"
 #include "shop_ui.h"
+#include "stack_mover.h"
 #include "client_i18n.h"
 #include <commctrl.h>
 #include <algorithm>
@@ -818,6 +819,7 @@ bool BotUI::IsWindowOwnedByBotUi(HWND h) const {
     if (!h || !IsWindow(h)) return false;
     if (h == hudHwnd_ || h == infoHudHwnd_ || h == panelHwnd_) return true;
     if (GetShopUI().IsShopWindow(h)) return true;
+    if (GetStackMover().IsSplitWindow(h)) return true;
     if (panelHwnd_ && IsChild(panelHwnd_, h)) return true;
     if (panelHwnd_ && (GetWindow(h, GW_OWNER) == panelHwnd_ || GetAncestor(h, GA_ROOTOWNER) == panelHwnd_)) {
         return true;
@@ -865,7 +867,8 @@ void BotUI::SyncCursorVisibility() {
     }
     bool anyVisible = (hudHwnd_ && IsWindowVisible(hudHwnd_)) ||
                       (infoHudHwnd_ && IsWindowVisible(infoHudHwnd_)) ||
-                      (panelHwnd_ && IsWindowVisible(panelHwnd_));
+                      (panelHwnd_ && IsWindowVisible(panelHwnd_)) ||
+                      GetStackMover().IsSplitPromptOpen();
     if (!anyVisible) {
         RestoreGameCursor();
         return;

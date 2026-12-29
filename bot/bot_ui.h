@@ -21,6 +21,8 @@ public:
     HWND GetHudHwnd() const { return hudHwnd_; }
     HWND GetInfoHudHwnd() const { return infoHudHwnd_; }
     HWND GetPanelHwnd() const { return panelHwnd_; }
+    void EnsureBotCursorVisible(HCURSOR cur);
+    void SyncCursorVisibility();
 
 private:
     static LRESULT CALLBACK HudWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
@@ -45,9 +47,7 @@ private:
     void UpdateHudPosition();
     void UpdateInfoHudPosition();
     bool IsWindowOwnedByBotUi(HWND h) const;
-    void EnsureBotCursorVisible(HCURSOR cur);
     void RestoreGameCursor();
-    void SyncCursorVisibility();
     void ClampPanelToVirtualScreen(int& x, int& y) const;
     void PaintHud(HDC hdc, const RECT& rc);
     void PaintInfoHud(HDC hdc, const RECT& rc);

@@ -1,0 +1,2814 @@
+{
+    "edits":  [
+                  {
+                      "id":  12941,
+                      "expect":  "Lv131Wnd+3",
+                      "wBaseItemID":  22016,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  12942,
+                      "expect":  "Lv131Wnd+3",
+                      "wBaseItemID":  22016,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  12943,
+                      "expect":  "Lv131Wnd+3",
+                      "wBaseItemID":  22016,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  12944,
+                      "expect":  "Lv131Wnd+3",
+                      "wBaseItemID":  22016,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  12945,
+                      "expect":  "Lv131Wnd+3",
+                      "wBaseItemID":  22016,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  12946,
+                      "expect":  "Lv131Wnd+3",
+                      "wBaseItemID":  22016,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  12947,
+                      "expect":  "Lv131Wnd+3",
+                      "wBaseItemID":  22016,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  12948,
+                      "expect":  "Lv131Wnd+3",
+                      "wBaseItemID":  22016,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  12949,
+                      "expect":  "Lv131Wnd+3",
+                      "wBaseItemID":  22016,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  12950,
+                      "expect":  "Lv131Wnd+3",
+                      "wBaseItemID":  22016,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15301,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "RedyanHelm(M)+2"
+                  },
+                  {
+                      "id":  15302,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "RedyanHelm(M)+2"
+                  },
+                  {
+                      "id":  15303,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "RedyanHelm(M)+2"
+                  },
+                  {
+                      "id":  15304,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "RedyanHelm(M)+2"
+                  },
+                  {
+                      "id":  15305,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "RedyanHelm(M)+2"
+                  },
+                  {
+                      "id":  15306,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "RedyanHelm(M)+2"
+                  },
+                  {
+                      "id":  15307,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "RedyanHelm(M)+2"
+                  },
+                  {
+                      "id":  15308,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "RedyanHelm(M)+2"
+                  },
+                  {
+                      "id":  15309,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "RedyanHelm(M)+2"
+                  },
+                  {
+                      "id":  15310,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "RedyanHelm(M)+2"
+                  },
+                  {
+                      "id":  15311,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "RedyanHelm(M)+3"
+                  },
+                  {
+                      "id":  15312,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "RedyanHelm(M)+3"
+                  },
+                  {
+                      "id":  15313,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "RedyanHelm(M)+3"
+                  },
+                  {
+                      "id":  15314,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "RedyanHelm(M)+3"
+                  },
+                  {
+                      "id":  15315,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "RedyanHelm(M)+3"
+                  },
+                  {
+                      "id":  15316,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "RedyanHelm(M)+3"
+                  },
+                  {
+                      "id":  15317,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "RedyanHelm(M)+3"
+                  },
+                  {
+                      "id":  15318,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "RedyanHelm(M)+3"
+                  },
+                  {
+                      "id":  15319,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "RedyanHelm(M)+3"
+                  },
+                  {
+                      "id":  15320,
+                      "expect":  "RedyanHelm(M)+1",
+                      "wBaseItemID":  36107,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "RedyanHelm(M)+3"
+                  },
+                  {
+                      "id":  15331,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+2"
+                  },
+                  {
+                      "id":  15332,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+2"
+                  },
+                  {
+                      "id":  15333,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+2"
+                  },
+                  {
+                      "id":  15334,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+2"
+                  },
+                  {
+                      "id":  15335,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+2"
+                  },
+                  {
+                      "id":  15336,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+2"
+                  },
+                  {
+                      "id":  15337,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+2"
+                  },
+                  {
+                      "id":  15338,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+2"
+                  },
+                  {
+                      "id":  15339,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+2"
+                  },
+                  {
+                      "id":  15340,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+2"
+                  },
+                  {
+                      "id":  15341,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+3"
+                  },
+                  {
+                      "id":  15342,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+3"
+                  },
+                  {
+                      "id":  15343,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+3"
+                  },
+                  {
+                      "id":  15344,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+3"
+                  },
+                  {
+                      "id":  15345,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+3"
+                  },
+                  {
+                      "id":  15346,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+3"
+                  },
+                  {
+                      "id":  15347,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+3"
+                  },
+                  {
+                      "id":  15348,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+3"
+                  },
+                  {
+                      "id":  15349,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+3"
+                  },
+                  {
+                      "id":  15350,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+3"
+                  },
+                  {
+                      "id":  15481,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+2"
+                  },
+                  {
+                      "id":  15482,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+2"
+                  },
+                  {
+                      "id":  15483,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+2"
+                  },
+                  {
+                      "id":  15484,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+2"
+                  },
+                  {
+                      "id":  15485,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+2"
+                  },
+                  {
+                      "id":  15486,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+2"
+                  },
+                  {
+                      "id":  15487,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+2"
+                  },
+                  {
+                      "id":  15488,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+2"
+                  },
+                  {
+                      "id":  15489,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+2"
+                  },
+                  {
+                      "id":  15490,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+2"
+                  },
+                  {
+                      "id":  15491,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+3"
+                  },
+                  {
+                      "id":  15492,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+3"
+                  },
+                  {
+                      "id":  15493,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+3"
+                  },
+                  {
+                      "id":  15494,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+3"
+                  },
+                  {
+                      "id":  15495,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+3"
+                  },
+                  {
+                      "id":  15496,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+3"
+                  },
+                  {
+                      "id":  15497,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+3"
+                  },
+                  {
+                      "id":  15498,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+3"
+                  },
+                  {
+                      "id":  15499,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+3"
+                  },
+                  {
+                      "id":  15511,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+2"
+                  },
+                  {
+                      "id":  15512,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+2"
+                  },
+                  {
+                      "id":  15513,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+2"
+                  },
+                  {
+                      "id":  15514,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+2"
+                  },
+                  {
+                      "id":  15515,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+2"
+                  },
+                  {
+                      "id":  15516,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+2"
+                  },
+                  {
+                      "id":  15517,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+2"
+                  },
+                  {
+                      "id":  15518,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+2"
+                  },
+                  {
+                      "id":  15519,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+2"
+                  },
+                  {
+                      "id":  15520,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+2"
+                  },
+                  {
+                      "id":  15521,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+3"
+                  },
+                  {
+                      "id":  15522,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+3"
+                  },
+                  {
+                      "id":  15523,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+3"
+                  },
+                  {
+                      "id":  15524,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+3"
+                  },
+                  {
+                      "id":  15525,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+3"
+                  },
+                  {
+                      "id":  15526,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+3"
+                  },
+                  {
+                      "id":  15527,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+3"
+                  },
+                  {
+                      "id":  15528,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+3"
+                  },
+                  {
+                      "id":  15529,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+3"
+                  },
+                  {
+                      "id":  15530,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+3"
+                  },
+                  {
+                      "id":  15631,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+2"
+                  },
+                  {
+                      "id":  15632,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+2"
+                  },
+                  {
+                      "id":  15633,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+2"
+                  },
+                  {
+                      "id":  15634,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+2"
+                  },
+                  {
+                      "id":  15635,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+2"
+                  },
+                  {
+                      "id":  15636,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+2"
+                  },
+                  {
+                      "id":  15637,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+2"
+                  },
+                  {
+                      "id":  15638,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+2"
+                  },
+                  {
+                      "id":  15639,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+2"
+                  },
+                  {
+                      "id":  15640,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+2"
+                  },
+                  {
+                      "id":  15641,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+3"
+                  },
+                  {
+                      "id":  15642,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+3"
+                  },
+                  {
+                      "id":  15643,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+3"
+                  },
+                  {
+                      "id":  15644,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+3"
+                  },
+                  {
+                      "id":  15645,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+3"
+                  },
+                  {
+                      "id":  15646,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+3"
+                  },
+                  {
+                      "id":  15647,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+3"
+                  },
+                  {
+                      "id":  15648,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+3"
+                  },
+                  {
+                      "id":  15649,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+3"
+                  },
+                  {
+                      "id":  15650,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+3"
+                  },
+                  {
+                      "id":  15771,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15772,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15773,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15774,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15775,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15776,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15777,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15778,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15779,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15780,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15781,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+2"
+                  },
+                  {
+                      "id":  15782,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+2"
+                  },
+                  {
+                      "id":  15783,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+2"
+                  },
+                  {
+                      "id":  15784,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+2"
+                  },
+                  {
+                      "id":  15785,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+2"
+                  },
+                  {
+                      "id":  15786,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+2"
+                  },
+                  {
+                      "id":  15787,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+2"
+                  },
+                  {
+                      "id":  15788,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+2"
+                  },
+                  {
+                      "id":  15789,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+2"
+                  },
+                  {
+                      "id":  15790,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+2"
+                  },
+                  {
+                      "id":  15791,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+3"
+                  },
+                  {
+                      "id":  15792,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+3"
+                  },
+                  {
+                      "id":  15793,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+3"
+                  },
+                  {
+                      "id":  15794,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+3"
+                  },
+                  {
+                      "id":  15795,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+3"
+                  },
+                  {
+                      "id":  15796,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+3"
+                  },
+                  {
+                      "id":  15797,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+3"
+                  },
+                  {
+                      "id":  15798,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+3"
+                  },
+                  {
+                      "id":  15799,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+3"
+                  },
+                  {
+                      "id":  15800,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+3"
+                  },
+                  {
+                      "id":  15801,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15802,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15803,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15804,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15805,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15806,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15807,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15808,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15809,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15810,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1
+                  },
+                  {
+                      "id":  15811,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+2"
+                  },
+                  {
+                      "id":  15812,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+2"
+                  },
+                  {
+                      "id":  15813,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+2"
+                  },
+                  {
+                      "id":  15814,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+2"
+                  },
+                  {
+                      "id":  15815,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+2"
+                  },
+                  {
+                      "id":  15816,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+2"
+                  },
+                  {
+                      "id":  15817,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+2"
+                  },
+                  {
+                      "id":  15818,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+2"
+                  },
+                  {
+                      "id":  15819,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+2"
+                  },
+                  {
+                      "id":  15820,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+2"
+                  },
+                  {
+                      "id":  15821,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+3"
+                  },
+                  {
+                      "id":  15822,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+3"
+                  },
+                  {
+                      "id":  15823,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+3"
+                  },
+                  {
+                      "id":  15824,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+3"
+                  },
+                  {
+                      "id":  15825,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+3"
+                  },
+                  {
+                      "id":  15826,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+3"
+                  },
+                  {
+                      "id":  15827,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+3"
+                  },
+                  {
+                      "id":  15828,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+3"
+                  },
+                  {
+                      "id":  15829,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+3"
+                  },
+                  {
+                      "id":  15830,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+3"
+                  },
+                  {
+                      "id":  15831,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+4"
+                  },
+                  {
+                      "id":  15832,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+4"
+                  },
+                  {
+                      "id":  15833,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+4"
+                  },
+                  {
+                      "id":  15834,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+4"
+                  },
+                  {
+                      "id":  15835,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+4"
+                  },
+                  {
+                      "id":  15836,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+4"
+                  },
+                  {
+                      "id":  15837,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+4"
+                  },
+                  {
+                      "id":  15838,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+4"
+                  },
+                  {
+                      "id":  15839,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+4"
+                  },
+                  {
+                      "id":  15840,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+4"
+                  },
+                  {
+                      "id":  15841,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+5"
+                  },
+                  {
+                      "id":  15842,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+5"
+                  },
+                  {
+                      "id":  15843,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+5"
+                  },
+                  {
+                      "id":  15844,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+5"
+                  },
+                  {
+                      "id":  15845,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+5"
+                  },
+                  {
+                      "id":  15846,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+5"
+                  },
+                  {
+                      "id":  15847,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+5"
+                  },
+                  {
+                      "id":  15848,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+5"
+                  },
+                  {
+                      "id":  15849,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+5"
+                  },
+                  {
+                      "id":  15850,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(M)+5"
+                  },
+                  {
+                      "id":  15851,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(M)+6"
+                  },
+                  {
+                      "id":  15852,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(M)+6"
+                  },
+                  {
+                      "id":  15853,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(M)+6"
+                  },
+                  {
+                      "id":  15854,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(M)+6"
+                  },
+                  {
+                      "id":  15855,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(M)+6"
+                  },
+                  {
+                      "id":  15856,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(M)+6"
+                  },
+                  {
+                      "id":  15857,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(M)+6"
+                  },
+                  {
+                      "id":  15858,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(M)+6"
+                  },
+                  {
+                      "id":  15859,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(M)+6"
+                  },
+                  {
+                      "id":  15860,
+                      "expect":  "MirageHelm(M)+1",
+                      "wBaseItemID":  36108,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(M)+6"
+                  },
+                  {
+                      "id":  15980,
+                      "expect":  "ImperialHelmet+6",
+                      "wBaseItemID":  36112,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0
+                  },
+                  {
+                      "id":  15981,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+4"
+                  },
+                  {
+                      "id":  15982,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+4"
+                  },
+                  {
+                      "id":  15983,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+4"
+                  },
+                  {
+                      "id":  15984,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+4"
+                  },
+                  {
+                      "id":  15985,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+4"
+                  },
+                  {
+                      "id":  15986,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+4"
+                  },
+                  {
+                      "id":  15987,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+4"
+                  },
+                  {
+                      "id":  15988,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+4"
+                  },
+                  {
+                      "id":  15989,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+4"
+                  },
+                  {
+                      "id":  15990,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+4"
+                  },
+                  {
+                      "id":  15991,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+5"
+                  },
+                  {
+                      "id":  15992,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+5"
+                  },
+                  {
+                      "id":  15993,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+5"
+                  },
+                  {
+                      "id":  15994,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+5"
+                  },
+                  {
+                      "id":  15995,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+5"
+                  },
+                  {
+                      "id":  15996,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+5"
+                  },
+                  {
+                      "id":  15997,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+5"
+                  },
+                  {
+                      "id":  15998,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+5"
+                  },
+                  {
+                      "id":  15999,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(M)+5"
+                  },
+                  {
+                      "id":  16001,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(M)+6"
+                  },
+                  {
+                      "id":  16002,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(M)+6"
+                  },
+                  {
+                      "id":  16003,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(M)+6"
+                  },
+                  {
+                      "id":  16004,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(M)+6"
+                  },
+                  {
+                      "id":  16005,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(M)+6"
+                  },
+                  {
+                      "id":  16006,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(M)+6"
+                  },
+                  {
+                      "id":  16007,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(M)+6"
+                  },
+                  {
+                      "id":  16008,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(M)+6"
+                  },
+                  {
+                      "id":  16009,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(M)+6"
+                  },
+                  {
+                      "id":  16010,
+                      "expect":  "BioncHelm(M)+1",
+                      "wBaseItemID":  36113,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(M)+6"
+                  },
+                  {
+                      "id":  16011,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+4"
+                  },
+                  {
+                      "id":  16012,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+4"
+                  },
+                  {
+                      "id":  16013,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+4"
+                  },
+                  {
+                      "id":  16014,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+4"
+                  },
+                  {
+                      "id":  16015,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+4"
+                  },
+                  {
+                      "id":  16016,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+4"
+                  },
+                  {
+                      "id":  16017,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+4"
+                  },
+                  {
+                      "id":  16018,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+4"
+                  },
+                  {
+                      "id":  16019,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+4"
+                  },
+                  {
+                      "id":  16020,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+4"
+                  },
+                  {
+                      "id":  16021,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+5"
+                  },
+                  {
+                      "id":  16022,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+5"
+                  },
+                  {
+                      "id":  16023,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+5"
+                  },
+                  {
+                      "id":  16024,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+5"
+                  },
+                  {
+                      "id":  16025,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+5"
+                  },
+                  {
+                      "id":  16026,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+5"
+                  },
+                  {
+                      "id":  16027,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+5"
+                  },
+                  {
+                      "id":  16028,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+5"
+                  },
+                  {
+                      "id":  16029,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+5"
+                  },
+                  {
+                      "id":  16030,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(M)+5"
+                  },
+                  {
+                      "id":  16031,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(M)+6"
+                  },
+                  {
+                      "id":  16032,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(M)+6"
+                  },
+                  {
+                      "id":  16033,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(M)+6"
+                  },
+                  {
+                      "id":  16034,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(M)+6"
+                  },
+                  {
+                      "id":  16035,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(M)+6"
+                  },
+                  {
+                      "id":  16036,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(M)+6"
+                  },
+                  {
+                      "id":  16037,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(M)+6"
+                  },
+                  {
+                      "id":  16038,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(M)+6"
+                  },
+                  {
+                      "id":  16039,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(M)+6"
+                  },
+                  {
+                      "id":  16040,
+                      "expect":  "BloodHelm(M)+1",
+                      "wBaseItemID":  36114,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(M)+6"
+                  },
+                  {
+                      "id":  16041,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+4"
+                  },
+                  {
+                      "id":  16042,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+4"
+                  },
+                  {
+                      "id":  16043,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+4"
+                  },
+                  {
+                      "id":  16044,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+4"
+                  },
+                  {
+                      "id":  16045,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+4"
+                  },
+                  {
+                      "id":  16046,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+4"
+                  },
+                  {
+                      "id":  16047,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+4"
+                  },
+                  {
+                      "id":  16048,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+4"
+                  },
+                  {
+                      "id":  16049,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+4"
+                  },
+                  {
+                      "id":  16050,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+4"
+                  },
+                  {
+                      "id":  16051,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+5"
+                  },
+                  {
+                      "id":  16052,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+5"
+                  },
+                  {
+                      "id":  16053,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+5"
+                  },
+                  {
+                      "id":  16054,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+5"
+                  },
+                  {
+                      "id":  16055,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+5"
+                  },
+                  {
+                      "id":  16056,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+5"
+                  },
+                  {
+                      "id":  16057,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+5"
+                  },
+                  {
+                      "id":  16058,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+5"
+                  },
+                  {
+                      "id":  16059,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+5"
+                  },
+                  {
+                      "id":  16060,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "MirageHelm(W)+5"
+                  },
+                  {
+                      "id":  16061,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(W)+6"
+                  },
+                  {
+                      "id":  16062,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(W)+6"
+                  },
+                  {
+                      "id":  16063,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(W)+6"
+                  },
+                  {
+                      "id":  16064,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(W)+6"
+                  },
+                  {
+                      "id":  16065,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(W)+6"
+                  },
+                  {
+                      "id":  16066,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(W)+6"
+                  },
+                  {
+                      "id":  16067,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(W)+6"
+                  },
+                  {
+                      "id":  16068,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(W)+6"
+                  },
+                  {
+                      "id":  16069,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(W)+6"
+                  },
+                  {
+                      "id":  16070,
+                      "expect":  "MirageHelm(W)+1",
+                      "wBaseItemID":  36118,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "MirageHelm(W)+6"
+                  },
+                  {
+                      "id":  16190,
+                      "expect":  "ImperialHelmet+6",
+                      "wBaseItemID":  36122,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0
+                  },
+                  {
+                      "id":  16191,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+4"
+                  },
+                  {
+                      "id":  16192,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+4"
+                  },
+                  {
+                      "id":  16193,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+4"
+                  },
+                  {
+                      "id":  16194,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+4"
+                  },
+                  {
+                      "id":  16195,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+4"
+                  },
+                  {
+                      "id":  16196,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+4"
+                  },
+                  {
+                      "id":  16197,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+4"
+                  },
+                  {
+                      "id":  16198,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+4"
+                  },
+                  {
+                      "id":  16199,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+4"
+                  },
+                  {
+                      "id":  16200,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+4"
+                  },
+                  {
+                      "id":  16201,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+5"
+                  },
+                  {
+                      "id":  16202,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+5"
+                  },
+                  {
+                      "id":  16203,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+5"
+                  },
+                  {
+                      "id":  16204,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+5"
+                  },
+                  {
+                      "id":  16205,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+5"
+                  },
+                  {
+                      "id":  16206,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+5"
+                  },
+                  {
+                      "id":  16207,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+5"
+                  },
+                  {
+                      "id":  16208,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+5"
+                  },
+                  {
+                      "id":  16209,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+5"
+                  },
+                  {
+                      "id":  16210,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BioncHelm(W)+5"
+                  },
+                  {
+                      "id":  16211,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(W)+6"
+                  },
+                  {
+                      "id":  16212,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(W)+6"
+                  },
+                  {
+                      "id":  16213,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(W)+6"
+                  },
+                  {
+                      "id":  16214,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(W)+6"
+                  },
+                  {
+                      "id":  16215,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(W)+6"
+                  },
+                  {
+                      "id":  16216,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(W)+6"
+                  },
+                  {
+                      "id":  16217,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(W)+6"
+                  },
+                  {
+                      "id":  16218,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(W)+6"
+                  },
+                  {
+                      "id":  16219,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(W)+6"
+                  },
+                  {
+                      "id":  16220,
+                      "expect":  "BioncHelm(W)+1",
+                      "wBaseItemID":  36123,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BioncHelm(W)+6"
+                  },
+                  {
+                      "id":  16221,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+4"
+                  },
+                  {
+                      "id":  16222,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+4"
+                  },
+                  {
+                      "id":  16223,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+4"
+                  },
+                  {
+                      "id":  16224,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+4"
+                  },
+                  {
+                      "id":  16225,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+4"
+                  },
+                  {
+                      "id":  16226,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+4"
+                  },
+                  {
+                      "id":  16227,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+4"
+                  },
+                  {
+                      "id":  16228,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+4"
+                  },
+                  {
+                      "id":  16229,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+4"
+                  },
+                  {
+                      "id":  16230,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  4,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+4"
+                  },
+                  {
+                      "id":  16231,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+5"
+                  },
+                  {
+                      "id":  16232,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+5"
+                  },
+                  {
+                      "id":  16233,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+5"
+                  },
+                  {
+                      "id":  16234,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+5"
+                  },
+                  {
+                      "id":  16235,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+5"
+                  },
+                  {
+                      "id":  16236,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+5"
+                  },
+                  {
+                      "id":  16237,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+5"
+                  },
+                  {
+                      "id":  16238,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+5"
+                  },
+                  {
+                      "id":  16239,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+5"
+                  },
+                  {
+                      "id":  16240,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  5,
+                      "bCreate_Upgrade":  1,
+                      "new_name":  "BloodHelm(W)+5"
+                  },
+                  {
+                      "id":  16241,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(W)+6"
+                  },
+                  {
+                      "id":  16242,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(W)+6"
+                  },
+                  {
+                      "id":  16243,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(W)+6"
+                  },
+                  {
+                      "id":  16244,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(W)+6"
+                  },
+                  {
+                      "id":  16245,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(W)+6"
+                  },
+                  {
+                      "id":  16246,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(W)+6"
+                  },
+                  {
+                      "id":  16247,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(W)+6"
+                  },
+                  {
+                      "id":  16248,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(W)+6"
+                  },
+                  {
+                      "id":  16249,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(W)+6"
+                  },
+                  {
+                      "id":  16250,
+                      "expect":  "BloodHelm(W)+1",
+                      "wBaseItemID":  36124,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0,
+                      "new_name":  "BloodHelm(W)+6"
+                  },
+                  {
+                      "id":  16970,
+                      "expect":  "GuardianTop(M)+6",
+                      "wBaseItemID":  31007,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0
+                  },
+                  {
+                      "id":  17210,
+                      "expect":  "ImperialTop(W)+6",
+                      "wBaseItemID":  31018,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0
+                  },
+                  {
+                      "id":  17990,
+                      "expect":  "GuardianPnt(M)+6",
+                      "wBaseItemID":  31027,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0
+                  },
+                  {
+                      "id":  18230,
+                      "expect":  "ImperialPnt(W)+6",
+                      "wBaseItemID":  31038,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0
+                  },
+                  {
+                      "id":  19040,
+                      "expect":  "ImperialSho(M)+6",
+                      "wBaseItemID":  35538,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0
+                  },
+                  {
+                      "id":  19250,
+                      "expect":  "ImperialSho(W)+6",
+                      "wBaseItemID":  35548,
+                      "bAddClass":  6,
+                      "bCreate_Upgrade":  0
+                  }
+              ]
+}

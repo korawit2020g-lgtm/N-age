@@ -28,9 +28,9 @@ def main():
     spare = ("Lv115Wnd+3", "Lv130Wnd+3", "Lv111Gun+3", "118LevelGun+3")
     def put(i, g):
         for k, v in g.items():
-            if k in ("id", "ItemName", "template", "base", "expect"): continue
+            if k in ("id", "ItemName", "new_name", "template", "base", "expect"): continue
             va, fmt, stride = FIELD[k]; struct.pack_into(fmt, d, o(va) + i * stride, v)
-    for g in spec_.get("guns") or spec_["items"]:
+    for g in spec_.get("guns") or spec_.get("items") or []:
         i = ids.index(g["id"]); t = ids.index(g.get("template") or spec_["template"])
         if name(t) != g["ItemName"].split("+")[0] + "+6": raise SystemExit(f"The +6 template of {g['ItemName']} was not found.")
         if name(i) not in spare + (g["ItemName"],): raise SystemExit(f"Slot {g['id']} holds {name(i)}.")
@@ -40,6 +40,10 @@ def main():
     for g in spec_.get("edits", []):
         i = ids.index(g["id"])
         if name(i) != g["expect"]: raise SystemExit(f"Item {g['id']} is {name(i)}, not {g['expect']}.")
+        if "new_name" in g:
+            enc = g["new_name"].encode("ascii")
+            if len(enc) >= 31: raise SystemExit(f"Name too long for {g['id']}: {g['new_name']}")
+            d[o(s.NAMES_VA) + i * 31:o(s.NAMES_VA) + (i + 1) * 31] = enc.ljust(31, b"\0")
         put(i, g)
     assert len(d) == size
     open(dst, "wb").write(d); print("OK", dst)
