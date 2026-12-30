@@ -294,11 +294,14 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             break;
         }
 
-        if (msg == WM_LBUTTONDOWN) {
+        if (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK) {
             int mx = static_cast<short>(LOWORD(lp));
             int my = static_cast<short>(HIWORD(lp));
             if (nage::GetStackMover().OnLButtonDown(hwnd, mx, my)) {
                 return 0;
+            }
+            if (msg == WM_LBUTTONDBLCLK) {
+                break;
             }
             if (isHudDragArmed()) {
                 POINT gpt = {};
@@ -352,13 +355,16 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             break;
         }
 
-        if (msg == WM_RBUTTONDOWN) {
-            if (nage::GetStackMover().OnRButtonDown(hwnd)) {
+        if (msg == WM_RBUTTONDOWN || msg == WM_RBUTTONDBLCLK) {
+            int mx = static_cast<short>(LOWORD(lp));
+            int my = static_cast<short>(HIWORD(lp));
+            if (nage::GetStackMover().OnRButtonDown(hwnd, mx, my)) {
                 return 0;
             }
+            if (msg == WM_RBUTTONDBLCLK) {
+                break;
+            }
             if (isHudDragArmed()) {
-                int mx = static_cast<short>(LOWORD(lp));
-                int my = static_cast<short>(HIWORD(lp));
                 POINT gpt = {};
                 int cliW = 0, cliH = 0, scrW = 0, scrH = 0;
                 if (toGameCoords(mx, my, gpt, cliW, cliH, scrW, scrH)) {
@@ -397,6 +403,7 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         }
         if (msg == WM_ACTIVATE) {
             if (LOWORD(wp) == WA_INACTIVE) {
+                nage::GetStackMover().OnWindowInactive(hwnd);
                 s_rBtnDown = false;
                 if (s_nativeDragGroup != nage::NativeHudGroup::None) {
                     s_nativeDragGroup = nage::NativeHudGroup::None;
@@ -420,9 +427,14 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             return res;
         }
         if (msg == WM_MOUSEMOVE) {
+            int mvX = static_cast<short>(LOWORD(lp));
+            int mvY = static_cast<short>(HIWORD(lp));
+            if (nage::GetStackMover().IsActive()) {
+                nage::GetStackMover().OnMouseMove(hwnd, mvX, mvY);
+            }
             if (s_nativeDragGroup != nage::NativeHudGroup::None) {
-                int mx = static_cast<short>(LOWORD(lp));
-                int my = static_cast<short>(HIWORD(lp));
+                int mx = mvX;
+                int my = mvY;
                 POINT gpt = {};
                 int cliW = 0, cliH = 0, scrW = 0, scrH = 0;
                 if (toGameCoords(mx, my, gpt, cliW, cliH, scrW, scrH)) {

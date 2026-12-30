@@ -166,6 +166,8 @@ namespace addr {
     constexpr uintptr_t INV_CURSOR_MGR        = 0x023D1CEC; // +0x40 tradeActive, +0x3720C holdFlag, +0x37214 heldTblIdx
     constexpr uintptr_t INV_MODAL_MGR         = 0x02409CA4; // +0x04 uint8_t modalFlag
     constexpr uintptr_t INV_STALL_MGR         = 0x024016F0; // +0x15C uint8_t stallFlag
+    constexpr uintptr_t UPGRADE_WND1_OPEN     = 0x023CC794; // uint8_t: != 0 when NPC Upgrade window #1 is open
+    constexpr uintptr_t UPGRADE_WND2_OPEN     = 0x023CE9C4; // uint8_t: != 0 when NPC Upgrade/Craft window #2 is open
     constexpr uintptr_t INV_GLOBAL_LOCK       = 0x00A77400; // uint8_t global UI/packet lock
     constexpr uintptr_t INV_ATTACH_ACK_FLAG   = 0x006EEB90; // int32_t: 0 while 0x2726 (putdown) in-flight, -1 when ACKed
     constexpr uintptr_t INV_DETACH_ACK_FLAG   = 0x006EEB94; // int32_t: 0 while 0x2727 (pickup) in-flight, -1 when ACKed
@@ -382,6 +384,7 @@ bool HitTestInventorySlot(int gameX, int gameY, InvSlotInfo& outInfo);
 bool ReadContainerSlot(SlotContainer container, int slotIndex, InvSlotInfo& outInfo);
 bool HitTestAnyStackSlot(int gameX, int gameY, InvSlotInfo& outInfo);
 bool IsPointInsideAnyStackContainerBounds(int gameX, int gameY);
+bool FindBestStackTransferTarget(SlotContainer dstContainer, int srcTblIdx, InvSlotInfo& outDst);
 bool SendInventoryDetach(int gridIdx);
 bool SendInventoryAttach(int gridIdx, bool requireInvOpen = true);
 bool SendContainerDetach(SlotContainer container, int slotIndex);

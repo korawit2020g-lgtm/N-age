@@ -2961,6 +2961,12 @@ bool IsInventoryTransferSafe(bool requireInvOpen, std::string* outReason) {
     if (!SafeRead<uint8_t>(addr::INV_MODAL_MGR + 0x04, modalFlag) || modalFlag != 0) return fail("modal_open");
     if (!SafeRead<uint8_t>(addr::INV_GLOBAL_LOCK, globalLock) || globalLock != 0) return fail("global_lock");
     if (!SafeRead<uint8_t>(addr::INV_STALL_MGR + 0x15C, stallFlag) || stallFlag != 0) return fail("stall_open");
+    uint8_t modalDlg = 0;
+    uint8_t upg1 = 0;
+    uint8_t upg2 = 0;
+    if (!SafeRead<uint8_t>(addr::MODAL_DIALOG_OPEN, modalDlg) || modalDlg != 0) return fail("modal_dialog");
+    if (!SafeRead<uint8_t>(addr::UPGRADE_WND1_OPEN, upg1) || upg1 != 0) return fail("upgrade_open");
+    if (!SafeRead<uint8_t>(addr::UPGRADE_WND2_OPEN, upg2) || upg2 != 0) return fail("upgrade2_open");
     return true;
 }
 
@@ -3212,8 +3218,8 @@ bool IsPointInsideAnyStackContainerBounds(int gameX, int gameY) {
                     if (bottom > maxY) maxY = bottom;
                 }
             }
-            if (any && gameX >= minX - 18 && gameX <= maxX + 18 &&
-                gameY >= minY - 42 && gameY <= maxY + 34) {
+            if (any && gameX >= minX - 24 && gameX <= maxX + 24 &&
+                gameY >= minY - 48 && gameY <= maxY + 42) {
                 return true;
             }
         }
@@ -3244,8 +3250,8 @@ bool IsPointInsideAnyStackContainerBounds(int gameX, int gameY) {
                 if (bottom > maxY) maxY = bottom;
             }
         }
-        if (any && gameX >= minX - 18 && gameX <= maxX + 18 &&
-            gameY >= minY - 42 && gameY <= maxY + 34) {
+        if (any && gameX >= minX - 28 && gameX <= maxX + 28 &&
+            gameY >= minY - 52 && gameY <= maxY + 56) {
             return true;
         }
     }
@@ -3272,10 +3278,52 @@ bool IsPointInsideAnyStackContainerBounds(int gameX, int gameY) {
                 if (bottom > maxY) maxY = bottom;
             }
         }
-        if (any && gameX >= minX - 10 && gameX <= maxX + 10 &&
-            gameY >= minY - 10 && gameY <= maxY + 10) {
+        if (any && gameX >= minX - 16 && gameX <= maxX + 16 &&
+            gameY >= minY - 16 && gameY <= maxY + 16) {
             return true;
         }
+    }
+
+    return false;
+}
+
+bool FindBestStackTransferTarget(SlotContainer dstContainer, int srcTblIdx, InvSlotInfo& outDst) {
+    outDst = {};
+    if (!IsInWorld()) return false;
+
+    auto scanRange = [&](auto&& getSlotAt, int count) -> bool {
+        // Pass 1: matching partial stack
+        for (int i = 0; i < count; ++i) {
+            InvSlotInfo slot;
+            if (!ReadContainerSlot(dstContainer, getSlotAt(i), slot)) continue;
+            if (slot.count > 0 && slot.tblIdx == srcTblIdx && slot.count < slot.maxCount) {
+                outDst = slot;
+                return true;
+            }
+        }
+        // Pass 2: first empty slot
+        for (int i = 0; i < count; ++i) {
+            InvSlotInfo slot;
+            if (!ReadContainerSlot(dstContainer, getSlotAt(i), slot)) continue;
+            if (slot.count == 0) {
+                outDst = slot;
+                return true;
+            }
+        }
+        return false;
+    };
+
+    if (dstContainer == SlotContainer::Inventory) {
+        if (!IsInventoryOpen()) return false;
+        return scanRange([](int i) { return kValidInvGridIndices[i]; },
+            static_cast<int>(sizeof(kValidInvGridIndices) / sizeof(kValidInvGridIndices[0])));
+    }
+
+    if (dstContainer == SlotContainer::Officetel) {
+        if (!IsOfficetelOpen()) return false;
+        int totalSlots = GetOfficetelSlotCount();
+        if (totalSlots <= 0) return false;
+        return scanRange([](int i) { return i; }, totalSlots);
     }
 
     return false;

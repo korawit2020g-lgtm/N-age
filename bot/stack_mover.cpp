@@ -13,6 +13,7 @@ namespace {
 constexpr int kChatColorSystem = 1;
 
 constexpr const wchar_t* kSplitWndClass = L"Nage9StackSplitWnd";
+constexpr const wchar_t* kBadgeWndClass = L"Nage9StackBadgeWnd";
 constexpr int kSplitW = 276;
 constexpr int kSplitH = 154;
 
@@ -33,6 +34,7 @@ constexpr COLORREF kColTextDim = RGB(0xC9, 0xB8, 0x96);
 
 WNDPROC g_origSplitEditProc = nullptr;
 bool g_splitClassRegistered = false;
+bool g_badgeClassRegistered = false;
 
 static std::wstring FormatItemDisplayName(const InvSlotInfo& slot) {
     if (!slot.name.empty()) {
@@ -118,6 +120,7 @@ bool StackMover::IsSplitPromptOpen() const {
 
 void StackMover::ResetToIdle(HWND hwnd) {
     CloseSplitPrompt(false);
+    HideBadgeWindow();
     if (dragActive_ && hwnd && IsWindow(hwnd) && GetCapture() == hwnd) {
         ReleaseCapture();
     }
@@ -563,6 +566,437 @@ void StackMover::OnCaptureLost() {
     dragActive_ = false;
 }
 
+LRESULT CALLBACK StackMover::BadgeWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    StackMover* self = reinterpret_cast<StackMover*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (msg == WM_NCCREATE) {
+        auto* cs = reinterpret_cast<CREATESTRUCTW*>(lp);
+        if (cs && cs->lpCreateParams) {
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
+        }
+        return TRUE;
+    }
+
+    switch (msg) {
+    case WM_ERASEBKGND:
+        return 1;
+    case WM_MOUSEACTIVATE:
+        return MA_NOACTIVATE;
+    case WM_NCHITTEST:
+        return HTTRANSPARENT;
+    case WM_DESTROY:
+        if (self) {
+            self->badgeWnd_ = nullptr;
+            self->badgeVisible_ = false;
+            self->badgeLastScreenX_ = INT_MIN;
+            self->badgeLastScreenY_ = INT_MIN;
+        }
+        return 0;
+    case WM_PAINT: {
+        PAINTSTRUCT ps = {};
+        HDC hdc = BeginPaint(hwnd, &ps);
+        if (hdc && self) {
+            RECT rc = {};
+            GetClientRect(hwnd, &rc);
+            int rw = rc.right - rc.left;
+            int rh = rc.bottom - rc.top;
+            if (rw > 0 && rh > 0) {
+                HDC mem = CreateCompatibleDC(hdc);
+                HBITMAP bmp = CreateCompatibleBitmap(hdc, rw, rh);
+                HGDIOBJ oldBmp = SelectObject(mem, bmp);
+
+                COLORREF borderCol = RGB(0xD4, 0xAF, 0x37);
+                COLORREF titleCol = RGB(0xF6, 0xDC, 0x8B);
+                COLORREF subCol = RGB(0xD8, 0xCB, 0xB2);
+                switch (self->badgeTone_) {
+                case BadgeTone::ValidSlot:
+                    borderCol = RGB(0x4C, 0xE0, 0x7A);
+                    subCol = RGB(0xB8, 0xF5, 0xC8);
+                    break;
+                case BadgeTone::DropReady:
+                    borderCol = RGB(0xF5, 0xA6, 0x23);
+                    subCol = RGB(0xFF, 0xE0, 0xA3);
+                    break;
+                case BadgeTone::DropConfirm:
+                    borderCol = RGB(0xFF, 0x4D, 0x3A);
+                    titleCol = RGB(0xFF, 0xFF, 0xFF);
+                    subCol = RGB(0xFF, 0xD0, 0xC8);
+                    break;
+                case BadgeTone::Invalid:
+                    borderCol = RGB(0xE0, 0x52, 0x52);
+                    subCol = RGB(0xFF, 0x9A, 0x9A);
+                    break;
+                case BadgeTone::Busy:
+                    borderCol = RGB(0x5B, 0xC0, 0xEB);
+                    subCol = RGB(0xC2, 0xEA, 0xFB);
+                    break;
+                case BadgeTone::Neutral:
+                default:
+                    break;
+                }
+
+                HBRUSH bgBr = CreateSolidBrush(RGB(0x1B, 0x18, 0x14));
+                FillRect(mem, &rc, bgBr);
+                DeleteObject(bgBr);
+
+                HPEN borderPen = CreatePen(PS_SOLID, 2, borderCol);
+                HGDIOBJ oldPen = SelectObject(mem, borderPen);
+                HGDIOBJ oldBr = SelectObject(mem, GetStockObject(NULL_BRUSH));
+                Rectangle(mem, 1, 1, rw, rh);
+                SelectObject(mem, oldBr);
+                SelectObject(mem, oldPen);
+                DeleteObject(borderPen);
+
+                SetBkMode(mem, TRANSPARENT);
+                HFONT fBold = self->badgeFontBold_ ? self->badgeFontBold_ : static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
+                HFONT fNorm = self->badgeFont_ ? self->badgeFont_ : static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
+                HGDIOBJ oldFont = SelectObject(mem, fBold);
+                SetTextColor(mem, titleCol);
+                RECT rTitle = { 10, 6, rw - 10, 24 };
+                DrawTextW(mem, self->badgeTitle_.c_str(), -1, &rTitle,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+
+                int subTop = 25;
+                if (self->badgeTone_ == BadgeTone::Busy && self->badgeProgressMax_ > 0) {
+                    RECT rTrack = { 10, 26, rw - 10, 31 };
+                    HBRUSH trackBr = CreateSolidBrush(RGB(0x36, 0x30, 0x24));
+                    FillRect(mem, &rTrack, trackBr);
+                    DeleteObject(trackBr);
+
+                    int cur = std::clamp(self->badgeProgressCur_, 0, self->badgeProgressMax_);
+                    int trackW = rTrack.right - rTrack.left;
+                    int fillW = (trackW * cur) / self->badgeProgressMax_;
+                    if (fillW > 0) {
+                        RECT rFill = { rTrack.left, rTrack.top, rTrack.left + fillW, rTrack.bottom };
+                        HBRUSH fillBr = CreateSolidBrush(RGB(0x5B, 0xC0, 0xEB));
+                        FillRect(mem, &rFill, fillBr);
+                        DeleteObject(fillBr);
+                    }
+                    subTop = 34;
+                }
+
+                SelectObject(mem, fNorm);
+                SetTextColor(mem, subCol);
+                RECT rSub = { 10, subTop, rw - 10, rh - 5 };
+                DrawTextW(mem, self->badgeSub_.c_str(), -1, &rSub,
+                    DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+
+                SelectObject(mem, oldFont);
+                BitBlt(hdc, 0, 0, rw, rh, mem, 0, 0, SRCCOPY);
+                SelectObject(mem, oldBmp);
+                DeleteObject(bmp);
+                DeleteDC(mem);
+            }
+        }
+        EndPaint(hwnd, &ps);
+        return 0;
+    }
+    default:
+        break;
+    }
+
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+void StackMover::EnsureBadgeWindow(HWND hwnd) {
+    if (!hwnd || !IsWindow(hwnd)) return;
+    if (badgeWnd_ && IsWindow(badgeWnd_)) return;
+
+    HINSTANCE hInst = GetModuleHandleW(nullptr);
+    if (!g_badgeClassRegistered) {
+        WNDCLASSEXW wc = {};
+        wc.cbSize = sizeof(wc);
+        wc.style = CS_HREDRAW | CS_VREDRAW;
+        wc.lpfnWndProc = &StackMover::BadgeWndProc;
+        wc.hInstance = hInst;
+        wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        wc.lpszClassName = kBadgeWndClass;
+        if (RegisterClassExW(&wc) || GetLastError() == ERROR_CLASS_ALREADY_EXISTS) {
+            g_badgeClassRegistered = true;
+        }
+    }
+
+    if (!badgeFont_ || !badgeFontBold_) {
+        const bool isZh = (GetClientLang() == ClientLang::Zh);
+        const wchar_t* fontFace = isZh ? L"Microsoft YaHei UI" : L"Segoe UI";
+        const DWORD charset = isZh ? GB2312_CHARSET : DEFAULT_CHARSET;
+        if (!badgeFont_) {
+            badgeFont_ = CreateFontW(-12, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, charset,
+                OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, fontFace);
+        }
+        if (!badgeFontBold_) {
+            badgeFontBold_ = CreateFontW(-13, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, charset,
+                OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, fontFace);
+        }
+    }
+
+    badgeWnd_ = CreateWindowExW(
+        WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED | WS_EX_TRANSPARENT,
+        kBadgeWndClass,
+        L"NageStackBadge",
+        WS_POPUP,
+        0, 0, 220, 46,
+        hwnd,
+        nullptr,
+        hInst,
+        this);
+    if (badgeWnd_) {
+        SetLayeredWindowAttributes(badgeWnd_, 0, 238, LWA_ALPHA);
+    }
+}
+
+void StackMover::HideBadgeWindow() {
+    if (badgeWnd_ && IsWindow(badgeWnd_)) {
+        ShowWindow(badgeWnd_, SW_HIDE);
+    }
+    badgeVisible_ = false;
+    badgeLastScreenX_ = INT_MIN;
+    badgeLastScreenY_ = INT_MIN;
+}
+
+void StackMover::DestroyBadgeWindow() {
+    if (badgeWnd_ && IsWindow(badgeWnd_)) {
+        DestroyWindow(badgeWnd_);
+    }
+    badgeWnd_ = nullptr;
+    badgeVisible_ = false;
+    badgeLastScreenX_ = INT_MIN;
+    badgeLastScreenY_ = INT_MIN;
+    if (badgeFont_) {
+        DeleteObject(badgeFont_);
+        badgeFont_ = nullptr;
+    }
+    if (badgeFontBold_) {
+        DeleteObject(badgeFontBold_);
+        badgeFontBold_ = nullptr;
+    }
+}
+
+void StackMover::RepositionBadge(HWND hwnd, int clientX, int clientY) {
+    if (!badgeWnd_ || !IsWindow(badgeWnd_) || badgeW_ <= 0 || badgeH_ <= 0) return;
+
+    POINT pt = {};
+    if (clientX >= 0 && clientY >= 0 && hwnd && IsWindow(hwnd)) {
+        pt.x = clientX;
+        pt.y = clientY;
+        ClientToScreen(hwnd, &pt);
+    } else if (!GetCursorPos(&pt)) {
+        return;
+    }
+
+    int px = pt.x + 18;
+    int py = pt.y + 18;
+    HMONITOR hMon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi = {};
+    mi.cbSize = sizeof(mi);
+    if (GetMonitorInfoW(hMon, &mi)) {
+        const RECT& wa = mi.rcWork;
+        if (px + badgeW_ > wa.right) px = pt.x - badgeW_ - 14;
+        if (py + badgeH_ > wa.bottom) py = pt.y - badgeH_ - 14;
+        if (px < wa.left) px = wa.left + 4;
+        if (py < wa.top) py = wa.top + 4;
+    }
+
+    if (!badgeVisible_ || px != badgeLastScreenX_ || py != badgeLastScreenY_) {
+        SetWindowPos(badgeWnd_, nullptr, px, py, badgeW_, badgeH_,
+            SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        badgeLastScreenX_ = px;
+        badgeLastScreenY_ = py;
+        badgeVisible_ = true;
+    }
+}
+
+void StackMover::SetBadgeContent(HWND hwnd, const std::wstring& title, const std::wstring& sub,
+    BadgeTone tone, int cur, int maxVal, int clientX, int clientY) {
+    if (!hwnd || !IsWindow(hwnd)) return;
+    if (GetForegroundWindow() != hwnd && !IsSplitPromptOpen()) {
+        HideBadgeWindow();
+        return;
+    }
+    EnsureBadgeWindow(hwnd);
+    if (!badgeWnd_ || !IsWindow(badgeWnd_)) return;
+
+    int newW = 220;
+    int newH = (tone == BadgeTone::Busy && maxVal > 0) ? 56 : 46;
+    bool contentChanged = (title != badgeTitle_ || sub != badgeSub_ || tone != badgeTone_ ||
+        cur != badgeProgressCur_ || maxVal != badgeProgressMax_);
+
+    if (contentChanged || badgeW_ <= 0 || badgeH_ <= 0) {
+        HDC hdc = GetDC(nullptr);
+        if (hdc) {
+            HFONT fBold = badgeFontBold_ ? badgeFontBold_ : static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
+            HFONT fNorm = badgeFont_ ? badgeFont_ : static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
+            HGDIOBJ old = SelectObject(hdc, fBold);
+            RECT r1 = {};
+            DrawTextW(hdc, title.c_str(), -1, &r1, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+            SelectObject(hdc, fNorm);
+            RECT r2 = {};
+            DrawTextW(hdc, sub.c_str(), -1, &r2, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+            SelectObject(hdc, old);
+            ReleaseDC(nullptr, hdc);
+            int maxTextW = std::max(r1.right - r1.left, r2.right - r2.left);
+            newW = std::clamp(maxTextW + 24, 188, 350);
+        }
+    }
+
+    bool sizeChanged = (newW != badgeW_ || newH != badgeH_);
+    badgeTitle_ = title;
+    badgeSub_ = sub;
+    badgeTone_ = tone;
+    badgeProgressCur_ = cur;
+    badgeProgressMax_ = maxVal;
+    badgeW_ = newW;
+    badgeH_ = newH;
+
+    if (sizeChanged) {
+        badgeVisible_ = false;
+    }
+    RepositionBadge(hwnd, clientX, clientY);
+    if (contentChanged || sizeChanged) {
+        InvalidateRect(badgeWnd_, nullptr, FALSE);
+    }
+}
+
+void StackMover::UpdateBadgeForCursor(HWND hwnd, int clientX, int clientY) {
+    if (state_ != State::Armed && state_ != State::DropConfirm) return;
+    if (!hwnd || !IsWindow(hwnd)) return;
+
+    InvSlotInfo src;
+    if (!ReadContainerSlot(srcContainer_, srcGrid_, src) || src.count < 1 || src.tblIdx != srcTblIdx_) {
+        HideBadgeWindow();
+        return;
+    }
+
+    int countToMove = (splitAmount_ > 0) ? std::min(splitAmount_, src.count) : src.count;
+    wchar_t titleBuf[256] = {};
+    if (splitAmount_ > 0) {
+        swprintf_s(titleBuf, Tr(L"แยก %ls x%d", L"Split %ls x%d", L"拆分 %ls x%d"),
+            itemName_.c_str(), countToMove);
+    } else {
+        swprintf_s(titleBuf, L"%ls x%d", itemName_.c_str(), countToMove);
+    }
+    std::wstring title = titleBuf;
+    std::wstring sub = Tr(
+        L"ลาก/คลิกช่องปลายทาง หรือพื้น (คลิกขวา ยกเลิก)",
+        L"Drag/click slot or ground (RClick cancel)",
+        L"拖动/点击目标栏或地面 (右键取消)");
+    BadgeTone tone = BadgeTone::Neutral;
+
+    int cx = clientX;
+    int cy = clientY;
+    if (cx < 0 || cy < 0) {
+        POINT cur = {};
+        if (GetCursorPos(&cur)) {
+            ScreenToClient(hwnd, &cur);
+            cx = cur.x;
+            cy = cur.y;
+        }
+    }
+
+    int gx = 0, gy = 0;
+    if (ClientToGameCoords(hwnd, cx, cy, gx, gy)) {
+        InvSlotInfo hovered;
+        if (HitTestAnyStackSlot(gx, gy, hovered)) {
+            if (IsSameSlot(hovered.container, hovered.gridIdx, srcContainer_, srcGrid_)) {
+                tone = BadgeTone::Neutral;
+                sub = Tr(
+                    L"ลาก/คลิกช่องปลายทาง หรือพื้น (คลิกขวา ยกเลิก)",
+                    L"Drag/click slot or ground (RClick cancel)",
+                    L"拖动/点击目标栏或地面 (右键取消)");
+            } else if (hovered.container == SlotContainer::QuickSlot && !CanAttachToQuickSlot(src.tblIdx)) {
+                tone = BadgeTone::Invalid;
+                sub = Tr(
+                    L"ใส่ช่องยา (1-4) ไม่ได้",
+                    L"Cannot place in QuickSlot (1-4)",
+                    L"无法放入快捷栏 (1-4)");
+            } else if (hovered.count == 0 || (hovered.tblIdx == srcTblIdx_ && hovered.count < hovered.maxCount)) {
+                tone = BadgeTone::ValidSlot;
+                sub = dragActive_
+                    ? Tr(L"ปล่อยเมาส์ = วางช่องนี้", L"Release = place here", L"松开鼠标 = 放入此栏")
+                    : Tr(L"คลิกซ้าย = วางช่องนี้", L"Left-click = place here", L"左键 = 放入此栏");
+            } else if (hovered.tblIdx == srcTblIdx_ && hovered.count >= hovered.maxCount) {
+                tone = BadgeTone::Invalid;
+                sub = Tr(L"ช่องนี้เต็มแล้ว", L"Slot is full", L"此栏位已满");
+            } else {
+                tone = BadgeTone::Invalid;
+                sub = Tr(L"ช่องนี้มีไอเท็มอื่นอยู่", L"Different item in slot", L"此栏位有其他物品");
+            }
+        } else if (IsPointInsideAnyStackContainerBounds(gx, gy)) {
+            tone = BadgeTone::Neutral;
+            sub = Tr(
+                L"ชี้ช่องว่างเพื่อวาง หรือลากออกพื้นเพื่อทิ้ง",
+                L"Point to empty slot or drag outside to drop",
+                L"指向空栏位放置 或 拖出地面丢弃");
+        } else {
+            std::string dropReason;
+            if (!CanDropItemTableIdx(src.tblIdx, &dropReason)) {
+                tone = BadgeTone::Invalid;
+                sub = (dropReason == "indoor_no_drop")
+                    ? Tr(L"ทิ้งในอาคารไม่ได้", L"Cannot drop indoors", L"室内无法丢弃")
+                    : Tr(L"ไอเท็มนี้ทิ้งไม่ได้", L"Item cannot be dropped", L"此物品无法丢弃");
+            } else if (state_ == State::DropConfirm) {
+                tone = BadgeTone::DropConfirm;
+                swprintf_s(titleBuf, Tr(
+                    L"ทิ้ง %ls x%d ลงพื้น?",
+                    L"Drop %ls x%d on ground?",
+                    L"丢弃 %ls x%d 到地面?"), itemName_.c_str(), countToMove);
+                title = titleBuf;
+                sub = Tr(
+                    L"คลิกซ้ายอีกครั้ง = ยืนยันทิ้ง | คลิกขวา = ยกเลิก",
+                    L"Left-click again = drop | RClick = cancel",
+                    L"再次左键 = 确认丢弃 | 右键 = 取消");
+            } else {
+                tone = BadgeTone::DropReady;
+                sub = dragActive_
+                    ? Tr(L"ปล่อยเมาส์ = ทิ้งทั้งกองลงพื้น", L"Release = drop stack here", L"松开鼠标 = 丢弃整组")
+                    : Tr(L"คลิกซ้าย = ทิ้งลงพื้น | คลิกขวา = ยกเลิก", L"Left-click = drop | RClick = cancel", L"左键 = 丢弃 | 右键 = 取消");
+            }
+        }
+    }
+
+    SetBadgeContent(hwnd, title, sub, tone, 0, 0, cx, cy);
+}
+
+void StackMover::UpdateBadgeForTransfer(HWND hwnd) {
+    if (!IsTransferring() || !hwnd || !IsWindow(hwnd)) return;
+
+    wchar_t titleBuf[256] = {};
+    if (dropMode_) {
+        swprintf_s(titleBuf, Tr(
+            L"กำลังทิ้ง %ls (%d/%d)",
+            L"Dropping %ls (%d/%d)",
+            L"正在丢弃 %ls (%d/%d)"), itemName_.c_str(), movedCount_, plannedCount_);
+    } else {
+        swprintf_s(titleBuf, Tr(
+            L"กำลังย้าย %ls (%d/%d)",
+            L"Moving %ls (%d/%d)",
+            L"正在移动 %ls (%d/%d)"), itemName_.c_str(), movedCount_, plannedCount_);
+    }
+    std::wstring sub = Tr(
+        L"คลิกขวา หรือ ESC เพื่อหยุด",
+        L"Right-click or ESC to stop",
+        L"右键或 ESC 停止");
+    SetBadgeContent(hwnd, titleBuf, sub, BadgeTone::Busy, movedCount_, plannedCount_, -1, -1);
+}
+
+bool StackMover::TryQuickTransfer(HWND hwnd, const InvSlotInfo& clicked) {
+    SlotContainer dstContainer = (clicked.container == SlotContainer::Inventory)
+        ? SlotContainer::Officetel
+        : SlotContainer::Inventory;
+    InvSlotInfo dst;
+    if (!FindBestStackTransferTarget(dstContainer, clicked.tblIdx, dst)) {
+        PushClientChatMessage(
+            dstContainer == SlotContainer::Officetel
+                ? Tr(L"[ย้ายยกกอง] คลังเต็มแล้ว", L"[StackMove] Storage is full", L"[整组移动] 仓库已满")
+                : Tr(L"[ย้ายยกกอง] กระเป๋าเต็มแล้ว", L"[StackMove] Bag is full", L"[整组移动] 背包已满"),
+            kChatColorSystem);
+        return true;
+    }
+    gameHwnd_ = hwnd;
+    splitAmount_ = 0;
+    StartTransfer(hwnd, clicked, dst);
+    return true;
+}
+
 void StackMover::ArmSource(const InvSlotInfo& slot, int splitAmount) {
     state_ = State::Armed;
     dropMode_ = false;
@@ -573,51 +1007,55 @@ void StackMover::ArmSource(const InvSlotInfo& slot, int splitAmount) {
     srcTblIdx_ = slot.tblIdx;
     itemName_ = FormatItemDisplayName(slot);
 
-    wchar_t buf[380] = {};
+    wchar_t buf[360] = {};
     if (splitAmount_ > 0) {
         swprintf_s(buf,
-            Tr(L"[แยกกอง] เลือก %ls %d/%d ชิ้น (%ls %d) -> คลิกช่องปลายทาง หรือ ALT+คลิก พื้นเพื่อทิ้ง (ESC/คลิกขวา ยกเลิก)",
-               L"[Split] Selected %ls %d/%d (%ls %d) -> Click target slot or ALT+Click ground to drop (ESC/RClick cancel)",
-               L"[拆分] 已选 %ls %d/%d (%ls %d) -> 点击目标栏位或 ALT+点击 地面丢弃 (ESC/右键 取消)"),
+            Tr(L"[แยกกอง] เลือก %ls %d/%d (%ls %d) -> คลิกช่องวาง หรือคลิกพื้นเพื่อทิ้ง (คลิกขวา/ESC ยกเลิก)",
+               L"[Split] Selected %ls %d/%d (%ls %d) -> Click slot or ground to drop (RClick/ESC cancel)",
+               L"[拆分] 已选 %ls %d/%d (%ls %d) -> 点击栏位放置或地面丢弃 (右键/ESC 取消)"),
             itemName_.c_str(), splitAmount_, slot.count, ContainerLabel(slot.container), slot.serverSlot + 1);
     } else {
         swprintf_s(buf,
-            Tr(L"[ยกกอง] เลือก %ls x%d (%ls %d) -> ลากไปวางช่อง/ลากออกพื้น หรือ Ctrl+คลิก พื้นเพื่อทิ้ง (ESC/คลิกขวา ยกเลิก)",
-               L"[Stack] Selected %ls x%d (%ls %d) -> Drag to slot/ground or Ctrl+Click ground to drop (ESC/RClick cancel)",
-               L"[整组] 已选 %ls x%d (%ls %d) -> 拖动到栏位/拖出丢弃 或 Ctrl+点击 地面丢弃 (ESC/右键 取消)"),
+            Tr(L"[ยกกอง] เลือก %ls x%d (%ls %d) -> ลาก/คลิกช่องวาง หรือพื้นเพื่อทิ้ง (คลิกขวา/ESC ยกเลิก)",
+               L"[Stack] Selected %ls x%d (%ls %d) -> Drag/click slot or ground to drop (RClick/ESC cancel)",
+               L"[整组] 已选 %ls x%d (%ls %d) -> 拖动/点击栏位或地面丢弃 (右键/ESC 取消)"),
             itemName_.c_str(), slot.count, ContainerLabel(slot.container), slot.serverSlot + 1);
     }
     PushClientChatMessage(buf, kChatColorSystem);
+    if (gameHwnd_ && IsWindow(gameHwnd_)) {
+        UpdateBadgeForCursor(gameHwnd_, -1, -1);
+    }
 }
 
 void StackMover::HandleIdleClick(HWND hwnd, const InvSlotInfo& clicked, bool isSplit, int clientX, int clientY) {
     BotLog("StackClick %s: item=%u tbl=%d count=%d/%d %s:%d(slot %d)",
-        isSplit ? "ALT-SPLIT" : "CTRL-STACK",
+        isSplit ? "CTRL-SPLIT" : "LCLICK-STACK",
         static_cast<unsigned>(clicked.itemId), clicked.tblIdx, clicked.count, clicked.maxCount,
         ContainerCode(clicked.container), clicked.gridIdx, clicked.serverSlot);
     if (clicked.count <= 0) {
         PushClientChatMessage(Tr(
-            L"[กองไอเท็ม] ช่องนี้ว่างเปล่า — Ctrl+คลิก/ลาก = ยกกอง, ALT+คลิก = แยกกอง",
-            L"[Stack] Empty slot — Ctrl+Click/Drag = full stack, ALT+Click = split stack",
-            L"[堆叠] 此栏位为空 — Ctrl+点击/拖动 = 整组, ALT+点击 = 拆分"), kChatColorSystem);
+            L"[กองไอเท็ม] ช่องนี้ว่างเปล่า — คลิกซ้าย = ยกกอง, Ctrl+คลิกซ้าย = แยกกอง, ALT+คลิกซ้าย = หยิบ 1 ชิ้นปกติ",
+            L"[Stack] Empty slot — LClick = full stack, Ctrl+LClick = split, ALT+LClick = normal 1 item",
+            L"[堆叠] 此栏位为空 — 左键 = 整组, Ctrl+左键 = 拆分, ALT+左键 = 普通拿1个"), kChatColorSystem);
         return;
     }
     if (clicked.count == 1) {
         PushClientChatMessage(Tr(
-            L"[กองไอเท็ม] ช่องนี้มี 1 ชิ้น (คลิกปกติเพื่อย้าย/ทิ้งได้เลย)",
-            L"[Stack] Only 1 item here (use normal click to move/drop)",
-            L"[堆叠] 此处仅有 1 个物品（普通点击即可移动或丢弃）"), kChatColorSystem);
+            L"[แยกกอง] ช่องนี้มี 1 ชิ้น แยกไม่ได้",
+            L"[Split] Only 1 item here, cannot split",
+            L"[拆分] 此处仅有 1 个物品，无法拆分"), kChatColorSystem);
         return;
     }
     if (isSplit) {
         OpenSplitPrompt(hwnd, clicked, clientX, clientY);
     } else {
-        ArmSource(clicked, 0);
         gameHwnd_ = hwnd;
+        ArmSource(clicked, 0);
         dragActive_ = true;
         dragStartX_ = clientX;
         dragStartY_ = clientY;
         SetCapture(hwnd);
+        UpdateBadgeForCursor(hwnd, clientX, clientY);
     }
 }
 
@@ -640,6 +1078,7 @@ bool StackMover::StartTransfer(HWND hwnd, const InvSlotInfo& src, const InvSlotI
     }
 
     dropMode_ = false;
+    gameHwnd_ = hwnd;
     srcContainer_ = src.container;
     dstContainer_ = dst.container;
     srcGrid_ = src.gridIdx;
@@ -682,6 +1121,7 @@ bool StackMover::StartTransfer(HWND hwnd, const InvSlotInfo& src, const InvSlotI
         ContainerCode(srcContainer_), srcGrid_, srcServerSlot_,
         ContainerCode(dstContainer_), dstGrid_, dstServerSlot_, plannedCount_);
 
+    UpdateBadgeForTransfer(hwnd);
     OnTimerTick(hwnd);
     return true;
 }
@@ -715,6 +1155,7 @@ bool StackMover::StartGroundDrop(HWND hwnd, const InvSlotInfo& src) {
 
     int want = isSplit ? std::min(splitAmount_, src.count) : src.count;
     dropMode_ = true;
+    gameHwnd_ = hwnd;
     srcContainer_ = src.container;
     dstContainer_ = src.container;
     srcGrid_ = src.gridIdx;
@@ -754,6 +1195,7 @@ bool StackMover::StartGroundDrop(HWND hwnd, const InvSlotInfo& src) {
         static_cast<unsigned>(src.itemId), src.tblIdx,
         ContainerCode(srcContainer_), srcGrid_, srcServerSlot_, plannedCount_);
 
+    UpdateBadgeForTransfer(hwnd);
     OnTimerTick(hwnd);
     return true;
 }
@@ -761,8 +1203,8 @@ bool StackMover::StartGroundDrop(HWND hwnd, const InvSlotInfo& src) {
 bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
     const bool altDown = (GetKeyState(VK_MENU) & 0x8000) != 0;
     const bool ctrlDown = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+    const bool shiftDown = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
     const bool anyMod = altDown || ctrlDown;
-    const bool xorMod = (altDown != ctrlDown);
 
     if (IsTransferring()) {
         swallowNextUp_ = true;
@@ -792,11 +1234,11 @@ bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
     if (state_ == State::PromptSplit) {
         CloseSplitPrompt(false);
         ResetToIdle(hwnd);
-        if (!xorMod) {
+        if (!(ctrlDown && !altDown)) {
             swallowNextUp_ = true;
             return true;
         }
-        // Fall through into Idle handling if player immediately ALT/Ctrl+Clicks another slot
+        // Fall through into Idle handling if player immediately Ctrl+Clicks another stack
     }
 
     if (!IsInWorld() || IsChatInputActive()) {
@@ -804,7 +1246,8 @@ bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
     }
 
     if (state_ == State::Idle) {
-        if (!xorMod) {
+        // ALT+Left-Click = native 1-item pickup & ALT+Drag HUD moving; Shift passes through natively.
+        if (altDown || shiftDown) {
             return false;
         }
         int gx = 0, gy = 0;
@@ -813,30 +1256,50 @@ bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
         }
         InvSlotInfo clicked;
         if (!HitTestAnyStackSlot(gx, gy, clicked)) {
-            return false; // Preserve ALT+Drag HUD moving & Ctrl+Click world/PvP actions
-        }
-        // Preserve ALT+Drag on QuickSlot HUD when not splitting a stack
-        if (altDown && !ctrlDown && clicked.container == SlotContainer::QuickSlot && clicked.count < 2) {
             return false;
         }
-        swallowNextUp_ = true;
+        if (clicked.container == SlotContainer::QuickSlot) {
+            return false;
+        }
+        if (clicked.count < 2) {
+            if (!ctrlDown) {
+                return false; // Silent native passthrough for empty slots & 1-item gear
+            }
+            if (clicked.count <= 0) {
+                return false;
+            }
+            swallowNextUp_ = true;
+            PushClientChatMessage(Tr(
+                L"[แยกกอง] ช่องนี้มี 1 ชิ้น แยกไม่ได้",
+                L"[Split] Only 1 item here, cannot split",
+                L"[拆分] 此处仅有 1 个物品，无法拆分"), kChatColorSystem);
+            return true;
+        }
         std::string reason;
-        if (!IsInventoryTransferSafe(false, &reason)) {
-            BotLog("StackMove BLOCKED (idle): reason=%s", reason.c_str());
-            PushClientChatMessage(Tr(
-                L"[กองไอเท็ม] กรุณาปิดร้านค้า/หน้าต่างแลกเปลี่ยนก่อนใช้งาน",
-                L"[Stack] Close shop/trade/dialog before moving stacks",
-                L"[堆叠] 请先关闭商店、交易或对话框"), kChatColorSystem);
+        const bool safe = IsInventoryTransferSafe(false, &reason);
+        const bool holding = IsCursorHoldingItem();
+        if (!safe || holding) {
+            if (!ctrlDown) {
+                // Silent native passthrough when Upgrade / NPC Shop / Trade / Stall / Modal / cursor active
+                return false;
+            }
+            swallowNextUp_ = true;
+            if (!safe) {
+                BotLog("StackMove BLOCKED (idle): reason=%s", reason.c_str());
+                PushClientChatMessage(Tr(
+                    L"[แยกกอง] กรุณาปิดร้านค้า/ตีบวก/หน้าต่างแลกเปลี่ยนก่อนใช้งาน",
+                    L"[Split] Close shop/upgrade/trade before splitting",
+                    L"[拆分] 请先关闭商店、强化或交易窗口"), kChatColorSystem);
+            } else {
+                PushClientChatMessage(Tr(
+                    L"[แยกกอง] กรุณาวางไอเท็มที่ถืออยู่บนเมาส์ก่อน",
+                    L"[Split] Drop the item on cursor first",
+                    L"[拆分] 请先放下鼠标上的物品"), kChatColorSystem);
+            }
             return true;
         }
-        if (IsCursorHoldingItem()) {
-            PushClientChatMessage(Tr(
-                L"[กองไอเท็ม] กรุณาวางไอเท็มที่ถืออยู่บนเมาส์ก่อน แล้วค่อยกด Ctrl+คลิก/ลาก หรือ ALT+คลิก",
-                L"[Stack] Drop the item on cursor before Ctrl+Click/Drag or ALT+Click",
-                L"[堆叠] 请先放下鼠标上的物品再 Ctrl+点击/拖动 或 ALT+点击"), kChatColorSystem);
-            return true;
-        }
-        HandleIdleClick(hwnd, clicked, altDown, clientX, clientY);
+        swallowNextUp_ = true;
+        HandleIdleClick(hwnd, clicked, /*isSplit=*/ctrlDown, clientX, clientY);
         return true;
     }
 
@@ -849,27 +1312,21 @@ bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
     InvSlotInfo clicked;
     bool hitSlot = HitTestAnyStackSlot(gx, gy, clicked);
 
-    if (!isSplitMode) {
-        // Full-stack (Ctrl) mode: allow quick switch to ALT+Click split if clicking a stack
-        if (altDown && !ctrlDown && hitSlot && clicked.count >= 2) {
-            swallowNextUp_ = true;
-            std::string reason;
-            if (!IsInventoryTransferSafe(false, &reason) || IsCursorHoldingItem()) {
-                ResetToIdle(hwnd);
-                return true;
-            }
-            OpenSplitPrompt(hwnd, clicked, clientX, clientY);
+    // Ctrl+Left-Click on any stack (2+) switches directly to Split dialog
+    if (ctrlDown && !altDown && hitSlot && clicked.count >= 2 && clicked.container != SlotContainer::QuickSlot) {
+        swallowNextUp_ = true;
+        std::string reason;
+        if (!IsInventoryTransferSafe(false, &reason) || IsCursorHoldingItem()) {
+            ResetToIdle(hwnd);
             return true;
         }
-        // Outside slots require Ctrl to trigger 2-click ground drop confirmation
-        if (!hitSlot && !ctrlDown) {
-            return false; // Pass through so player can switch Officetel pages or move normally
-        }
-    } else {
-        // Split-stack (ALT) mode: outside slots require ALT to trigger ground drop confirmation
-        if (!hitSlot && !altDown) {
-            return false; // Lets player switch Officetel pages or drag windows without dropping
-        }
+        OpenSplitPrompt(hwnd, clicked, clientX, clientY);
+        return true;
+    }
+
+    // Clicked outside any slot: let clicks on Bag/Storage frames (tabs, title bar, close button) pass through
+    if (!hitSlot && IsPointInsideAnyStackContainerBounds(gx, gy)) {
+        return false;
     }
 
     swallowNextUp_ = true;
@@ -895,8 +1352,8 @@ bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
     InvSlotInfo src;
     if (!ReadContainerSlot(srcContainer_, srcGrid_, src) || src.count < 1 || src.tblIdx != srcTblIdx_) {
         ResetToIdle(hwnd);
-        if (hitSlot && xorMod) {
-            HandleIdleClick(hwnd, clicked, altDown, clientX, clientY);
+        if (hitSlot && !altDown && !shiftDown && clicked.container != SlotContainer::QuickSlot && clicked.count >= 2) {
+            HandleIdleClick(hwnd, clicked, /*isSplit=*/ctrlDown, clientX, clientY);
         }
         return true;
     }
@@ -922,6 +1379,7 @@ bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
                     L"%ls 此物品无法丢弃"), ActionTag(isSplitMode, true));
                 PushClientChatMessage(buf, kChatColorSystem);
             }
+            UpdateBadgeForCursor(hwnd, clientX, clientY);
             return true;
         }
 
@@ -930,39 +1388,28 @@ bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
         } else {
             state_ = State::DropConfirm;
             int dropCnt = isSplitMode ? std::min(splitAmount_, src.count) : src.count;
-            wchar_t buf[360] = {};
+            wchar_t buf[300] = {};
             if (isSplitMode) {
                 swprintf_s(buf,
-                    Tr(L"[แยกกองทิ้ง] ยืนยันทิ้ง %ls จำนวน %d/%d ชิ้น ลงพื้น? กด ALT+คลิก พื้นอีกครั้งเพื่อยืนยัน (ESC/คลิกขวา ยกเลิก)",
-                       L"[SplitDrop] Drop %ls x%d (of %d) on ground? ALT+Click ground again to confirm (ESC/RClick cancel)",
-                       L"[拆分丢弃] 确认将 %ls x%d (共 %d) 丢到地面？再次 ALT+点击 地面确认 (ESC/右键 取消)"),
+                    Tr(L"[แยกกองทิ้ง] ทิ้ง %ls %d/%d ชิ้น? คลิกซ้ายพื้นอีกครั้งเพื่อยืนยัน | คลิกขวา/ESC ยกเลิก",
+                       L"[SplitDrop] Drop %ls %d/%d? Left-click ground again to confirm | RClick/ESC cancel",
+                       L"[拆分丢弃] 丢弃 %ls %d/%d? 再次左键地面确认 | 右键/ESC 取消"),
                     itemName_.c_str(), dropCnt, src.count);
             } else {
                 swprintf_s(buf,
-                    Tr(L"[ทิ้งยกกอง] ยืนยันทิ้ง %ls ทั้งหมด %d ชิ้น ลงพื้น? กด Ctrl+คลิก พื้นอีกครั้งเพื่อยืนยัน (ESC/คลิกขวา ยกเลิก)",
-                       L"[StackDrop] Drop ALL %ls x%d on ground? Ctrl+Click ground again to confirm (ESC/RClick cancel)",
-                       L"[整组丢弃] 确认将全部 %ls x%d 丢到地面？再次 Ctrl+点击 地面确认 (ESC/右键 取消)"),
+                    Tr(L"[ทิ้งยกกอง] ทิ้ง %ls ทั้งหมด %d ชิ้น? คลิกซ้ายพื้นอีกครั้งเพื่อยืนยัน | คลิกขวา/ESC ยกเลิก",
+                       L"[StackDrop] Drop ALL %ls x%d? Left-click ground again to confirm | RClick/ESC cancel",
+                       L"[整组丢弃] 丢弃全部 %ls x%d? 再次左键地面确认 | 右键/ESC 取消"),
                     itemName_.c_str(), dropCnt);
             }
             PushClientChatMessage(buf, kChatColorSystem);
+            UpdateBadgeForCursor(hwnd, clientX, clientY);
         }
         return true;
     }
 
     // Clicked a slot while Armed or DropConfirm
     state_ = State::Armed;
-
-    // In split mode, Ctrl+Click on another stack switches straight to full-stack mode (+drag)
-    if (isSplitMode && ctrlDown && !altDown && clicked.count >= 2 &&
-        !IsSameSlot(clicked.container, clicked.gridIdx, srcContainer_, srcGrid_)) {
-        ArmSource(clicked, 0);
-        gameHwnd_ = hwnd;
-        dragActive_ = true;
-        dragStartX_ = clientX;
-        dragStartY_ = clientY;
-        SetCapture(hwnd);
-        return true;
-    }
 
     if (IsSameSlot(clicked.container, clicked.gridIdx, srcContainer_, srcGrid_)) {
         ResetToIdle(hwnd);
@@ -980,6 +1427,7 @@ bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
             L"%ls This item cannot be placed in QuickSlots (1-4)",
             L"%ls 此物品无法放入快捷栏 (1-4)"), ActionTag(isSplitMode, false));
         PushClientChatMessage(buf, kChatColorSystem);
+        UpdateBadgeForCursor(hwnd, clientX, clientY);
         return true;
     }
 
@@ -996,24 +1444,8 @@ bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
             L"%ls 目标栏位已满 (%d/%d)，请选择其他栏位"),
             ActionTag(isSplitMode, false), clicked.count, clicked.maxCount);
         PushClientChatMessage(buf, kChatColorSystem);
+        UpdateBadgeForCursor(hwnd, clientX, clientY);
         return true;
-    }
-
-    // Different item in destination slot
-    if (clicked.count >= 2) {
-        if (!isSplitMode && ctrlDown) {
-            ArmSource(clicked, 0);
-            gameHwnd_ = hwnd;
-            dragActive_ = true;
-            dragStartX_ = clientX;
-            dragStartY_ = clientY;
-            SetCapture(hwnd);
-            return true;
-        }
-        if (isSplitMode && altDown) {
-            OpenSplitPrompt(hwnd, clicked, clientX, clientY);
-            return true;
-        }
     }
 
     wchar_t buf[280] = {};
@@ -1022,6 +1454,7 @@ bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
         L"%ls Different item in slot — pick empty or same stack",
         L"%ls 目标栏位有其他物品，请选择空位或同种物品"), ActionTag(isSplitMode, false));
     PushClientChatMessage(buf, kChatColorSystem);
+    UpdateBadgeForCursor(hwnd, clientX, clientY);
     return true;
 }
 
@@ -1057,6 +1490,7 @@ bool StackMover::OnLButtonUp(HWND hwnd, int clientX, int clientY) {
             if (hitTarget) {
                 if (IsSameSlot(target.container, target.gridIdx, srcContainer_, srcGrid_)) {
                     BotLog("StackDrag release on src %s:%d -> stay Armed", ContainerCode(target.container), target.gridIdx);
+                    UpdateBadgeForCursor(hwnd, clientX, clientY);
                     return true; // Simple click (no drag) -> stay Armed for 2-click flow
                 }
                 if (target.container == SlotContainer::QuickSlot && !CanAttachToQuickSlot(src.tblIdx)) {
@@ -1066,6 +1500,7 @@ bool StackMover::OnLButtonUp(HWND hwnd, int clientX, int clientY) {
                         L"%ls This item cannot be placed in QuickSlots (1-4)",
                         L"%ls 此物品无法放入快捷栏 (1-4)"), ActionTag(false, false));
                     PushClientChatMessage(buf, kChatColorSystem);
+                    UpdateBadgeForCursor(hwnd, clientX, clientY);
                     return true;
                 }
                 if (target.count == 0 || (target.tblIdx == srcTblIdx_ && target.count < target.maxCount)) {
@@ -1081,6 +1516,7 @@ bool StackMover::OnLButtonUp(HWND hwnd, int clientX, int clientY) {
                         L"%ls 目标栏位已满 (%d/%d)，请选择其他栏位"),
                         ActionTag(false, false), target.count, target.maxCount);
                     PushClientChatMessage(buf, kChatColorSystem);
+                    UpdateBadgeForCursor(hwnd, clientX, clientY);
                     return true;
                 }
                 wchar_t buf[280] = {};
@@ -1089,6 +1525,7 @@ bool StackMover::OnLButtonUp(HWND hwnd, int clientX, int clientY) {
                     L"%ls Different item in slot — pick empty or same stack",
                     L"%ls 目标栏位有其他物品，请选择空位或同种物品"), ActionTag(false, false));
                 PushClientChatMessage(buf, kChatColorSystem);
+                UpdateBadgeForCursor(hwnd, clientX, clientY);
                 return true;
             }
 
@@ -1099,6 +1536,7 @@ bool StackMover::OnLButtonUp(HWND hwnd, int clientX, int clientY) {
             if ((dx < 12 && dy < 12) || insideBounds) {
                 BotLog("StackDrag stay Armed: dx=%d dy=%d insideBounds=%d g=(%d,%d)",
                     dx, dy, insideBounds ? 1 : 0, gx, gy);
+                UpdateBadgeForCursor(hwnd, clientX, clientY);
                 return true; // Stay Armed without accidental drop
             }
             BotLog("StackDrag drop to ground: dx=%d dy=%d g=(%d,%d)", dx, dy, gx, gy);
@@ -1117,7 +1555,7 @@ bool StackMover::OnLButtonUp(HWND hwnd, int clientX, int clientY) {
     return false;
 }
 
-bool StackMover::OnRButtonDown(HWND hwnd) {
+bool StackMover::OnRButtonDown(HWND hwnd, int clientX, int clientY) {
     if (IsTransferring()) {
         if (!cancelRequested_) {
             cancelRequested_ = true;
@@ -1142,7 +1580,58 @@ bool StackMover::OnRButtonDown(HWND hwnd) {
         PushClientChatMessage(buf, kChatColorSystem);
         return true;
     }
+
+    // Idle: Ctrl + Right-Click for 1-click quick stack transfer between Bag <-> Storage
+    if (state_ == State::Idle && IsInWorld() && !IsChatInputActive() && IsOfficetelOpen()) {
+        const bool ctrlDown = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+        const bool altDown = (GetKeyState(VK_MENU) & 0x8000) != 0;
+        if (ctrlDown && !altDown) {
+            int gx = 0, gy = 0;
+            if (ClientToGameCoords(hwnd, clientX, clientY, gx, gy)) {
+                InvSlotInfo clicked;
+                if (HitTestAnyStackSlot(gx, gy, clicked) &&
+                    clicked.count >= 2 &&
+                    (clicked.container == SlotContainer::Inventory || clicked.container == SlotContainer::Officetel)) {
+                    std::string reason;
+                    if (!IsInventoryTransferSafe(false, &reason)) {
+                        BotLog("StackQuickTransfer BLOCKED: reason=%s", reason.c_str());
+                        PushClientChatMessage(Tr(
+                            L"[กองไอเท็ม] กรุณาปิดร้านค้า/หน้าต่างแลกเปลี่ยนก่อนใช้งาน",
+                            L"[Stack] Close shop/trade/dialog before moving stacks",
+                            L"[堆叠] 请先关闭商店、交易或对话框"), kChatColorSystem);
+                        return true;
+                    }
+                    if (IsCursorHoldingItem()) {
+                        PushClientChatMessage(Tr(
+                            L"[กองไอเท็ม] กรุณาวางไอเท็มที่ถืออยู่บนเมาส์ก่อน",
+                            L"[Stack] Drop the item on cursor first",
+                            L"[堆叠] 请先放下鼠标上的物品"), kChatColorSystem);
+                        return true;
+                    }
+                    return TryQuickTransfer(hwnd, clicked);
+                }
+            }
+        }
+    }
     return false;
+}
+
+void StackMover::OnMouseMove(HWND hwnd, int clientX, int clientY) {
+    if (state_ == State::Armed || state_ == State::DropConfirm) {
+        UpdateBadgeForCursor(hwnd, clientX, clientY);
+    } else if (IsTransferring()) {
+        UpdateBadgeForTransfer(hwnd);
+    }
+}
+
+void StackMover::OnWindowInactive(HWND hwnd) {
+    if (dragActive_) {
+        dragActive_ = false;
+        if (hwnd && IsWindow(hwnd) && GetCapture() == hwnd) {
+            ReleaseCapture();
+        }
+    }
+    HideBadgeWindow();
 }
 
 bool StackMover::OnEscapeKey(HWND hwnd) {
@@ -1420,6 +1909,7 @@ void StackMover::OnTimerTick(HWND hwnd) {
         }
 
         ++movedCount_;
+        UpdateBadgeForTransfer(hwnd);
 
         InvSlotInfo src;
         bool okSrc = ReadContainerSlot(srcContainer_, srcGrid_, src);
@@ -1541,6 +2031,7 @@ void StackMover::OnTimerTick(HWND hwnd) {
 
         if (!dropMode_ && IsSameSlot(lastAttachContainer_, lastAttachGrid_, dstContainer_, dstGrid_)) {
             ++movedCount_;
+            UpdateBadgeForTransfer(hwnd);
         }
 
         InvSlotInfo src, dst;
@@ -1588,11 +2079,16 @@ void StackMover::OnSlowWatchdogTick(HWND hwnd) {
         (!IsInWorld() || !IsContainerStillOpen(srcContainer_))) {
         CloseSplitPrompt(false);
         ResetToIdle(hwnd);
+        return;
+    }
+    if (IsActive() && hwnd && IsWindow(hwnd) && GetForegroundWindow() != hwnd && !IsSplitPromptOpen()) {
+        HideBadgeWindow();
     }
 }
 
 void StackMover::Shutdown(HWND hwnd) {
     CloseSplitPrompt(false);
+    DestroyBadgeWindow();
     ResetToIdle(hwnd);
     swallowNextUp_ = false;
 }

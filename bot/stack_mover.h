@@ -2,6 +2,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <climits>
 #include <string>
 #include "game_api.h"
 
@@ -16,7 +17,9 @@ public:
     bool OnLButtonDown(HWND hwnd, int clientX, int clientY);
     bool OnLButtonUp(HWND hwnd, int clientX, int clientY);
     void OnCaptureLost();
-    bool OnRButtonDown(HWND hwnd);
+    bool OnRButtonDown(HWND hwnd, int clientX, int clientY);
+    void OnMouseMove(HWND hwnd, int clientX, int clientY);
+    void OnWindowInactive(HWND hwnd);
     bool OnEscapeKey(HWND hwnd);
     void OnTimerTick(HWND hwnd);
     void OnSlowWatchdogTick(HWND hwnd);
@@ -39,6 +42,15 @@ private:
         WaitDropAck
     };
 
+    enum class BadgeTone {
+        Neutral = 0,
+        ValidSlot,
+        DropReady,
+        DropConfirm,
+        Invalid,
+        Busy
+    };
+
     bool IsTransferring() const;
     void ResetToIdle(HWND hwnd);
     void FinishTransfer(HWND hwnd, const std::wstring& msg, int colorType = 1);
@@ -50,13 +62,23 @@ private:
     void HandleIdleClick(HWND hwnd, const InvSlotInfo& clicked, bool isSplit, int clientX, int clientY);
     bool StartTransfer(HWND hwnd, const InvSlotInfo& src, const InvSlotInfo& dst);
     bool StartGroundDrop(HWND hwnd, const InvSlotInfo& src);
+    bool TryQuickTransfer(HWND hwnd, const InvSlotInfo& clicked);
     bool ClientToGameCoords(HWND hwnd, int mx, int my, int& outGx, int& outGy) const;
+    void EnsureBadgeWindow(HWND hwnd);
+    void HideBadgeWindow();
+    void DestroyBadgeWindow();
+    void SetBadgeContent(HWND hwnd, const std::wstring& title, const std::wstring& sub,
+        BadgeTone tone, int cur, int maxVal, int clientX, int clientY);
+    void RepositionBadge(HWND hwnd, int clientX, int clientY);
+    void UpdateBadgeForCursor(HWND hwnd, int clientX, int clientY);
+    void UpdateBadgeForTransfer(HWND hwnd);
     static LRESULT CALLBACK SplitWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
     static LRESULT CALLBACK SplitEditProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+    static LRESULT CALLBACK BadgeWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
     State state_ = State::Idle;
     bool dropMode_ = false;
-    int splitAmount_ = 0; // 0 = full-stack (Ctrl), > 0 = split-stack (ALT)
+    int splitAmount_ = 0; // 0 = full-stack (Left-Click), > 0 = split-stack (Ctrl+Left-Click)
     HWND gameHwnd_ = nullptr;
     HWND splitWnd_ = nullptr;
     HWND splitEdit_ = nullptr;
@@ -85,6 +107,19 @@ private:
     bool dragActive_ = false;
     int dragStartX_ = 0;
     int dragStartY_ = 0;
+    HWND badgeWnd_ = nullptr;
+    HFONT badgeFont_ = nullptr;
+    HFONT badgeFontBold_ = nullptr;
+    std::wstring badgeTitle_;
+    std::wstring badgeSub_;
+    BadgeTone badgeTone_ = BadgeTone::Neutral;
+    int badgeProgressCur_ = 0;
+    int badgeProgressMax_ = 0;
+    int badgeW_ = 0;
+    int badgeH_ = 0;
+    int badgeLastScreenX_ = INT_MIN;
+    int badgeLastScreenY_ = INT_MIN;
+    bool badgeVisible_ = false;
 };
 
 StackMover& GetStackMover();
