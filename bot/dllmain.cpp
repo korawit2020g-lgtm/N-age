@@ -333,8 +333,14 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             break;
         }
 
+        if (msg == WM_CAPTURECHANGED) {
+            nage::GetStackMover().OnCaptureLost();
+        }
+
         if (msg == WM_LBUTTONUP) {
-            if (nage::GetStackMover().OnLButtonUp()) {
+            int mx = static_cast<short>(LOWORD(lp));
+            int my = static_cast<short>(HIWORD(lp));
+            if (nage::GetStackMover().OnLButtonUp(hwnd, mx, my)) {
                 return 0;
             }
             if (s_nativeDragGroup != nage::NativeHudGroup::None) {

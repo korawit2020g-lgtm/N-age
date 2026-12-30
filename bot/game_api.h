@@ -349,7 +349,7 @@ void QueueOpenNativeMileageBox();
 bool ProcessPendingMileageBoxOpen();
 void RequestNativeMileageList();
 
-// Container stack-transfer, ground drop & native chat helpers (ALT+Click stack mover / Ctrl+Click stack splitter)
+// Container stack-transfer, ground drop & native chat helpers (Ctrl+Click/Drag full stack, ALT+Click split stack)
 enum class SlotContainer {
     Inventory = 0,
     QuickSlot = 1,
@@ -380,6 +380,7 @@ int CountInventoryItemByTblIdx(int tblIdx);
 bool HitTestInventorySlot(int gameX, int gameY, InvSlotInfo& outInfo);
 bool ReadContainerSlot(SlotContainer container, int slotIndex, InvSlotInfo& outInfo);
 bool HitTestAnyStackSlot(int gameX, int gameY, InvSlotInfo& outInfo);
+bool IsPointInsideAnyStackContainerBounds(int gameX, int gameY);
 bool SendInventoryDetach(int gridIdx);
 bool SendInventoryAttach(int gridIdx, bool requireInvOpen = true);
 bool SendContainerDetach(SlotContainer container, int slotIndex);

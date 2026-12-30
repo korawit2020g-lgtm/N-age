@@ -3154,6 +3154,103 @@ bool HitTestAnyStackSlot(int gameX, int gameY, InvSlotInfo& outInfo) {
     return false;
 }
 
+bool IsPointInsideAnyStackContainerBounds(int gameX, int gameY) {
+    if (!IsInWorld()) return false;
+
+    // 1. Inventory window bounds (derived from grid cells)
+    if (IsInventoryOpen()) {
+        uintptr_t gridBase = 0;
+        int w = 0, h = 0;
+        if (SafeRead<uintptr_t>(addr::INV_MGR + 0x4A8, gridBase) && gridBase >= 0x10000 &&
+            SafeRead<int>(addr::INV_CELL_W, w) && SafeRead<int>(addr::INV_CELL_H, h) &&
+            w >= 12 && w <= 128 && h >= 12 && h <= 128) {
+            bool any = false;
+            int minX = 0, minY = 0, maxX = 0, maxY = 0;
+            for (int gridIdx : kValidInvGridIndices) {
+                uintptr_t cell = gridBase + static_cast<uintptr_t>(gridIdx) * 0x160;
+                int left = 0, top = 0;
+                if (!SafeRead<int>(cell + 0xC0, left) || !SafeRead<int>(cell + 0xC4, top)) continue;
+                int right = left + w;
+                int bottom = top + h;
+                if (!any) {
+                    minX = left; minY = top; maxX = right; maxY = bottom;
+                    any = true;
+                } else {
+                    if (left < minX) minX = left;
+                    if (top < minY) minY = top;
+                    if (right > maxX) maxX = right;
+                    if (bottom > maxY) maxY = bottom;
+                }
+            }
+            if (any && gameX >= minX - 18 && gameX <= maxX + 18 &&
+                gameY >= minY - 42 && gameY <= maxY + 34) {
+                return true;
+            }
+        }
+    }
+
+    // 2. Officetel Storage window bounds (when open)
+    if (IsOfficetelOpen()) {
+        int totalSlots = GetOfficetelSlotCount();
+        bool any = false;
+        int minX = 0, minY = 0, maxX = 0, maxY = 0;
+        for (int s = 0; s < totalSlots; ++s) {
+            uintptr_t rcAddr = addr::OFFICETEL_MGR + 0x0F28 + static_cast<uintptr_t>(s) * 0x14;
+            int left = 0, top = 0, w = 0, h = 0;
+            if (!SafeRead<int>(rcAddr + 0x00, left) || !SafeRead<int>(rcAddr + 0x04, top) ||
+                !SafeRead<int>(rcAddr + 0x08, w) || !SafeRead<int>(rcAddr + 0x0C, h)) {
+                continue;
+            }
+            if (w < 8 || h < 8) continue;
+            int right = left + w;
+            int bottom = top + h;
+            if (!any) {
+                minX = left; minY = top; maxX = right; maxY = bottom;
+                any = true;
+            } else {
+                if (left < minX) minX = left;
+                if (top < minY) minY = top;
+                if (right > maxX) maxX = right;
+                if (bottom > maxY) maxY = bottom;
+            }
+        }
+        if (any && gameX >= minX - 18 && gameX <= maxX + 18 &&
+            gameY >= minY - 42 && gameY <= maxY + 34) {
+            return true;
+        }
+    }
+
+    // 3. QuickSlots 1-4 bounds
+    int qw = 0, qh = 0;
+    if (SafeRead<int>(addr::INV_CELL_W, qw) && SafeRead<int>(addr::INV_CELL_H, qh) &&
+        qw >= 12 && qw <= 128 && qh >= 12 && qh <= 128) {
+        bool any = false;
+        int minX = 0, minY = 0, maxX = 0, maxY = 0;
+        for (int qIdx : kValidQSlotGridIndices) {
+            uintptr_t cell = addr::QUICKSLOT_MGR + static_cast<uintptr_t>(qIdx) * 0x160;
+            int left = 0, top = 0;
+            if (!SafeRead<int>(cell + 0x49C, left) || !SafeRead<int>(cell + 0x4A0, top)) continue;
+            int right = left + qw;
+            int bottom = top + qh;
+            if (!any) {
+                minX = left; minY = top; maxX = right; maxY = bottom;
+                any = true;
+            } else {
+                if (left < minX) minX = left;
+                if (top < minY) minY = top;
+                if (right > maxX) maxX = right;
+                if (bottom > maxY) maxY = bottom;
+            }
+        }
+        if (any && gameX >= minX - 10 && gameX <= maxX + 10 &&
+            gameY >= minY - 10 && gameY <= maxY + 10) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 bool SendInventoryDetach(int gridIdx) {
     return SendContainerDetach(SlotContainer::Inventory, gridIdx);
 }

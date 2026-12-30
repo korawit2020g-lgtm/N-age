@@ -118,6 +118,12 @@ bool StackMover::IsSplitPromptOpen() const {
 
 void StackMover::ResetToIdle(HWND hwnd) {
     CloseSplitPrompt(false);
+    if (dragActive_ && hwnd && IsWindow(hwnd) && GetCapture() == hwnd) {
+        ReleaseCapture();
+    }
+    dragActive_ = false;
+    dragStartX_ = 0;
+    dragStartY_ = 0;
     if (hwnd && IsWindow(hwnd)) {
         KillTimer(hwnd, STACK_MOVE_TIMER_ID);
     }
@@ -553,6 +559,10 @@ void StackMover::ConfirmSplitPrompt() {
     ArmSource(src, chosen);
 }
 
+void StackMover::OnCaptureLost() {
+    dragActive_ = false;
+}
+
 void StackMover::ArmSource(const InvSlotInfo& slot, int splitAmount) {
     state_ = State::Armed;
     dropMode_ = false;
@@ -563,18 +573,18 @@ void StackMover::ArmSource(const InvSlotInfo& slot, int splitAmount) {
     srcTblIdx_ = slot.tblIdx;
     itemName_ = FormatItemDisplayName(slot);
 
-    wchar_t buf[360] = {};
+    wchar_t buf[380] = {};
     if (splitAmount_ > 0) {
         swprintf_s(buf,
-            Tr(L"[แยกกอง] เลือก %ls %d/%d ชิ้น (%ls %d) -> คลิกช่องปลายทาง หรือ Ctrl+คลิก พื้นเพื่อทิ้ง (ESC/คลิกขวา ยกเลิก)",
-               L"[Split] Selected %ls %d/%d (%ls %d) -> Click target slot or Ctrl+Click ground to drop (ESC/RClick cancel)",
-               L"[拆分] 已选 %ls %d/%d (%ls %d) -> 点击目标栏位或 Ctrl+点击 地面丢弃 (ESC/右键 取消)"),
+            Tr(L"[แยกกอง] เลือก %ls %d/%d ชิ้น (%ls %d) -> คลิกช่องปลายทาง หรือ ALT+คลิก พื้นเพื่อทิ้ง (ESC/คลิกขวา ยกเลิก)",
+               L"[Split] Selected %ls %d/%d (%ls %d) -> Click target slot or ALT+Click ground to drop (ESC/RClick cancel)",
+               L"[拆分] 已选 %ls %d/%d (%ls %d) -> 点击目标栏位或 ALT+点击 地面丢弃 (ESC/右键 取消)"),
             itemName_.c_str(), splitAmount_, slot.count, ContainerLabel(slot.container), slot.serverSlot + 1);
     } else {
         swprintf_s(buf,
-            Tr(L"[ยกกอง] เลือก %ls x%d (%ls %d) -> ALT+คลิก ช่องปลายทาง หรือ ALT+คลิก พื้นเพื่อทิ้ง (ESC/คลิกขวา ยกเลิก)",
-               L"[Stack] Selected %ls x%d (%ls %d) -> ALT+Click target slot or ground to drop (ESC/RClick cancel)",
-               L"[整组] 已选 %ls x%d (%ls %d) -> ALT+点击 目标栏位或地面丢弃 (ESC/右键 取消)"),
+            Tr(L"[ยกกอง] เลือก %ls x%d (%ls %d) -> ลากไปวางช่อง/ลากออกพื้น หรือ Ctrl+คลิก พื้นเพื่อทิ้ง (ESC/คลิกขวา ยกเลิก)",
+               L"[Stack] Selected %ls x%d (%ls %d) -> Drag to slot/ground or Ctrl+Click ground to drop (ESC/RClick cancel)",
+               L"[整组] 已选 %ls x%d (%ls %d) -> 拖动到栏位/拖出丢弃 或 Ctrl+点击 地面丢弃 (ESC/右键 取消)"),
             itemName_.c_str(), slot.count, ContainerLabel(slot.container), slot.serverSlot + 1);
     }
     PushClientChatMessage(buf, kChatColorSystem);
@@ -583,9 +593,9 @@ void StackMover::ArmSource(const InvSlotInfo& slot, int splitAmount) {
 void StackMover::HandleIdleClick(HWND hwnd, const InvSlotInfo& clicked, bool isSplit, int clientX, int clientY) {
     if (clicked.count <= 0) {
         PushClientChatMessage(Tr(
-            L"[กองไอเท็ม] ช่องนี้ว่างเปล่า — ALT+คลิก = ยกกอง, Ctrl+คลิก = แยกกอง",
-            L"[Stack] Empty slot — ALT+Click = full stack, Ctrl+Click = split stack",
-            L"[堆叠] 此栏位为空 — ALT+点击 = 整组, Ctrl+点击 = 拆分"), kChatColorSystem);
+            L"[กองไอเท็ม] ช่องนี้ว่างเปล่า — Ctrl+คลิก/ลาก = ยกกอง, ALT+คลิก = แยกกอง",
+            L"[Stack] Empty slot — Ctrl+Click/Drag = full stack, ALT+Click = split stack",
+            L"[堆叠] 此栏位为空 — Ctrl+点击/拖动 = 整组, ALT+点击 = 拆分"), kChatColorSystem);
         return;
     }
     if (clicked.count == 1) {
@@ -599,6 +609,11 @@ void StackMover::HandleIdleClick(HWND hwnd, const InvSlotInfo& clicked, bool isS
         OpenSplitPrompt(hwnd, clicked, clientX, clientY);
     } else {
         ArmSource(clicked, 0);
+        gameHwnd_ = hwnd;
+        dragActive_ = true;
+        dragStartX_ = clientX;
+        dragStartY_ = clientY;
+        SetCapture(hwnd);
     }
 }
 
@@ -796,6 +811,10 @@ bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
         if (!HitTestAnyStackSlot(gx, gy, clicked)) {
             return false; // Preserve ALT+Drag HUD moving & Ctrl+Click world/PvP actions
         }
+        // Preserve ALT+Drag on QuickSlot HUD when not splitting a stack
+        if (altDown && !ctrlDown && clicked.container == SlotContainer::QuickSlot && clicked.count < 2) {
+            return false;
+        }
         swallowNextUp_ = true;
         std::string reason;
         if (!IsInventoryTransferSafe(false, &reason)) {
@@ -808,12 +827,12 @@ bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
         }
         if (IsCursorHoldingItem()) {
             PushClientChatMessage(Tr(
-                L"[กองไอเท็ม] กรุณาวางไอเท็มที่ถืออยู่บนเมาส์ก่อน แล้วค่อยกด ALT+คลิก หรือ Ctrl+คลิก",
-                L"[Stack] Drop the item on cursor before ALT+Click or Ctrl+Click",
-                L"[堆叠] 请先放下鼠标上的物品再 ALT+点击 或 Ctrl+点击"), kChatColorSystem);
+                L"[กองไอเท็ม] กรุณาวางไอเท็มที่ถืออยู่บนเมาส์ก่อน แล้วค่อยกด Ctrl+คลิก/ลาก หรือ ALT+คลิก",
+                L"[Stack] Drop the item on cursor before Ctrl+Click/Drag or ALT+Click",
+                L"[堆叠] 请先放下鼠标上的物品再 Ctrl+点击/拖动 或 ALT+点击"), kChatColorSystem);
             return true;
         }
-        HandleIdleClick(hwnd, clicked, ctrlDown, clientX, clientY);
+        HandleIdleClick(hwnd, clicked, altDown, clientX, clientY);
         return true;
     }
 
@@ -827,8 +846,8 @@ bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
     bool hitSlot = HitTestAnyStackSlot(gx, gy, clicked);
 
     if (!isSplitMode) {
-        // Full-stack (ALT) mode: allow quick switch to Ctrl+Click split if clicking a stack
-        if (ctrlDown && !altDown && hitSlot && clicked.count >= 2) {
+        // Full-stack (Ctrl) mode: allow quick switch to ALT+Click split if clicking a stack
+        if (altDown && !ctrlDown && hitSlot && clicked.count >= 2) {
             swallowNextUp_ = true;
             std::string reason;
             if (!IsInventoryTransferSafe(false, &reason) || IsCursorHoldingItem()) {
@@ -838,12 +857,13 @@ bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
             OpenSplitPrompt(hwnd, clicked, clientX, clientY);
             return true;
         }
-        if (!altDown) {
+        // Outside slots require Ctrl to trigger 2-click ground drop confirmation
+        if (!hitSlot && !ctrlDown) {
             return false; // Pass through so player can switch Officetel pages or move normally
         }
     } else {
-        // Split-stack (Ctrl) mode: outside slots require Ctrl to trigger ground drop confirmation
-        if (!hitSlot && !ctrlDown) {
+        // Split-stack (ALT) mode: outside slots require ALT to trigger ground drop confirmation
+        if (!hitSlot && !altDown) {
             return false; // Lets player switch Officetel pages or drag windows without dropping
         }
     }
@@ -872,7 +892,7 @@ bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
     if (!ReadContainerSlot(srcContainer_, srcGrid_, src) || src.count < 1 || src.tblIdx != srcTblIdx_) {
         ResetToIdle(hwnd);
         if (hitSlot && xorMod) {
-            HandleIdleClick(hwnd, clicked, ctrlDown, clientX, clientY);
+            HandleIdleClick(hwnd, clicked, altDown, clientX, clientY);
         }
         return true;
     }
@@ -906,18 +926,18 @@ bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
         } else {
             state_ = State::DropConfirm;
             int dropCnt = isSplitMode ? std::min(splitAmount_, src.count) : src.count;
-            wchar_t buf[340] = {};
+            wchar_t buf[360] = {};
             if (isSplitMode) {
                 swprintf_s(buf,
-                    Tr(L"[แยกกองทิ้ง] ยืนยันทิ้ง %ls จำนวน %d/%d ชิ้น ลงพื้น? กด Ctrl+คลิก พื้นอีกครั้งเพื่อยืนยัน (ESC/คลิกขวา ยกเลิก)",
-                       L"[SplitDrop] Drop %ls x%d (of %d) on ground? Ctrl+Click ground again to confirm (ESC/RClick cancel)",
-                       L"[拆分丢弃] 确认将 %ls x%d (共 %d) 丢到地面？再次 Ctrl+点击 地面确认 (ESC/右键 取消)"),
+                    Tr(L"[แยกกองทิ้ง] ยืนยันทิ้ง %ls จำนวน %d/%d ชิ้น ลงพื้น? กด ALT+คลิก พื้นอีกครั้งเพื่อยืนยัน (ESC/คลิกขวา ยกเลิก)",
+                       L"[SplitDrop] Drop %ls x%d (of %d) on ground? ALT+Click ground again to confirm (ESC/RClick cancel)",
+                       L"[拆分丢弃] 确认将 %ls x%d (共 %d) 丢到地面？再次 ALT+点击 地面确认 (ESC/右键 取消)"),
                     itemName_.c_str(), dropCnt, src.count);
             } else {
                 swprintf_s(buf,
-                    Tr(L"[ทิ้งยกกอง] ยืนยันทิ้ง %ls ทั้งหมด %d ชิ้น ลงพื้น? กด ALT+คลิก พื้นอีกครั้งเพื่อยืนยัน (ESC/คลิกขวา ยกเลิก)",
-                       L"[StackDrop] Drop ALL %ls x%d on ground? ALT+Click ground again to confirm (ESC/RClick cancel)",
-                       L"[整组丢弃] 确认将全部 %ls x%d 丢到地面？再次 ALT+点击 地面确认 (ESC/右键 取消)"),
+                    Tr(L"[ทิ้งยกกอง] ยืนยันทิ้ง %ls ทั้งหมด %d ชิ้น ลงพื้น? กด Ctrl+คลิก พื้นอีกครั้งเพื่อยืนยัน (ESC/คลิกขวา ยกเลิก)",
+                       L"[StackDrop] Drop ALL %ls x%d on ground? Ctrl+Click ground again to confirm (ESC/RClick cancel)",
+                       L"[整组丢弃] 确认将全部 %ls x%d 丢到地面？再次 Ctrl+点击 地面确认 (ESC/右键 取消)"),
                     itemName_.c_str(), dropCnt);
             }
             PushClientChatMessage(buf, kChatColorSystem);
@@ -928,10 +948,15 @@ bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
     // Clicked a slot while Armed or DropConfirm
     state_ = State::Armed;
 
-    // In split mode, ALT+Click on another stack switches straight to full-stack mode
-    if (isSplitMode && altDown && !ctrlDown && clicked.count >= 2 &&
+    // In split mode, Ctrl+Click on another stack switches straight to full-stack mode (+drag)
+    if (isSplitMode && ctrlDown && !altDown && clicked.count >= 2 &&
         !IsSameSlot(clicked.container, clicked.gridIdx, srcContainer_, srcGrid_)) {
         ArmSource(clicked, 0);
+        gameHwnd_ = hwnd;
+        dragActive_ = true;
+        dragStartX_ = clientX;
+        dragStartY_ = clientY;
+        SetCapture(hwnd);
         return true;
     }
 
@@ -972,11 +997,16 @@ bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
 
     // Different item in destination slot
     if (clicked.count >= 2) {
-        if (!isSplitMode && altDown) {
+        if (!isSplitMode && ctrlDown) {
             ArmSource(clicked, 0);
+            gameHwnd_ = hwnd;
+            dragActive_ = true;
+            dragStartX_ = clientX;
+            dragStartY_ = clientY;
+            SetCapture(hwnd);
             return true;
         }
-        if (isSplitMode && ctrlDown) {
+        if (isSplitMode && altDown) {
             OpenSplitPrompt(hwnd, clicked, clientX, clientY);
             return true;
         }
@@ -991,7 +1021,85 @@ bool StackMover::OnLButtonDown(HWND hwnd, int clientX, int clientY) {
     return true;
 }
 
-bool StackMover::OnLButtonUp() {
+bool StackMover::OnLButtonUp(HWND hwnd, int clientX, int clientY) {
+    if (dragActive_) {
+        int sx = dragStartX_;
+        int sy = dragStartY_;
+        dragActive_ = false;
+        if (hwnd && GetCapture() == hwnd) {
+            ReleaseCapture();
+        }
+        swallowNextUp_ = false;
+
+        if (state_ == State::Armed && splitAmount_ == 0) {
+            std::string reason;
+            if (!IsInWorld() || !IsInventoryTransferSafe(false, &reason) || IsCursorHoldingItem()) {
+                ResetToIdle(hwnd);
+                return true;
+            }
+            InvSlotInfo src;
+            if (!ReadContainerSlot(srcContainer_, srcGrid_, src) || src.count < 1 || src.tblIdx != srcTblIdx_) {
+                ResetToIdle(hwnd);
+                return true;
+            }
+
+            int gx = 0, gy = 0;
+            if (!ClientToGameCoords(hwnd, clientX, clientY, gx, gy)) {
+                return true; // Stay Armed
+            }
+
+            InvSlotInfo target;
+            bool hitTarget = HitTestAnyStackSlot(gx, gy, target);
+            if (hitTarget) {
+                if (IsSameSlot(target.container, target.gridIdx, srcContainer_, srcGrid_)) {
+                    return true; // Simple click (no drag) -> stay Armed for 2-click flow
+                }
+                if (target.container == SlotContainer::QuickSlot && !CanAttachToQuickSlot(src.tblIdx)) {
+                    wchar_t buf[220] = {};
+                    swprintf_s(buf, Tr(
+                        L"%ls ไอเท็มนี้ใส่ช่องยา (1-4) ไม่ได้",
+                        L"%ls This item cannot be placed in QuickSlots (1-4)",
+                        L"%ls 此物品无法放入快捷栏 (1-4)"), ActionTag(false, false));
+                    PushClientChatMessage(buf, kChatColorSystem);
+                    return true;
+                }
+                if (target.count == 0 || (target.tblIdx == srcTblIdx_ && target.count < target.maxCount)) {
+                    StartTransfer(hwnd, src, target);
+                    return true;
+                }
+                if (target.tblIdx == srcTblIdx_ && target.count >= target.maxCount) {
+                    wchar_t buf[256] = {};
+                    swprintf_s(buf, Tr(
+                        L"%ls ช่องปลายทางเต็มแล้ว (%d/%d) กรุณาเลือกช่องอื่น",
+                        L"%ls Destination full (%d/%d), pick another slot",
+                        L"%ls 目标栏位已满 (%d/%d)，请选择其他栏位"),
+                        ActionTag(false, false), target.count, target.maxCount);
+                    PushClientChatMessage(buf, kChatColorSystem);
+                    return true;
+                }
+                wchar_t buf[280] = {};
+                swprintf_s(buf, Tr(
+                    L"%ls ช่องปลายทางมีไอเท็มอื่นอยู่ กรุณาเลือกช่องว่างหรือกองชนิดเดียวกัน",
+                    L"%ls Different item in slot — pick empty or same stack",
+                    L"%ls 目标栏位有其他物品，请选择空位或同种物品"), ActionTag(false, false));
+                PushClientChatMessage(buf, kChatColorSystem);
+                return true;
+            }
+
+            // Released outside any slot: drop if dragged >= 12px and outside all container frames
+            int dx = std::abs(clientX - sx);
+            int dy = std::abs(clientY - sy);
+            if ((dx < 12 && dy < 12) || IsPointInsideAnyStackContainerBounds(gx, gy)) {
+                return true; // Stay Armed without accidental drop
+            }
+            if (!StartGroundDrop(hwnd, src)) {
+                ResetToIdle(hwnd);
+            }
+            return true;
+        }
+        return true;
+    }
+
     if (swallowNextUp_) {
         swallowNextUp_ = false;
         return true;

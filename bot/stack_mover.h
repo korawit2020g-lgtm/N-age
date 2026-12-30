@@ -14,7 +14,8 @@ constexpr DWORD STACK_MOVE_ACK_TIMEOUT_MS = 2500;
 class StackMover {
 public:
     bool OnLButtonDown(HWND hwnd, int clientX, int clientY);
-    bool OnLButtonUp();
+    bool OnLButtonUp(HWND hwnd, int clientX, int clientY);
+    void OnCaptureLost();
     bool OnRButtonDown(HWND hwnd);
     bool OnEscapeKey(HWND hwnd);
     void OnTimerTick(HWND hwnd);
@@ -55,7 +56,7 @@ private:
 
     State state_ = State::Idle;
     bool dropMode_ = false;
-    int splitAmount_ = 0; // 0 = full-stack (ALT), > 0 = split-stack (Ctrl)
+    int splitAmount_ = 0; // 0 = full-stack (Ctrl), > 0 = split-stack (ALT)
     HWND gameHwnd_ = nullptr;
     HWND splitWnd_ = nullptr;
     HWND splitEdit_ = nullptr;
@@ -81,6 +82,9 @@ private:
     bool cancelRequested_ = false;
     bool attachRetriedToSrc_ = false;
     bool swallowNextUp_ = false;
+    bool dragActive_ = false;
+    int dragStartX_ = 0;
+    int dragStartY_ = 0;
 };
 
 StackMover& GetStackMover();
