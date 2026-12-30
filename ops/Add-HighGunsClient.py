@@ -16,7 +16,7 @@ ARRAYS = {s.NAMES_VA: 31, s.SHEET_VA: 31, s.NEWFILE_VA: 4, s.PUT_ON_VA: 4, s.INV
 ARRAYS.update({va: stride for _c, va, _f, stride, _l, _h in s.FIELDS})
 ARRAYS.update({0x0088EF8C: 1, 0x009012DC: 2, WBASE_VA: 2, 0x0094A45C: 2, 0x009935DC: 2, 0x009AEC6C: 1, 0x009B3584: 2, 0x009BC7B4: 1})
 FIELD = {c: (va, f, stride) for c, va, f, stride, _l, _h in s.FIELDS}
-FIELD.update(wBaseItemID=(WBASE_VA, "<H", 2), bAddClass=(s.UPG_LVL_VA, "<B", 1), bCreate_Upgrade=(s.BCREATE_UPG_VA, "<B", 1))
+FIELD.update(wBaseItemID=(WBASE_VA, "<H", 2), bAddClass=(s.UPG_LVL_VA, "<B", 1), bCreate_Upgrade=(s.BCREATE_UPG_VA, "<B", 1), hero_flag=(s.HERO_FLAG_VA, "<B", 1))
 
 def main():
     src, dst = sys.argv[1:3]; definition = sys.argv[3] if len(sys.argv) > 3 else os.path.join(here, "high_guns.json")
@@ -28,7 +28,7 @@ def main():
     spare = ("Lv115Wnd+3", "Lv130Wnd+3", "Lv111Gun+3", "118LevelGun+3")
     def put(i, g):
         for k, v in g.items():
-            if k in ("id", "ItemName", "new_name", "template", "base", "expect"): continue
+            if k in ("id", "ItemName", "new_name", "copy_from", "template", "base", "expect"): continue
             va, fmt, stride = FIELD[k]; struct.pack_into(fmt, d, o(va) + i * stride, v)
     for g in spec_.get("guns") or spec_.get("items") or []:
         i = ids.index(g["id"]); t = ids.index(g.get("template") or spec_["template"])
@@ -40,6 +40,12 @@ def main():
     for g in spec_.get("edits", []):
         i = ids.index(g["id"])
         if name(i) != g["expect"]: raise SystemExit(f"Item {g['id']} is {name(i)}, not {g['expect']}.")
+        if "copy_from" in g:
+            orig_name = bytes(d[o(s.NAMES_VA) + i * 31:o(s.NAMES_VA) + (i + 1) * 31])
+            t = ids.index(g["copy_from"])
+            for va, stride in ARRAYS.items():
+                d[o(va) + i * stride:o(va) + (i + 1) * stride] = d[o(va) + t * stride:o(va) + (t + 1) * stride]
+            d[o(s.NAMES_VA) + i * 31:o(s.NAMES_VA) + (i + 1) * 31] = orig_name
         if "new_name" in g:
             enc = g["new_name"].encode("ascii")
             if len(enc) >= 31: raise SystemExit(f"Name too long for {g['id']}: {g['new_name']}")

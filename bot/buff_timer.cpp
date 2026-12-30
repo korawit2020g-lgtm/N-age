@@ -1,6 +1,7 @@
 #include "buff_timer.h"
 #include "game_api.h"
 #include <algorithm>
+#include <cmath>
 #include <cwchar>
 
 namespace nage {
@@ -62,8 +63,10 @@ std::vector<BuffTime> ReadBuffTimes() {
         DWORD end = 0;
         if (!Peek(addr::LP_RANGE_BUFF_EFFECT + i, effect) || !Peek(addr::LP_RANGE_BUFF_VALUE + i * 4, value) ||
             !Peek(addr::LP_RANGE_BUFF_END + i * 4, end)) return {};
-        // Same tests as the game's icon loop (0x0049F6D0): these entries get no icon and take no place.
-        if (effect == 0 || (effect == 5 && mapBonus + own5 == value) || (effect == 7 && mapBonus + own7 == value)) continue;
+        // Same tests as the game's icon loop (0x0049F6D0): FPU fcomp + test ah,40h + jne DRAWS when equal, SKIPS when not equal.
+        if (effect == 0 ||
+            (effect == 5 && std::fabs((mapBonus + own5) - value) > 1e-4f) ||
+            (effect == 7 && std::fabs((mapBonus + own7) - value) > 1e-4f)) continue;
         const uintptr_t icon = addr::RANGE_BUFF_ICON + drawn++ * 0xFC;
         int x = 0, y = 0, w = 0, h = 0;
         if (!Peek(icon + 0xC0, x) || !Peek(icon + 0xC4, y) || !Peek(icon + 0xD8, w) || !Peek(icon + 0xDC, h)) return {};

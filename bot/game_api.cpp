@@ -2477,13 +2477,53 @@ int ReadNativeFps() {
 }
 
 void UpdateMapNameCache(int mapId, const std::wstring& name) {
+    if (mapId > 8000) mapId -= 8000;
     if (mapId < 0 || name.empty()) return;
+    for (wchar_t ch : name) {
+        if (ch < 0x20 || ch > 0x7E || ch == L'?') return;
+    }
     std::lock_guard<std::mutex> lk(g_mapNameMtx);
     g_mapNameCache[mapId] = name;
 }
 
 std::wstring GetMapDisplayName(int mapId) {
-    if (mapId < 0) return Tr(L"ล็อบบี้", L"Lobby", L"大厅");
+    if (mapId > 8000) mapId -= 8000;
+    if (mapId < 0) return L"Lobby";
+    switch (mapId) {
+    case 0:  return L"Central City";
+    case 1:  return L"Borbon";
+    case 2:  return L"Prison";
+    case 3:  return L"Liberty Land";
+    case 4:  return L"Field 1";
+    case 5:  return L"Lost City 1";
+    case 6:  return L"Lost City 2";
+    case 7:  return L"Crime City";
+    case 8:  return L"Airbonne";
+    case 9:  return L"Fantasy Forest";
+    case 10: return L"Crystal Cave 1-1";
+    case 11: return L"Crystal Cave 1-2";
+    case 12: return L"Crystal Cave 2-1";
+    case 13: return L"Crystal Cave 3-1";
+    case 14: return L"Crystal Cave 3-2";
+    case 15: return L"Twall 1";
+    case 16: return L"Twall 2";
+    case 17: return L"Twall 3";
+    case 18: return L"Union Battle";
+    case 19: return L"Twall 4";
+    case 20: return L"Twall Boss";
+    case 21: return L"Twall B1";
+    case 22: return L"Twall B2";
+    case 23: return L"Server Map";
+    case 24: return L"Island K1";
+    case 25: return L"Island K2";
+    case 26: return L"Island K3";
+    case 27: return L"Island K4";
+    case 28: return L"Island K5";
+    case 29: return L"Central City";
+    case 30: return L"Central Field 1";
+    case 31: return L"Central Field 2";
+    default: break;
+    }
     {
         std::lock_guard<std::mutex> lk(g_mapNameMtx);
         auto it = g_mapNameCache.find(mapId);
@@ -2491,30 +2531,7 @@ std::wstring GetMapDisplayName(int mapId) {
             return it->second;
         }
     }
-    switch (mapId) {
-    case 0:  return Tr(L"Central (เมืองกลาง)", L"Central City", L"中央市");
-    case 1:  return Tr(L"Residential 1 (ที่พักอาศัย 1)", L"Residential 1", L"住宅区 1");
-    case 2:  return Tr(L"Residential 2 (ที่พักอาศัย 2)", L"Residential 2", L"住宅区 2");
-    case 3:  return Tr(L"Commercial (ย่านการค้า)", L"Commercial", L"商业区");
-    case 4:  return Tr(L"School (โรงเรียน)", L"School", L"学校");
-    case 5:  return Tr(L"Hospital (โรงพยาบาล)", L"Hospital", L"医院");
-    case 6:  return Tr(L"Prison (คุก)", L"Prison", L"监狱");
-    case 7:  return Tr(L"Underground 1 (ใต้ดิน 1)", L"Underground 1", L"地下 1");
-    case 8:  return Tr(L"Underground 2 (ใต้ดิน 2)", L"Underground 2", L"地下 2");
-    case 9:  return Tr(L"Forest (ป่า)", L"Forest", L"森林");
-    case 10: return Tr(L"Beach (ชายหาด)", L"Beach", L"海滩");
-    case 11: return Tr(L"Industrial (เขตอุตสาหกรรม)", L"Industrial", L"工业区");
-    case 12: return Tr(L"Airport (สนามบิน)", L"Airport", L"机场");
-    case 13: return Tr(L"Stadium (สนามกีฬา)", L"Stadium", L"体育馆");
-    case 14: return Tr(L"Lab (ห้องทดลอง)", L"Lab", L"研究所");
-    case 15: return Tr(L"Cemetery (สุสาน)", L"Cemetery", L"墓地");
-    case 16: return Tr(L"Desert (ทะเลทราย)", L"Desert", L"沙漠");
-    case 17: return Tr(L"Union Battle (สนามรบ)", L"Union Battle", L"盟战地图");
-    case 18: return Tr(L"Castle (ปราสาท)", L"Castle", L"城堡");
-    case 19: return Tr(L"Harbor (ท่าเรือ)", L"Harbor", L"港口");
-    case 20: return Tr(L"Snow Field (ทุ่งหิมะ)", L"Snow Field", L"雪原");
-    default: return std::wstring(Tr(L"แผนที่ #", L"Map #", L"地图 #")) + std::to_wstring(mapId);
-    }
+    return L"Map #" + std::to_wstring(mapId);
 }
 
 namespace {

@@ -398,7 +398,7 @@ void BotUI::BuildPanelControls() {
 
     // 2x3 Toggle Pill Grid (w=112, h=28, x=20, 138, 256)
     chkHuntEnable_   = makeCtrl(L"BUTTON", nage::Tr(L"ล่ามอน", L"Auto Hunt", L"自动打怪"),   BS_OWNERDRAW, 20,  ty + 38, 112, 28, ID_TOG_HUNT);
-    chkLootEnable_   = makeCtrl(L"BUTTON", nage::Tr(L"เก็บของ", L"Auto Loot", L"自动拾取"),  BS_OWNERDRAW, 138, ty + 38, 112, 28, ID_TOG_LOOT_MAIN);
+    chkLootEnable_   = makeCtrl(L"BUTTON", nage::Tr(L"ระบบเก็บ", L"Auto Loot", L"自动拾取"),  BS_OWNERDRAW, 138, ty + 38, 112, 28, ID_TOG_LOOT_MAIN);
     btnQuickPot_     = makeCtrl(L"BUTTON", nage::Tr(L"ปั๊มยา", L"Auto Pot", L"自动吃药"),   BS_OWNERDRAW, 256, ty + 38, 112, 28, ID_TOG_POT_ALL);
     chkAutoRest_     = makeCtrl(L"BUTTON", nage::Tr(L"พักฟื้น", L"Auto Rest", L"自动休息"),  BS_OWNERDRAW, 20,  ty + 72, 112, 28, ID_TOG_REST_MAIN);
     btnQuickBuff_    = makeCtrl(L"BUTTON", nage::Tr(L"บัพ / ตี้", L"Buff / Party", L"增益 / 组队"), BS_OWNERDRAW, 138, ty + 72, 112, 28, ID_TOG_BUFF_ALL);
@@ -489,7 +489,7 @@ void BotUI::BuildPanelControls() {
     SendMessageW(cmbMonFilterMode_, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(nage::Tr(L"ข้ามชื่อนี้", L"Skip Listed", L"跳过指定")));
     edtMonFilterList_ = makeCtrl(L"EDIT", L"", WS_BORDER | ES_AUTOHSCROLL, 138, ty + 29, 230, 22, ID_EDT_BASE + 40);
 
-    chkLootEnable2_ = makeCtrl(L"BUTTON", nage::Tr(L"เก็บของ", L"Auto Loot", L"自动拾取"),  BS_OWNERDRAW, 20,  ty + 64, 112, 26, ID_TOG_LOOT_TAB2);
+    chkLootEnable2_ = makeCtrl(L"BUTTON", nage::Tr(L"ระบบเก็บ", L"Auto Loot", L"自动拾取"),  BS_OWNERDRAW, 20,  ty + 64, 112, 26, ID_TOG_LOOT_TAB2);
     chkLootMoney_   = makeCtrl(L"BUTTON", nage::Tr(L"เก็บเงิน", L"Loot Money", L"拾取金币"),  BS_OWNERDRAW, 138, ty + 64, 112, 26, ID_TOG_LOOT_MONEY);
     chkLootItems_   = makeCtrl(L"BUTTON", nage::Tr(L"เก็บไอเทม", L"Loot Items", L"拾取物品"), BS_OWNERDRAW, 256, ty + 64, 112, 26, ID_TOG_LOOT_ITEMS);
 
@@ -601,7 +601,13 @@ void BotUI::HandleToggleClick(int ctrlId) {
         break;
     }
     case ID_TOG_LOOT_MAIN:
-    case ID_TOG_LOOT_TAB2:  cfg.lootEnabled = !cfg.lootEnabled; break;
+    case ID_TOG_LOOT_TAB2:
+        cfg.lootEnabled = !cfg.lootEnabled;
+        if (cfg.lootEnabled && !cfg.lootMoney && !cfg.lootItems) {
+            cfg.lootMoney = true;
+            cfg.lootItems = true;
+        }
+        break;
     case ID_TOG_HP:         cfg.hpPotEnabled = !cfg.hpPotEnabled; break;
     case ID_TOG_SP:         cfg.spPotEnabled = !cfg.spPotEnabled; break;
     case ID_TOG_STM:        cfg.stmPotEnabled = !cfg.stmPotEnabled; break;
@@ -609,8 +615,22 @@ void BotUI::HandleToggleClick(int ctrlId) {
     case ID_TOG_REST_MAIN:
     case ID_TOG_REST_TAB1:  cfg.autoRestEnabled = !cfg.autoRestEnabled; break;
     case ID_TOG_PARTY:      cfg.partyAssistEnabled = !cfg.partyAssistEnabled; break;
-    case ID_TOG_LOOT_MONEY: cfg.lootMoney = !cfg.lootMoney; break;
-    case ID_TOG_LOOT_ITEMS: cfg.lootItems = !cfg.lootItems; break;
+    case ID_TOG_LOOT_MONEY:
+        cfg.lootMoney = !cfg.lootMoney;
+        if (cfg.lootMoney) {
+            cfg.lootEnabled = true;
+        } else if (!cfg.lootItems) {
+            cfg.lootEnabled = false;
+        }
+        break;
+    case ID_TOG_LOOT_ITEMS:
+        cfg.lootItems = !cfg.lootItems;
+        if (cfg.lootItems) {
+            cfg.lootEnabled = true;
+        } else if (!cfg.lootMoney) {
+            cfg.lootEnabled = false;
+        }
+        break;
     case ID_TOG_WALK_LOOT:  cfg.walkToLoot = !cfg.walkToLoot; break;
     case ID_TOG_DUR_GUARD:  cfg.durabilityGuardEnabled = !cfg.durabilityGuardEnabled; break;
     case ID_TOG_ANTI_KS:    cfg.antiKsEnabled = !cfg.antiKsEnabled; break;

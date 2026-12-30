@@ -1,0 +1,1244 @@
+{
+    "edits":  [
+                  {
+                      "id":  12861,
+                      "expect":  "Lv115Wnd+1",
+                      "copy_from":  13731,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12862,
+                      "expect":  "Lv115Wnd+1",
+                      "copy_from":  13731,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12863,
+                      "expect":  "Lv115Wnd+1",
+                      "copy_from":  13731,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12864,
+                      "expect":  "Lv115Wnd+1",
+                      "copy_from":  13731,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12865,
+                      "expect":  "Lv115Wnd+1",
+                      "copy_from":  13731,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12866,
+                      "expect":  "Lv115Wnd+1",
+                      "copy_from":  13731,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12867,
+                      "expect":  "Lv115Wnd+1",
+                      "copy_from":  13731,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12868,
+                      "expect":  "Lv115Wnd+1",
+                      "copy_from":  13731,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12869,
+                      "expect":  "Lv115Wnd+1",
+                      "copy_from":  13731,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12870,
+                      "expect":  "Lv115Wnd+1",
+                      "copy_from":  13731,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12871,
+                      "expect":  "Lv115Wnd+2",
+                      "copy_from":  13731,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12872,
+                      "expect":  "Lv115Wnd+2",
+                      "copy_from":  13731,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12873,
+                      "expect":  "Lv115Wnd+2",
+                      "copy_from":  13731,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12874,
+                      "expect":  "Lv115Wnd+2",
+                      "copy_from":  13731,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12875,
+                      "expect":  "Lv115Wnd+2",
+                      "copy_from":  13731,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12876,
+                      "expect":  "Lv115Wnd+2",
+                      "copy_from":  13731,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12877,
+                      "expect":  "Lv115Wnd+2",
+                      "copy_from":  13731,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12878,
+                      "expect":  "Lv115Wnd+2",
+                      "copy_from":  13731,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12879,
+                      "expect":  "Lv115Wnd+2",
+                      "copy_from":  13731,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12880,
+                      "expect":  "Lv115Wnd+2",
+                      "copy_from":  13731,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12885,
+                      "expect":  "Lv115Wnd+3",
+                      "copy_from":  13731,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22014,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12891,
+                      "expect":  "Lv130Wnd+1",
+                      "copy_from":  13761,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12892,
+                      "expect":  "Lv130Wnd+1",
+                      "copy_from":  13761,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12893,
+                      "expect":  "Lv130Wnd+1",
+                      "copy_from":  13761,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12894,
+                      "expect":  "Lv130Wnd+1",
+                      "copy_from":  13761,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12895,
+                      "expect":  "Lv130Wnd+1",
+                      "copy_from":  13761,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12896,
+                      "expect":  "Lv130Wnd+1",
+                      "copy_from":  13761,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12897,
+                      "expect":  "Lv130Wnd+1",
+                      "copy_from":  13761,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12898,
+                      "expect":  "Lv130Wnd+1",
+                      "copy_from":  13761,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12899,
+                      "expect":  "Lv130Wnd+1",
+                      "copy_from":  13761,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12900,
+                      "expect":  "Lv130Wnd+1",
+                      "copy_from":  13761,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12901,
+                      "expect":  "Lv130Wnd+2",
+                      "copy_from":  13761,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12902,
+                      "expect":  "Lv130Wnd+2",
+                      "copy_from":  13761,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12903,
+                      "expect":  "Lv130Wnd+2",
+                      "copy_from":  13761,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12904,
+                      "expect":  "Lv130Wnd+2",
+                      "copy_from":  13761,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12905,
+                      "expect":  "Lv130Wnd+2",
+                      "copy_from":  13761,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12906,
+                      "expect":  "Lv130Wnd+2",
+                      "copy_from":  13761,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12907,
+                      "expect":  "Lv130Wnd+2",
+                      "copy_from":  13761,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12908,
+                      "expect":  "Lv130Wnd+2",
+                      "copy_from":  13761,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12909,
+                      "expect":  "Lv130Wnd+2",
+                      "copy_from":  13761,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12910,
+                      "expect":  "Lv130Wnd+2",
+                      "copy_from":  13761,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12911,
+                      "expect":  "Lv130Wnd+3",
+                      "copy_from":  13761,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12916,
+                      "expect":  "Lv130Wnd+3",
+                      "copy_from":  13761,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12917,
+                      "expect":  "Lv130Wnd+3",
+                      "copy_from":  13761,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12918,
+                      "expect":  "Lv130Wnd+3",
+                      "copy_from":  13761,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12919,
+                      "expect":  "Lv130Wnd+3",
+                      "copy_from":  13761,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12920,
+                      "expect":  "Lv130Wnd+3",
+                      "copy_from":  13761,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22015,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12921,
+                      "expect":  "Lv131Wnd+1",
+                      "copy_from":  13791,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12922,
+                      "expect":  "Lv131Wnd+1",
+                      "copy_from":  13791,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12923,
+                      "expect":  "Lv131Wnd+1",
+                      "copy_from":  13791,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12924,
+                      "expect":  "Lv131Wnd+1",
+                      "copy_from":  13791,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12925,
+                      "expect":  "Lv131Wnd+1",
+                      "copy_from":  13791,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12926,
+                      "expect":  "Lv131Wnd+1",
+                      "copy_from":  13791,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12927,
+                      "expect":  "Lv131Wnd+1",
+                      "copy_from":  13791,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12928,
+                      "expect":  "Lv131Wnd+1",
+                      "copy_from":  13791,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12929,
+                      "expect":  "Lv131Wnd+1",
+                      "copy_from":  13791,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12930,
+                      "expect":  "Lv131Wnd+1",
+                      "copy_from":  13791,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12931,
+                      "expect":  "Lv131Wnd+2",
+                      "copy_from":  13791,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12932,
+                      "expect":  "Lv131Wnd+2",
+                      "copy_from":  13791,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12933,
+                      "expect":  "Lv131Wnd+2",
+                      "copy_from":  13791,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12934,
+                      "expect":  "Lv131Wnd+2",
+                      "copy_from":  13791,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12935,
+                      "expect":  "Lv131Wnd+2",
+                      "copy_from":  13791,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12936,
+                      "expect":  "Lv131Wnd+2",
+                      "copy_from":  13791,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12937,
+                      "expect":  "Lv131Wnd+2",
+                      "copy_from":  13791,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12938,
+                      "expect":  "Lv131Wnd+2",
+                      "copy_from":  13791,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12939,
+                      "expect":  "Lv131Wnd+2",
+                      "copy_from":  13791,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12940,
+                      "expect":  "Lv131Wnd+2",
+                      "copy_from":  13791,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12941,
+                      "expect":  "Lv131Wnd+3",
+                      "copy_from":  13791,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12942,
+                      "expect":  "Lv131Wnd+3",
+                      "copy_from":  13791,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12943,
+                      "expect":  "Lv131Wnd+3",
+                      "copy_from":  13791,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12944,
+                      "expect":  "Lv131Wnd+3",
+                      "copy_from":  13791,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12945,
+                      "expect":  "Lv131Wnd+3",
+                      "copy_from":  13791,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12946,
+                      "expect":  "Lv131Wnd+3",
+                      "copy_from":  13791,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12947,
+                      "expect":  "Lv131Wnd+3",
+                      "copy_from":  13791,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12948,
+                      "expect":  "Lv131Wnd+3",
+                      "copy_from":  13791,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12949,
+                      "expect":  "Lv131Wnd+3",
+                      "copy_from":  13791,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  12950,
+                      "expect":  "Lv131Wnd+3",
+                      "copy_from":  13791,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22016,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13401,
+                      "expect":  "Lv104Gun+1",
+                      "copy_from":  14061,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22517,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13410,
+                      "expect":  "Lv104Gun+1",
+                      "copy_from":  14061,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22517,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13432,
+                      "expect":  "Lv111Gun+1",
+                      "copy_from":  14091,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13433,
+                      "expect":  "Lv111Gun+1",
+                      "copy_from":  14091,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13434,
+                      "expect":  "Lv111Gun+1",
+                      "copy_from":  14091,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13435,
+                      "expect":  "Lv111Gun+1",
+                      "copy_from":  14091,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13436,
+                      "expect":  "Lv111Gun+1",
+                      "copy_from":  14091,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13437,
+                      "expect":  "Lv111Gun+1",
+                      "copy_from":  14091,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13438,
+                      "expect":  "Lv111Gun+1",
+                      "copy_from":  14091,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13440,
+                      "expect":  "Lv111Gun+1",
+                      "copy_from":  14091,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13441,
+                      "expect":  "Lv111Gun+2",
+                      "copy_from":  14091,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13442,
+                      "expect":  "Lv111Gun+2",
+                      "copy_from":  14091,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13443,
+                      "expect":  "Lv111Gun+2",
+                      "copy_from":  14091,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13444,
+                      "expect":  "Lv111Gun+2",
+                      "copy_from":  14091,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13445,
+                      "expect":  "Lv111Gun+2",
+                      "copy_from":  14091,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13446,
+                      "expect":  "Lv111Gun+2",
+                      "copy_from":  14091,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13447,
+                      "expect":  "Lv111Gun+2",
+                      "copy_from":  14091,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13448,
+                      "expect":  "Lv111Gun+2",
+                      "copy_from":  14091,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13449,
+                      "expect":  "Lv111Gun+2",
+                      "copy_from":  14091,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13450,
+                      "expect":  "Lv111Gun+2",
+                      "copy_from":  14091,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13451,
+                      "expect":  "Lv111Gun+3",
+                      "copy_from":  14091,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13452,
+                      "expect":  "Lv111Gun+3",
+                      "copy_from":  14091,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13455,
+                      "expect":  "Lv111Gun+3",
+                      "copy_from":  14091,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13456,
+                      "expect":  "Lv111Gun+3",
+                      "copy_from":  14091,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13457,
+                      "expect":  "Lv111Gun+3",
+                      "copy_from":  14091,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13458,
+                      "expect":  "Lv111Gun+3",
+                      "copy_from":  14091,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13459,
+                      "expect":  "Lv111Gun+3",
+                      "copy_from":  14091,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13460,
+                      "expect":  "Lv111Gun+3",
+                      "copy_from":  14091,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22518,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13461,
+                      "expect":  "118LevelGun+1",
+                      "copy_from":  14121,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22519,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13462,
+                      "expect":  "118LevelGun+1",
+                      "copy_from":  14121,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22519,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13463,
+                      "expect":  "118LevelGun+1",
+                      "copy_from":  14121,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22519,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13464,
+                      "expect":  "118LevelGun+1",
+                      "copy_from":  14121,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22519,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13465,
+                      "expect":  "118LevelGun+1",
+                      "copy_from":  14121,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22519,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13467,
+                      "expect":  "118LevelGun+1",
+                      "copy_from":  14121,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22519,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13468,
+                      "expect":  "118LevelGun+1",
+                      "copy_from":  14121,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22519,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13469,
+                      "expect":  "118LevelGun+1",
+                      "copy_from":  14121,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22519,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13470,
+                      "expect":  "118LevelGun+1",
+                      "copy_from":  14121,
+                      "attack":  225,
+                      "bAddClass":  1,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22519,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13472,
+                      "expect":  "118LevelGun+2",
+                      "copy_from":  14121,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22519,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13473,
+                      "expect":  "118LevelGun+2",
+                      "copy_from":  14121,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22519,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13474,
+                      "expect":  "118LevelGun+2",
+                      "copy_from":  14121,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22519,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13475,
+                      "expect":  "118LevelGun+2",
+                      "copy_from":  14121,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22519,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13476,
+                      "expect":  "118LevelGun+2",
+                      "copy_from":  14121,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22519,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13477,
+                      "expect":  "118LevelGun+2",
+                      "copy_from":  14121,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22519,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13478,
+                      "expect":  "118LevelGun+2",
+                      "copy_from":  14121,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22519,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13479,
+                      "expect":  "118LevelGun+2",
+                      "copy_from":  14121,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22519,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13480,
+                      "expect":  "118LevelGun+2",
+                      "copy_from":  14121,
+                      "attack":  245,
+                      "bAddClass":  2,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22519,
+                      "hero_flag":  1
+                  },
+                  {
+                      "id":  13481,
+                      "expect":  "118LevelGun+3",
+                      "copy_from":  14121,
+                      "attack":  265,
+                      "bAddClass":  3,
+                      "bCreate_Upgrade":  1,
+                      "wBaseItemID":  22519,
+                      "hero_flag":  1
+                  }
+              ]
+}
