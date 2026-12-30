@@ -699,6 +699,141 @@ bool BotEngine::TryWandSkill(const PlayerState& ps, const MonsterInfo& target, D
     return false;
 }
 
+bool BotEngine::HasUsableAttackSkill(const PlayerState& ps) const {
+    if (!config.skillOnlyMode) return false;
+    const int curPage = GetCurrentSkillPage();
+    for (int s = 0; s < 5; ++s) {
+        if (!config.attackSkillEnabled[s]) continue;
+        const int absSlot = curPage * 5 + s;
+        bool isBuffSlot = false;
+        for (int bi = 0; bi < 3; ++bi) {
+            if (config.buffs[bi].enabled && config.buffs[bi].slot == absSlot) {
+                isBuffSlot = true;
+                break;
+            }
+        }
+        if (isBuffSlot) continue;
+        const int skillId = GetHotbarSkillId(absSlot);
+        if (skillId <= 0) continue;
+        if (ps.classId == 7 && GetGunSkillTarget(skillId) != GunSkillTarget::Default) continue;
+        return true;
+    }
+    return false;
+}
+
+bool BotEngine::TrySkillOnlyAttack(const PlayerState& ps, const MonsterInfo& target, DWORD now) {
+    PauseAutoAttack();
+    HoldSupportTarget(target.entityId);
+    if (ps.chatInputActive) return true;
+
+    if (IsLocalPlayerSkillAnimBusy() || IsSkillCastPending() || IsSupportCastPending()) {
+        if (wandWaitStart_ == 0) wandWaitStart_ = now;
+        if (now - wandWaitStart_ < 3000) {
+            stats.statusText = nage::Tr(L"ร่ายสกิลต่อเนื่อง...", L"Skill-Only casting...", L"纯技能施放中...");
+            return true;
+        }
+        wandWaitStart_ = 0;
+    } else {
+        wandWaitStart_ = 0;
+    }
+
+    const DWORD cadence = static_cast<DWORD>(std::min(std::max(100, config.attackSkillIntervalMs), 200));
+    if (now - lastSkillTick_ < cadence) {
+        return true;
+    }
+
+    const bool isRanged = (ps.classId == 6 || ps.classId == 7);
+    const int page = GetCurrentSkillPage();
+    const int tiles = TileDistance(ps.x, ps.z, target.x, target.z);
+    bool anyReadyOutOfRange = false;
+
+    for (int tries = 0; tries < 5; ++tries) {
+        const int s = (nextSkillCursor_ + tries) % 5;
+        if (!config.attackSkillEnabled[s]) continue;
+        if (wandSkipUntil_[s] != 0 && static_cast<int>(wandSkipUntil_[s] - now) > 0) continue;
+        const int absSlot = page * 5 + s;
+        bool isBuffSlot = false;
+        for (const auto& b : config.buffs) {
+            if (b.enabled && b.slot == absSlot) {
+                isBuffSlot = true;
+                break;
+            }
+        }
+        if (isBuffSlot) continue;
+
+        const int skillId = GetHotbarSkillId(absSlot);
+        if (skillId <= 0) continue;
+        if (isRanged && IsRangeSkillOnCooldown(skillId)) continue;
+        if (ps.classId == 6 && IsWandBuffActive(skillId)) continue;
+        if (ps.classId == 7 && (IsGunnerBuffActive(skillId) || GetGunSkillTarget(skillId) != GunSkillTarget::Default)) continue;
+
+        const int cls = ClassifySkill(skillId);
+        bool outOfReach = false;
+        if (cls != 8) {
+            if (ps.classId == 6) {
+                const int reach = WandSkillReach(skillId);
+                outOfReach = (tiles > reach);
+            } else if (ps.classId == 7) {
+                const float maxDist = (cls == 6) ? 3.5f : 16.0f;
+                outOfReach = (target.distFromPlayer > maxDist);
+            } else {
+                float maxDist = 4.5f;
+                if (cls == 5 || cls == 6) {
+                    maxDist = 4.0f;
+                } else if (cls == 3) {
+                    maxDist = 4.5f;
+                } else if (cls == 1) {
+                    maxDist = (ps.classId == 0) ? 4.5f : ((skillId == 0x4D) ? 6.5f : 8.5f);
+                }
+                outOfReach = (target.distFromPlayer > maxDist);
+            }
+        }
+        if (outOfReach) {
+            anyReadyOutOfRange = true;
+            continue;
+        }
+
+        bool cast = false;
+        if (cls == 8) {
+            cast = CastSelfBuff(absSlot);
+        } else if (ps.classId == 6) {
+            cast = CastWandAttack(absSlot, target.entityId);
+        } else {
+            cast = CastDirectAttackSkill(absSlot, target.entityId);
+        }
+        BotLog("SKILL-ONLY %s F%d page=%d class=%d skillId=%d cls=%d dist=%.1f target=%d",
+            cast ? "CAST" : "REFUSED", s + 1, page + 1, ps.classId, skillId, cls,
+            target.distFromPlayer, target.entityId);
+        if (!cast) {
+            wandSkipUntil_[s] = now + 1500;
+            continue;
+        }
+
+        if (IsSupportCastPending()) {
+            supportCastTargetId_ = (cls == 8) ? GetLocalPlayerId() : target.entityId;
+            supportCastStartTick_ = now;
+        }
+        lastSkillTick_ = now;
+        nextSkillCursor_ = (s + 1) % 5;
+        stats.statusText = std::wstring(nage::Tr(L"ใช้สกิลล้วน (F", L"Skill Only (F", L"纯技能 (F")) + std::to_wstring(s + 1) + L")";
+        return true;
+    }
+
+    if (anyReadyOutOfRange) {
+        if (now - lastWalkTick_ >= 350) {
+            WalkStepToward(ps.x, ps.z, target.x, target.z, true);
+            lastWalkTick_ = now;
+        }
+        stats.statusText = nage::Tr(L"กำลังวิ่งเข้าหามอนสเตอร์", L"Moving to target", L"正在接近怪物");
+        return true;
+    }
+
+    PauseAutoAttack();
+    HoldSupportTarget(target.entityId);
+    stats.statusText = nage::Tr(L"รอคูลดาวน์สกิล...", L"Waiting skill cooldown...", L"等待技能冷却...");
+    return true;
+}
+
 bool BotEngine::TryPartyAssist(const PlayerState& ps, DWORD now) {
     if (!config.partyAssistEnabled || stats.partyCount <= 0) return false;
     if (ps.dead || ps.modalOpen || ps.chatInputActive) return false;
@@ -949,6 +1084,7 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
     }
 
     // 2. Acquire nearest matching (and non-KS) monster if no target
+    const bool skillOnlyActive = HasUsableAttackSkill(ps);
     float radius = config.useAnchor ? config.anchorRadius : 95.0f;
     auto monsters = ScanMonsters(ps.x, ps.z, config.anchorX, config.anchorZ, radius);
     stats.nearbyMonsters = static_cast<int>(monsters.size());
@@ -978,7 +1114,12 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
             targetAcquirePlayerX_ = ps.x;
             targetAcquirePlayerZ_ = ps.z;
             idleSinceTick_ = now;
-            LockAndAttackMonster(m.entityId);
+            if (skillOnlyActive) {
+                PauseAutoAttack();
+                HoldSupportTarget(m.entityId);
+            } else {
+                LockAndAttackMonster(m.entityId);
+            }
             BotLog("TARGET ACQUIRED id=%d name='%s' dist=%.1f pos=(%.1f,%.1f)",
                 m.entityId, m.name.c_str(), m.distFromPlayer, m.x, m.z);
             break;
@@ -1007,6 +1148,7 @@ void BotEngine::TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlaye
     _snwprintf_s(tbuf, _countof(tbuf), _TRUNCATE, L"%s (%.0fm)", mname.c_str(), curTarget.distFromPlayer);
     stats.targetText = tbuf;
 
+    if (skillOnlyActive && TrySkillOnlyAttack(ps, curTarget, now)) return;
     if (ps.classId == 6 && TryWandSkill(ps, curTarget, now)) return;
 
     if (ps.autoChaseActive == 0 || ps.lockedTargetId != currentTargetId_) {

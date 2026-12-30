@@ -87,6 +87,8 @@ int main(int c,char**v){setvbuf(stdout,0,_IONBF,0);
     Ch a=mk(400184,13439,0);run(a,3300);cast(a,a,7,12);cast(a,a,7,13);cast(a,a,6,22);run(a,1300);
     ck(slotMs(a,5)>19000000,"map A: buffs run");
     Ch z=mk(400185,13439,0);run(z,3300);cast(z,z,7,13);run(z,1300);
+    Ch q=mk(400186,13439,0);run(q,3300);cast(q,q,7,12);tick(q);
+    ck(slotMs(q,5)>19000000,"map A: instant-warp player cast 2 buffs (1 tick before leave)");
   }else if(!strcmp(v[1],"mapB")){
     Ch a=mk(400184,13439,0);sent.clear();run(a,1500);ck(slotMs(a,5)==-1,"map B: nothing is sent while the client still loads");
     run(a,2500);int ms=slotMs(a,5);printf("  remaining %d ms\n",ms);
@@ -94,9 +96,21 @@ int main(int c,char**v){setvbuf(stdout,0,_IONBF,0);
     int pk=0;for(auto&p:sent)if(*(WORD*)p.b==0x2898&&p.kind=='O'&&*(DWORD*)(p.b+6)==400184)pk++;ck(pk==4,"map B: player's client is told about 4 buffs");
     float st=0;for(int o=0x11C;o<0x1A0;o+=4)st+=F(a.st,o);printf("  stat sum %.1f\n",st);ck(st>0,"map B: stat bonus applied");
     int before=sent.size();run(a,2200);int again=0;for(size_t i=before;i<sent.size();i++)if(*(WORD*)sent[i].b==0x2898)again++;ck(again==0,"map B: applied once only");
+    float statBefore=0;for(int o=0x11C;o<0x1A0;o+=4)statBefore+=F(a.st,o);
+    sent.clear();run(a,1600);
+    int rOne=0,rArea=0;for(auto&p:sent)if(*(WORD*)p.b==0x2898&&*(DWORD*)(p.b+6)==400184){if(p.kind=='O')rOne++;else if(p.kind=='A')rArea++;}
+    float statAfter=0;for(int o=0x11C;o<0x1A0;o+=4)statAfter+=F(a.st,o);
+    printf("  resync one=%d area=%d stat=%.1f->%.1f\n",rOne,rArea,statBefore,statAfter);
+    ck(rOne==4&&rArea==0&&statAfter==statBefore,"map B: slow-client resync sends 4 single-target packets without doubling stats");
     for(int i=0;i<10;i++)if(D(a.st,0x25C+21*i+0xD))D(a.st,0x25C+21*i+0xD)=1;run(a,200);st=0;for(int o=0x11C;o<0x1A0;o+=4)st+=F(a.st,o);
     ck(slotMs(a,5)==-1&&st<0.01f&&st>-0.01f,"map B: bonus is removed completely when time ends");run(a,1200);
     Ch a2=mk(400184,13439,0);run(a2,3300);ck(slotMs(a2,5)==-1,"map C: finished buffs do not come back");
     Ch o=mk(400999,13439,0);run(o,3300);ck(slotMs(o,1)==-1,"another player gets nothing");
+    Ch q=mk(400186,13439,0);run(q,3300);
+    ck(slotMs(q,5)>19000000&&slotMs(q,7)>19000000,"map B: instant-warp player restored buffs saved immediately on cast");
+    memset(q.st+0x1AC,0,0x30);memset(q.st+0x25C,0,210);
+    Sleep(2700);
+    run(q,3300);
+    ck(slotMs(q,5)>19000000&&slotMs(q,7)>19000000,"map B: same-map re-entry with reused state pointer restored buffs");
   }
   ck(((Look)0x407A20)((void*)0x56E178,26)!=0,"effect table readable");printf("fails=%d\n",fails);return fails;}

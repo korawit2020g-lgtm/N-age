@@ -106,6 +106,7 @@ private:
     HWND btnSetAnchor_ = nullptr;
     HWND lblAnchorCoord_ = nullptr;
     HWND chkSkillF_[5] = {};
+    HWND chkSkillOnly_ = nullptr;
     HWND edtSkillInterval_ = nullptr;
     HWND lblHuntSummary_ = nullptr;
     HWND chkReduceEffects_ = nullptr;

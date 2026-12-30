@@ -25,6 +25,7 @@ struct BotConfig {
     // Attack Skills (F1..F5 on current page)
     bool attackSkillEnabled[5] = { false, false, false, false, false };
     int attackSkillIntervalMs = 2200;
+    bool skillOnlyMode = false;
 
     // Auto-Potion (QuickSlots 0..3 -> keys 1..4)
     bool hpPotEnabled = true;

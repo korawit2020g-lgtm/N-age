@@ -75,6 +75,8 @@ private:
     bool TryAutoLoot(const PlayerState& ps, DWORD now);
     bool TryReturnToAnchor(const PlayerState& ps, DWORD now);
     bool TryWandSkill(const PlayerState& ps, const MonsterInfo& target, DWORD now);
+    bool HasUsableAttackSkill(const PlayerState& ps) const;
+    bool TrySkillOnlyAttack(const PlayerState& ps, const MonsterInfo& target, DWORD now);
     void TickAutoHunt(const PlayerState& ps, const std::vector<OtherPlayerInfo>& players, DWORD now);
     void UpdateSessionTracker(const PlayerState& ps, DWORD now);
 

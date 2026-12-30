@@ -320,6 +320,7 @@ bool CastSelfBuff(int slot0to9);
 int WandSkillReach(int skillId);
 int TileDistance(float x1, float z1, float x2, float z2);
 bool CastWandAttack(int slot0to9, int targetId);
+bool CastDirectAttackSkill(int slot0to9, int targetId, int* outCls = nullptr);
 void PauseAutoAttack();
 bool IsSupportCastPending();
 void HoldSupportTarget(int targetId);

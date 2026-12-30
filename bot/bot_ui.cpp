@@ -77,6 +77,7 @@ enum CtrlId {
     ID_TOG_LOOT_MAIN    = 1106,
 
     ID_TOG_SKILL_BASE   = 1110, // +0..4 (F1..F5)
+    ID_TOG_SKILL_ONLY   = 1115,
 
     ID_TOG_HP           = 1120,
     ID_TOG_SP           = 1121,
@@ -411,6 +412,7 @@ void BotUI::BuildPanelControls() {
     chkReturnAnchor_ = makeCtrl(L"BUTTON", nage::Tr(L"กลับจุด", L"Return Spot", L"返回挂机点"), BS_OWNERDRAW, 266, ty + 108, 102, 26, ID_TOG_RET_ANCHOR);
 
     // Attack Skills Toggle Row (F1..F5 pills)
+    chkSkillOnly_ = makeCtrl(L"BUTTON", nage::Tr(L"สกิลล้วน", L"Skill Only", L"纯技能"), BS_OWNERDRAW, 250, ty + 136, 118, 20, ID_TOG_SKILL_ONLY);
     const wchar_t* fNames[5] = { L"F1", L"F2", L"F3", L"F4", L"F5" };
     for (int i = 0; i < 5; ++i) {
         chkSkillF_[i] = makeCtrl(L"BUTTON", fNames[i], BS_OWNERDRAW, 20 + i * 52, ty + 158, 48, 26, ID_TOG_SKILL_BASE + i);
@@ -554,6 +556,9 @@ bool BotUI::IsToggleActive(int ctrlId) const {
     case ID_TOG_INFO_HUD:   return cfg.showInfoHud;
     case ID_TOG_HUD_MOVE:   return cfg.hudMoveMode;
     default:
+        if (ctrlId == ID_TOG_SKILL_ONLY) {
+            return cfg.skillOnlyMode;
+        }
         if (ctrlId >= ID_TOG_SKILL_BASE && ctrlId < ID_TOG_SKILL_BASE + 5) {
             return cfg.attackSkillEnabled[ctrlId - ID_TOG_SKILL_BASE];
         }
@@ -568,6 +573,7 @@ void BotUI::InvalidateToggleButtons() {
     HWND allToggles[] = {
         chkHuntEnable_, chkLootEnable_, btnQuickPot_, chkAutoRest_, btnQuickBuff_, chkUseAnchor_,
         chkReturnAnchor_, chkSkillF_[0], chkSkillF_[1], chkSkillF_[2], chkSkillF_[3], chkSkillF_[4],
+        chkSkillOnly_,
         chkReduceEffects_, chkLockCamera_, chkShowInfoHud_, chkHudMoveMode_,
         chkHpPot_, chkSpPot_, chkStmPot_, chkSafeStop_, chkAutoRest2_,
         chkBuff_[0], chkBuff_[1], chkBuff_[2], chkPartyAssist_,
@@ -655,7 +661,9 @@ void BotUI::HandleToggleClick(int ctrlId) {
             : nage::Tr(L"ล็อกตำแหน่ง HUD แล้ว (กด Alt+ลาก ได้ตลอด)", L"HUD locked (Alt+Drag anytime)", L"HUD 已锁定 (可随时 Alt+拖动)");
         break;
     default:
-        if (ctrlId >= ID_TOG_SKILL_BASE && ctrlId < ID_TOG_SKILL_BASE + 5) {
+        if (ctrlId == ID_TOG_SKILL_ONLY) {
+            cfg.skillOnlyMode = !cfg.skillOnlyMode;
+        } else if (ctrlId >= ID_TOG_SKILL_BASE && ctrlId < ID_TOG_SKILL_BASE + 5) {
             int i = ctrlId - ID_TOG_SKILL_BASE;
             cfg.attackSkillEnabled[i] = !cfg.attackSkillEnabled[i];
         } else if (ctrlId >= ID_TOG_BUFF_BASE && ctrlId < ID_TOG_BUFF_BASE + 3) {
@@ -710,7 +718,7 @@ void BotUI::SwitchTab(int tabIndex) {
     showList({ btnPresetFull_, btnPresetAssist_, chkHuntEnable_, chkLootEnable_, btnQuickPot_,
                chkAutoRest_, btnQuickBuff_, chkUseAnchor_, btnSetAnchor_, lblAnchorCoord_,
                edtAnchorRadius_, chkReturnAnchor_, chkSkillF_[0], chkSkillF_[1], chkSkillF_[2],
-               chkSkillF_[3], chkSkillF_[4], edtSkillInterval_, lblHuntSummary_,
+               chkSkillF_[3], chkSkillF_[4], chkSkillOnly_, edtSkillInterval_, lblHuntSummary_,
                chkReduceEffects_, chkLockCamera_, chkShowInfoHud_, chkHudMoveMode_ }, tabIndex == 0);
 
     showList({ chkHpPot_, edtHpPct_, cmbHpSlot_, chkSpPot_, edtSpPct_, cmbSpSlot_,
@@ -795,7 +803,7 @@ void BotUI::ApplyControlsToConfig() {
     if (mf >= 0 && mf <= 2) cfg.monsterFilterMode = mf;
     cfg.monsterFilterList = GetEditAnsi(edtMonFilterList_);
 
-    cfg.attackSkillIntervalMs = std::max(400, std::min(15000, GetEditInt(edtSkillInterval_, 2200)));
+    cfg.attackSkillIntervalMs = std::max(100, std::min(15000, GetEditInt(edtSkillInterval_, 2200)));
 
     cfg.hpPotPercent = std::max(5, std::min(99, GetEditInt(edtHpPct_, 65)));
     int hs = static_cast<int>(SendMessageW(cmbHpSlot_, CB_GETCURSEL, 0, 0));
@@ -1726,7 +1734,7 @@ void BotUI::PaintPanel(HDC hdcScreen, const RECT& rc) {
         RECT rm = { 247, ty + 111, 264, ty + 131 };
         DrawTextW(hdc, L"m", -1, &rm, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
-        RECT sSk = { 20, ty + 141, 368, ty + 156 };
+        RECT sSk = { 20, ty + 141, 246, ty + 156 };
         DrawTextW(hdc, nage::Tr(L"สกิลโจมตี (F1–F5)", L"Attack Skills (F1–F5)", L"攻击技能 (F1–F5)"), -1, &sSk, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
         RECT ms = { 345, ty + 160, 370, ty + 182 };

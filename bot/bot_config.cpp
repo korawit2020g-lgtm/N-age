@@ -115,6 +115,7 @@ void BotConfig::Load(const std::string& charName) {
     monsterFilterMode     = ReadIniInt(path, "Hunt", "MonsterFilterMode", 0);
     monsterFilterList     = ReadIniStr(path, "Hunt", "MonsterFilterList", "");
     attackSkillIntervalMs = ReadIniInt(path, "Hunt", "SkillIntervalMs", 2200);
+    skillOnlyMode         = ReadIniInt(path, "Hunt", "SkillOnlyMode", 0) != 0;
     for (int i = 0; i < 5; ++i) {
         char key[32];
         _snprintf_s(key, sizeof(key), _TRUNCATE, "AttackSkillF%d", i + 1);
@@ -212,7 +213,7 @@ void BotConfig::Load(const std::string& charName) {
     durabilityMinPercent  = ClampInt(durabilityMinPercent, 5, 99);
 
     potCooldownMs          = ClampInt(potCooldownMs, 400, 10000);
-    attackSkillIntervalMs  = ClampInt(attackSkillIntervalMs, 400, 15000);
+    attackSkillIntervalMs  = ClampInt(attackSkillIntervalMs, 100, 15000);
     if (partyAssistSlot < 0 || partyAssistSlot > 9) partyAssistSlot = 0;
     partyAssistIntervalSec = ClampInt(partyAssistIntervalSec, 3, 600);
 
@@ -231,6 +232,7 @@ void BotConfig::Save(const std::string& charName) const {
     WriteIniInt(path, "Hunt", "MonsterFilterMode", monsterFilterMode);
     WriteIniStr(path, "Hunt", "MonsterFilterList", monsterFilterList);
     WriteIniInt(path, "Hunt", "SkillIntervalMs", attackSkillIntervalMs);
+    WriteIniInt(path, "Hunt", "SkillOnlyMode", skillOnlyMode ? 1 : 0);
     for (int i = 0; i < 5; ++i) {
         char key[32];
         _snprintf_s(key, sizeof(key), _TRUNCATE, "AttackSkillF%d", i + 1);

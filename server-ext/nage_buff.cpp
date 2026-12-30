@@ -149,10 +149,48 @@ Entry* FindEntry(DWORD id, DWORD now, bool create) {
     return reuse;
 }
 
-struct Local { DWORD since, savedTick; void* state; bool pending; };
+struct Local {
+    DWORD since, savedTick, lastTick, nextResyncTick, liveSig;
+    void* state;
+    int resyncLeft;
+    bool pending;
+};
 std::unordered_map<DWORD, Local> g_local;
 
 bool Travels(const Slot& s) { return s.skillNo != 0 && s.effect != 0 && (s.skillType == 6 || s.skillType == 7) && s.remainMs > 0; }
+
+DWORD LiveSig(void* st) {
+    Slot* live = &At<Slot>(st, 0x25C);
+    DWORD h = 2166136261u;
+    auto mix = [&h](BYTE b) { h ^= b; h *= 16777619u; };
+    DWORD count = 0;
+    for (int i = 0; i < SLOTS; ++i) {
+        if (!Travels(live[i])) continue;
+        mix(live[i].skillNo);
+        mix(live[i].effect);
+        mix(live[i].skillType);
+        mix(live[i].level);
+        const BYTE* vb = reinterpret_cast<const BYTE*>(&live[i].value);
+        for (int k = 0; k < 4; ++k) mix(vb[k]);
+        ++count;
+    }
+    mix(static_cast<BYTE>(count));
+    return h;
+}
+
+int ResendToPlayer(void* world, DWORD id, void* st) {
+    Slot* live = &At<Slot>(st, 0x25C);
+    int sent = 0;
+    for (int i = 0; i < SLOTS; ++i) {
+        const Slot& s = live[i];
+        if (!Travels(s)) continue;
+        BuffPacket p = { 0x2898, id, id, s.effect, s.skillType, s.skillNo, s.value, s.remainMs, 0, 0, s.level };
+        using One = DWORD(__thiscall*)(void*, DWORD, void*, DWORD);
+        reinterpret_cast<One>(VA_SEND_ONE)(world, id, &p, sizeof p);
+        ++sent;
+    }
+    return sent;
+}
 
 void* FindAct(BYTE type, BYTE no) {
     using Fn = void*(__thiscall*)(void*, DWORD, DWORD);
@@ -173,17 +211,17 @@ void Save(DWORD id, void* st, DWORD now) {
     e->seenTick = now;
 }
 
-void Restore(void* world, DWORD id, void* st, DWORD now) {
+int Restore(void* world, DWORD id, void* st, DWORD now) {
     Slot saved[SLOTS];
     int n = 0;
     DWORD away = 0;
     {
         Lock lock;
-        if (!lock.ok) return;
+        if (!lock.ok) return 0;
         Entry* e = FindEntry(id, now, false);
-        if (!e || e->count == 0 || e->count > SLOTS) return;
+        if (!e || e->count == 0 || e->count > SLOTS) return 0;
         away = now - e->seenTick;
-        if (away > g_cfg.graceSec * 1000u) { e->count = 0; return; }
+        if (away > g_cfg.graceSec * 1000u) { e->count = 0; return 0; }
         n = e->count;
         memcpy(saved, e->slot, n * sizeof(Slot));
     }
@@ -205,6 +243,7 @@ void Restore(void* world, DWORD id, void* st, DWORD now) {
         ++done;
     }
     if (done) Log("restore player=%u buffs=%d away=%ums", id, done, away);
+    return done;
 }
 
 void AfterTick(void* world, void* ch, DWORD now, bool firstTick) {
@@ -213,16 +252,35 @@ void AfterTick(void* world, void* ch, DWORD now, bool firstTick) {
         const DWORD id = CharId(ch);
         void* st = State(ch);
         Local& l = g_local[id];
-        if (firstTick || l.state != st) l = { now, now, st, true };
+        const bool reentered = (l.lastTick != 0 && (now - l.lastTick) >= 2500);
+        if (firstTick || l.state != st || reentered) {
+            l = { now, now, now, 0, 0, st, 0, true };
+        }
+        l.lastTick = now;
         if (l.pending) {
             if (now - l.since < static_cast<DWORD>(g_cfg.restoreDelayMs)) return;
             l.pending = false;
-            Restore(world, id, st, now);
+            const int done = Restore(world, id, st, now);
             Save(id, st, now);
             l.savedTick = now;
-        } else if (now - l.savedTick >= 1000) {
-            l.savedTick = now;
-            Save(id, st, now);
+            l.liveSig = LiveSig(st);
+            if (done > 0) {
+                l.resyncLeft = 2;
+                l.nextResyncTick = now + 3500;
+            }
+        } else {
+            if (l.resyncLeft > 0 && static_cast<int>(now - l.nextResyncTick) >= 0) {
+                const int resent = ResendToPlayer(world, id, st);
+                if (resent > 0) Log("resync player=%u buffs=%d left=%d", id, resent, l.resyncLeft - 1);
+                l.resyncLeft--;
+                l.nextResyncTick = (l.resyncLeft > 0) ? (now + 4500) : 0;
+            }
+            const DWORD sig = LiveSig(st);
+            if (sig != l.liveSig || (now - l.savedTick) >= 1000) {
+                l.savedTick = now;
+                l.liveSig = sig;
+                Save(id, st, now);
+            }
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }

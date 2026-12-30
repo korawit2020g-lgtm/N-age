@@ -617,7 +617,7 @@ void HoldSupportTarget(int targetId) {
 
 // Runs one of the client's cast functions now, so a basic attack cannot take the frame first.
 // 0x0053FF30 refuses wand and gun buffs unless Shift is held; holdShift holds it for this one call only.
-static bool StartCastNow(uintptr_t fn, int cls, bool holdShift) {
+static bool StartCastNow(uintptr_t fn, int cls, bool holdShift, bool acceptAnimBusy = false) {
     double gt = GetClientGameTimeDouble();
     uint32_t t[2] = { 0, 0 };
     memcpy(t, &gt, sizeof(t));
@@ -635,7 +635,7 @@ static bool StartCastNow(uintptr_t fn, int cls, bool holdShift) {
         ok = false;
     }
     if (holdShift) SafeWrite<int>(addr::KEY_STATE_SHIFT, shift);
-    return ok && IsSupportCastPending();
+    return ok && (IsSupportCastPending() || (acceptAnimBusy && IsLocalPlayerSkillAnimBusy()));
 }
 
 bool CastSupportSkill(int slot0to9, int targetId) {
@@ -702,6 +702,32 @@ bool CastWandAttack(int slot0to9, int targetId) {
     const bool ok = StartCastNow(area ? addr::FN_START_AREA_CAST : addr::FN_START_CAST, cls, false);
     if (!ok) ClearAttackLock();
     return ok;
+}
+
+bool CastDirectAttackSkill(int slot0to9, int targetId, int* outCls) {
+    if (targetId == 0 || IsLocalPlayerSkillAnimBusy()) return false;
+    const int skillId = GetHotbarSkillId(slot0to9);
+    if (skillId <= 0) return false;
+    const int cls = ClassifySkill(skillId);
+    if (outCls) *outCls = cls;
+    const bool area = (cls == 3 || cls == 4 || cls == 5 || cls == 6 || cls == 9);
+    if (!area && cls != 1) return false;
+    PauseAutoAttack();
+    StopMoving();
+    if (!TriggerSkillSlot(slot0to9)) return false;
+    SafeWrite<int>(addr::LP_SHIFT_CAST, 0);
+    SafeWrite<int>(addr::LP_CAST_PENDING, 0);
+    HoldSupportTarget(targetId);
+    SafeWrite<int>(addr::LP_SKILL_TARGET, area ? 1 : 0);
+    const bool ok = StartCastNow(area ? addr::FN_START_AREA_CAST : addr::FN_START_CAST, cls, false, true);
+    if (ok) return true;
+    if (cls == 5) {
+        PauseAutoAttack();
+        HoldSupportTarget(targetId);
+        if (TriggerSkillSlot(slot0to9)) return true;
+    }
+    PauseAutoAttack();
+    return false;
 }
 
 static bool ReadMonsterAt(int i, float playerX, float playerZ, float anchorX, float anchorZ, MonsterInfo& out) {
@@ -2127,8 +2153,12 @@ void SyncStackableItemMaxCount() {
     int upgraded = 0;
     for (uint32_t i = 0; i < totalCount; ++i) {
         uintptr_t entry = tablePtr + static_cast<uintptr_t>(i) * 0x160;
+        uint16_t itemId = 0;
         uint8_t curMax = 0;
-        if (SafeRead<uint8_t>(entry + 0xB0, curMax) && curMax >= 2 && curMax < 255) {
+        SafeRead<uint16_t>(entry + 0x00, itemId);
+        const bool isGem = (itemId >= 45501 && itemId <= 45516);
+        if (SafeRead<uint8_t>(entry + 0xB0, curMax) &&
+            ((curMax >= 2 && curMax < 255) || (isGem && curMax < 255))) {
             if (SafeWrite<uint8_t>(entry + 0xB0, static_cast<uint8_t>(255))) {
                 ++upgraded;
             }

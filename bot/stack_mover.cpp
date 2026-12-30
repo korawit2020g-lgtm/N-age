@@ -591,6 +591,10 @@ void StackMover::ArmSource(const InvSlotInfo& slot, int splitAmount) {
 }
 
 void StackMover::HandleIdleClick(HWND hwnd, const InvSlotInfo& clicked, bool isSplit, int clientX, int clientY) {
+    BotLog("StackClick %s: item=%u tbl=%d count=%d/%d %s:%d(slot %d)",
+        isSplit ? "ALT-SPLIT" : "CTRL-STACK",
+        static_cast<unsigned>(clicked.itemId), clicked.tblIdx, clicked.count, clicked.maxCount,
+        ContainerCode(clicked.container), clicked.gridIdx, clicked.serverSlot);
     if (clicked.count <= 0) {
         PushClientChatMessage(Tr(
             L"[กองไอเท็ม] ช่องนี้ว่างเปล่า — Ctrl+คลิก/ลาก = ยกกอง, ALT+คลิก = แยกกอง",
@@ -1052,6 +1056,7 @@ bool StackMover::OnLButtonUp(HWND hwnd, int clientX, int clientY) {
             bool hitTarget = HitTestAnyStackSlot(gx, gy, target);
             if (hitTarget) {
                 if (IsSameSlot(target.container, target.gridIdx, srcContainer_, srcGrid_)) {
+                    BotLog("StackDrag release on src %s:%d -> stay Armed", ContainerCode(target.container), target.gridIdx);
                     return true; // Simple click (no drag) -> stay Armed for 2-click flow
                 }
                 if (target.container == SlotContainer::QuickSlot && !CanAttachToQuickSlot(src.tblIdx)) {
@@ -1064,6 +1069,7 @@ bool StackMover::OnLButtonUp(HWND hwnd, int clientX, int clientY) {
                     return true;
                 }
                 if (target.count == 0 || (target.tblIdx == srcTblIdx_ && target.count < target.maxCount)) {
+                    BotLog("StackDrag drop to slot %s:%d -> transfer", ContainerCode(target.container), target.gridIdx);
                     StartTransfer(hwnd, src, target);
                     return true;
                 }
@@ -1089,9 +1095,13 @@ bool StackMover::OnLButtonUp(HWND hwnd, int clientX, int clientY) {
             // Released outside any slot: drop if dragged >= 12px and outside all container frames
             int dx = std::abs(clientX - sx);
             int dy = std::abs(clientY - sy);
-            if ((dx < 12 && dy < 12) || IsPointInsideAnyStackContainerBounds(gx, gy)) {
+            const bool insideBounds = IsPointInsideAnyStackContainerBounds(gx, gy);
+            if ((dx < 12 && dy < 12) || insideBounds) {
+                BotLog("StackDrag stay Armed: dx=%d dy=%d insideBounds=%d g=(%d,%d)",
+                    dx, dy, insideBounds ? 1 : 0, gx, gy);
                 return true; // Stay Armed without accidental drop
             }
+            BotLog("StackDrag drop to ground: dx=%d dy=%d g=(%d,%d)", dx, dy, gx, gy);
             if (!StartGroundDrop(hwnd, src)) {
                 ResetToIdle(hwnd);
             }
