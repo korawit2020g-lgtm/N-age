@@ -16,8 +16,8 @@ struct TableAckSpec {
     const char* name;
 };
 
-// All 24 verified system_server -> map_server table download opcodes from docs/OPCODE-CATALOG.csv
-constexpr std::array<TableAckSpec, 24> kTableDownloadOpcodes = {{
+// All 32 verified system_server -> map_server table download opcodes from docs/OPCODE-CATALOG.csv
+constexpr std::array<TableAckSpec, 32> kTableDownloadOpcodes = {{
     {0x0D3C, "CRIME_TABLE"},
     {0x0D5A, "NPC_TABLE_DATA"},
     {0x0D5C, "SKILL_TABLE"},
@@ -31,6 +31,9 @@ constexpr std::array<TableAckSpec, 24> kTableDownloadOpcodes = {{
     {0x0DCD, "QUEST_EVENT_START"},
     {0x0DCF, "QUEST_FAIL"},
     {0x0DD0, "QUEST_START"},
+    {0x0DEA, "SANTA_EVENT_TABLE_TAIL"},
+    {0x0DEF, "TRAIN_STATION_REJECT"},
+    {0x0DF0, "TRAIN_STATION_SUCCESS"},
     {0x0DFD, "SHOUT_TABLE"},
     {0x0DFE, "OFFICETEL_TABLE"},
     {0x0E0F, "OFFICETEL_COST_TABLE"},
@@ -38,10 +41,15 @@ constexpr std::array<TableAckSpec, 24> kTableDownloadOpcodes = {{
     {0x0E1D, "ITEM_TABLE_REJECT"},
     {0x0E23, "SPACT_TABLE"},
     {0x0E27, "UNION_AZIT_TABLE"},
+    {0x0E5A, "UNION_BATTLE_TABLE_FAIL"},
     {0x0E86, "ITEM_PRODID_DONE"},
     {0x0E89, "ITEM_PRODID_REJECT"},
     {0x0ED5, "BOSS_QUEST_TABLE"},
     {0x0ED8, "SPECIAL_DROP_TABLE"},
+    {0x0F5D, "REBUILD_ITEM_COST_TABLE"},
+    {0x0F62, "MAP_PORTAL_TABLE"},
+    {0x0F92, "ROUNDPLAY_TABLE"},
+    {0x0F96, "ROUND_EXP_TABLE"},
 }};
 
 void SendMoneyReply(SessionContext& ctx, uint16_t op, uint16_t code) {
@@ -66,9 +74,18 @@ void RegisterEconomyAndTableHandlers(PacketDispatcher& dispatcher, HandlerServic
         }
         const auto x = static_cast<int16_t>(x_raw);
         const auto z = static_cast<int16_t>(z_raw);
-        svc.logger.Info("npc", "0x0C02 NPC_ADD id=" + std::to_string(entity_id) +
-            " prop=" + std::to_string(prop_id) + " pos=(" + std::to_string(x) + "," + std::to_string(z) +
-            ") hp=" + std::to_string(hp));
+        NpcTemplate tpl{};
+        if (!svc.data.FindNpc(prop_id, tpl)) {
+            tpl.prop_id = prop_id;
+            tpl.hp = hp > 0 ? hp : 1;
+            tpl.self_regen = false;
+        } else if (hp > 0) {
+            tpl.hp = hp;
+        }
+        const uint32_t spawned_id = svc.bosses.SpawnBoss(tpl, {static_cast<float>(x), 0.0f, static_cast<float>(z)});
+        svc.logger.Info("npc", "0x0C02 NPC_ADD wire_id=" + std::to_string(entity_id) +
+            " spawned_id=" + std::to_string(spawned_id) + " prop=" + std::to_string(prop_id) +
+            " pos=(" + std::to_string(x) + "," + std::to_string(z) + ") hp=" + std::to_string(tpl.hp));
     });
 
     // 0x0C35 — Add/deposit money (verified VA 0x00495DD9: [char_id:u32][pad:u32][amount:i32 @ +10], err 0x1772)

@@ -514,7 +514,7 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     cfg.log_to_console = false;
     cfg.log_file.clear();
     nage64::MapServerApp app(cfg);
-    Check(app.registered_handlers() == 66, "Registered 66 verified handlers (26 real + 40 table/noop stubs)");
+    Check(app.registered_handlers() == 83, "Registered 83 verified handlers (35 real + 48 table/noop stubs)");
     Check(app.Start(/*test_ephemeral_port=*/true), "Protocol test MapServerApp started");
 
     auto connect_cli = [&]() -> SOCKET {
@@ -726,6 +726,27 @@ void TestVerifiedProtocolHandlersEndToEnd() {
         std::lock_guard<std::mutex> lock(app.services().inv_mutex);
         Check(app.services().money_balances[4001] == 38000, "0x0C36 rejected overdraw without mutating balance");
     }
+
+    //  c3) 0x0C02 NPC spawn creates live entity in BossManager + 0x0C7E portal warp (err 0x179C)
+    app.data().SetPortals({{0, 1, "Borbon Center", 222.5f, 333.5f}});
+    nage64::PacketWriter npc_add;
+    npc_add.WriteU16(0x0C02); npc_add.WriteU32(99001); npc_add.WriteU8(1);
+    npc_add.WriteU16(120); npc_add.WriteU16(140); npc_add.WriteU16(39502);
+    npc_add.WriteU16(0); npc_add.WriteU8(2); npc_add.WriteU32(550000);
+    Check(send_pkt(agent, npc_add), "Sent 0x0C02 NPC_ADD");
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    Check(app.bosses().boss_count() == 1, "0x0C02 spawned live entity in BossManager");
+
+    // Drain any buffered p1 replies from c2/0x0C11 before checking portal reply
+    nage64::PacketWriter pt_bad; pt_bad.WriteU16(0x0C7E); pt_bad.WriteU32(4001); pt_bad.WriteU8(9);
+    Check(send_pkt(p1, pt_bad), "Sent 0x0C7E invalid portal idx");
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    nage64::PacketWriter pt_ok; pt_ok.WriteU16(0x0C7E); pt_ok.WriteU32(4001); pt_ok.WriteU8(0);
+    Check(send_pkt(p1, pt_ok), "Sent 0x0C7E valid portal idx=0");
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    nage64::PlayerEntity p1_after{};
+    Check(app.world().GetPlayerCopy(4001, p1_after) && std::fabs(p1_after.pos.x - 222.5f) < 0.01f &&
+          std::fabs(p1_after.pos.z - 333.5f) < 0.01f, "0x0C7E warped p1 to portal destination");
 
     //  d) CleanupPlayerState releases all per-character volatile maps
     app.services().CleanupPlayerState(4001);

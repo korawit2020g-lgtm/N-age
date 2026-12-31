@@ -17,7 +17,7 @@ MapServerApp::MapServerApp(MapServerConfig cfg)
       upgrades_(data_, cfg_.max_upgrade_level),
       bosses_(data_, cfg_.legacy_drop_compat, cfg_.drop_multiplier),
       net_(logger_, dispatcher_),
-      services_{cfg_, logger_, peers_, world_, drops_, net_, {}, {}, {}},
+      services_{cfg_, logger_, data_, bosses_, peers_, world_, drops_, net_, {}, {}, {}},
       system_peer_("system_server", logger_),
       agent_peer_("agent_server", logger_),
       npc_peer_("npc_server", logger_) {
@@ -34,6 +34,7 @@ void MapServerApp::RegisterHandlers() {
     RegisterWorldHandlers(dispatcher_, services_);
     RegisterInventoryHandlers(dispatcher_, services_);
     RegisterEconomyAndTableHandlers(dispatcher_, services_);
+    RegisterStoreAndPortalHandlers(dispatcher_, services_);
 
     // Disconnect cleanup hook (removes player & peer registry entries)
     net_.SetDisconnectCallback([this](uint64_t session_id) {

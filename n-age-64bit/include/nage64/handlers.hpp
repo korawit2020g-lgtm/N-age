@@ -1,6 +1,8 @@
 #pragma once
 
+#include "nage64/combat_boss.hpp"
 #include "nage64/config.hpp"
+#include "nage64/game_data.hpp"
 #include "nage64/inventory.hpp"
 #include "nage64/logger.hpp"
 #include "nage64/net_server.hpp"
@@ -18,6 +20,8 @@ namespace nage64 {
 struct HandlerServices {
     const MapServerConfig& cfg;
     Logger& logger;
+    GameDataStore& data;
+    BossManager& bosses;
     PeerRegistry& peers;
     SpatialWorld& world;
     GroundDropManager& drops;
@@ -56,7 +60,10 @@ void RegisterWorldHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
 // Verified inventory/bulk-stack opcodes (0x0C11, 0x0C12, 0x0C13, 0x0C14, 0x0C15, 0x0C17, 0x0C18).
 void RegisterInventoryHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
 
-// Verified economy, NPC spawn, and system_server table-download opcodes (0x0C02, 0x0C35, 0x0C36 + 24 table syncs).
+// Verified economy, NPC spawn, and system_server table-download opcodes (0x0C02, 0x0C35, 0x0C36 + 32 table syncs).
 void RegisterEconomyAndTableHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
+
+// Verified store & portalbox opcodes (0x0C54, 0x0C7E..0x0C80, 0x0D6C, 0x0DB4, 0x0DB7..0x0DB9).
+void RegisterStoreAndPortalHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
 
 } // namespace nage64
