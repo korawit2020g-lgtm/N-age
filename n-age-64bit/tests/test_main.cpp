@@ -514,7 +514,7 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     cfg.log_to_console = false;
     cfg.log_file.clear();
     nage64::MapServerApp app(cfg);
-    Check(app.registered_handlers() == 39, "Registered 39 verified handlers (23 real + 16 no-op stubs)");
+    Check(app.registered_handlers() == 66, "Registered 66 verified handlers (26 real + 40 table/noop stubs)");
     Check(app.Start(/*test_ephemeral_port=*/true), "Protocol test MapServerApp started");
 
     auto connect_cli = [&]() -> SOCKET {
@@ -704,12 +704,36 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     Check(app.drops().PickupMatching(keep_serial, 30002, check_gd) && check_gd.serial == keep_serial,
           "Hand-full 0x0C11 preserved exact original ground serial");
 
+    //  c2) 0x0C35 money add + 0x0C36 money withdraw (and 0x1772 insufficient money error!)
+    nage64::PacketWriter m_add; m_add.WriteU16(0x0C35); m_add.WriteU32(4001); m_add.WriteU32(0); m_add.WriteI32(50000);
+    Check(send_pkt(p1, m_add), "Sent 0x0C35 add money 50000");
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    {
+        std::lock_guard<std::mutex> lock(app.services().inv_mutex);
+        Check(app.services().money_balances[4001] == 50000, "0x0C35 credited 50000");
+    }
+    nage64::PacketWriter m_sub; m_sub.WriteU16(0x0C36); m_sub.WriteU32(4001); m_sub.WriteI32(12000);
+    Check(send_pkt(p1, m_sub), "Sent 0x0C36 withdraw 12000");
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    {
+        std::lock_guard<std::mutex> lock(app.services().inv_mutex);
+        Check(app.services().money_balances[4001] == 38000, "0x0C36 debited to 38000");
+    }
+    nage64::PacketWriter m_over; m_over.WriteU16(0x0C36); m_over.WriteU32(4001); m_over.WriteI32(999999);
+    Check(send_pkt(p1, m_over), "Sent 0x0C36 overdraw");
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    {
+        std::lock_guard<std::mutex> lock(app.services().inv_mutex);
+        Check(app.services().money_balances[4001] == 38000, "0x0C36 rejected overdraw without mutating balance");
+    }
+
     //  d) CleanupPlayerState releases all per-character volatile maps
     app.services().CleanupPlayerState(4001);
     {
         std::lock_guard<std::mutex> lock(app.services().inv_mutex);
         Check(!app.services().bags.contains(4001) && !app.services().hand_items.contains(4001) &&
-              !app.services().crime_scores.contains(4001) && !app.services().mounts.contains(4001),
+              !app.services().crime_scores.contains(4001) && !app.services().mounts.contains(4001) &&
+              !app.services().money_balances.contains(4001),
               "CleanupPlayerState freed volatile player state");
     }
 

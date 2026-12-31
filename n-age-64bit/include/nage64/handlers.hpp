@@ -33,6 +33,7 @@ struct HandlerServices {
     std::unordered_map<uint32_t, int32_t> crime_scores;
     std::unordered_map<uint32_t, uint32_t> mounts;    // char_id -> vehicle/mount driver/id
     std::unordered_map<uint32_t, uint32_t> buildings; // char_id -> current building id
+    std::unordered_map<uint32_t, uint64_t> money_balances; // char_id -> 64-bit money (no 32-bit overflow!)
 
     InventoryContainer& GetOrCreateBag(uint32_t char_id);
     InventoryContainer& GetOrCreateStorage(uint32_t char_id);
@@ -54,5 +55,8 @@ void RegisterWorldHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
 
 // Verified inventory/bulk-stack opcodes (0x0C11, 0x0C12, 0x0C13, 0x0C14, 0x0C15, 0x0C17, 0x0C18).
 void RegisterInventoryHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
+
+// Verified economy, NPC spawn, and system_server table-download opcodes (0x0C02, 0x0C35, 0x0C36 + 24 table syncs).
+void RegisterEconomyAndTableHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
 
 } // namespace nage64

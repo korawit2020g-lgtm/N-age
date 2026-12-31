@@ -33,6 +33,7 @@ void MapServerApp::RegisterHandlers() {
     RegisterSystemHandlers(dispatcher_, services_);
     RegisterWorldHandlers(dispatcher_, services_);
     RegisterInventoryHandlers(dispatcher_, services_);
+    RegisterEconomyAndTableHandlers(dispatcher_, services_);
 
     // Disconnect cleanup hook (removes player & peer registry entries)
     net_.SetDisconnectCallback([this](uint64_t session_id) {

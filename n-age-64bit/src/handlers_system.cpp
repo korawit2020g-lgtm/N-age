@@ -72,6 +72,7 @@ void HandlerServices::CleanupPlayerState(uint32_t char_id) {
     crime_scores.erase(char_id);
     mounts.erase(char_id);
     buildings.erase(char_id);
+    money_balances.erase(char_id);
 }
 
 void RegisterSystemHandlers(PacketDispatcher& dispatcher, HandlerServices& svc) {
