@@ -53,6 +53,7 @@ add_library(nage64_core STATIC
     src/handlers_relay_ext.cpp
     src/handlers_lifecycle.cpp
     src/handlers_world_ext.cpp
+    src/handlers_0c_0d_0f.cpp
     src/map_server_app.cpp
 )
 target_include_directories(nage64_core PUBLIC

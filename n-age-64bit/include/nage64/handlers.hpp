@@ -79,4 +79,7 @@ void RegisterLifecycleAndExtHandlers(PacketDispatcher& dispatcher, HandlerServic
 // Completes world_broadcast, group_0B_sys, db_or_peer_relay, other, and special_4e21 to 100% (18 handlers).
 void RegisterWorldCompleteHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
 
+// Completes group_0C_client, group_0D_game, and group_0F_admin_or_ext to 100% (49 handlers).
+void RegisterGroups0C0D0FHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
+
 } // namespace nage64

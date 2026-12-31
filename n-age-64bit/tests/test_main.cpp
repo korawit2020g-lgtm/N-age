@@ -514,7 +514,7 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     cfg.log_to_console = false;
     cfg.log_file.clear();
     nage64::MapServerApp app(cfg);
-    Check(app.registered_handlers() == 203, "Registered 203 runtime handlers (202/676 legacy + 0xFF01)");
+    Check(app.registered_handlers() == 252, "Registered 252 runtime handlers (251/676 legacy + 0xFF01)");
     Check(app.Start(/*test_ephemeral_port=*/true), "Protocol test MapServerApp started");
 
     auto connect_cli = [&]() -> SOCKET {
@@ -792,6 +792,11 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     Check(send_pkt(p1, f44) && recv_until_op(p2, 0x0F44, reply) && reply.size() == 8, "0x0F44 AOI broadcast reached p2");
     nage64::PacketWriter w4e; w4e.WriteU16(0x4E21); w4e.WriteU32(4001);
     Check(send_pkt(p1, w4e) && recv_until_op(p2, 0x4E21, reply) && reply.size() == 6, "0x4E21 AOI broadcast reached p2");
+
+    // c8) 0x0FA8 without system_server returns 4B error code 2
+    nage64::PacketWriter fa8; fa8.WriteU16(0x0FA8); fa8.WriteU32(4001);
+    Check(send_pkt(p1, fa8) && recv_until_op(p1, 0x0FA8, reply) && reply.size() == 4 && reply[2] == 2,
+          "0x0FA8 without system_server returned error code 2");
 
     //  d) CleanupPlayerState releases all per-character volatile maps
     app.services().CleanupPlayerState(4001);
