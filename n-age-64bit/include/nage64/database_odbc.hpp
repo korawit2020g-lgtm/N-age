@@ -1,5 +1,6 @@
 #pragma once
 
+#include "nage64/character_store.hpp"
 #include "nage64/game_data.hpp"
 #include "nage64/logger.hpp"
 
@@ -37,6 +38,19 @@ public:
     // Synchronous read-only catalog loader using verified NAGE.dbo.* column names.
     bool LoadCatalog(GameDataStore& store, std::string& out_error);
 
+    // Explicit write-safety gate (defaults to false / read-only).
+    void set_allow_writes(bool allow) noexcept { allow_writes_.store(allow); }
+    [[nodiscard]] bool allow_writes() const noexcept { return allow_writes_.load(); }
+
+    // Parameterized character persistence (verified NAGE.dbo.CharInfo columns).
+    bool LoadCharacter(uint32_t char_id, CharacterRecord& out_rec, std::string& out_error);
+    bool SaveCharacterScalars(const CharacterRecord& rec, std::string& out_error);
+    bool SaveCharacterBlobs(const CharacterRecord& rec, std::string& out_error);
+
+    // Async helpers running on the dedicated DB worker pool.
+    void AsyncLoadCharacter(uint32_t char_id, std::function<void(bool ok, CharacterRecord rec, std::string err)> cb);
+    void AsyncSaveCharacterScalars(CharacterRecord rec, std::function<void(bool ok, std::string err)> cb);
+
     // Enqueues an async task to run on the DB worker pool.
     void Enqueue(std::function<void()> task);
 
@@ -46,12 +60,16 @@ public:
     static const char* SqlSelectNpcDrops() noexcept;
     static const char* SqlSelectUpgradeProbs() noexcept;
     static const char* SqlSelectMapPortals() noexcept;
+    static const char* SqlSelectCharacterById() noexcept;
+    static const char* SqlUpdateCharacterScalars() noexcept;
+    static const char* SqlUpdateCharacterBlobs() noexcept;
 
 private:
     void WorkerLoop();
 
     Logger& logger_;
     std::string conn_string_;
+    std::atomic<bool> allow_writes_{false};
     std::atomic<bool> running_{false};
     std::atomic<bool> stop_{false};
     std::mutex queue_mutex_;

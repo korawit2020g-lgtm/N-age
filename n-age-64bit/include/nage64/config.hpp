@@ -25,6 +25,8 @@ struct MapServerConfig {
 
     // SQL Server ODBC connection string (kept out of git; never hardcode passwords)
     std::string odbc_conn_string     = "";
+    // Explicit write guard: defaults to false (read-only) to prevent accidental live DB writes.
+    bool        odbc_allow_writes    = false;
 
     // Gameplay rules (64-bit uncapped design — no hardcoded +7 or max-map-level walls)
     uint16_t    max_upgrade_level    = 10;

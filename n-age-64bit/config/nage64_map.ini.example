@@ -20,6 +20,8 @@ npc_server_port = 0
 [database]
 # Example only — fill locally with SQL Server ODBC Driver 17/18 connection string
 odbc_conn_string =
+# Keep false (read-only) until shadow testing and a full DB backup are complete
+odbc_allow_writes = false
 
 [rules]
 # Configurable cap — no hardcoded +7 ceiling inside n-age 64bit

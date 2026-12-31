@@ -119,6 +119,37 @@ int main(int argc, char* argv[]) {
                         store.item_count(), store.npc_count(), store.drop_group_count(),
                         store.upgrade_row_count(), store.portal_count());
             return 0;
+        } else if (arg == "--check-char") {
+            if (i + 2 >= argc || std::string(argv[i + 1]).empty() || std::string(argv[i + 2]).empty()) {
+                std::fprintf(stderr, "Usage: nage64_map_server --check-char <charPropID> \"<ODBC connection string>\"\n");
+                return 1;
+            }
+            uint32_t char_id = 0;
+            try {
+                char_id = static_cast<uint32_t>(std::stoul(argv[++i]));
+            } catch (...) {
+                std::fprintf(stderr, "Invalid charPropID\n");
+                return 1;
+            }
+            const std::string conn = argv[++i];
+            nage64::Logger log;
+            log.Init("", true, nage64::LogLevel::kInfo);
+            nage64::DatabaseOdbc db(log);
+            db.set_allow_writes(false); // strictly read-only probe
+            db.Start(conn, 1);
+            nage64::CharacterRecord rec{};
+            std::string err;
+            const bool ok = db.LoadCharacter(char_id, rec, err);
+            db.Stop();
+            if (!ok) {
+                std::fprintf(stderr, "[CHECK-CHAR] FAIL: %s\n", err.c_str());
+                return 3;
+            }
+            // Non-PII summary only (no character name printed to stdout logs)
+            std::printf("[CHECK-CHAR] PASS char_id=%u lv=%u map=%u pos=(%d,%d,%d) blobs=%zuB has_blobs=%d\n",
+                        rec.char_id, rec.level, static_cast<unsigned>(rec.cmap),
+                        rec.x, rec.y, rec.z, rec.blobs.TotalBytes(), rec.has_blobs ? 1 : 0);
+            return 0;
         } else if (arg == "--config" && i + 1 < argc) {
             config_path = argv[++i];
         }

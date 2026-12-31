@@ -85,6 +85,7 @@ bool MapServerApp::Start(bool test_ephemeral_port) {
         " bulk_stack=" + (cfg_.bulk_stack_enabled ? "1" : "0") +
         " legacy_drop_compat=" + (cfg_.legacy_drop_compat ? "1" : "0"));
 
+    db_.set_allow_writes(cfg_.odbc_allow_writes);
     db_.Start(test_ephemeral_port ? "" : cfg_.odbc_conn_string, 2);
     if (!test_ephemeral_port && db_.is_configured()) {
         std::string err;

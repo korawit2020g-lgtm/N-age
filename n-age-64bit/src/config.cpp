@@ -87,6 +87,7 @@ bool LoadConfigFile(const std::string& path, MapServerConfig& out_cfg, std::stri
         else if (key == "npc_server_host") out_cfg.npc_server_host = val;
         else if (key == "npc_server_port" && ParseU32(val, num) && num <= 65535) out_cfg.npc_server_port = static_cast<uint16_t>(num);
         else if (key == "odbc_conn_string") out_cfg.odbc_conn_string = val;
+        else if (key == "odbc_allow_writes") out_cfg.odbc_allow_writes = ParseBool(val, out_cfg.odbc_allow_writes);
         else if (key == "max_upgrade_level" && ParseU32(val, num) && num <= 65535) out_cfg.max_upgrade_level = static_cast<uint16_t>(num);
         else if (key == "unlock_max_map_level") out_cfg.unlock_max_map_level = ParseBool(val, out_cfg.unlock_max_map_level);
         else if (key == "bulk_stack_enabled") out_cfg.bulk_stack_enabled = ParseBool(val, out_cfg.bulk_stack_enabled);

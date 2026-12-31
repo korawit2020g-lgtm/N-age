@@ -1,4 +1,5 @@
 #include "nage64/buff_manager.hpp"
+#include "nage64/character_store.hpp"
 #include "nage64/combat_boss.hpp"
 #include "nage64/config.hpp"
 #include "nage64/database_odbc.hpp"
@@ -843,6 +844,106 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     app.Stop();
 }
 
+void TestCharacterStoreAndSqlGuards() {
+    // 1. Safe clamping helpers for legacy SQL int/smallint columns
+    Check(nage64::ClampLegacyMoney(5'000'000'000ULL) == INT32_MAX, "ClampLegacyMoney clamps u64 > INT32_MAX");
+    Check(nage64::ClampLegacyMoney(12345ULL) == 12345, "ClampLegacyMoney preserves in-range value");
+    Check(nage64::ClampLegacyCoord(50000.0f) == 32767, "ClampLegacyCoord clamps positive overflow");
+    Check(nage64::ClampLegacyCoord(-50000.0f) == -32768, "ClampLegacyCoord clamps negative overflow");
+    Check(nage64::ClampLegacyCoord(std::numeric_limits<float>::quiet_NaN()) == 0, "ClampLegacyCoord handles NaN");
+
+    // 2. CharacterRecord <-> PlayerEntity mapping
+    nage64::CharacterRecord rec{};
+    rec.char_id = 777;
+    rec.char_name = "TestHero";
+    rec.char_no = 2;
+    rec.level = 298;
+    rec.exp = 9'876'543'210ULL;
+    rec.money = 5'000'000'000ULL;
+    rec.hp = 12000;
+    rec.sp = 4500;
+    rec.cmap = 4;
+    rec.x = 120; rec.y = 3; rec.z = 240;
+    nage64::PlayerEntity pe{};
+    nage64::ApplyRecordToPlayer(rec, pe);
+    Check(pe.char_id == 777 && pe.level == 298 && pe.money == 5'000'000'000ULL && pe.map_id == 4,
+          "ApplyRecordToPlayer mapped 64-bit economy and coordinates");
+    pe.money += 250;
+    pe.pos.x = 155.9f;
+    nage64::UpdateRecordFromPlayer(pe, rec);
+    Check(rec.money == 5'000'000'250ULL && rec.x == 155, "UpdateRecordFromPlayer preserved 64-bit money");
+
+    // 3. Versioned CharSnapshotV1 round-trip + CRC32 tamper detection
+    nage64::CharSnapshotV1 snap{};
+    snap.char_id = 777;
+    snap.timestamp_ms = 1798700000123ULL;
+    snap.level = 298;
+    snap.exp = 9'876'543'210ULL;
+    snap.money = 8'888'888'888ULL;
+    snap.bank_money = 12'345'678'901ULL;
+    snap.hp = 12000; snap.max_hp = 15000;
+    snap.sp = 4500; snap.max_sp = 6000;
+    snap.map_id = 4;
+    snap.pos = {155.5f, 3.0f, 240.25f};
+    snap.buffs[0] = {777, 12, 7, 1, 5, 1.5f, 90000, 1000};
+    snap.bag.push_back({1000000001ULL, 22501, 250, 10, 500, 500, 0xCAFEBABEu});
+    snap.equip.push_back({1000000002ULL, 40100, 1, 10, 999, 999, 0x12345678u});
+    snap.storage.push_back({1000000003ULL, 60010, 50, 9, 100, 100, 7});
+    snap.qinv.push_back({1000000004ULL, 1001, 99, 0, 1, 1, 0});
+
+    auto blob = nage64::SerializeCharSnapshot(snap);
+    nage64::CharSnapshotV1 restored{};
+    std::string err;
+    Check(nage64::DeserializeCharSnapshot(blob, restored, err), "CharSnapshotV1 deserialized cleanly");
+    Check(restored.char_id == 777 && restored.money == 8'888'888'888ULL && restored.bank_money == 12'345'678'901ULL,
+          "CharSnapshotV1 preserved full 64-bit money & bankmoney");
+    Check(restored.bag.size() == 1 && restored.bag[0].upgrade_level == 10 && restored.bag[0].serial == 1000000001ULL &&
+          restored.bag[0].options == 0xCAFEBABEu && restored.equip[0].upgrade_level == 10 &&
+          restored.buffs[0].remain_ms == 90000,
+          "CharSnapshotV1 preserved +10 items, 64-bit serials, options, and buffs");
+
+    // Corrupt one payload byte -> CRC32 must reject
+    auto bad = blob;
+    bad[14] ^= 0xFFu;
+    Check(!nage64::DeserializeCharSnapshot(bad, restored, err), "CharSnapshotV1 rejected tampered CRC32");
+
+    // File save/load round-trip
+    const auto tmp = std::filesystem::temp_directory_path() / "nage64_test_char_777.ng64";
+    Check(nage64::SaveCharSnapshotFile(tmp.string(), snap, err), "SaveCharSnapshotFile succeeded");
+    nage64::CharSnapshotV1 from_file{};
+    Check(nage64::LoadCharSnapshotFile(tmp.string(), from_file, err) && from_file.char_id == 777 &&
+          from_file.storage.size() == 1 && from_file.qinv.size() == 1,
+          "LoadCharSnapshotFile round-tripped cleanly");
+    std::error_code ec;
+    std::filesystem::remove(tmp, ec);
+
+    // 4. SQL query builders + read-only write safety guard
+    const std::string q_sel = nage64::DatabaseOdbc::SqlSelectCharacterById();
+    const std::string q_upd = nage64::DatabaseOdbc::SqlUpdateCharacterScalars();
+    const std::string q_blb = nage64::DatabaseOdbc::SqlUpdateCharacterBlobs();
+    Check(q_sel.find("WITH (NOLOCK)") != std::string::npos && q_sel.find("[Int]") != std::string::npos &&
+          q_sel.find("charPropID = ?") != std::string::npos && q_sel.find("iitem_") != std::string::npos,
+          "SqlSelectCharacterById uses WITH (NOLOCK), [Int], parameter, and binary columns");
+    Check(q_upd.find("[Int]=?") != std::string::npos && q_upd.find("WHERE charPropID = ?") != std::string::npos,
+          "SqlUpdateCharacterScalars is parameterized and quotes [Int]");
+    Check(q_blb.find("iitem_=?") != std::string::npos && q_blb.find("quest_in=?") != std::string::npos,
+          "SqlUpdateCharacterBlobs is parameterized across all 17 binary columns");
+
+    nage64::Logger log;
+    nage64::DatabaseOdbc db(log);
+    Check(!db.allow_writes(), "DatabaseOdbc defaults to read-only (allow_writes=false)");
+    Check(!db.SaveCharacterScalars(rec, err) && err.find("read-only") != std::string::npos,
+          "SaveCharacterScalars blocked while read-only");
+    db.set_allow_writes(true);
+    rec.has_blobs = false;
+    Check(!db.SaveCharacterBlobs(rec, err) && err.find("has_blobs") != std::string::npos,
+          "SaveCharacterBlobs refuses to overwrite binary columns when has_blobs=false");
+
+    // Verify odbc_allow_writes default=false in config
+    nage64::MapServerConfig cfg{};
+    Check(!cfg.odbc_allow_writes, "MapServerConfig::odbc_allow_writes defaults to false");
+}
+
 } // namespace
 
 int main() {
@@ -859,6 +960,7 @@ int main() {
     TestInventoryBulkStackAndGroundDrops();
     TestUpgradeAndCombatBossEngines();
     TestDatabaseOdbcQueryBuildersAndPool();
+    TestCharacterStoreAndSqlGuards();
     TestIocpMultiClientAndPeerClient();
     TestFullMapServerAppBulkProbe();
     TestVerifiedProtocolHandlersEndToEnd();

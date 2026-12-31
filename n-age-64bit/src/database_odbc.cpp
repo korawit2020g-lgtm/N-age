@@ -100,6 +100,26 @@ const char* DatabaseOdbc::SqlSelectMapPortals() noexcept {
     return "SELECT idx, mapno, comment, fx, fz FROM dbo.mapPortal WITH (NOLOCK) ORDER BY mapno, idx";
 }
 
+const char* DatabaseOdbc::SqlSelectCharacterById() noexcept {
+    return "SELECT charPropID, charName, charNo, Lv, Exp, HP, SP, STM, Str, Dex, Esp, Spt, [Int], "
+           "lvpoint, skpoint, money, bankmoney, cmap, x, y, z, layer, crime, cr_pnt, gplaytime, "
+           "b_skill, b_att, b_effect, b_value, b_spd, skey, cskill, pskill, rstrAbil, item_effect, "
+           "qitem, hitem_, eitem_, iitem_, titem_, quest, quest_in "
+           "FROM dbo.CharInfo WITH (NOLOCK) WHERE charPropID = ? AND used = 1";
+}
+
+const char* DatabaseOdbc::SqlUpdateCharacterScalars() noexcept {
+    return "UPDATE dbo.CharInfo SET Lv=?, Exp=?, HP=?, SP=?, STM=?, Str=?, Dex=?, Esp=?, Spt=?, [Int]=?, "
+           "lvpoint=?, skpoint=?, money=?, bankmoney=?, cmap=?, x=?, y=?, z=?, layer=?, crime=?, cr_pnt=?, "
+           "gplaytime=?, glogout=GETDATE() WHERE charPropID = ? AND used = 1";
+}
+
+const char* DatabaseOdbc::SqlUpdateCharacterBlobs() noexcept {
+    return "UPDATE dbo.CharInfo SET b_skill=?, b_att=?, b_effect=?, b_value=?, b_spd=?, skey=?, "
+           "cskill=?, pskill=?, rstrAbil=?, item_effect=?, qitem=?, hitem_=?, eitem_=?, iitem_=?, "
+           "titem_=?, quest=?, quest_in=? WHERE charPropID = ? AND used = 1";
+}
+
 DatabaseOdbc::DatabaseOdbc(Logger& logger) : logger_(logger) {}
 
 DatabaseOdbc::~DatabaseOdbc() {
@@ -357,6 +377,298 @@ bool DatabaseOdbc::LoadCatalog(GameDataStore& store, std::string& out_error) {
         " upgrades=" + std::to_string(store.upgrade_row_count()) +
         " portals=" + std::to_string(store.portal_count()));
     return true;
+}
+
+bool DatabaseOdbc::LoadCharacter(uint32_t char_id, CharacterRecord& out_rec, std::string& out_error) {
+    if (conn_string_.empty()) {
+        out_error = "ODBC connection string is empty";
+        return false;
+    }
+    if (char_id == 0) {
+        out_error = "Invalid char_id (0)";
+        return false;
+    }
+
+    ScopedOdbcConn conn;
+    if (!conn.Connect(conn_string_, out_error)) {
+        return false;
+    }
+
+    SQLHSTMT stmt = SQL_NULL_HSTMT;
+    if (!SQL_SUCCEEDED(::SQLAllocHandle(SQL_HANDLE_STMT, conn.dbc, &stmt))) {
+        out_error = "SQLAllocHandle(STMT CharInfo load) failed";
+        return false;
+    }
+    if (!SQL_SUCCEEDED(::SQLPrepareA(stmt, reinterpret_cast<SQLCHAR*>(const_cast<char*>(SqlSelectCharacterById())), SQL_NTS))) {
+        out_error = "SQLPrepare(CharInfo load) failed: " + ReadOdbcError(SQL_HANDLE_STMT, stmt);
+        ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        return false;
+    }
+
+    SQLINTEGER param_id = static_cast<SQLINTEGER>(char_id);
+    SQLLEN id_ind = 0;
+    if (!SQL_SUCCEEDED(::SQLBindParameter(stmt, 1, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0, &param_id, 0, &id_ind))) {
+        out_error = "SQLBindParameter(charPropID) failed: " + ReadOdbcError(SQL_HANDLE_STMT, stmt);
+        ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        return false;
+    }
+    if (!SQL_SUCCEEDED(::SQLExecute(stmt))) {
+        out_error = "CharInfo load execute failed: " + ReadOdbcError(SQL_HANDLE_STMT, stmt);
+        ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        return false;
+    }
+
+    const SQLRETURN fetch_rc = ::SQLFetch(stmt);
+    if (fetch_rc == SQL_NO_DATA) {
+        out_error = "Character not found or inactive: " + std::to_string(char_id);
+        ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        return false;
+    }
+    if (!SQL_SUCCEEDED(fetch_rc)) {
+        out_error = "CharInfo fetch failed: " + ReadOdbcError(SQL_HANDLE_STMT, stmt);
+        ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        return false;
+    }
+
+    CharacterRecord rec{};
+    SQLINTEGER cid = 0, char_no = 0, lv = 1, hp = 0, sp = 0, stm = 0;
+    SQLINTEGER s_str = 0, s_dex = 0, s_esp = 0, s_spt = 0, s_int = 0;
+    SQLINTEGER lv_pnt = 0, sk_pnt = 0, money = 0, bank_money = 0;
+    SQLINTEGER cmap = 1, x = 0, y = 0, z = 0, layer = 0, crime = 0, cr_pnt = 0, gplaytime = 0;
+    SQLBIGINT exp = 0;
+    char cname[32]{};
+    SQLLEN ind = 0;
+
+    ::SQLGetData(stmt, 1, SQL_C_SLONG, &cid, 0, &ind);
+    ::SQLGetData(stmt, 2, SQL_C_CHAR, cname, sizeof(cname), &ind);
+    const SQLLEN cname_ind = ind;
+    ::SQLGetData(stmt, 3, SQL_C_SLONG, &char_no, 0, &ind);
+    ::SQLGetData(stmt, 4, SQL_C_SLONG, &lv, 0, &ind);
+    ::SQLGetData(stmt, 5, SQL_C_SBIGINT, &exp, 0, &ind);
+    ::SQLGetData(stmt, 6, SQL_C_SLONG, &hp, 0, &ind);
+    ::SQLGetData(stmt, 7, SQL_C_SLONG, &sp, 0, &ind);
+    ::SQLGetData(stmt, 8, SQL_C_SLONG, &stm, 0, &ind);
+    ::SQLGetData(stmt, 9, SQL_C_SLONG, &s_str, 0, &ind);
+    ::SQLGetData(stmt, 10, SQL_C_SLONG, &s_dex, 0, &ind);
+    ::SQLGetData(stmt, 11, SQL_C_SLONG, &s_esp, 0, &ind);
+    ::SQLGetData(stmt, 12, SQL_C_SLONG, &s_spt, 0, &ind);
+    ::SQLGetData(stmt, 13, SQL_C_SLONG, &s_int, 0, &ind);
+    ::SQLGetData(stmt, 14, SQL_C_SLONG, &lv_pnt, 0, &ind);
+    ::SQLGetData(stmt, 15, SQL_C_SLONG, &sk_pnt, 0, &ind);
+    ::SQLGetData(stmt, 16, SQL_C_SLONG, &money, 0, &ind);
+    ::SQLGetData(stmt, 17, SQL_C_SLONG, &bank_money, 0, &ind);
+    ::SQLGetData(stmt, 18, SQL_C_SLONG, &cmap, 0, &ind);
+    ::SQLGetData(stmt, 19, SQL_C_SLONG, &x, 0, &ind);
+    ::SQLGetData(stmt, 20, SQL_C_SLONG, &y, 0, &ind);
+    ::SQLGetData(stmt, 21, SQL_C_SLONG, &z, 0, &ind);
+    ::SQLGetData(stmt, 22, SQL_C_SLONG, &layer, 0, &ind);
+    ::SQLGetData(stmt, 23, SQL_C_SLONG, &crime, 0, &ind);
+    ::SQLGetData(stmt, 24, SQL_C_SLONG, &cr_pnt, 0, &ind);
+    ::SQLGetData(stmt, 25, SQL_C_SLONG, &gplaytime, 0, &ind);
+
+    auto read_blob = [&](SQLUSMALLINT col, auto& arr) {
+        SQLLEN bind = 0;
+        ::SQLGetData(stmt, col, SQL_C_BINARY, arr.data(), static_cast<SQLLEN>(arr.size()), &bind);
+    };
+    read_blob(26, rec.blobs.b_skill);
+    read_blob(27, rec.blobs.b_att);
+    read_blob(28, rec.blobs.b_effect);
+    read_blob(29, rec.blobs.b_value);
+    read_blob(30, rec.blobs.b_spd);
+    read_blob(31, rec.blobs.skey);
+    read_blob(32, rec.blobs.cskill);
+    read_blob(33, rec.blobs.pskill);
+    read_blob(34, rec.blobs.rstr_abil);
+    read_blob(35, rec.blobs.item_effect);
+    read_blob(36, rec.blobs.qitem);
+    read_blob(37, rec.blobs.hitem);
+    read_blob(38, rec.blobs.eitem);
+    read_blob(39, rec.blobs.iitem);
+    read_blob(40, rec.blobs.titem);
+    read_blob(41, rec.blobs.quest);
+    read_blob(42, rec.blobs.quest_in);
+    rec.has_blobs = true;
+
+    ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+
+    rec.char_id = cid > 0 ? static_cast<uint32_t>(cid) : char_id;
+    rec.char_name = TrimSqlChar(cname, cname_ind);
+    rec.char_no = static_cast<uint8_t>(std::clamp<SQLINTEGER>(char_no, 0, 255));
+    rec.level = static_cast<uint16_t>(std::clamp<SQLINTEGER>(lv, 1, 65535));
+    rec.exp = exp > 0 ? static_cast<uint64_t>(exp) : 0;
+    rec.hp = hp; rec.sp = sp; rec.stm = stm;
+    rec.str = s_str; rec.dex = s_dex; rec.esp = s_esp; rec.spt = s_spt; rec.intel = s_int;
+    rec.lv_point = lv_pnt;
+    rec.sk_point = static_cast<uint8_t>(std::clamp<SQLINTEGER>(sk_pnt, 0, 255));
+    rec.money = money > 0 ? static_cast<uint64_t>(money) : 0;
+    rec.bank_money = bank_money > 0 ? static_cast<uint64_t>(bank_money) : 0;
+    rec.cmap = static_cast<uint8_t>(std::clamp<SQLINTEGER>(cmap, 0, 255));
+    rec.x = static_cast<int16_t>(std::clamp<SQLINTEGER>(x, -32768, 32767));
+    rec.y = static_cast<int16_t>(std::clamp<SQLINTEGER>(y, -32768, 32767));
+    rec.z = static_cast<int16_t>(std::clamp<SQLINTEGER>(z, -32768, 32767));
+    rec.layer = static_cast<uint8_t>(std::clamp<SQLINTEGER>(layer, 0, 255));
+    rec.crime = static_cast<uint8_t>(std::clamp<SQLINTEGER>(crime, 0, 255));
+    rec.cr_pnt = cr_pnt;
+    rec.gplaytime = gplaytime;
+
+    out_rec = std::move(rec);
+    return true;
+}
+
+bool DatabaseOdbc::SaveCharacterScalars(const CharacterRecord& rec, std::string& out_error) {
+    if (!allow_writes_.load()) {
+        out_error = "ODBC write blocked: odbc_allow_writes is false (read-only safety mode)";
+        return false;
+    }
+    if (conn_string_.empty()) {
+        out_error = "ODBC connection string is empty";
+        return false;
+    }
+    if (rec.char_id == 0) {
+        out_error = "Invalid char_id (0)";
+        return false;
+    }
+
+    ScopedOdbcConn conn;
+    if (!conn.Connect(conn_string_, out_error)) {
+        return false;
+    }
+
+    SQLHSTMT stmt = SQL_NULL_HSTMT;
+    if (!SQL_SUCCEEDED(::SQLAllocHandle(SQL_HANDLE_STMT, conn.dbc, &stmt))) {
+        out_error = "SQLAllocHandle(STMT CharInfo save) failed";
+        return false;
+    }
+    if (!SQL_SUCCEEDED(::SQLPrepareA(stmt, reinterpret_cast<SQLCHAR*>(const_cast<char*>(SqlUpdateCharacterScalars())), SQL_NTS))) {
+        out_error = "SQLPrepare(CharInfo save) failed: " + ReadOdbcError(SQL_HANDLE_STMT, stmt);
+        ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        return false;
+    }
+
+    SQLSMALLINT p_lv = static_cast<SQLSMALLINT>(std::clamp<uint16_t>(rec.level, 1, 32767));
+    SQLBIGINT    p_exp = static_cast<SQLBIGINT>(std::min<uint64_t>(rec.exp, static_cast<uint64_t>(INT64_MAX)));
+    SQLINTEGER   p_hp = rec.hp, p_sp = rec.sp, p_stm = rec.stm;
+    SQLINTEGER   p_str = rec.str, p_dex = rec.dex, p_esp = rec.esp, p_spt = rec.spt, p_int = rec.intel;
+    SQLINTEGER   p_lvp = rec.lv_point;
+    SQLCHAR      p_skp = rec.sk_point;
+    SQLINTEGER   p_money = ClampLegacyMoney(rec.money);
+    SQLINTEGER   p_bank = ClampLegacyMoney(rec.bank_money);
+    SQLCHAR      p_cmap = rec.cmap;
+    SQLSMALLINT  p_x = rec.x, p_y = rec.y, p_z = rec.z;
+    SQLCHAR      p_layer = rec.layer, p_crime = rec.crime;
+    SQLINTEGER   p_crp = rec.cr_pnt, p_gplay = rec.gplaytime;
+    SQLINTEGER   p_cid = static_cast<SQLINTEGER>(rec.char_id);
+    SQLLEN       ind0 = 0;
+
+    auto bind_i16 = [&](SQLUSMALLINT idx, SQLSMALLINT* v) { return SQL_SUCCEEDED(::SQLBindParameter(stmt, idx, SQL_PARAM_INPUT, SQL_C_SSHORT, SQL_SMALLINT, 0, 0, v, 0, &ind0)); };
+    auto bind_u8  = [&](SQLUSMALLINT idx, SQLCHAR* v)     { return SQL_SUCCEEDED(::SQLBindParameter(stmt, idx, SQL_PARAM_INPUT, SQL_C_UTINYINT, SQL_TINYINT, 0, 0, v, 0, &ind0)); };
+    auto bind_i32 = [&](SQLUSMALLINT idx, SQLINTEGER* v)  { return SQL_SUCCEEDED(::SQLBindParameter(stmt, idx, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0, v, 0, &ind0)); };
+    auto bind_i64 = [&](SQLUSMALLINT idx, SQLBIGINT* v)   { return SQL_SUCCEEDED(::SQLBindParameter(stmt, idx, SQL_PARAM_INPUT, SQL_C_SBIGINT, SQL_BIGINT, 0, 0, v, 0, &ind0)); };
+
+    const bool bound =
+        bind_i16(1, &p_lv) && bind_i64(2, &p_exp) &&
+        bind_i32(3, &p_hp) && bind_i32(4, &p_sp) && bind_i32(5, &p_stm) &&
+        bind_i32(6, &p_str) && bind_i32(7, &p_dex) && bind_i32(8, &p_esp) && bind_i32(9, &p_spt) && bind_i32(10, &p_int) &&
+        bind_i32(11, &p_lvp) && bind_u8(12, &p_skp) &&
+        bind_i32(13, &p_money) && bind_i32(14, &p_bank) &&
+        bind_u8(15, &p_cmap) && bind_i16(16, &p_x) && bind_i16(17, &p_y) && bind_i16(18, &p_z) &&
+        bind_u8(19, &p_layer) && bind_u8(20, &p_crime) &&
+        bind_i32(21, &p_crp) && bind_i32(22, &p_gplay) && bind_i32(23, &p_cid);
+
+    if (!bound) {
+        out_error = "SQLBindParameter(CharInfo save) failed: " + ReadOdbcError(SQL_HANDLE_STMT, stmt);
+        ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        return false;
+    }
+    if (!SQL_SUCCEEDED(::SQLExecute(stmt))) {
+        out_error = "CharInfo save execute failed: " + ReadOdbcError(SQL_HANDLE_STMT, stmt);
+        ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        return false;
+    }
+    ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+    return true;
+}
+
+bool DatabaseOdbc::SaveCharacterBlobs(const CharacterRecord& rec, std::string& out_error) {
+    if (!allow_writes_.load()) {
+        out_error = "ODBC write blocked: odbc_allow_writes is false (read-only safety mode)";
+        return false;
+    }
+    if (!rec.has_blobs) {
+        out_error = "CharacterRecord has_blobs is false; refusing to overwrite legacy binary columns with zeros";
+        return false;
+    }
+    if (conn_string_.empty() || rec.char_id == 0) {
+        out_error = "ODBC connection string empty or invalid char_id";
+        return false;
+    }
+
+    ScopedOdbcConn conn;
+    if (!conn.Connect(conn_string_, out_error)) {
+        return false;
+    }
+
+    SQLHSTMT stmt = SQL_NULL_HSTMT;
+    if (!SQL_SUCCEEDED(::SQLAllocHandle(SQL_HANDLE_STMT, conn.dbc, &stmt))) {
+        out_error = "SQLAllocHandle(STMT CharInfo blobs) failed";
+        return false;
+    }
+    if (!SQL_SUCCEEDED(::SQLPrepareA(stmt, reinterpret_cast<SQLCHAR*>(const_cast<char*>(SqlUpdateCharacterBlobs())), SQL_NTS))) {
+        out_error = "SQLPrepare(CharInfo blobs) failed: " + ReadOdbcError(SQL_HANDLE_STMT, stmt);
+        ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        return false;
+    }
+
+    SQLLEN inds[18]{};
+    auto bind_blob = [&](SQLUSMALLINT idx, const auto& arr) {
+        inds[idx - 1] = static_cast<SQLLEN>(arr.size());
+        return SQL_SUCCEEDED(::SQLBindParameter(
+            stmt, idx, SQL_PARAM_INPUT, SQL_C_BINARY, SQL_BINARY,
+            arr.size(), 0, const_cast<uint8_t*>(arr.data()), static_cast<SQLLEN>(arr.size()), &inds[idx - 1]));
+    };
+
+    SQLINTEGER p_cid = static_cast<SQLINTEGER>(rec.char_id);
+    const bool bound =
+        bind_blob(1, rec.blobs.b_skill) && bind_blob(2, rec.blobs.b_att) &&
+        bind_blob(3, rec.blobs.b_effect) && bind_blob(4, rec.blobs.b_value) &&
+        bind_blob(5, rec.blobs.b_spd) && bind_blob(6, rec.blobs.skey) &&
+        bind_blob(7, rec.blobs.cskill) && bind_blob(8, rec.blobs.pskill) &&
+        bind_blob(9, rec.blobs.rstr_abil) && bind_blob(10, rec.blobs.item_effect) &&
+        bind_blob(11, rec.blobs.qitem) && bind_blob(12, rec.blobs.hitem) &&
+        bind_blob(13, rec.blobs.eitem) && bind_blob(14, rec.blobs.iitem) &&
+        bind_blob(15, rec.blobs.titem) && bind_blob(16, rec.blobs.quest) &&
+        bind_blob(17, rec.blobs.quest_in) &&
+        SQL_SUCCEEDED(::SQLBindParameter(stmt, 18, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0, &p_cid, 0, &inds[17]));
+
+    if (!bound) {
+        out_error = "SQLBindParameter(CharInfo blobs) failed: " + ReadOdbcError(SQL_HANDLE_STMT, stmt);
+        ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        return false;
+    }
+    if (!SQL_SUCCEEDED(::SQLExecute(stmt))) {
+        out_error = "CharInfo blobs save execute failed: " + ReadOdbcError(SQL_HANDLE_STMT, stmt);
+        ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        return false;
+    }
+    ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+    return true;
+}
+
+void DatabaseOdbc::AsyncLoadCharacter(uint32_t char_id, std::function<void(bool ok, CharacterRecord rec, std::string err)> cb) {
+    Enqueue([this, char_id, cb = std::move(cb)]() mutable {
+        CharacterRecord rec{};
+        std::string err;
+        const bool ok = LoadCharacter(char_id, rec, err);
+        if (cb) cb(ok, std::move(rec), std::move(err));
+    });
+}
+
+void DatabaseOdbc::AsyncSaveCharacterScalars(CharacterRecord rec, std::function<void(bool ok, std::string err)> cb) {
+    Enqueue([this, rec = std::move(rec), cb = std::move(cb)]() mutable {
+        std::string err;
+        const bool ok = SaveCharacterScalars(rec, err);
+        if (cb) cb(ok, std::move(err));
+    });
 }
 
 } // namespace nage64
