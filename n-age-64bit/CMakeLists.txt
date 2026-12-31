@@ -73,6 +73,11 @@ add_executable(nage64_map_server
 )
 target_link_libraries(nage64_map_server PRIVATE nage64_core)
 
+add_executable(nage64_shadow_proxy
+    src/shadow_proxy_main.cpp
+)
+target_link_libraries(nage64_shadow_proxy PRIVATE nage64_core)
+
 option(NAGE64_BUILD_TESTS "Build nage64_tests executable" ON)
 if(NAGE64_BUILD_TESTS)
     enable_testing()

@@ -11,13 +11,19 @@ python tools\shadow_proxy.py --selftest
 
 ## 2. ดักจับแพ็กเก็ตบนเครื่องทดสอบแยก
 
+### แบบ A: ใช้ `nage64_shadow_proxy.exe` (แนะนำบน Windows Server — ไม่ต้องติดตั้ง Python)
+```powershell
+C:\N-age\nage64-test\nage64_shadow_proxy.exe --listen 127.0.0.1:17002 --target 127.0.0.1:17001 --out C:\N-age\nage64-test\logs\shadow_capture.jsonl
+```
+
+### แบบ B: ใช้ `tools\shadow_proxy.py` (บนเครื่อง dev ที่มี Python)
 ```powershell
 # ตัวอย่าง: ให้ Client ทดสอบต่อเข้า 127.0.0.1:17002 แล้ว Proxy ส่งต่อไปยัง map_server ทดสอบที่ 127.0.0.1:17001
 python tools\shadow_proxy.py --listen 127.0.0.1:17002 --target 127.0.0.1:17001 --out logs\shadow_capture.jsonl
 ```
 
-- Proxy ใช้ framing `INetwork.dll` LE `uint16` แบบเดียวกับเซิร์ฟเวอร์จริง (`remaining > 2`)
-- บันทึกเป็น JSONL พร้อม `opcode`, `len`, `cat`, `tier` (`implemented` / `baseline_stub`), `va`, และ `hex` สูงสุด 256 ไบต์
+- Proxy ทั้งสองตัวใช้ framing `INetwork.dll` LE `uint16` แบบเดียวกับเซิร์ฟเวอร์จริง (`remaining > 2`) และเขียน JSONL รูปแบบเดียวกัน
+- บันทึกเป็น JSONL พร้อม `opcode`, `len`, `va`, และ `hex` สูงสุด 256 ไบต์ (เปิดดูสรุปได้ด้วย `python tools\shadow_proxy.py --summary shadow_capture.jsonl`)
 
 ## 3. สรุปลำดับความสำคัญหลังเล่นทดสอบ
 
