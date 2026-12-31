@@ -821,6 +821,60 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     Check(send_pkt(agent, d82) && recv_until_op(p2, 0x0C0A, reply) && reply.size() == 17, "0x0D82 spawned drop & broadcast 17B AreaDropWire");
     Check(app.drops().count() == drops_before + 1, "0x0D82 incremented GroundDropManager count");
 
+    // c11) Promoted assembly-verified handlers (src/handlers_gameplay_core.cpp)
+    //      Verify offline system_server error 0x03E8 on 0x0D2E / 0x0D24 / 0x0CE2 / 0x0C73, and 0x0C51 reason echo.
+    {
+        nage64::PacketWriter d2e; d2e.WriteU16(0x0D2E); d2e.WriteU32(4001);
+        Check(send_pkt(p1, d2e) && recv_until_op(p1, 0x03E8, reply) && reply.size() == 4,
+              "0x0D2E without system_server replied exact 0x03E8");
+
+        nage64::PacketWriter c51; c51.WriteU16(0x0C51); c51.WriteU32(4001); c51.WriteU16(0x0055);
+        uint16_t reason = 0;
+        Check(send_pkt(p1, c51) && recv_until_op(p1, 0x0C51, reply) && reply.size() == 4,
+              "0x0C51 buy reject replied 4B packet");
+        if (reply.size() == 4) std::memcpy(&reason, reply.data() + 2, 2);
+        Check(reason == 0x0055, "0x0C51 echoed exact reject reason 0x0055");
+
+        nage64::PacketWriter d24; d24.WriteU16(0x0D24); d24.WriteU32(4001);
+        Check(send_pkt(p1, d24) && recv_until_op(p1, 0x03E8, reply) && reply.size() == 4,
+              "0x0D24 without system_server replied exact 0x03E8");
+
+        nage64::PacketWriter c73; c73.WriteU16(0x0C73); c73.WriteU32(4001);
+        Check(send_pkt(p1, c73) && recv_until_op(p1, 0x03E8, reply) && reply.size() == 4,
+              "0x0C73 without system_server replied exact 0x03E8");
+
+        nage64::PacketWriter ce2; ce2.WriteU16(0x0CE2); ce2.WriteU32(4001);
+        Check(send_pkt(p1, ce2) && recv_until_op(p1, 0x03E8, reply) && reply.size() == 4,
+              "0x0CE2 without system_server replied exact 0x03E8");
+
+        // Register a mock system_server peer (type=1) and test 0x0D2E exact 6B fwd + 0x0D28 0x17A0 + 0x0C73 0x17A4
+        SOCKET syssrv = connect_cli();
+        Check(syssrv != INVALID_SOCKET, "Connected mock system_server");
+        nage64::PacketWriter sys_reg;
+        sys_reg.WriteU16(0x0004); sys_reg.WriteU16(77); sys_reg.WriteU8(nage64::server_type::kSystem);
+        Check(send_pkt(syssrv, sys_reg), "Registered mock system_server");
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+
+        nage64::PacketWriter d2e_extra; d2e_extra.WriteU16(0x0D2E); d2e_extra.WriteU32(4001); d2e_extra.WriteU32(0xDEADBEEF);
+        Check(send_pkt(p1, d2e_extra) && recv_until_op(syssrv, 0x0D2E, reply) && reply.size() == 6,
+              "0x0D2E forwarded exact 6B [0x0D2E][char_id] to system_server");
+
+        nage64::PacketWriter d28_bad; d28_bad.WriteU16(0x0D28); d28_bad.WriteU32(4001); d28_bad.WriteU8(99);
+        Check(send_pkt(p1, d28_bad) && recv_until_op(p1, 0x17A0, reply) && reply.size() == 4,
+              "0x0D28 unknown targetmap replied exact 0x17A0");
+
+        nage64::PacketWriter c73_short; c73_short.WriteU16(0x0C73); c73_short.WriteU32(4001);
+        Check(send_pkt(p1, c73_short) && recv_until_op(p1, 0x17A4, reply) && reply.size() == 4,
+              "0x0C73 short payload replied exact 0x17A4");
+
+        nage64::PacketWriter c73_ok; c73_ok.WriteU16(0x0C73); c73_ok.WriteU32(4001); c73_ok.WriteU8(3);
+        Check(send_pkt(p1, c73_ok) && recv_until_op(syssrv, 0x0C73, reply) && reply.size() == 7,
+              "0x0C73 valid payload forwarded to system_server");
+
+        ::closesocket(syssrv);
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+
     //  d) CleanupPlayerState releases all per-character volatile maps
     app.services().CleanupPlayerState(4001);
     {

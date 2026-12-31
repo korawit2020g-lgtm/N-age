@@ -88,7 +88,10 @@ void RegisterGroup0EHandlers(PacketDispatcher& dispatcher, HandlerServices& svc)
 // Completes inventory_item to 100% (92 handlers -> 11/12 categories at 100%, 376/676 legacy).
 void RegisterInventoryExtHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
 
-// Completes direct_reply to 100% (300 handlers -> 12/12 categories, 676/676 legacy opcodes registered).
+// Completes direct_reply to 100% (277 remaining baseline handlers -> 12/12 categories, 676/676 legacy opcodes registered).
 void RegisterDirectReplyHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
+
+// Assembly-verified handlers promoted from direct_reply (23 opcodes: 0x0D2E, 0x0C51, 0x0D24, 0x0D28/2B/2D, 0x0C73..7D, 0x0CE1..CF5).
+void RegisterGameplayCoreHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
 
 } // namespace nage64
