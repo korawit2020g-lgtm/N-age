@@ -514,7 +514,7 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     cfg.log_to_console = false;
     cfg.log_file.clear();
     nage64::MapServerApp app(cfg);
-    Check(app.registered_handlers() == 103, "Registered 103 verified handlers (55 real + 48 table/noop stubs)");
+    Check(app.registered_handlers() == 163, "Registered 163 verified handlers (115 real + 48 table/noop stubs)");
     Check(app.Start(/*test_ephemeral_port=*/true), "Protocol test MapServerApp started");
 
     auto connect_cli = [&]() -> SOCKET {
@@ -765,6 +765,12 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     nage64::PacketWriter c9b; c9b.WriteU16(0x0C9B); c9b.WriteU32(4001); c9b.WriteU32(4002);
     Check(send_pkt(p1, c9b) && recv_until_op(p1, 0x0C9B, reply) && reply.size() == 4 && reply[2] == 1,
           "0x0C9B validated both online players");
+
+    // c5) Shared-VA 19-byte reply (0x0C87, VA 0x0048DA63)
+    nage64::PacketWriter c87;
+    c87.WriteU16(0x0C87); c87.WriteU32(4001); c87.WriteU8(7); c87.WriteFixedString("GUILD_OK", 16);
+    Check(send_pkt(p1, c87) && recv_until_op(p1, 0x0C87, reply) && reply.size() == 19 && reply[2] == 7,
+          "0x0C87 replied exact 19-byte (0x13) packet");
 
     //  d) CleanupPlayerState releases all per-character volatile maps
     app.services().CleanupPlayerState(4001);

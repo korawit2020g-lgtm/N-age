@@ -69,4 +69,7 @@ void RegisterStoreAndPortalHandlers(PacketDispatcher& dispatcher, HandlerService
 // Verified chmap, shared direct-reply, container lookup, and peer-relay opcodes (20 handlers).
 void RegisterChMapAndRelayHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
 
+// Verified shared-VA 19B reply, system_server relay, and world-group relay opcodes (60 handlers).
+void RegisterExtendedRelayHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
+
 } // namespace nage64
