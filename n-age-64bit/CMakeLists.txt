@@ -52,6 +52,7 @@ add_library(nage64_core STATIC
     src/handlers_chmap.cpp
     src/handlers_relay_ext.cpp
     src/handlers_lifecycle.cpp
+    src/handlers_world_ext.cpp
     src/map_server_app.cpp
 )
 target_include_directories(nage64_core PUBLIC

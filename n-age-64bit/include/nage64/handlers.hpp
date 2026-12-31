@@ -76,4 +76,7 @@ void RegisterExtendedRelayHandlers(PacketDispatcher& dispatcher, HandlerServices
 // Verified lifecycle, liberation, tile-pickup (0x0D51), mode flag (0x0D58/0x0D59), and 10 system relays (22 handlers).
 void RegisterLifecycleAndExtHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
 
+// Completes world_broadcast, group_0B_sys, db_or_peer_relay, other, and special_4e21 to 100% (18 handlers).
+void RegisterWorldCompleteHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
+
 } // namespace nage64

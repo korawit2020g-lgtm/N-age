@@ -514,7 +514,7 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     cfg.log_to_console = false;
     cfg.log_file.clear();
     nage64::MapServerApp app(cfg);
-    Check(app.registered_handlers() == 185, "Registered 185 verified handlers (137 real + 48 table/noop stubs)");
+    Check(app.registered_handlers() == 203, "Registered 203 runtime handlers (202/676 legacy + 0xFF01)");
     Check(app.Start(/*test_ephemeral_port=*/true), "Protocol test MapServerApp started");
 
     auto connect_cli = [&]() -> SOCKET {
@@ -785,6 +785,13 @@ void TestVerifiedProtocolHandlersEndToEnd() {
         std::lock_guard<std::mutex> lock(app.services().inv_mutex);
         Check(app.services().player_mode_flags[4001] == 0, "0x0D59 flag == 0");
     }
+
+    // c7) Move p2 back near p1's portal destination, then verify 0x0F44 broadcast + 2B ack + 0x4E21 broadcast
+    app.world().UpdatePosition(4002, {225.0f, 0.0f, 335.0f});
+    nage64::PacketWriter f44; f44.WriteU16(0x0F44); f44.WriteU32(4001); f44.WriteU16(0xABCD);
+    Check(send_pkt(p1, f44) && recv_until_op(p2, 0x0F44, reply) && reply.size() == 8, "0x0F44 AOI broadcast reached p2");
+    nage64::PacketWriter w4e; w4e.WriteU16(0x4E21); w4e.WriteU32(4001);
+    Check(send_pkt(p1, w4e) && recv_until_op(p2, 0x4E21, reply) && reply.size() == 6, "0x4E21 AOI broadcast reached p2");
 
     //  d) CleanupPlayerState releases all per-character volatile maps
     app.services().CleanupPlayerState(4001);
