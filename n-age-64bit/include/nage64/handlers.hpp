@@ -82,4 +82,7 @@ void RegisterWorldCompleteHandlers(PacketDispatcher& dispatcher, HandlerServices
 // Completes group_0C_client, group_0D_game, and group_0F_admin_or_ext to 100% (49 handlers).
 void RegisterGroups0C0D0FHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
 
+// Completes group_0E_misc to 100% (33 handlers -> 10/12 categories at 100%).
+void RegisterGroup0EHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
+
 } // namespace nage64

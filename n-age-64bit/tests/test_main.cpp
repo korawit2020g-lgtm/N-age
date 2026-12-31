@@ -514,7 +514,7 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     cfg.log_to_console = false;
     cfg.log_file.clear();
     nage64::MapServerApp app(cfg);
-    Check(app.registered_handlers() == 252, "Registered 252 runtime handlers (251/676 legacy + 0xFF01)");
+    Check(app.registered_handlers() == 285, "Registered 285 runtime handlers (284/676 legacy + 0xFF01)");
     Check(app.Start(/*test_ephemeral_port=*/true), "Protocol test MapServerApp started");
 
     auto connect_cli = [&]() -> SOCKET {
@@ -797,6 +797,12 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     nage64::PacketWriter fa8; fa8.WriteU16(0x0FA8); fa8.WriteU32(4001);
     Check(send_pkt(p1, fa8) && recv_until_op(p1, 0x0FA8, reply) && reply.size() == 4 && reply[2] == 2,
           "0x0FA8 without system_server returned error code 2");
+
+    // c9) 0x0E5B relays to registered agent_server (type=8) + 0x0E97 UserInfo 2B ack
+    nage64::PacketWriter e5b; e5b.WriteU16(0x0E5B); e5b.WriteU32(4001);
+    Check(send_pkt(p1, e5b) && recv_until_op(agent, 0x0E5B, reply) && reply.size() == 6, "0x0E5B relayed to agent_server");
+    nage64::PacketWriter e97; e97.WriteU16(0x0E97); e97.WriteU32(4001);
+    Check(send_pkt(p1, e97) && recv_until_op(p1, 0x0E97, reply) && reply.size() == 2, "0x0E97 returned 2B ack");
 
     //  d) CleanupPlayerState releases all per-character volatile maps
     app.services().CleanupPlayerState(4001);
