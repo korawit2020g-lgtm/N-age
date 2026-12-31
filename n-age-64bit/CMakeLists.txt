@@ -45,6 +45,7 @@ add_library(nage64_core STATIC
     src/handlers_inventory.cpp
     src/handlers_economy.cpp
     src/handlers_store_portal.cpp
+    src/handlers_chmap.cpp
     src/map_server_app.cpp
 )
 target_include_directories(nage64_core PUBLIC

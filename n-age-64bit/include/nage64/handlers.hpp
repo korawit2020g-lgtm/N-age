@@ -66,4 +66,7 @@ void RegisterEconomyAndTableHandlers(PacketDispatcher& dispatcher, HandlerServic
 // Verified store & portalbox opcodes (0x0C54, 0x0C7E..0x0C80, 0x0D6C, 0x0DB4, 0x0DB7..0x0DB9).
 void RegisterStoreAndPortalHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
 
+// Verified chmap, shared direct-reply, container lookup, and peer-relay opcodes (20 handlers).
+void RegisterChMapAndRelayHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
+
 } // namespace nage64

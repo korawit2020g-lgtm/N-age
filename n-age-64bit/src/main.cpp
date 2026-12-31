@@ -1,4 +1,7 @@
 #include "nage64/config.hpp"
+#include "nage64/database_odbc.hpp"
+#include "nage64/game_data.hpp"
+#include "nage64/logger.hpp"
 #include "nage64/map_server_app.hpp"
 #include "nage64/opcodes_generated.hpp"
 
@@ -94,6 +97,28 @@ int main(int argc, char* argv[]) {
             return RunTickBench();
         } else if (arg == "--self-test") {
             self_test = true;
+        } else if (arg == "--check-sql") {
+            if (i + 1 >= argc || std::string(argv[i + 1]).empty()) {
+                std::fprintf(stderr, "Usage: nage64_map_server --check-sql \"<ODBC connection string>\"\n");
+                return 1;
+            }
+            const std::string conn = argv[++i];
+            nage64::Logger log;
+            log.Init("", true, nage64::LogLevel::kInfo);
+            nage64::DatabaseOdbc db(log);
+            db.Start(conn, 1);
+            nage64::GameDataStore store;
+            std::string err;
+            const bool ok = db.LoadCatalog(store, err);
+            db.Stop();
+            if (!ok) {
+                std::fprintf(stderr, "[CHECK-SQL] FAIL: %s\n", err.c_str());
+                return 3;
+            }
+            std::printf("[CHECK-SQL] PASS items=%zu npcs=%zu drop_groups=%zu upgrades=%zu portals=%zu\n",
+                        store.item_count(), store.npc_count(), store.drop_group_count(),
+                        store.upgrade_row_count(), store.portal_count());
+            return 0;
         } else if (arg == "--config" && i + 1 < argc) {
             config_path = argv[++i];
         }

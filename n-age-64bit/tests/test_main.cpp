@@ -514,7 +514,7 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     cfg.log_to_console = false;
     cfg.log_file.clear();
     nage64::MapServerApp app(cfg);
-    Check(app.registered_handlers() == 83, "Registered 83 verified handlers (35 real + 48 table/noop stubs)");
+    Check(app.registered_handlers() == 103, "Registered 103 verified handlers (55 real + 48 table/noop stubs)");
     Check(app.Start(/*test_ephemeral_port=*/true), "Protocol test MapServerApp started");
 
     auto connect_cli = [&]() -> SOCKET {
@@ -737,16 +737,34 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     std::this_thread::sleep_for(std::chrono::milliseconds(30));
     Check(app.bosses().boss_count() == 1, "0x0C02 spawned live entity in BossManager");
 
-    // Drain any buffered p1 replies from c2/0x0C11 before checking portal reply
+    // Verify exact TCP error frame 0x179C for invalid portal index + valid 0x0C7E warp reply
+    auto recv_until_op = [&](SOCKET s, uint16_t want_op, std::vector<uint8_t>& out) -> bool {
+        for (int tries = 0; tries < 20; ++tries) {
+            if (!recv_frame(s, out)) return false;
+            if (out.size() >= 2) {
+                const uint16_t got_op = static_cast<uint16_t>(out[0]) | static_cast<uint16_t>(static_cast<uint16_t>(out[1]) << 8);
+                if (got_op == want_op) return true;
+            }
+        }
+        return false;
+    };
     nage64::PacketWriter pt_bad; pt_bad.WriteU16(0x0C7E); pt_bad.WriteU32(4001); pt_bad.WriteU8(9);
-    Check(send_pkt(p1, pt_bad), "Sent 0x0C7E invalid portal idx");
-    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    Check(send_pkt(p1, pt_bad) && recv_until_op(p1, 0x179C, reply) && reply.size() == 4,
+          "0x0C7E invalid portal replied exact 0x179C frame");
     nage64::PacketWriter pt_ok; pt_ok.WriteU16(0x0C7E); pt_ok.WriteU32(4001); pt_ok.WriteU8(0);
-    Check(send_pkt(p1, pt_ok), "Sent 0x0C7E valid portal idx=0");
-    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    Check(send_pkt(p1, pt_ok) && recv_until_op(p1, 0x0C7E, reply), "0x0C7E valid portal replied 0x0C7E");
     nage64::PlayerEntity p1_after{};
     Check(app.world().GetPlayerCopy(4001, p1_after) && std::fabs(p1_after.pos.x - 222.5f) < 0.01f &&
           std::fabs(p1_after.pos.z - 333.5f) < 0.01f, "0x0C7E warped p1 to portal destination");
+
+    // c4) 0x0C86 chmap with no system_server replies 0x03E8 + 0x0C9A ack + 0x0C9B two-player check
+    nage64::PacketWriter chm; chm.WriteU16(0x0C86); chm.WriteU32(4001);
+    Check(send_pkt(p1, chm) && recv_until_op(p1, 0x03E8, reply), "0x0C86 chmap without system_server replied 0x03E8");
+    nage64::PacketWriter c9a; c9a.WriteU16(0x0C9A); c9a.WriteU32(4001);
+    Check(send_pkt(p1, c9a) && recv_until_op(p1, 0x0C9A, reply) && reply.size() == 2, "0x0C9A replied 2-byte ack");
+    nage64::PacketWriter c9b; c9b.WriteU16(0x0C9B); c9b.WriteU32(4001); c9b.WriteU32(4002);
+    Check(send_pkt(p1, c9b) && recv_until_op(p1, 0x0C9B, reply) && reply.size() == 4 && reply[2] == 1,
+          "0x0C9B validated both online players");
 
     //  d) CleanupPlayerState releases all per-character volatile maps
     app.services().CleanupPlayerState(4001);
