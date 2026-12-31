@@ -514,7 +514,7 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     cfg.log_to_console = false;
     cfg.log_file.clear();
     nage64::MapServerApp app(cfg);
-    Check(app.registered_handlers() == 285, "Registered 285 runtime handlers (284/676 legacy + 0xFF01)");
+    Check(app.registered_handlers() == 377, "Registered 377 runtime handlers (376/676 legacy + 0xFF01)");
     Check(app.Start(/*test_ephemeral_port=*/true), "Protocol test MapServerApp started");
 
     auto connect_cli = [&]() -> SOCKET {
@@ -803,6 +803,22 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     Check(send_pkt(p1, e5b) && recv_until_op(agent, 0x0E5B, reply) && reply.size() == 6, "0x0E5B relayed to agent_server");
     nage64::PacketWriter e97; e97.WriteU16(0x0E97); e97.WriteU32(4001);
     Check(send_pkt(p1, e97) && recv_until_op(p1, 0x0E97, reply) && reply.size() == 2, "0x0E97 returned 2B ack");
+
+    // c10) 0x0CDF container lookup + 0x0D82 WORLD_ADD_DROP spawner
+    {
+        std::lock_guard<std::mutex> lock(app.services().inv_mutex);
+        app.services().GetOrCreateBag(4001).Place(2, {801, 22501, 1, 0});
+    }
+    nage64::PacketWriter cdf; cdf.WriteU16(0x0CDF); cdf.WriteU32(4001); cdf.WriteU8(0); cdf.WriteU8(2);
+    uint16_t got_item = 0;
+    Check(send_pkt(p1, cdf) && recv_until_op(p1, 0x0CDF, reply) && reply.size() == 4, "0x0CDF container lookup replied");
+    if (reply.size() == 4) std::memcpy(&got_item, reply.data() + 2, 2);
+    Check(got_item == 22501, "0x0CDF returned exact item_id 22501");
+
+    const size_t drops_before = app.drops().count();
+    nage64::PacketWriter d82; d82.WriteU16(0x0D82); d82.WriteU16(22501); d82.WriteU16(225); d82.WriteU16(335); d82.WriteU32(5); d82.WriteU32(4001);
+    Check(send_pkt(agent, d82) && recv_until_op(p2, 0x0C0A, reply) && reply.size() == 17, "0x0D82 spawned drop & broadcast 17B AreaDropWire");
+    Check(app.drops().count() == drops_before + 1, "0x0D82 incremented GroundDropManager count");
 
     //  d) CleanupPlayerState releases all per-character volatile maps
     app.services().CleanupPlayerState(4001);

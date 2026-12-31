@@ -55,6 +55,7 @@ add_library(nage64_core STATIC
     src/handlers_world_ext.cpp
     src/handlers_0c_0d_0f.cpp
     src/handlers_group_0e.cpp
+    src/handlers_inventory_ext.cpp
     src/map_server_app.cpp
 )
 target_include_directories(nage64_core PUBLIC
