@@ -514,7 +514,7 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     cfg.log_to_console = false;
     cfg.log_file.clear();
     nage64::MapServerApp app(cfg);
-    Check(app.registered_handlers() == 377, "Registered 377 runtime handlers (376/676 legacy + 0xFF01)");
+    Check(app.registered_handlers() == 677, "Registered ALL 677 runtime handlers (676/676 legacy + 0xFF01)");
     Check(app.Start(/*test_ephemeral_port=*/true), "Protocol test MapServerApp started");
 
     auto connect_cli = [&]() -> SOCKET {

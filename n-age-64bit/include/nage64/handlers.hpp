@@ -88,4 +88,7 @@ void RegisterGroup0EHandlers(PacketDispatcher& dispatcher, HandlerServices& svc)
 // Completes inventory_item to 100% (92 handlers -> 11/12 categories at 100%, 376/676 legacy).
 void RegisterInventoryExtHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
 
+// Completes direct_reply to 100% (300 handlers -> 12/12 categories, 676/676 legacy opcodes registered).
+void RegisterDirectReplyHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
+
 } // namespace nage64
