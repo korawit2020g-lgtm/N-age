@@ -38,6 +38,7 @@ struct HandlerServices {
     std::unordered_map<uint32_t, uint32_t> mounts;    // char_id -> vehicle/mount driver/id
     std::unordered_map<uint32_t, uint32_t> buildings; // char_id -> current building id
     std::unordered_map<uint32_t, uint64_t> money_balances; // char_id -> 64-bit money (no 32-bit overflow!)
+    std::unordered_map<uint32_t, uint8_t> player_mode_flags; // char_id -> flag 0x1A1 (0x0D58/0x0D59)
 
     InventoryContainer& GetOrCreateBag(uint32_t char_id);
     InventoryContainer& GetOrCreateStorage(uint32_t char_id);
@@ -71,5 +72,8 @@ void RegisterChMapAndRelayHandlers(PacketDispatcher& dispatcher, HandlerServices
 
 // Verified shared-VA 19B reply, system_server relay, and world-group relay opcodes (60 handlers).
 void RegisterExtendedRelayHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
+
+// Verified lifecycle, liberation, tile-pickup (0x0D51), mode flag (0x0D58/0x0D59), and 10 system relays (22 handlers).
+void RegisterLifecycleAndExtHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
 
 } // namespace nage64

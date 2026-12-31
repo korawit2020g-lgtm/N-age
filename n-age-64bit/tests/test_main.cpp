@@ -514,7 +514,7 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     cfg.log_to_console = false;
     cfg.log_file.clear();
     nage64::MapServerApp app(cfg);
-    Check(app.registered_handlers() == 163, "Registered 163 verified handlers (115 real + 48 table/noop stubs)");
+    Check(app.registered_handlers() == 185, "Registered 185 verified handlers (137 real + 48 table/noop stubs)");
     Check(app.Start(/*test_ephemeral_port=*/true), "Protocol test MapServerApp started");
 
     auto connect_cli = [&]() -> SOCKET {
@@ -771,6 +771,20 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     c87.WriteU16(0x0C87); c87.WriteU32(4001); c87.WriteU8(7); c87.WriteFixedString("GUILD_OK", 16);
     Check(send_pkt(p1, c87) && recv_until_op(p1, 0x0C87, reply) && reply.size() == 19 && reply[2] == 7,
           "0x0C87 replied exact 19-byte (0x13) packet");
+
+    // c6) 0x0D58/0x0D59 mode flag + 0x0D31 clean logout removes player & frees volatile maps
+    nage64::PacketWriter d58; d58.WriteU16(0x0D58); d58.WriteU32(4001);
+    Check(send_pkt(p1, d58) && recv_until_op(p1, 0x0D58, reply) && reply.size() == 2, "0x0D58 set mode flag ack");
+    {
+        std::lock_guard<std::mutex> lock(app.services().inv_mutex);
+        Check(app.services().player_mode_flags[4001] == 1, "0x0D58 flag == 1");
+    }
+    nage64::PacketWriter d59; d59.WriteU16(0x0D59); d59.WriteU32(4001);
+    Check(send_pkt(p1, d59) && recv_until_op(p1, 0x0D59, reply) && reply.size() == 2, "0x0D59 clear mode flag ack");
+    {
+        std::lock_guard<std::mutex> lock(app.services().inv_mutex);
+        Check(app.services().player_mode_flags[4001] == 0, "0x0D59 flag == 0");
+    }
 
     //  d) CleanupPlayerState releases all per-character volatile maps
     app.services().CleanupPlayerState(4001);
