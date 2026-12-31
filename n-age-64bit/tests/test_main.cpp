@@ -1,0 +1,667 @@
+#include "nage64/buff_manager.hpp"
+#include "nage64/combat_boss.hpp"
+#include "nage64/config.hpp"
+#include "nage64/database_odbc.hpp"
+#include "nage64/drop_engine.hpp"
+#include "nage64/game_data.hpp"
+#include "nage64/inventory.hpp"
+#include "nage64/logger.hpp"
+#include "nage64/map_server_app.hpp"
+#include "nage64/net_server.hpp"
+#include "nage64/opcodes.hpp"
+#include "nage64/opcodes_generated.hpp"
+#include "nage64/packet_dispatcher.hpp"
+#include "nage64/packet_framing.hpp"
+#include "nage64/peer_client.hpp"
+#include "nage64/upgrade_engine.hpp"
+#include "nage64/world_grid.hpp"
+#include "nage64/world_types.hpp"
+
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <vector>
+
+#ifdef NAGE64_HAS_ORIGINAL_ORACLES
+#define NAGE9_SERVER_STATIC 1
+#include "server_framing_oracle.h"
+#include "server_drop_oracle.h"
+#endif
+
+namespace {
+
+int g_checks = 0;
+int g_fails  = 0;
+
+void Check(bool cond, const char* msg) {
+    ++g_checks;
+    if (!cond) {
+        ++g_fails;
+        std::fprintf(stderr, "[FAIL] %s\n", msg);
+    }
+}
+
+std::vector<uint8_t> HexToBytes(std::string_view hex) {
+    std::vector<uint8_t> out;
+    out.reserve(hex.size() / 2);
+    auto nib = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+    };
+    for (size_t i = 0; i + 1 < hex.size(); i += 2) {
+        const int hi = nib(hex[i]);
+        const int lo = nib(hex[i + 1]);
+        if (hi < 0 || lo < 0) break;
+        out.push_back(static_cast<uint8_t>((hi << 4) | lo));
+    }
+    return out;
+}
+
+std::string BytesToHex(std::span<const uint8_t> bytes) {
+    static constexpr char kHex[] = "0123456789abcdef";
+    std::string s;
+    s.reserve(bytes.size() * 2);
+    for (uint8_t b : bytes) {
+        s.push_back(kHex[(b >> 4) & 0xFu]);
+        s.push_back(kHex[b & 0xFu]);
+    }
+    return s;
+}
+
+void TestArchitectureAndWireLayouts() {
+    Check(sizeof(void*) == 8, "Pointer size must be 8 bytes (x64)");
+    Check(sizeof(nage64::wire::BuffSlotWire) == 21, "BuffSlotWire == 21 bytes");
+    Check(sizeof(nage64::wire::BuffPacketWire) == 26, "BuffPacketWire == 26 bytes");
+    Check(sizeof(nage64::wire::BulkReplyWire) == 4, "BulkReplyWire == 4 bytes");
+    Check(sizeof(nage64::wire::DbSlotWire) == 7, "DbSlotWire == 7 bytes");
+    Check(sizeof(nage64::wire::DbDropWire) == 10, "DbDropWire == 10 bytes");
+    Check(sizeof(nage64::wire::AreaDropWire) == 17, "AreaDropWire == 17 bytes");
+}
+
+void TestGeneratedOpcodeRegistry() {
+    Check(nage64::registry::kLegacyOpcodeCount == 676, "Extracted 676 real map_server opcodes");
+    for (size_t i = 1; i < nage64::registry::kLegacyOpcodeCount; ++i) {
+        Check(nage64::registry::kLegacyOpcodes[i - 1].opcode < nage64::registry::kLegacyOpcodes[i].opcode,
+              "Opcode registry strictly sorted for binary search");
+    }
+    const auto* c12 = nage64::registry::FindLegacyOpcode(0x0C12);
+    Check(c12 != nullptr && c12->legacy_handler_va == 0x004993C7u, "0x0C12 matches VA 0x004993C7");
+    Check(nage64::registry::FindLegacyOpcode(0xFFFF) == nullptr, "Unknown opcode lookup returns nullptr");
+}
+
+void TestPacketReaderWriterRoundTrip() {
+    nage64::PacketWriter w;
+    w.WriteU16(0x2898);
+    w.WriteU8(0x7F);
+    w.WriteU32(0x12345678u);
+    w.WriteI32(-42);
+    w.WriteU64(0x0102030405060708ull);
+    w.WriteFloat(3.5f);
+    w.WriteFixedString("N-Age64", 12);
+
+    std::vector<uint8_t> frame;
+    Check(w.BuildFrame(frame), "BuildFrame succeeds");
+
+    nage64::PacketView pv{};
+    const auto ex = nage64::ExtractFrames(frame, std::span<nage64::PacketView>(&pv, 1));
+    Check(ex.packet_count == 1 && ex.consumed_bytes == frame.size(), "ExtractFrames parsed 1 exact frame");
+
+    nage64::PacketReader r(std::span<const uint8_t>(pv.payload, pv.payload_size));
+    uint16_t op = 0; uint8_t u8 = 0; uint32_t u32 = 0; int32_t i32 = 0; uint64_t u64 = 0; float f = 0.0f;
+    uint8_t name[12]{};
+    Check(r.ReadU16(op) && op == 0x2898, "Round-trip U16");
+    Check(r.ReadU8(u8) && u8 == 0x7F, "Round-trip U8");
+    Check(r.ReadU32(u32) && u32 == 0x12345678u, "Round-trip U32");
+    Check(r.ReadI32(i32) && i32 == -42, "Round-trip I32");
+    Check(r.ReadU64(u64) && u64 == 0x0102030405060708ull, "Round-trip U64");
+    Check(r.ReadFloat(f) && std::fabs(f - 3.5f) < 1e-6f, "Round-trip Float");
+    Check(r.ReadBytes(name) && std::string(reinterpret_cast<const char*>(name)) == "N-Age64", "Round-trip FixedString");
+    Check(r.remaining() == 0 && r.ok() && !r.ReadU8(u8) && !r.ok(), "Reader rejects overrun");
+}
+
+#ifdef NAGE64_HAS_ORIGINAL_ORACLES
+void TestOriginalFramingOracles() {
+    for (size_t i = 0; i < NAGE9LAB_SERVER_FRAMING_ORACLE_COUNT; ++i) {
+        const auto& tc = nage9lab_server_framing_oracles[i];
+        const auto input = HexToBytes(tc.input_hex);
+        std::vector<nage64::PacketView> out(tc.capacity > 0 ? tc.capacity : 1);
+        std::span<nage64::PacketView> out_span = tc.capacity > 0
+            ? std::span<nage64::PacketView>(out.data(), tc.capacity)
+            : std::span<nage64::PacketView>();
+
+        const auto res = nage64::ExtractFrames(input, out_span, true);
+        Check(res.consumed_bytes == tc.consumed, "framing oracle consumed_bytes mismatch");
+        Check(res.payload_bytes == tc.payload_bytes, "framing oracle payload_bytes mismatch");
+        Check(res.packet_count == tc.count, "framing oracle packet_count mismatch");
+        for (uint32_t k = 0; k < tc.count; ++k) {
+            Check(out_span[k].payload_size == tc.frames[k].payload_size, "framing oracle frame payload_size");
+            const size_t offset = static_cast<size_t>(out_span[k].payload - input.data());
+            Check(offset == tc.frames[k].payload_offset, "framing oracle frame offset");
+            const std::string got_hex = BytesToHex(std::span<const uint8_t>(out_span[k].payload, out_span[k].payload_size));
+            Check(got_hex == tc.frames[k].payload_hex, "framing oracle frame payload hex");
+        }
+        const std::string rem_hex = BytesToHex(std::span<const uint8_t>(input.data() + res.consumed_bytes, input.size() - res.consumed_bytes));
+        Check(rem_hex == tc.remaining_hex, "framing oracle remaining hex");
+    }
+    std::printf("[INFO ] Verified %zu original INetwork.dll (0x60001495) framing oracles\n",
+                static_cast<size_t>(NAGE9LAB_SERVER_FRAMING_ORACLE_COUNT));
+}
+
+void TestOriginalDropOracles() {
+    for (size_t i = 0; i < NAGE9LAB_SERVER_RNG_ORACLE_COUNT; ++i) {
+        const auto& tc = nage9lab_server_rng_oracles[i];
+        nage64::LegacyDropRng rng(tc.seed);
+        Check(rng.Next() == tc.raw_draw, "drop RNG raw_draw mismatch");
+        Check(rng.state() == tc.seed_after, "drop RNG seed_after mismatch");
+    }
+    for (size_t i = 0; i < NAGE9LAB_SERVER_PICK_ORACLE_COUNT; ++i) {
+        const auto& tc = nage9lab_server_pick_oracles[i];
+        std::vector<nage64::DropCumulativeEntry> entries;
+        entries.reserve(tc.count);
+        for (uint32_t k = 0; k < tc.count; ++k) {
+            entries.push_back({tc.entries[k].item_id, tc.entries[k].cumulative_weight});
+        }
+        nage64::LegacyDropRng rng(tc.seed);
+        nage64::DropPickResult got{};
+        Check(nage64::PickDropLegacy(entries, rng, got) == nage64::DropError::kOk, "pick oracle ok");
+        Check(got.raw_draw == tc.raw_draw && got.roll == tc.roll && rng.state() == tc.seed_after, "pick oracle draw/roll/state");
+        Check(got.matched == (tc.matched != 0), "pick oracle matched");
+        if (tc.matched != 0) {
+            Check(got.entry_index == tc.entry_index && got.item_id == tc.item_id, "pick oracle index/item");
+        }
+    }
+    for (size_t i = 0; i < NAGE9LAB_SERVER_X2_ORACLE_COUNT; ++i) {
+        const auto& tc = nage9lab_server_x2_oracles[i];
+        std::vector<nage64::DropWeightEntry> weights;
+        weights.reserve(tc.count);
+        for (uint32_t k = 0; k < tc.count; ++k) {
+            weights.push_back({tc.weights[k].item_id, tc.weights[k].weight});
+        }
+        std::vector<nage64::DropCumulativeEntry> built;
+        uint64_t total = 0;
+        const auto err = nage64::BuildDropTable(weights, 2, true, built, total);
+        if (tc.status == 0) {
+            Check(err == nage64::DropError::kOk && total == tc.total && built.size() == tc.count, "x2 oracle ok");
+            for (uint32_t k = 0; k < tc.count; ++k) {
+                Check(built[k].item_id == tc.entries[k].item_id && built[k].cumulative_weight == tc.entries[k].cumulative_weight, "x2 oracle entry");
+            }
+        } else if (tc.status == -1) {
+            Check(err == nage64::DropError::kTooManyEntries || err == nage64::DropError::kInvalidArgument, "x2 oracle too many");
+        } else {
+            Check(err == nage64::DropError::kWeightOverflow, "x2 oracle overflow");
+        }
+    }
+    std::printf("[INFO ] Verified %zu RNG + %zu pick + %zu x2 drop oracles\n",
+                static_cast<size_t>(NAGE9LAB_SERVER_RNG_ORACLE_COUNT),
+                static_cast<size_t>(NAGE9LAB_SERVER_PICK_ORACLE_COUNT),
+                static_cast<size_t>(NAGE9LAB_SERVER_X2_ORACLE_COUNT));
+}
+#endif
+
+void TestUncapped64BitDropMode() {
+    std::vector<nage64::DropWeightEntry> weights;
+    for (uint32_t i = 0; i < 120; ++i) {
+        weights.push_back({100000u + i, 5'000'000'000ull});
+    }
+    std::vector<nage64::DropCumulativeEntry> built;
+    uint64_t total = 0;
+    Check(nage64::BuildDropTable(weights, 2, false, built, total) == nage64::DropError::kOk, "64-bit uncapped drop table ok");
+    Check(built.size() == 120 && total == 120ull * 10'000'000'000ull, "64-bit uncapped drop total exact");
+    nage64::LegacyDropRng rng(0xCAFEBABEu);
+    nage64::DropPickResult pick{};
+    Check(nage64::PickDrop64(built, total, rng, pick) == nage64::DropError::kOk && pick.matched && pick.item_id >= 100000u, "PickDrop64 ok");
+}
+
+void TestWorldGridAndMapLevelRules() {
+    nage64::MapLevelRule crystal_cave{14, 150, 260};
+    Check(nage64::CheckCanEnterMap(149, crystal_cave, true) == nage64::MapEnterResult::kTooLowLevel, "Min level enforced even when max unlocked");
+    Check(nage64::CheckCanEnterMap(298, crystal_cave, false) == nage64::MapEnterResult::kTooHighLevel, "Max level blocks when locked");
+    Check(nage64::CheckCanEnterMap(298, crystal_cave, true) == nage64::MapEnterResult::kAllowed, "Max level allowed when unlocked");
+
+    nage64::SpatialWorld world(32.0f);
+    nage64::PlayerEntity p1; p1.char_id = 1; p1.session_id = 101; p1.pos = {10, 0, 10};
+    nage64::PlayerEntity p2; p2.char_id = 2; p2.session_id = 102; p2.pos = {40, 0, 10}; // adjacent cell
+    nage64::PlayerEntity p3; p3.char_id = 3; p3.session_id = 103; p3.pos = {500, 0, 500}; // far away
+    world.AddOrMovePlayer(p1);
+    world.AddOrMovePlayer(p2);
+    world.AddOrMovePlayer(p3);
+
+    const auto near1 = world.QueryNearby({10, 0, 10}, 1);
+    Check(near1.size() == 1 && near1[0] == 2, "AOI sees adjacent cell player only");
+    world.UpdatePosition(3, {20, 0, 15});
+    Check(world.QueryNearby({10, 0, 10}, 1).size() == 2, "AOI updates when player enters sector");
+    Check(world.RemovePlayer(2) && world.player_count() == 2, "RemovePlayer cleans spatial index");
+}
+
+void TestBuffManagerAndCrossMapSnapshot() {
+    nage64::BuffManager mgr;
+    std::array<nage64::ActiveBuff, nage64::kMaxBuffSlots> slots{};
+
+    nage64::ActiveBuff b{};
+    b.caster_id = 400228; b.skill_type = 7; b.skill_no = 1; b.effect = 26; b.level = 5; b.value = 12.5f; b.remain_ms = 60'000;
+
+    std::vector<nage64::ItemInstance> web_gun = {{1, 13439, 1, 0}};
+    Check(mgr.ApplyBuff(slots, b, web_gun), "ApplyBuff web gun succeeded");
+    Check(slots[0].remain_ms == 20'000 * 1000, "Web gun SH-Aegis scales buff to 20000s");
+
+    std::vector<nage64::ItemInstance> plus10_gun = {{2, 12884, 1, 10}};
+    Check(mgr.ApplyBuff(slots, b, plus10_gun) && slots[0].remain_ms == 13'000 * 1000, "+10 gun scales buff to 13000s and refreshes slot");
+
+    const auto pkt = nage64::BuffManager::BuildBuffPacket(slots[0], 400228, 108, 475);
+    Check(pkt.op == nage64::wire::opcode::kBuffSync && pkt.duration_ms == 13'000 * 1000, "0x2898 packet encoded");
+
+    const auto blob = nage64::BuffManager::SerializeSnapshot(slots);
+    std::array<nage64::ActiveBuff, nage64::kMaxBuffSlots> restored{};
+    Check(nage64::BuffManager::DeserializeSnapshot(blob, restored), "Buff snapshot round-trip");
+    Check(restored[0].effect == 26 && restored[0].remain_ms == 13'000 * 1000, "Restored buff preserves effect and duration");
+
+    const auto exp = mgr.Tick(restored, 13'000 * 1000);
+    Check(exp.size() == 1 && exp[0] == 26 && restored[0].remain_ms == 0, "Buff expires accurately on tick");
+}
+
+void TestInventoryBulkStackAndGroundDrops() {
+    nage64::InventoryContainer bag(10), storage(3);
+    for (uint64_t i = 0; i < 5; ++i) {
+        Check(bag.Place(i, {100 + i, 50001, 1, 0}), "Placed gem into bag");
+    }
+    // Storage only has 3 free slots — moves 3 cleanly, leaves 2 intact in bag.
+    const auto mv = nage64::InventoryContainer::BulkMoveAtomic(bag, storage, 50001, 5, 0x07);
+    Check(mv.ok && mv.moved_count == 3, "BulkMoveAtomic moved 3 up to dst capacity");
+    Check(mv.EncodeReplyCode() == 0xE703u, "BulkReply code matches 0xE000|(seq<<8)|moved");
+    Check(bag.CountByItemId(50001) == 2 && storage.CountByItemId(50001) == 3, "Item conservation verified");
+
+    std::vector<nage64::ItemInstance> dropped;
+    const auto dr = bag.BulkDropAtomic(50001, 10, 0x02, dropped);
+    Check(dr.ok && dr.moved_count == 2 && dropped.size() == 2 && bag.CountByItemId(50001) == 0, "BulkDropAtomic drained remaining 2");
+
+    nage64::GroundDropManager gdm;
+    const uint64_t s1 = gdm.Spawn(dropped[0], 400228, 0, 108, 475, 5000);
+    Check(gdm.count() == 1, "GroundDrop spawned");
+    Check(gdm.Tick(4999) == 0 && gdm.count() == 1, "GroundDrop alive before TTL");
+    nage64::GroundDropItem picked{};
+    Check(gdm.Pickup(s1, picked) && picked.serial == s1 && gdm.count() == 0, "GroundDrop picked up");
+    const auto area_pkt = nage64::GroundDropManager::BuildAreaDropPacket(picked);
+    Check(area_pkt.op == nage64::wire::opcode::kInvDrop && area_pkt.tile_x == 108 && area_pkt.tile_z == 475, "AreaDropWire encoded");
+}
+
+void TestUpgradeAndCombatBossEngines() {
+    nage64::GameDataStore store;
+    store.SeedDefaultUpgradeProbs();
+    store.SetDropRows({{9001, 22501, 10'000'000, 0, 0, 0}});
+
+    // Upgrade +0 -> +1 guaranteed (100% rate)
+    nage64::UpgradeEngine upg(store, 10);
+    nage64::ItemInstance gun{77, 12881, 1, 0};
+    uint64_t money = 50'000;
+    nage64::LegacyDropRng rng(42);
+    const auto r1 = upg.Attempt(gun, money, rng);
+    Check(r1.outcome == nage64::UpgradeOutcome::kSuccess && gun.upgrade_level == 1 && money == 40'000, "Upgrade +0->+1 guaranteed");
+
+    // Verify configurable cap (+10 allowed when max=10, blocked when already at cap)
+    gun.upgrade_level = 10;
+    const auto rcap = upg.Attempt(gun, money, rng);
+    Check(rcap.outcome == nage64::UpgradeOutcome::kMaxLevelReached, "Upgrade respects configurable max_upgrade_level=10");
+
+    // Boss bSelfRegen=0 stays damaged; bSelfRegen=1 heals; kill spawns drop & respawns
+    nage64::BossManager bosses(store, true, 1);
+    nage64::NpcTemplate tpl{};
+    tpl.prop_id = 33102; tpl.e_name = "Justice II"; tpl.hp = 1000; tpl.dp = 100; tpl.drop_group_id = 9001; tpl.self_regen = false;
+    const uint32_t bid = bosses.SpawnBoss(tpl, {50, 0, 50}, 2000);
+    bool killed = false;
+    std::vector<uint32_t> drops;
+    Check(bosses.ApplyDamage(bid, 400, rng, killed, drops) && !killed, "Boss took 400 dmg");
+    bosses.Tick(500);
+    nage64::BossInstance snap{};
+    Check(bosses.GetBossCopy(bid, snap) && snap.hp == 600, "Boss with bSelfRegen=0 did NOT regenerate HP");
+
+    Check(bosses.ApplyDamage(bid, 700, rng, killed, drops) && killed, "Boss killed");
+    Check(drops.size() == 1 && drops[0] == 22501, "Boss death rolled guaranteed drop");
+    bosses.Tick(2000);
+    Check(bosses.GetBossCopy(bid, snap) && snap.alive && snap.hp == 1000, "Boss respawned after timer");
+
+    const auto dmg = nage64::CombatEngine::ComputeAttack(500, 100, 2.0f, 0, rng);
+    Check(dmg.hit && dmg.damage == 945, "CombatEngine damage formula deterministic");
+}
+
+void TestDatabaseOdbcQueryBuildersAndPool() {
+    Check(std::strstr(nage64::DatabaseOdbc::SqlSelectItems(), "upgrade_flag") != nullptr, "SQL iteminfo uses verified column names");
+    Check(std::strstr(nage64::DatabaseOdbc::SqlSelectNpcs(), "bSelfRegen") != nullptr, "SQL npcinfo includes bSelfRegen");
+    Check(std::strstr(nage64::DatabaseOdbc::SqlSelectNpcDrops(), "prob") != nullptr, "SQL NpcDrop includes prob");
+    Check(std::strstr(nage64::DatabaseOdbc::SqlSelectUpgradeProbs(), "lost_Max") != nullptr, "SQL UpgradeProb includes lost_Max");
+
+    nage64::Logger logger;
+    logger.Init("", false, nage64::LogLevel::kError);
+    nage64::DatabaseOdbc db(logger);
+    Check(db.Start("", 2), "DatabaseOdbc offline pool starts");
+    std::atomic<int> ran{0};
+    db.Enqueue([&]() { ran.fetch_add(1); });
+    db.Enqueue([&]() { ran.fetch_add(1); });
+    for (int i = 0; i < 50 && ran.load() < 2; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    Check(ran.load() == 2, "DatabaseOdbc async worker pool executed jobs");
+    db.Stop();
+}
+
+void TestIocpMultiClientAndPeerClient() {
+    nage64::Logger logger;
+    logger.Init("", false, nage64::LogLevel::kError);
+    nage64::PacketDispatcher dispatcher;
+    std::atomic<int> hits{0};
+    dispatcher.RegisterHandler(nage64::wire::opcode::kPingEcho, [&](nage64::SessionContext& ctx, uint16_t op, std::span<const uint8_t> body) {
+        hits.fetch_add(1);
+        nage64::PacketWriter w;
+        w.WriteU16(op);
+        w.WriteBytes(body);
+        ctx.send_payload(w.payload());
+    });
+
+    nage64::NetServer server(logger, dispatcher);
+    Check(server.Start("127.0.0.1", 0, 64, 4), "IOCP server started with 4 workers");
+    const uint16_t port = server.bound_port();
+
+    // 1. Multi-client concurrency test (8 simultaneous clients sending fragmented + coalesced frames)
+    constexpr int kClients = 8;
+    std::atomic<int> client_ok{0};
+    std::vector<std::thread> threads;
+    for (int c = 0; c < kClients; ++c) {
+        threads.emplace_back([&, c]() {
+            SOCKET cli = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+            if (cli == INVALID_SOCKET) return;
+            sockaddr_in addr{};
+            addr.sin_family = AF_INET;
+            addr.sin_port = htons(port);
+            ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+            if (::connect(cli, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+                ::closesocket(cli);
+                return;
+            }
+            DWORD tmo = 2000;
+            ::setsockopt(cli, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&tmo), sizeof(tmo));
+
+            nage64::PacketWriter w1, w2;
+            w1.WriteU16(nage64::wire::opcode::kPingEcho);
+            w1.WriteFixedString("CLI" + std::to_string(c), 5);
+            w2.WriteU16(nage64::wire::opcode::kPingEcho);
+            w2.WriteFixedString("END" + std::to_string(c), 5);
+            std::vector<uint8_t> f1, f2, combined;
+            w1.BuildFrame(f1);
+            w2.BuildFrame(f2);
+            combined.insert(combined.end(), f1.begin(), f1.end());
+            combined.insert(combined.end(), f2.begin(), f2.end());
+
+            ::send(cli, reinterpret_cast<const char*>(combined.data()), 3, 0);
+            std::this_thread::sleep_for(std::chrono::milliseconds(15));
+            ::send(cli, reinterpret_cast<const char*>(combined.data() + 3), static_cast<int>(combined.size() - 3), 0);
+
+            std::vector<uint8_t> rx;
+            while (rx.size() < combined.size()) {
+                char buf[64]{};
+                const int n = ::recv(cli, buf, sizeof(buf), 0);
+                if (n <= 0) break;
+                rx.insert(rx.end(), reinterpret_cast<uint8_t*>(buf), reinterpret_cast<uint8_t*>(buf) + n);
+            }
+            if (rx == combined) client_ok.fetch_add(1);
+            ::closesocket(cli);
+        });
+    }
+    for (auto& t : threads) t.join();
+    Check(client_ok.load() == kClients, "All 8 concurrent IOCP clients received exact fragmented+coalesced echoes");
+    Check(hits.load() == kClients * 2, "IOCP dispatched all 16 packets");
+
+    // 2. TcpPeerClient round-trip
+    nage64::TcpPeerClient peer("system_test", logger);
+    std::atomic<bool> peer_got_reply{false};
+    peer.SetPacketCallback([&](std::span<const uint8_t> payload) {
+        if (payload.size() == 6) peer_got_reply.store(true);
+    });
+    Check(peer.Start("127.0.0.1", port), "TcpPeerClient started");
+    for (int i = 0; i < 40 && !peer.is_connected(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    Check(peer.is_connected(), "TcpPeerClient connected to IOCP server");
+    nage64::PacketWriter pw;
+    pw.WriteU16(nage64::wire::opcode::kPingEcho);
+    pw.WriteU32(0x11223344u);
+    Check(peer.SendPayload(pw.payload()), "TcpPeerClient sent framed packet");
+    for (int i = 0; i < 40 && !peer_got_reply.load(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    Check(peer_got_reply.load(), "TcpPeerClient received framed echo reply");
+    peer.Stop();
+    server.Stop();
+}
+
+void TestFullMapServerAppBulkProbe() {
+    nage64::MapServerConfig cfg;
+    cfg.log_to_console = false;
+    cfg.log_file.clear();
+    nage64::MapServerApp app(cfg);
+    Check(app.Start(/*test_ephemeral_port=*/true), "MapServerApp started cleanly");
+
+    SOCKET cli = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(app.bound_port());
+    ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+    Check(::connect(cli, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0, "Client connected to MapServerApp");
+    DWORD tmo = 2000;
+    ::setsockopt(cli, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&tmo), sizeof(tmo));
+
+    // Send 0x0C12 bulk magic 0xB5 probe, expect 0x272F reply with seq=0x05 -> 0xE500
+    nage64::PacketWriter w;
+    w.WriteU16(nage64::wire::opcode::kMoveDropReq);
+    w.WriteU8(0xB5);
+    w.WriteU8(0x05);
+    w.WriteU8(0x03);
+    std::vector<uint8_t> frame;
+    w.BuildFrame(frame);
+    Check(::send(cli, reinterpret_cast<const char*>(frame.data()), static_cast<int>(frame.size()), 0) == static_cast<int>(frame.size()), "Sent 0x0C12 probe");
+
+    uint8_t rx[16]{};
+    const int n = ::recv(cli, reinterpret_cast<char*>(rx), sizeof(rx), 0);
+    Check(n == 6, "Received 6-byte framed 0x272F reply");
+    if (n == 6) {
+        uint16_t len = 0, op = 0, code = 0;
+        std::memcpy(&len, rx, 2);
+        std::memcpy(&op, rx + 2, 2);
+        std::memcpy(&code, rx + 4, 2);
+        Check(len == 4 && op == nage64::wire::opcode::kBulkReply && code == 0xE500u, "0x272F reply exact");
+    }
+
+    ::closesocket(cli);
+    app.Stop();
+}
+
+void TestVerifiedProtocolHandlersEndToEnd() {
+    nage64::MapServerConfig cfg;
+    cfg.log_to_console = false;
+    cfg.log_file.clear();
+    nage64::MapServerApp app(cfg);
+    Check(app.registered_handlers() == 35, "Registered 35 verified handlers (19 real + 16 no-op stubs)");
+    Check(app.Start(/*test_ephemeral_port=*/true), "Protocol test MapServerApp started");
+
+    auto connect_cli = [&]() -> SOCKET {
+        SOCKET s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_port = htons(app.bound_port());
+        ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+        if (::connect(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+            ::closesocket(s);
+            return INVALID_SOCKET;
+        }
+        DWORD tmo = 2000;
+        ::setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&tmo), sizeof(tmo));
+        return s;
+    };
+    auto send_pkt = [](SOCKET s, const nage64::PacketWriter& w) {
+        std::vector<uint8_t> f;
+        w.BuildFrame(f);
+        return ::send(s, reinterpret_cast<const char*>(f.data()), static_cast<int>(f.size()), 0) == static_cast<int>(f.size());
+    };
+    auto recv_frame = [](SOCKET s, std::vector<uint8_t>& out_payload) -> bool {
+        uint8_t hdr[2]{};
+        if (::recv(s, reinterpret_cast<char*>(hdr), 2, 0) != 2) return false;
+        const uint16_t len = static_cast<uint16_t>(hdr[0]) | static_cast<uint16_t>(static_cast<uint16_t>(hdr[1]) << 8);
+        out_payload.resize(len);
+        size_t got = 0;
+        while (got < len) {
+            const int n = ::recv(s, reinterpret_cast<char*>(out_payload.data() + got), static_cast<int>(len - got), 0);
+            if (n <= 0) return false;
+            got += static_cast<size_t>(n);
+        }
+        return true;
+    };
+
+    SOCKET agent = connect_cli();
+    SOCKET p1 = connect_cli();
+    SOCKET p2 = connect_cli();
+    Check(agent != INVALID_SOCKET && p1 != INVALID_SOCKET && p2 != INVALID_SOCKET, "Connected agent, p1, p2");
+
+    // 1. 0x0004 SERVER_STARTUP registers agent_server (type=8) + 0x0005 link check
+    nage64::PacketWriter w_start;
+    w_start.WriteU16(0x0004); w_start.WriteU16(88); w_start.WriteU8(nage64::server_type::kAgent);
+    Check(send_pkt(agent, w_start), "Sent 0x0004 SERVER_STARTUP");
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+
+    nage64::PacketWriter w_chk;
+    w_chk.WriteU16(0x0005); w_chk.WriteU16(88);
+    Check(send_pkt(agent, w_chk), "Sent 0x0005 link check");
+    std::vector<uint8_t> reply;
+    Check(recv_frame(agent, reply) && reply.size() == 5 && reply[4] == 1, "0x0005 confirmed peer id=88");
+
+    // 2. 0x0BD1 USER_INFO adds p1 (4001) and p2 (4002) nearby
+    nage64::PacketWriter u1, u2;
+    u1.WriteU16(0x0BD1); u1.WriteU32(4001); u1.WriteU16(250); u1.WriteFloat(100.0f); u1.WriteFloat(0.0f); u1.WriteFloat(100.0f);
+    u2.WriteU16(0x0BD1); u2.WriteU32(4002); u2.WriteU16(260); u2.WriteFloat(110.0f); u2.WriteFloat(0.0f); u2.WriteFloat(105.0f);
+    Check(send_pkt(p1, u1) && send_pkt(p2, u2), "Sent 0x0BD1 for p1 and p2");
+    Check(recv_frame(p1, reply) && reply.size() == 7 && reply[6] == 1, "0x0BD1 accepted p1");
+    Check(recv_frame(p2, reply) && reply.size() == 7 && reply[6] == 1, "0x0BD1 accepted p2");
+
+    // 3. 0x0C22 AOI broadcast from p1 reaches nearby p2
+    nage64::PacketWriter mv;
+    mv.WriteU16(0x0C22); mv.WriteU32(4001); mv.WriteFloat(104.0f); mv.WriteFloat(0.0f); mv.WriteFloat(102.0f);
+    Check(send_pkt(p1, mv), "Sent 0x0C22 sync from p1");
+    Check(recv_frame(p2, reply) && reply.size() == 18 && reply[0] == 0x22 && reply[1] == 0x0C, "Nearby p2 received 0x0C22 AOI broadcast");
+
+    // 4. 0x0BE4 relays to registered agent_server (type=8)
+    nage64::PacketWriter relay;
+    relay.WriteU16(0x0BE4); relay.WriteU32(0xDEADBEEFu);
+    Check(send_pkt(p1, relay), "Sent 0x0BE4 agent relay");
+    Check(recv_frame(agent, reply) && reply.size() == 6 && reply[0] == 0xE4 && reply[1] == 0x0B, "Agent server received 0x0BE4 relay");
+
+    // 5. 0x0C12 bulk mode=1 (move 3 items bag->storage) & mode=2 (drop 1 item -> AreaDropWire broadcast)
+    {
+        std::lock_guard<std::mutex> lock(app.services().inv_mutex);
+        auto& bag = app.services().GetOrCreateBag(4001);
+        for (uint64_t i = 0; i < 4; ++i) bag.Place(i, {500 + i, 50001, 1, 0});
+    }
+    nage64::PacketWriter bm;
+    bm.WriteU16(0x0C12); bm.WriteU8(0xB5); bm.WriteU8(0x03); bm.WriteU8(3); bm.WriteU8(1); bm.WriteU32(50001);
+    Check(send_pkt(p1, bm), "Sent 0x0C12 bulk mode=1 move");
+    Check(recv_frame(p1, reply) && reply.size() == 4, "Received 0x272F for mode=1");
+    uint16_t rep_code = 0;
+    std::memcpy(&rep_code, reply.data() + 2, 2);
+    Check(rep_code == 0xE303u, "0x0C12 mode=1 moved 3 items (reply=0xE303)");
+
+    nage64::PacketWriter bd;
+    bd.WriteU16(0x0C12); bd.WriteU8(0xB5); bd.WriteU8(0x04); bd.WriteU8(2); bd.WriteU8(2); bd.WriteU32(50001);
+    Check(send_pkt(p1, bd), "Sent 0x0C12 bulk mode=2 drop");
+    Check(recv_frame(p1, reply) && reply.size() == sizeof(nage64::wire::AreaDropWire) && reply[0] == 0x0A && reply[1] == 0x0C,
+          "p1 received 17B AreaDropWire broadcast");
+    Check(recv_frame(p1, reply) && reply.size() == 4 && reply[0] == 0x2F && reply[1] == 0x27,
+          "p1 received 0x272F for mode=2");
+    Check(recv_frame(p2, reply) && reply.size() == sizeof(nage64::wire::AreaDropWire) && reply[0] == 0x0A && reply[1] == 0x0C,
+          "Nearby p2 received 17B AreaDropWire broadcast");
+    // Also verify 0x0C12 mode=2 dropped 2 items (we only have 1 left in bag after mode=1 moved 3 of 4!)
+    Check(app.drops().count() == 1, "GroundDropManager holds 1 dropped item");
+
+    // 6. 0x0C11 pickup -> 0x0C13 equip -> 0x0C14 unequip -> 0x0C15 bag -> 0x0C17 take -> 0x0C18 QInv
+    uint64_t drop_serial = 0;
+    {
+        nage64::ItemInstance pot{900, 30001, 1, 0};
+        drop_serial = app.drops().Spawn(pot, 4001, 0, 100, 100);
+    }
+    // Empty hand equip must reply 0x0FA3
+    nage64::PacketWriter eq_empty; eq_empty.WriteU16(0x0C13); eq_empty.WriteU32(4001); eq_empty.WriteU8(0);
+    Check(send_pkt(p1, eq_empty), "Sent 0x0C13 empty hand");
+    Check(recv_frame(p1, reply) && reply.size() == 4 && reply[0] == 0xA3 && reply[1] == 0x0F, "0x0C13 empty hand replied 0x0FA3");
+
+    // 0x0C11 pickup ground item into hand
+    nage64::PacketWriter pk; pk.WriteU16(0x0C11); pk.WriteU32(4001); pk.WriteU16(30001); pk.WriteU32(static_cast<uint32_t>(drop_serial));
+    Check(send_pkt(p1, pk), "Sent 0x0C11 pickup");
+    Check(recv_frame(p1, reply) && reply.size() == 10 && reply[0] == 0x11 && reply[1] == 0x0C, "0x0C11 pickup ok");
+
+    // 0x0C13 equip slot 2 -> 0x0C14 unequip slot 2 -> 0x0C15 bag slot 5 -> 0x0C17 take bag slot 5 -> 0x0C18 QInv slot 1
+    nage64::PacketWriter eq; eq.WriteU16(0x0C13); eq.WriteU32(4001); eq.WriteU8(2);
+    Check(send_pkt(p1, eq) && recv_frame(p1, reply) && reply[0] == 0x13 && reply[1] == 0x0C, "0x0C13 equip ok");
+    nage64::PacketWriter ueq; ueq.WriteU16(0x0C14); ueq.WriteU32(4001); ueq.WriteU8(2);
+    Check(send_pkt(p1, ueq) && recv_frame(p1, reply) && reply[0] == 0x14 && reply[1] == 0x0C, "0x0C14 unequip ok");
+    nage64::PacketWriter put_bag; put_bag.WriteU16(0x0C15); put_bag.WriteU32(4001); put_bag.WriteU8(5);
+    Check(send_pkt(p1, put_bag) && recv_frame(p1, reply) && reply[0] == 0x15 && reply[1] == 0x0C, "0x0C15 place in bag ok");
+    nage64::PacketWriter take_bag; take_bag.WriteU16(0x0C17); take_bag.WriteU32(4001); take_bag.WriteU8(5);
+    Check(send_pkt(p1, take_bag) && recv_frame(p1, reply) && reply[0] == 0x17 && reply[1] == 0x0C, "0x0C17 take from bag ok");
+    nage64::PacketWriter qinv; qinv.WriteU16(0x0C18); qinv.WriteU32(4001); qinv.WriteU8(1);
+    Check(send_pkt(p1, qinv) && recv_frame(p1, reply) && reply[0] == 0x18 && reply[1] == 0x0C, "0x0C18 assign QInv ok");
+
+    // 7. 0x0CF6 reply + 0x0D29 crime + 0x0D2A crime decrement clamp at 0
+    nage64::PacketWriter f6; f6.WriteU16(0x0CF6); f6.WriteU32(4001); f6.WriteU16(0x1234);
+    Check(send_pkt(p1, f6) && recv_frame(p1, reply) && reply.size() == 4 && reply[2] == 0x34 && reply[3] == 0x12, "0x0CF6 echoed u16");
+
+    nage64::PacketWriter c_add; c_add.WriteU16(0x0D29); c_add.WriteU32(4001); c_add.WriteU8(5);
+    Check(send_pkt(p1, c_add) && recv_frame(p2, reply) && reply.size() == 10 && reply[0] == 0x29 && reply[1] == 0x0D, "0x0D29 crime broadcast");
+    nage64::PacketWriter c_sub; c_sub.WriteU16(0x0D2A); c_sub.WriteU32(4001); c_sub.WriteU8(9);
+    Check(send_pkt(p1, c_sub) && recv_frame(p2, reply) && reply.size() == 10 && reply[0] == 0x2A && reply[1] == 0x0D, "0x0D2A crime cleared broadcast");
+    int32_t crime_after = -1;
+    std::memcpy(&crime_after, reply.data() + 6, 4);
+    Check(crime_after == 0, "0x0D2A clamped crime score to 0");
+
+    // 8. 0x0401 removes peer server
+    nage64::PacketWriter rm;
+    rm.WriteU16(0x0401); rm.WriteU16(88);
+    Check(send_pkt(agent, rm), "Sent 0x0401 remove peer");
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    Check(app.peers().count() == 0, "PeerRegistry removed server id=88");
+
+    ::closesocket(agent);
+    ::closesocket(p1);
+    ::closesocket(p2);
+    app.Stop();
+}
+
+} // namespace
+
+int main() {
+    TestArchitectureAndWireLayouts();
+    TestGeneratedOpcodeRegistry();
+    TestPacketReaderWriterRoundTrip();
+#ifdef NAGE64_HAS_ORIGINAL_ORACLES
+    TestOriginalFramingOracles();
+    TestOriginalDropOracles();
+#endif
+    TestUncapped64BitDropMode();
+    TestWorldGridAndMapLevelRules();
+    TestBuffManagerAndCrossMapSnapshot();
+    TestInventoryBulkStackAndGroundDrops();
+    TestUpgradeAndCombatBossEngines();
+    TestDatabaseOdbcQueryBuildersAndPool();
+    TestIocpMultiClientAndPeerClient();
+    TestFullMapServerAppBulkProbe();
+    TestVerifiedProtocolHandlersEndToEnd();
+
+    std::printf("[RESULT] checks=%d fails=%d\n", g_checks, g_fails);
+    return g_fails == 0 ? 0 : 1;
+}

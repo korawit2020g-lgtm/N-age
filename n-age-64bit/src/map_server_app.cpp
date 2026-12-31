@@ -1,0 +1,131 @@
+#include "nage64/map_server_app.hpp"
+
+#include "nage64/opcodes.hpp"
+#include "nage64/opcodes_generated.hpp"
+#include "nage64/packet_framing.hpp"
+
+#include <chrono>
+#include <cstdio>
+
+namespace nage64 {
+
+MapServerApp::MapServerApp(MapServerConfig cfg)
+    : cfg_(std::move(cfg)),
+      db_(logger_),
+      world_(32.0f),
+      buffs_(BuffDurationConfig{}),
+      upgrades_(data_, cfg_.max_upgrade_level),
+      bosses_(data_, cfg_.legacy_drop_compat, cfg_.drop_multiplier),
+      net_(logger_, dispatcher_),
+      services_{cfg_, logger_, peers_, world_, drops_, net_, {}, {}, {}},
+      system_peer_("system_server", logger_),
+      agent_peer_("agent_server", logger_),
+      npc_peer_("npc_server", logger_) {
+    data_.SeedDefaultUpgradeProbs();
+    RegisterHandlers();
+}
+
+MapServerApp::~MapServerApp() {
+    Stop();
+}
+
+void MapServerApp::RegisterHandlers() {
+    RegisterSystemHandlers(dispatcher_, services_);
+    RegisterWorldHandlers(dispatcher_, services_);
+    RegisterInventoryHandlers(dispatcher_, services_);
+
+    // Disconnect cleanup hook (removes player & peer registry entries)
+    net_.SetDisconnectCallback([this](uint64_t session_id) {
+        peers_.RemoveBySession(session_id);
+        uint32_t char_id = 0;
+        if (world_.FindBySession(session_id, char_id)) {
+            world_.RemovePlayer(char_id);
+        }
+    });
+
+    // Unknown opcode logger enriched with extracted map_server.exe handler VA
+    dispatcher_.SetUnknownHandler([this](SessionContext& ctx, uint16_t op, std::span<const uint8_t> body) {
+        const auto* meta = registry::FindLegacyOpcode(op);
+        char buf[160]{};
+        if (meta) {
+            std::snprintf(buf, sizeof(buf),
+                          "Unimplemented opcode=0x%04X (legacy VA=0x%08X %s) body=%zuB session=%llu",
+                          op, meta->legacy_handler_va, meta->name, body.size(),
+                          static_cast<unsigned long long>(ctx.session_id));
+        } else {
+            std::snprintf(buf, sizeof(buf),
+                          "Unknown opcode=0x%04X body=%zuB session=%llu",
+                          op, body.size(), static_cast<unsigned long long>(ctx.session_id));
+        }
+        logger_.Debug("dispatch", buf);
+    });
+}
+
+bool MapServerApp::Start(bool test_ephemeral_port) {
+    if (running_.load()) return false;
+
+    logger_.Init(test_ephemeral_port ? "" : cfg_.log_file, cfg_.log_to_console, LogLevel::kInfo);
+    logger_.Info("boot", "N-Age 64bit Map Server v0.2.0 (x64, C++20, IOCP + ODBC x64)");
+    logger_.Info("boot", "map_id=" + std::to_string(cfg_.map_id) +
+        " name=" + cfg_.map_name +
+        " legacy_opcodes=" + std::to_string(registry::kLegacyOpcodeCount) +
+        " max_upgrade=+" + std::to_string(cfg_.max_upgrade_level) +
+        " unlock_max_map_lv=" + (cfg_.unlock_max_map_level ? "1" : "0") +
+        " bulk_stack=" + (cfg_.bulk_stack_enabled ? "1" : "0") +
+        " legacy_drop_compat=" + (cfg_.legacy_drop_compat ? "1" : "0"));
+
+    db_.Start(test_ephemeral_port ? "" : cfg_.odbc_conn_string, 2);
+    if (!test_ephemeral_port && db_.is_configured()) {
+        std::string err;
+        if (!db_.LoadCatalog(data_, err)) {
+            logger_.Warn("db", "SQL catalog load failed (continuing with empty/default catalog): " + err);
+        }
+    }
+
+    const uint16_t port = test_ephemeral_port ? 0 : cfg_.listen_port;
+    const std::string bind = test_ephemeral_port ? "127.0.0.1" : cfg_.bind_address;
+    if (!net_.Start(bind, port, cfg_.max_clients)) {
+        db_.Stop();
+        return false;
+    }
+
+    if (!test_ephemeral_port) {
+        if (cfg_.system_server_port > 0) system_peer_.Start(cfg_.system_server_host, cfg_.system_server_port);
+        if (cfg_.agent_server_port > 0)  agent_peer_.Start(cfg_.agent_server_host, cfg_.agent_server_port);
+        if (cfg_.npc_server_port > 0)    npc_peer_.Start(cfg_.npc_server_host, cfg_.npc_server_port);
+    }
+
+    stop_.store(false);
+    running_.store(true);
+    tick_thread_ = std::thread([this]() { TickLoop(); });
+    return true;
+}
+
+void MapServerApp::Stop() {
+    if (!running_.exchange(false)) return;
+    stop_.store(true);
+    if (tick_thread_.joinable()) {
+        tick_thread_.join();
+    }
+    npc_peer_.Stop();
+    agent_peer_.Stop();
+    system_peer_.Stop();
+    net_.Stop();
+    db_.Stop();
+}
+
+void MapServerApp::StepSimulation(int32_t delta_ms) {
+    drops_.Tick(delta_ms);
+    bosses_.Tick(delta_ms);
+    ticks_.fetch_add(1);
+}
+
+void MapServerApp::TickLoop() {
+    const int32_t tick_ms = cfg_.tick_rate_hz > 0 ? static_cast<int32_t>(1000u / cfg_.tick_rate_hz) : 50;
+    while (!stop_.load()) {
+        StepSimulation(tick_ms);
+        std::this_thread::sleep_for(std::chrono::milliseconds(tick_ms));
+    }
+}
+
+} // namespace nage64

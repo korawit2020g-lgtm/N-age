@@ -1,0 +1,5 @@
+build/
+dist/nage64-win-x64/
+*.log
+*.ini
+!*.ini.example

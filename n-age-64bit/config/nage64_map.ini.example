@@ -1,0 +1,36 @@
+# N-Age 64bit Map Server configuration example
+# Copy to nage64_map.ini and fill in secrets locally (do NOT commit real passwords).
+
+[map]
+map_id = 1
+map_name = borbon
+bind_address = 127.0.0.1
+listen_port = 17001
+max_clients = 500
+tick_rate_hz = 20
+
+[peers]
+system_server_host = 127.0.0.1
+system_server_port = 0
+agent_server_host = 127.0.0.1
+agent_server_port = 0
+npc_server_host = 127.0.0.1
+npc_server_port = 0
+
+[database]
+# Example only — fill locally with SQL Server ODBC Driver 17/18 connection string
+odbc_conn_string =
+
+[rules]
+# Configurable cap — no hardcoded +7 ceiling inside n-age 64bit
+max_upgrade_level = 10
+unlock_max_map_level = true
+bulk_stack_enabled = true
+# true = exact N-Age 9.0 drop math (<=50 entries, denominator 10,000,000)
+# false = 64-bit uncapped drop tables (arbitrary entry count & uint64 totals)
+legacy_drop_compat = true
+drop_multiplier = 1
+
+[logging]
+log_file = logs/nage64_map.log
+log_to_console = true
