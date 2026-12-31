@@ -31,18 +31,25 @@ struct HandlerServices {
     std::unordered_map<uint32_t, InventoryContainer> qinv;
     std::unordered_map<uint32_t, std::optional<ItemInstance>> hand_items;
     std::unordered_map<uint32_t, int32_t> crime_scores;
+    std::unordered_map<uint32_t, uint32_t> mounts;    // char_id -> vehicle/mount driver/id
+    std::unordered_map<uint32_t, uint32_t> buildings; // char_id -> current building id
 
     InventoryContainer& GetOrCreateBag(uint32_t char_id);
     InventoryContainer& GetOrCreateStorage(uint32_t char_id);
     InventoryContainer& GetOrCreateEquip(uint32_t char_id);
     InventoryContainer& GetOrCreateQInv(uint32_t char_id);
+    // Anti-spoof guard: ensures client session actually owns `claimed_char_id`
+    // (registered peer servers bypass this check for cross-server packets).
+    bool SessionAuthorizedForChar(uint64_t session_id, uint32_t claimed_char_id) const;
+    // Releases per-character volatile maps when a player disconnects cleanly.
+    void CleanupPlayerState(uint32_t char_id);
 };
 
 // Verified system/peer opcodes (0x0004, 0x0005, 0x0401, 0x0BD1, 0x0BD2, 0x0BE4, 0xFF01)
 // plus all 16 verified noop_or_tiny opcodes from map_server.exe.
 void RegisterSystemHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
 
-// Verified world/broadcast opcodes (0x0C22, 0x0CF6, 0x0CF9, 0x0D29, 0x0D2A).
+// Verified world/broadcast opcodes (0x0C22, 0x0C29, 0x0C2D, 0x0C55, 0x0C57, 0x0CF6, 0x0CF9, 0x0D29, 0x0D2A).
 void RegisterWorldHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
 
 // Verified inventory/bulk-stack opcodes (0x0C11, 0x0C12, 0x0C13, 0x0C14, 0x0C15, 0x0C17, 0x0C18).

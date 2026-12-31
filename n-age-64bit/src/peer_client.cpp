@@ -86,6 +86,8 @@ bool TcpPeerClient::SendPayload(std::span<const uint8_t> payload) {
 }
 
 void TcpPeerClient::IoLoop() {
+    WSADATA wsa{};
+    const bool wsa_ok = (::WSAStartup(MAKEWORD(2, 2), &wsa) == 0);
     std::array<uint8_t, 8192> chunk{};
     std::array<PacketView, 64> frames{};
     std::vector<uint8_t> rx_buf;
@@ -162,6 +164,9 @@ void TcpPeerClient::IoLoop() {
             logger_.Warn("peer:" + role_name_, "Disconnected; reconnecting...");
             std::this_thread::sleep_for(std::chrono::seconds(2));
         }
+    }
+    if (wsa_ok) {
+        ::WSACleanup();
     }
 }
 

@@ -12,6 +12,8 @@ struct MapServerConfig {
     uint16_t    listen_port          = 17001;
     uint32_t    max_clients          = 500;
     uint32_t    tick_rate_hz         = 20;
+    uint32_t    max_packets_per_sec  = 200; // Anti-flood per-session guard
+    uint32_t    idle_timeout_sec     = 120; // Matches production heartbeat timeout pattern
 
     // Peer servers in existing N-Age 9.0 topology (used in Phase 2+)
     std::string system_server_host   = "127.0.0.1";

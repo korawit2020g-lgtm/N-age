@@ -78,6 +78,8 @@ bool LoadConfigFile(const std::string& path, MapServerConfig& out_cfg, std::stri
         else if (key == "listen_port" && ParseU32(val, num) && num <= 65535) out_cfg.listen_port = static_cast<uint16_t>(num);
         else if (key == "max_clients" && ParseU32(val, num)) out_cfg.max_clients = num;
         else if (key == "tick_rate_hz" && ParseU32(val, num) && num > 0) out_cfg.tick_rate_hz = num;
+        else if (key == "max_packets_per_sec" && ParseU32(val, num)) out_cfg.max_packets_per_sec = num;
+        else if (key == "idle_timeout_sec" && ParseU32(val, num)) out_cfg.idle_timeout_sec = num;
         else if (key == "system_server_host") out_cfg.system_server_host = val;
         else if (key == "system_server_port" && ParseU32(val, num) && num <= 65535) out_cfg.system_server_port = static_cast<uint16_t>(num);
         else if (key == "agent_server_host") out_cfg.agent_server_host = val;

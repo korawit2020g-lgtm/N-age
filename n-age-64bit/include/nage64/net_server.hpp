@@ -32,6 +32,8 @@ public:
     void Stop();
 
     void SetDisconnectCallback(std::function<void(uint64_t session_id)> cb);
+    void SetRateLimit(uint32_t max_packets_per_sec) noexcept;
+    size_t SweepIdleSessions(uint64_t idle_timeout_ms);
     bool SendToSession(uint64_t session_id, std::span<const uint8_t> payload);
     void DisconnectSession(uint64_t session_id);
 
@@ -41,6 +43,7 @@ public:
     [[nodiscard]] uint64_t active_sessions() const noexcept { return active_sessions_.load(); }
     [[nodiscard]] uint64_t total_packets_received() const noexcept { return total_packets_rx_.load(); }
     [[nodiscard]] uint64_t total_bytes_received() const noexcept { return total_bytes_rx_.load(); }
+    [[nodiscard]] uint64_t total_rate_limited_drops() const noexcept { return total_rate_drops_.load(); }
 
 private:
     struct Impl;
@@ -51,9 +54,11 @@ private:
     uint16_t bound_port_ = 0;
     uint32_t worker_count_ = 0;
     std::atomic<bool> running_{false};
+    std::atomic<uint32_t> max_packets_per_sec_{200};
     std::atomic<uint64_t> active_sessions_{0};
     std::atomic<uint64_t> total_packets_rx_{0};
     std::atomic<uint64_t> total_bytes_rx_{0};
+    std::atomic<uint64_t> total_rate_drops_{0};
     std::function<void(uint64_t)> on_disconnect_;
 };
 

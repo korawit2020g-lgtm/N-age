@@ -442,6 +442,30 @@ void TestIocpMultiClientAndPeerClient() {
     Check(peer_got_reply.load(), "TcpPeerClient received framed echo reply");
     peer.Stop();
     server.Stop();
+
+    // 3. Anti-flood rate limiter test (Juver2010 CAddressChecker-inspired guard)
+    server.SetRateLimit(3);
+    Check(server.Start("127.0.0.1", 0, 16, 2), "Rate-limit test IOCP server started");
+    SOCKET flood = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    sockaddr_in faddr{};
+    faddr.sin_family = AF_INET;
+    faddr.sin_port = htons(server.bound_port());
+    ::inet_pton(AF_INET, "127.0.0.1", &faddr.sin_addr);
+    Check(::connect(flood, reinterpret_cast<sockaddr*>(&faddr), sizeof(faddr)) == 0, "Flood client connected");
+    std::vector<uint8_t> burst;
+    for (int i = 0; i < 8; ++i) {
+        nage64::PacketWriter fw;
+        fw.WriteU16(nage64::wire::opcode::kPingEcho);
+        fw.WriteU32(static_cast<uint32_t>(i));
+        std::vector<uint8_t> ff;
+        fw.BuildFrame(ff);
+        burst.insert(burst.end(), ff.begin(), ff.end());
+    }
+    ::send(flood, reinterpret_cast<const char*>(burst.data()), static_cast<int>(burst.size()), 0);
+    std::this_thread::sleep_for(std::chrono::milliseconds(80));
+    Check(server.total_rate_limited_drops() == 5, "Anti-flood dropped 5 of 8 burst packets (limit=3/s)");
+    ::closesocket(flood);
+    server.Stop();
 }
 
 void TestFullMapServerAppBulkProbe() {
@@ -490,7 +514,7 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     cfg.log_to_console = false;
     cfg.log_file.clear();
     nage64::MapServerApp app(cfg);
-    Check(app.registered_handlers() == 35, "Registered 35 verified handlers (19 real + 16 no-op stubs)");
+    Check(app.registered_handlers() == 39, "Registered 39 verified handlers (23 real + 16 no-op stubs)");
     Check(app.Start(/*test_ephemeral_port=*/true), "Protocol test MapServerApp started");
 
     auto connect_cli = [&]() -> SOCKET {
@@ -628,8 +652,68 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     int32_t crime_after = -1;
     std::memcpy(&crime_after, reply.data() + 6, 4);
     Check(crime_after == 0, "0x0D2A clamped crime score to 0");
+    // Drain p1's own copies of the 0x0D29 and 0x0D2A AOI broadcasts
+    Check(recv_frame(p1, reply) && reply[0] == 0x29 && reply[1] == 0x0D, "p1 drained 0x0D29 broadcast");
+    Check(recv_frame(p1, reply) && reply[0] == 0x2A && reply[1] == 0x0D, "p1 drained 0x0D2A broadcast");
 
-    // 8. 0x0401 removes peer server
+    // 8. 0x0C29 enter building (err 0x1388) + 0x0C2D exit building + 0x0C55 mount + 0x0C57 dismount (err 0x03E8)
+    nage64::PacketWriter b_bad; b_bad.WriteU16(0x0C29); b_bad.WriteU32(4001); b_bad.WriteU32(0);
+    Check(send_pkt(p1, b_bad) && recv_frame(p1, reply) && reply.size() == 4 && reply[0] == 0x88 && reply[1] == 0x13, "0x0C29 invalid id replied 0x1388");
+    nage64::PacketWriter b_in; b_in.WriteU16(0x0C29); b_in.WriteU32(4001); b_in.WriteU32(42);
+    Check(send_pkt(p1, b_in) && recv_frame(p1, reply) && reply.size() == 10 && reply[0] == 0x29 && reply[1] == 0x0C, "0x0C29 enter building ok");
+    nage64::PacketWriter b_out; b_out.WriteU16(0x0C2D); b_out.WriteU32(4001);
+    Check(send_pkt(p1, b_out) && recv_frame(p1, reply) && reply.size() == 6 && reply[0] == 0x2D && reply[1] == 0x0C, "0x0C2D exit building ok");
+
+    nage64::PacketWriter m_bad; m_bad.WriteU16(0x0C57); m_bad.WriteU32(4001);
+    Check(send_pkt(p1, m_bad) && recv_frame(p1, reply) && reply.size() == 4 && reply[0] == 0xE8 && reply[1] == 0x03, "0x0C57 not mounted replied 0x03E8");
+    nage64::PacketWriter m_in; m_in.WriteU16(0x0C55); m_in.WriteU32(4001); m_in.WriteU32(777);
+    Check(send_pkt(p1, m_in) && recv_frame(p2, reply) && reply.size() == 10 && reply[0] == 0x55 && reply[1] == 0x0C, "0x0C55 mount broadcast ok");
+    nage64::PacketWriter m_out; m_out.WriteU16(0x0C57); m_out.WriteU32(4001);
+    Check(send_pkt(p1, m_out) && recv_frame(p2, reply) && reply.size() == 6 && reply[0] == 0x57 && reply[1] == 0x0C, "0x0C57 dismount broadcast ok");
+
+    // 9. Regression tests for audited bugs:
+    //  a) Duplicate 0x0BD1 login rejected (session hijack prevention)
+    nage64::PacketWriter dup; dup.WriteU16(0x0BD1); dup.WriteU32(4001); dup.WriteU16(250);
+    Check(send_pkt(p2, dup) && recv_frame(p2, reply) && reply.size() == 7 && reply[6] == 0,
+          "Duplicate 0x0BD1 login rejected");
+
+    //  b) Spoofed char_id packet from p2 claiming p1's char_id=4001 is ignored
+    {
+        std::lock_guard<std::mutex> lock(app.services().inv_mutex);
+        app.services().mounts.erase(4001);
+    }
+    nage64::PacketWriter spoof; spoof.WriteU16(0x0C55); spoof.WriteU32(4001); spoof.WriteU32(999);
+    Check(send_pkt(p2, spoof), "Sent spoofed 0x0C55 from p2");
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    {
+        std::lock_guard<std::mutex> lock(app.services().inv_mutex);
+        Check(!app.services().mounts.contains(4001), "Spoofed 0x0C55 did not mutate p1 mount state");
+    }
+
+    //  c) Hand-full 0x0C11 keeps exact original ground serial intact
+    {
+        std::lock_guard<std::mutex> lock(app.services().inv_mutex);
+        app.services().hand_items[4001] = nage64::ItemInstance{1234, 30001, 1, 0};
+    }
+    const uint64_t keep_serial = app.drops().Spawn({0, 30002, 1, 0}, 4001, 0, 100, 100);
+    nage64::PacketWriter pk_full; pk_full.WriteU16(0x0C11); pk_full.WriteU32(4001); pk_full.WriteU16(30002); pk_full.WriteU32(static_cast<uint32_t>(keep_serial));
+    Check(send_pkt(p1, pk_full), "Sent 0x0C11 with full hand");
+    // Drain p1's own 0x0C55/0x0C57 broadcasts first
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    nage64::GroundDropItem check_gd{};
+    Check(app.drops().PickupMatching(keep_serial, 30002, check_gd) && check_gd.serial == keep_serial,
+          "Hand-full 0x0C11 preserved exact original ground serial");
+
+    //  d) CleanupPlayerState releases all per-character volatile maps
+    app.services().CleanupPlayerState(4001);
+    {
+        std::lock_guard<std::mutex> lock(app.services().inv_mutex);
+        Check(!app.services().bags.contains(4001) && !app.services().hand_items.contains(4001) &&
+              !app.services().crime_scores.contains(4001) && !app.services().mounts.contains(4001),
+              "CleanupPlayerState freed volatile player state");
+    }
+
+    // 10. 0x0401 removes peer server
     nage64::PacketWriter rm;
     rm.WriteU16(0x0401); rm.WriteU16(88);
     Check(send_pkt(agent, rm), "Sent 0x0401 remove peer");

@@ -75,7 +75,10 @@ struct GroundDropItem {
 class GroundDropManager {
 public:
     uint64_t Spawn(const ItemInstance& item, uint32_t owner_id, uint8_t floor, uint16_t tile_x, uint16_t tile_z, int64_t ttl_ms = 60'000);
+    // Restores an item keeping its exact original serial (for safe pickup rollback).
+    bool RestoreExact(const GroundDropItem& drop);
     bool Pickup(uint64_t serial, GroundDropItem& out_item);
+    bool PickupMatching(uint64_t serial, uint32_t expected_item_id, GroundDropItem& out_item);
     size_t Tick(int64_t delta_ms);
     size_t count() const;
 

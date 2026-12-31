@@ -60,8 +60,28 @@ struct NetServer::Impl {
         uint64_t id = 0;
         SOCKET sock = INVALID_SOCKET;
         std::mutex send_mutex;
+        std::mutex recv_mutex; // Serializes rx_buf + rate-limiter per session
         std::atomic<bool> closed{false};
         std::atomic<bool> pending_recv{false};
+        std::atomic<uint64_t> last_activity_ms{0};
+        uint64_t rate_window_start_ms = 0;
+        uint32_t rate_window_count = 0;
+
+        bool AllowPacket(uint32_t max_per_sec) noexcept {
+            const uint64_t now = ::GetTickCount64();
+            last_activity_ms.store(now);
+            if (max_per_sec == 0) return true;
+            if (now - rate_window_start_ms >= 1000) {
+                rate_window_start_ms = now;
+                rate_window_count = 1;
+                return true;
+            }
+            if (rate_window_count >= max_per_sec) {
+                return false;
+            }
+            ++rate_window_count;
+            return true;
+        }
 
         bool SendPayload(std::span<const uint8_t> payload) {
             if (closed.load()) return false;
@@ -184,6 +204,7 @@ struct NetServer::Impl {
                 auto sess = std::make_shared<IoSession>();
                 sess->id = next_id.fetch_add(1);
                 sess->sock = cs;
+                sess->last_activity_ms.store(::GetTickCount64());
                 sess->rx_buf.reserve(4096);
 
                 if (::CreateIoCompletionPort(reinterpret_cast<HANDLE>(cs), iocp, static_cast<ULONG_PTR>(sess->id), 0) == nullptr) {
@@ -229,34 +250,46 @@ struct NetServer::Impl {
                 continue;
             }
 
-            if (sess->rx_buf.size() + bytes > kMaxRxBufferBytes) {
-                owner.logger_.Warn("iocp", "Closing session " + std::to_string(sess->id) + ": rx buffer exceeded");
-                RemoveSession(owner, sess);
-                continue;
+            owner.total_bytes_rx_.fetch_add(bytes);
+            std::vector<std::vector<uint8_t>> ready_packets;
+            {
+                std::lock_guard<std::mutex> lock(sess->recv_mutex);
+                if (sess->rx_buf.size() + bytes > kMaxRxBufferBytes) {
+                    owner.logger_.Warn("iocp", "Closing session " + std::to_string(sess->id) + ": rx buffer exceeded");
+                    RemoveSession(owner, sess);
+                    continue;
+                }
+                sess->rx_buf.insert(sess->rx_buf.end(), sess->chunk.data(), sess->chunk.data() + bytes);
+
+                const uint32_t rate_limit = owner.max_packets_per_sec_.load();
+                while (!sess->closed.load()) {
+                    const auto extracted = ExtractFrames(sess->rx_buf, frames, /*preserve_legacy_gt2_quirk=*/true);
+                    if (extracted.packet_count == 0) {
+                        break;
+                    }
+                    for (size_t i = 0; i < extracted.packet_count; ++i) {
+                        if (!sess->AllowPacket(rate_limit)) {
+                            owner.total_rate_drops_.fetch_add(1);
+                            continue;
+                        }
+                        owner.total_packets_rx_.fetch_add(1);
+                        ready_packets.emplace_back(frames[i].payload, frames[i].payload + frames[i].payload_size);
+                    }
+                    sess->rx_buf.erase(sess->rx_buf.begin(), sess->rx_buf.begin() + static_cast<std::ptrdiff_t>(extracted.consumed_bytes));
+                }
             }
 
-            owner.total_bytes_rx_.fetch_add(bytes);
-            sess->rx_buf.insert(sess->rx_buf.end(), sess->chunk.data(), sess->chunk.data() + bytes);
-
-            while (!sess->closed.load()) {
-                const auto extracted = ExtractFrames(sess->rx_buf, frames, /*preserve_legacy_gt2_quirk=*/true);
-                if (extracted.packet_count == 0) {
-                    break;
-                }
-
+            // Re-post WSARecv only after copying out frames and releasing recv_mutex.
+            if (!ready_packets.empty()) {
                 SessionContext ctx;
                 ctx.session_id = sess->id;
                 ctx.send_payload = [weak = std::weak_ptr<IoSession>(sess)](std::span<const uint8_t> payload) {
                     auto sp = weak.lock();
                     return sp ? sp->SendPayload(payload) : false;
                 };
-
-                for (size_t i = 0; i < extracted.packet_count; ++i) {
-                    owner.total_packets_rx_.fetch_add(1);
-                    owner.dispatcher_.Dispatch(ctx, std::span<const uint8_t>(frames[i].payload, frames[i].payload_size));
+                for (const auto& pkt : ready_packets) {
+                    owner.dispatcher_.Dispatch(ctx, pkt);
                 }
-
-                sess->rx_buf.erase(sess->rx_buf.begin(), sess->rx_buf.begin() + static_cast<std::ptrdiff_t>(extracted.consumed_bytes));
             }
 
             if (!PostRecv(sess)) {
@@ -275,6 +308,29 @@ NetServer::~NetServer() {
 
 void NetServer::SetDisconnectCallback(std::function<void(uint64_t session_id)> cb) {
     on_disconnect_ = std::move(cb);
+}
+
+void NetServer::SetRateLimit(uint32_t max_packets_per_sec) noexcept {
+    max_packets_per_sec_.store(max_packets_per_sec);
+}
+
+size_t NetServer::SweepIdleSessions(uint64_t idle_timeout_ms) {
+    if (idle_timeout_ms == 0) return 0;
+    const uint64_t now = ::GetTickCount64();
+    std::vector<std::shared_ptr<Impl::IoSession>> stale;
+    {
+        std::lock_guard<std::mutex> lock(impl_->sessions_mutex);
+        for (const auto& [_, s] : impl_->sessions) {
+            const uint64_t last = s->last_activity_ms.load();
+            if (last != 0 && now >= last && (now - last) >= idle_timeout_ms) {
+                stale.push_back(s);
+            }
+        }
+    }
+    for (const auto& s : stale) {
+        impl_->RemoveSession(*this, s);
+    }
+    return stale.size();
 }
 
 bool NetServer::SendToSession(uint64_t session_id, std::span<const uint8_t> payload) {

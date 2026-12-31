@@ -40,6 +40,7 @@ void MapServerApp::RegisterHandlers() {
         uint32_t char_id = 0;
         if (world_.FindBySession(session_id, char_id)) {
             world_.RemovePlayer(char_id);
+            services_.CleanupPlayerState(char_id);
         }
     });
 
@@ -84,6 +85,7 @@ bool MapServerApp::Start(bool test_ephemeral_port) {
 
     const uint16_t port = test_ephemeral_port ? 0 : cfg_.listen_port;
     const std::string bind = test_ephemeral_port ? "127.0.0.1" : cfg_.bind_address;
+    net_.SetRateLimit(cfg_.max_packets_per_sec);
     if (!net_.Start(bind, port, cfg_.max_clients)) {
         db_.Stop();
         return false;
@@ -122,8 +124,17 @@ void MapServerApp::StepSimulation(int32_t delta_ms) {
 
 void MapServerApp::TickLoop() {
     const int32_t tick_ms = cfg_.tick_rate_hz > 0 ? static_cast<int32_t>(1000u / cfg_.tick_rate_hz) : 50;
+    uint64_t sweep_accum_ms = 0;
     while (!stop_.load()) {
         StepSimulation(tick_ms);
+        sweep_accum_ms += static_cast<uint64_t>(tick_ms);
+        if (cfg_.idle_timeout_sec > 0 && sweep_accum_ms >= 10'000) {
+            sweep_accum_ms = 0;
+            const size_t swept = net_.SweepIdleSessions(static_cast<uint64_t>(cfg_.idle_timeout_sec) * 1000ULL);
+            if (swept > 0) {
+                logger_.Info("iocp", "Swept " + std::to_string(swept) + " idle session(s)");
+            }
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(tick_ms));
     }
 }

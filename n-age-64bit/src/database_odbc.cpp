@@ -24,8 +24,8 @@ std::string ReadOdbcError(SQLSMALLINT handle_type, SQLHANDLE handle) {
     SQLINTEGER native_err = 0;
     SQLCHAR msg[512]{};
     SQLSMALLINT msg_len = 0;
-    if (::SQLGetDiagRecA(handle_type, handle, 1, state, &native_err, msg, sizeof(msg), &msg_len) == SQL_SUCCESS ||
-        ::SQLGetDiagRecA(handle_type, handle, 1, state, &native_err, msg, sizeof(msg), &msg_len) == SQL_SUCCESS_WITH_INFO) {
+    const SQLRETURN rc = ::SQLGetDiagRecA(handle_type, handle, 1, state, &native_err, msg, sizeof(msg), &msg_len);
+    if (rc == SQL_SUCCESS || rc == SQL_SUCCESS_WITH_INFO) {
         return std::string(reinterpret_cast<const char*>(state)) + ": " +
             std::string(reinterpret_cast<const char*>(msg));
     }

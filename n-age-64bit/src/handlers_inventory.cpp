@@ -3,11 +3,18 @@
 #include "nage64/opcodes.hpp"
 #include "nage64/packet_framing.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
 namespace nage64 {
 namespace {
+
+uint16_t ClampTileCoord(float v) noexcept {
+    if (v <= 0.0f) return 0;
+    if (v >= 65535.0f) return 65535;
+    return static_cast<uint16_t>(v);
+}
 
 void SendReply4(SessionContext& ctx, uint16_t op, uint16_t code) {
     if (!ctx.send_payload) return;
@@ -30,21 +37,21 @@ void RegisterInventoryHandlers(PacketDispatcher& dispatcher, HandlerServices& sv
         uint32_t char_id = 0, serial = 0;
         uint16_t item_id = 0;
         if (!r.ReadU32(char_id) || !r.ReadU16(item_id) || !r.ReadU32(serial)) return;
+        if (!svc.SessionAuthorizedForChar(ctx.session_id, char_id)) return;
 
         PlayerEntity p{};
         if (!svc.world.GetPlayerCopy(char_id, p)) return;
 
-        GroundDropItem picked{};
-        if (!svc.drops.Pickup(serial, picked)) {
-            SendReply4(ctx, kErrItemNotFound, 0);
-            return;
-        }
+        // Check hand space BEFORE removing item from ground, and preserve exact serial on rollback.
         {
             std::lock_guard<std::mutex> lock(svc.inv_mutex);
             if (svc.hand_items[char_id].has_value()) {
-                // Hand full — put item back on ground safely
-                svc.drops.Spawn(picked.item, picked.owner_id, picked.floor, picked.tile_x, picked.tile_z);
                 SendReply4(ctx, kErrEmptyHandEquip, 1);
+                return;
+            }
+            GroundDropItem picked{};
+            if (!svc.drops.PickupMatching(serial, item_id, picked)) {
+                SendReply4(ctx, kErrItemNotFound, 0);
                 return;
             }
             svc.hand_items[char_id] = picked.item;
@@ -52,7 +59,7 @@ void RegisterInventoryHandlers(PacketDispatcher& dispatcher, HandlerServices& sv
         PacketWriter ok(10);
         ok.WriteU16(op);
         ok.WriteU32(char_id);
-        ok.WriteU32(static_cast<uint32_t>(picked.serial & 0xFFFFFFFFu));
+        ok.WriteU32(serial);
         if (ctx.send_payload) ctx.send_payload(ok.payload());
     });
 
@@ -92,8 +99,8 @@ void RegisterInventoryHandlers(PacketDispatcher& dispatcher, HandlerServices& sv
                 PlayerEntity p{};
                 const bool have_pos = svc.world.GetPlayerCopy(char_id, p);
                 for (const auto& item : dropped) {
-                    const uint16_t tx = have_pos ? static_cast<uint16_t>(p.pos.x) : 0;
-                    const uint16_t tz = have_pos ? static_cast<uint16_t>(p.pos.z) : 0;
+                    const uint16_t tx = have_pos ? ClampTileCoord(p.pos.x) : 0;
+                    const uint16_t tz = have_pos ? ClampTileCoord(p.pos.z) : 0;
                     const uint64_t serial = svc.drops.Spawn(item, char_id, 0, tx, tz);
                     GroundDropItem gd{};
                     gd.serial = serial; gd.item = item; gd.owner_id = char_id; gd.tile_x = tx; gd.tile_z = tz;
@@ -117,6 +124,7 @@ void RegisterInventoryHandlers(PacketDispatcher& dispatcher, HandlerServices& sv
         uint32_t char_id = 0;
         uint8_t slot = 0;
         if (!r.ReadU32(char_id) || !r.ReadU8(slot)) return;
+        if (!svc.SessionAuthorizedForChar(ctx.session_id, char_id)) return;
 
         std::lock_guard<std::mutex> lock(svc.inv_mutex);
         auto& hand = svc.hand_items[char_id];
@@ -142,6 +150,7 @@ void RegisterInventoryHandlers(PacketDispatcher& dispatcher, HandlerServices& sv
         uint32_t char_id = 0;
         uint8_t slot = 0;
         if (!r.ReadU32(char_id) || !r.ReadU8(slot)) return;
+        if (!svc.SessionAuthorizedForChar(ctx.session_id, char_id)) return;
 
         std::lock_guard<std::mutex> lock(svc.inv_mutex);
         auto& hand = svc.hand_items[char_id];
@@ -165,6 +174,7 @@ void RegisterInventoryHandlers(PacketDispatcher& dispatcher, HandlerServices& sv
         uint32_t char_id = 0;
         uint8_t slot = 0;
         if (!r.ReadU32(char_id) || !r.ReadU8(slot)) return;
+        if (!svc.SessionAuthorizedForChar(ctx.session_id, char_id)) return;
 
         std::lock_guard<std::mutex> lock(svc.inv_mutex);
         auto& hand = svc.hand_items[char_id];
@@ -187,6 +197,7 @@ void RegisterInventoryHandlers(PacketDispatcher& dispatcher, HandlerServices& sv
         uint32_t char_id = 0;
         uint8_t slot = 0;
         if (!r.ReadU32(char_id) || !r.ReadU8(slot)) return;
+        if (!svc.SessionAuthorizedForChar(ctx.session_id, char_id)) return;
 
         std::lock_guard<std::mutex> lock(svc.inv_mutex);
         auto& bag = svc.GetOrCreateBag(char_id);
@@ -210,6 +221,7 @@ void RegisterInventoryHandlers(PacketDispatcher& dispatcher, HandlerServices& sv
         uint32_t char_id = 0;
         uint8_t qslot = 0;
         if (!r.ReadU32(char_id) || !r.ReadU8(qslot)) return;
+        if (!svc.SessionAuthorizedForChar(ctx.session_id, char_id)) return;
 
         std::lock_guard<std::mutex> lock(svc.inv_mutex);
         auto& q = svc.GetOrCreateQInv(char_id);

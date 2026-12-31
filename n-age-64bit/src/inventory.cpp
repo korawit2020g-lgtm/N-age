@@ -135,10 +135,28 @@ uint64_t GroundDropManager::Spawn(
     return serial;
 }
 
+bool GroundDropManager::RestoreExact(const GroundDropItem& drop) {
+    if (drop.serial == 0) return false;
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (drops_.contains(drop.serial)) return false;
+    drops_[drop.serial] = drop;
+    return true;
+}
+
 bool GroundDropManager::Pickup(uint64_t serial, GroundDropItem& out_item) {
     std::lock_guard<std::mutex> lock(mutex_);
     const auto it = drops_.find(serial);
     if (it == drops_.end()) return false;
+    out_item = it->second;
+    drops_.erase(it);
+    return true;
+}
+
+bool GroundDropManager::PickupMatching(uint64_t serial, uint32_t expected_item_id, GroundDropItem& out_item) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    const auto it = drops_.find(serial);
+    if (it == drops_.end()) return false;
+    if (expected_item_id != 0 && it->second.item.item_id != expected_item_id) return false;
     out_item = it->second;
     drops_.erase(it);
     return true;

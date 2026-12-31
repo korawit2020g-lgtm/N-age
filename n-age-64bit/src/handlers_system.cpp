@@ -48,6 +48,32 @@ InventoryContainer& HandlerServices::GetOrCreateQInv(uint32_t char_id) {
     return it->second;
 }
 
+bool HandlerServices::SessionAuthorizedForChar(uint64_t session_id, uint32_t claimed_char_id) const {
+    if (claimed_char_id == 0) return false;
+    uint32_t bound_char = 0;
+    if (world.FindBySession(session_id, bound_char)) {
+        return bound_char == claimed_char_id;
+    }
+    // Check if caller is an authenticated peer server (cross-server relay)
+    PeerServerInfo peer{};
+    if (peers.FindFirstByType(server_type::kSystem, peer) && peer.session_id == session_id) return true;
+    if (peers.FindFirstByType(server_type::kAgent, peer) && peer.session_id == session_id) return true;
+    if (peers.FindFirstByType(server_type::kNpc, peer) && peer.session_id == session_id) return true;
+    return false;
+}
+
+void HandlerServices::CleanupPlayerState(uint32_t char_id) {
+    std::lock_guard<std::mutex> lock(inv_mutex);
+    bags.erase(char_id);
+    storages.erase(char_id);
+    equips.erase(char_id);
+    qinv.erase(char_id);
+    hand_items.erase(char_id);
+    crime_scores.erase(char_id);
+    mounts.erase(char_id);
+    buildings.erase(char_id);
+}
+
 void RegisterSystemHandlers(PacketDispatcher& dispatcher, HandlerServices& svc) {
     // 0xFF01 — internal loopback/health echo
     dispatcher.RegisterHandler(wire::opcode::kPingEcho, [](SessionContext& ctx, uint16_t op, std::span<const uint8_t> body) {
@@ -108,6 +134,20 @@ void RegisterSystemHandlers(PacketDispatcher& dispatcher, HandlerServices& svc) 
         PacketReader r(body);
         uint32_t char_id = 0;
         if (!r.ReadU32(char_id) || char_id == 0) return;
+
+        // Prevent duplicate login / session hijack of an already-online character.
+        PlayerEntity existing{};
+        if (svc.world.GetPlayerCopy(char_id, existing) && existing.session_id != 0 && existing.session_id != ctx.session_id) {
+            svc.logger.Warn("world", "USER_INFO rejected duplicate login char_id=" + std::to_string(char_id));
+            if (ctx.send_payload) {
+                PacketWriter w(7);
+                w.WriteU16(op);
+                w.WriteU32(char_id);
+                w.WriteU8(0); // rejected: already online on another session
+                ctx.send_payload(w.payload());
+            }
+            return;
+        }
 
         PlayerEntity p{};
         p.char_id = char_id;
