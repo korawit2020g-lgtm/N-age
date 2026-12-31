@@ -1677,6 +1677,294 @@ __declspec(naked) void DropReplyBulkHookStub() {
     }
 }
 
+std::atomic<bool> g_continuousSkillMode{ true };
+std::atomic<bool> g_botManagesSkillRotation{ false };
+bool g_monsterAtkSkillPatched = false;
+uint8_t g_origMonsterAtkSkillBytes[10] = {};
+bool g_pvpAtkSkillPatched = false;
+uint8_t g_origPvpAtkSkillBytes[10] = {};
+uintptr_t g_monsterAtkSkillBack = 0x005156D8;
+uintptr_t g_pvpAtkSkillBack = 0x005161BB;
+uintptr_t g_combatLoopExit = 0x00516640;
+
+bool FindTargetPosById(int targetId, float& outX, float& outZ) {
+    if (targetId == 0) return false;
+    int count = 0;
+    if (!SafeRead<int>(addr::ENTITY_COUNT, count) || count <= 0) return false;
+    if (count > 512) count = 512;
+    for (int i = 0; i < count; ++i) {
+        uintptr_t base = addr::ENTITY_BASE + static_cast<uintptr_t>(i) * addr::ENTITY_STRIDE;
+        int active = 0, id = 0;
+        if (!SafeRead<int>(base + 0x2D0, active) || active == 0) continue;
+        if (!SafeRead<int>(base + 0x2D4, id) || id != targetId) continue;
+        float tx = 0.0f, tz = 0.0f;
+        if (!SafeRead<float>(base + 0x32C, tx) || !SafeRead<float>(base + 0x334, tz)) return false;
+        if (!std::isfinite(tx) || !std::isfinite(tz)) return false;
+        outX = tx;
+        outZ = tz;
+        return true;
+    }
+    return false;
+}
+
+int QueryCurrentSkillSpCost() {
+    int curIdx = -1;
+    if (!SafeRead<int>(addr::SKILL_CUR_HOTBAR, curIdx) || curIdx < 0) return 0;
+    __try {
+        using FnSpCost = int(__thiscall*)(void*, int);
+        int cost = reinterpret_cast<FnSpCost>(addr::FN_GET_SKILL_SP_COST)(
+            reinterpret_cast<void*>(addr::SKILL_MGR), curIdx);
+        return (cost > 0) ? cost : 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+
+int __cdecl OnAttackDispatch(void* player, int isPvp) {
+    (void)isPvp;
+    __try {
+        if (!player) return 0;
+        uint8_t* p = static_cast<uint8_t*>(player);
+        int lpSkillCast = *reinterpret_cast<int*>(p + 0x7760);
+        int lpAutoChase = *reinterpret_cast<int*>(p + 0x7784);
+        int lpTargetId = *reinterpret_cast<int*>(p + 0x7444);
+        uint8_t autoAtkOpt = 0;
+        SafeRead<uint8_t>(addr::AUTO_ATTACK_OPT, autoAtkOpt);
+
+        if (lpSkillCast != 0) {
+            if (lpAutoChase == 0 && autoAtkOpt != 0 && lpTargetId != 0) {
+                *reinterpret_cast<int*>(p + 0x7794) = lpTargetId;
+                *reinterpret_cast<int*>(p + 0x7784) = 1;
+            }
+            return 0;
+        }
+
+        const bool shiftHeld = (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0;
+        const bool contOn = g_continuousSkillMode.load(std::memory_order_relaxed);
+        if (!contOn && !shiftHeld) return 0;
+
+        if (g_botManagesSkillRotation.load(std::memory_order_relaxed)) {
+            return 1; // Bot's own F1..F5 skill rotation owns casting; suppress basic attacks
+        }
+
+        if (!IsInWorld() || IsChatInputActive()) return 0;
+        int dead = 0, hp = 0, sit = 0;
+        uint8_t modal = 0;
+        SafeRead<int>(addr::LP_DEAD, dead);
+        SafeRead<int>(addr::CUR_HP, hp);
+        SafeRead<int>(addr::LP_SITTING, sit);
+        SafeRead<uint8_t>(addr::MODAL_DIALOG_OPEN, modal);
+        if (dead != 0 || hp <= 0 || sit != 0 || modal != 0) return 0;
+
+        int wpn = *reinterpret_cast<int*>(p + 0x2660);
+        if (wpn == 0 || wpn == 0x0A) return 0;
+
+        int skillId = *reinterpret_cast<int*>(p + 0x7218);
+        if (skillId <= 0) return 0;
+
+        if (wpn < 0x0A) {
+            if (skillId >= 0x3C && skillId <= 0x4E) return 0;
+        } else if (wpn >= 0x0B && wpn < 0x14) {
+            if (skillId >= 0x2D && skillId <= 0x36) return 0;
+        }
+
+        int cls = ClassifySkill(skillId);
+        if (cls != 1 && cls != 3 && cls != 4 && cls != 5 && cls != 6 && cls != 7 && cls != 9) {
+            return 0; // Never force self-buff (8) or unknown/passive
+        }
+
+        int classId = 0;
+        SafeRead<int>(addr::CLASS_ID, classId);
+        if (classId == 7 && GetGunSkillTarget(skillId) != GunSkillTarget::Default) {
+            return 0; // Never force-cast gunner support/heal onto combat targets
+        }
+
+        if (autoAtkOpt != 0 && lpTargetId != 0 && lpAutoChase == 0) {
+            *reinterpret_cast<int*>(p + 0x7794) = lpTargetId;
+            *reinterpret_cast<int*>(p + 0x7784) = 1;
+            lpAutoChase = 1;
+        }
+
+        int spCost = QueryCurrentSkillSpCost();
+        int curSp = *reinterpret_cast<int*>(p + 0x710C);
+        if (spCost > 0 && curSp < spCost) {
+            return 0; // Out of SP: fall back cleanly to basic attack
+        }
+
+        if ((classId == 6 || classId == 7) && IsRangeSkillOnCooldown(skillId)) {
+            return 1; // Wait cleanly for ranged cooldown without mixing basic attacks
+        }
+
+        if (cls == 5 || cls == 6 || cls == 7) {
+            int targetId = (lpAutoChase != 0) ? *reinterpret_cast<int*>(p + 0x7794) : lpTargetId;
+            float tx = 0.0f, tz = 0.0f;
+            if (FindTargetPosById(targetId, tx, tz)) {
+                float px = *reinterpret_cast<float*>(p + 0x32C);
+                float pz = *reinterpret_cast<float*>(p + 0x334);
+                bool inReach = false;
+                if (classId == 6 && cls == 6) {
+                    inReach = (TileDistance(px, pz, tx, tz) <= 3);
+                } else if (classId == 7) {
+                    inReach = (DistXZ(px, pz, tx, tz) <= 12.0f);
+                } else {
+                    inReach = (DistXZ(px, pz, tx, tz) <= 4.5f);
+                }
+                if (!inReach) {
+                    static DWORD s_lastAoEWalk = 0;
+                    DWORD now = GetTickCount();
+                    if (now - s_lastAoEWalk >= 350) {
+                        WalkStepToward(px, pz, tx, tz, true);
+                        s_lastAoEWalk = now;
+                    }
+                    return 1; // Walk into AoE range without firing a basic attack
+                }
+            }
+            if (cls == 6) {
+                *reinterpret_cast<int*>(p + 0x779C) = 0;
+                *reinterpret_cast<int*>(p + 0x775C) = 1;
+                *reinterpret_cast<int*>(p + 0x7760) = 1;
+                *reinterpret_cast<int*>(p + 0x7790) = 1;
+                return 0;
+            }
+            *reinterpret_cast<int*>(p + 0x779C) = 0;
+            *reinterpret_cast<int*>(p + 0x775C) = 1;
+            *reinterpret_cast<int*>(p + 0x7790) = 1;
+            StartCastNow(addr::FN_START_AREA_CAST, cls, false, true);
+            return 1;
+        }
+
+        // Targeted attack skills (cls 1, 3, 4, 9)
+        *reinterpret_cast<int*>(p + 0x779C) = 0;
+        *reinterpret_cast<int*>(p + 0x775C) = (cls == 1) ? 0 : 1;
+        *reinterpret_cast<int*>(p + 0x7760) = 1;
+        *reinterpret_cast<int*>(p + 0x7790) = 1;
+        return 0;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 0;
+    }
+}
+
+__declspec(naked) void MonsterAtkSkillStub() {
+    __asm {
+        pushfd
+        pushad
+        cld
+        push 0
+        push dword ptr [ebp - 4]
+        call OnAttackDispatch
+        add esp, 8
+        test eax, eax
+        popad
+        jnz skip_mon_atk
+        popfd
+        mov ecx, dword ptr [ebp - 4]
+        cmp dword ptr [ecx + 7760h], 0
+        jmp dword ptr [g_monsterAtkSkillBack]
+    skip_mon_atk:
+        popfd
+        jmp dword ptr [g_combatLoopExit]
+    }
+}
+
+__declspec(naked) void PvpAtkSkillStub() {
+    __asm {
+        pushfd
+        pushad
+        cld
+        push 1
+        push dword ptr [ebp - 4]
+        call OnAttackDispatch
+        add esp, 8
+        test eax, eax
+        popad
+        jnz skip_pvp_atk
+        popfd
+        mov edx, dword ptr [ebp - 4]
+        cmp dword ptr [edx + 7760h], 0
+        jmp dword ptr [g_pvpAtkSkillBack]
+    skip_pvp_atk:
+        popfd
+        jmp dword ptr [g_combatLoopExit]
+    }
+}
+
+std::atomic<int> g_stackPreviewTblIdx{ -1 };
+bool g_cursorIconPreviewPatched = false;
+uint8_t g_origCursorIconPreviewBytes[6] = {};
+alignas(16) uint8_t g_stackPreviewIconObj[0x160] = {};
+bool g_stackPreviewIconInited = false;
+
+void __cdecl OnRenderStackCursorPreview(void* display) {
+    __try {
+        int tblIdx = g_stackPreviewTblIdx.load(std::memory_order_acquire);
+        if (tblIdx < 0 || tblIdx >= 200000 || !display || !IsInWorld() || IsCursorHoldingItem()) return;
+
+        uintptr_t tablePtr = 0;
+        if (!SafeRead<uintptr_t>(addr::ITEM_TABLE_PTR, tablePtr) || tablePtr < 0x10000) return;
+
+        uint32_t texPtr = 0;
+        if (!SafeRead<uint32_t>(tablePtr + static_cast<uintptr_t>(tblIdx) * 0x160 + 0x3C, texPtr) || texPtr < 0x10000) {
+            return;
+        }
+
+        int cellW = 0, cellH = 0, srcW = 0, srcH = 0;
+        if (!SafeRead<int>(addr::INV_CELL_W, cellW) || !SafeRead<int>(addr::INV_CELL_H, cellH) ||
+            !SafeRead<int>(addr::INV_ICON_SRC_W, srcW) || !SafeRead<int>(addr::INV_ICON_SRC_H, srcH)) {
+            return;
+        }
+        if (cellW < 12 || cellW > 128 || cellH < 12 || cellH > 128) return;
+
+        HWND hw = GetGameHwnd();
+        if (!hw) return;
+        POINT pt = {};
+        if (!GetCursorPos(&pt)) return;
+        if (!ScreenToClient(hw, &pt)) return;
+        int gx = 0, gy = 0;
+        if (!ScaleClientPointToGame(hw, pt.x, pt.y, gx, gy)) {
+            gx = pt.x;
+            gy = pt.y;
+        }
+
+        if (!g_stackPreviewIconInited) {
+            using FnCtor = void(__thiscall*)(void*);
+            reinterpret_cast<FnCtor>(addr::FN_CURSOR_ICON_CTOR)(g_stackPreviewIconObj);
+            g_stackPreviewIconInited = true;
+        }
+
+        *reinterpret_cast<uint32_t*>(g_stackPreviewIconObj + 0x84) = texPtr;
+        *reinterpret_cast<int32_t*>(g_stackPreviewIconObj + 0xC0) = gx - (cellW / 2);
+        *reinterpret_cast<int32_t*>(g_stackPreviewIconObj + 0xC4) = gy - (cellH / 2);
+        *reinterpret_cast<int32_t*>(g_stackPreviewIconObj + 0xC8) = srcW;
+        *reinterpret_cast<int32_t*>(g_stackPreviewIconObj + 0xCC) = srcH;
+        *reinterpret_cast<int32_t*>(g_stackPreviewIconObj + 0xD8) = cellW;
+        *reinterpret_cast<int32_t*>(g_stackPreviewIconObj + 0xDC) = cellH;
+        g_stackPreviewIconObj[0x100] = 1;
+
+        using FnDraw = void(__thiscall*)(void*, void*, float);
+        reinterpret_cast<FnDraw>(addr::FN_CURSOR_ICON_DRAW)(g_stackPreviewIconObj, display, 1.0f);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+    }
+}
+
+__declspec(naked) void CursorItemRenderHookStub() {
+    __asm {
+        pushfd
+        pushad
+        cld
+        push dword ptr [ebp + 8]
+        call OnRenderStackCursorPreview
+        add esp, 4
+        popad
+        popfd
+        pop edi
+        pop esi
+        pop ebx
+        mov esp, ebp
+        pop ebp
+        ret 4
+    }
+}
+
 using FnSendUseByte = void(__cdecl*)(uint8_t);
 
 uint8_t* CreateSixByteTrampoline(uintptr_t targetVa, const uint8_t orig6[6]) {
@@ -1843,6 +2131,34 @@ bool CanSendUseInvItemNow() {
 
 void SetBotRunningForHoverBypass(bool running) {
     g_botRunningHoverBypass.store(running, std::memory_order_relaxed);
+}
+
+void SetContinuousSkillMode(bool enabled) {
+    g_continuousSkillMode.store(enabled, std::memory_order_relaxed);
+}
+
+bool IsContinuousSkillMode() {
+    return g_continuousSkillMode.load(std::memory_order_relaxed);
+}
+
+void SetBotManagesSkillRotation(bool managed) {
+    g_botManagesSkillRotation.store(managed, std::memory_order_relaxed);
+}
+
+int GetCurrentSkillSpCost() {
+    return QueryCurrentSkillSpCost();
+}
+
+void SetStackCursorPreview(int tblIdx) {
+    if (tblIdx >= 0 && tblIdx < 200000) {
+        g_stackPreviewTblIdx.store(tblIdx, std::memory_order_release);
+    } else {
+        g_stackPreviewTblIdx.store(-1, std::memory_order_release);
+    }
+}
+
+void ClearStackCursorPreview() {
+    g_stackPreviewTblIdx.store(-1, std::memory_order_release);
 }
 
 void InstallClientStabilityPatches() {
@@ -2102,9 +2418,69 @@ void InstallClientStabilityPatches() {
     } else if (!g_dropReplyBulkPatched) {
         BotLog("WARN: DropReply error branch bytes mismatch @ 0x%08X; skipping patch", addr::DROP_REPLY_ERR_HOOK);
     }
+
+    // 10. Continuous skill chaining on monster & PvP attack dispatch (manual + bot)
+    static const uint8_t kExpectedMonAtk[10] = { 0x8B, 0x4D, 0xFC, 0x83, 0xB9, 0x60, 0x77, 0x00, 0x00, 0x00 };
+    if (!g_monsterAtkSkillPatched && SafeMatchBytes(addr::MONSTER_ATK_SKILL_HOOK, kExpectedMonAtk, sizeof(kExpectedMonAtk))) {
+        std::memcpy(g_origMonsterAtkSkillBytes, kExpectedMonAtk, sizeof(kExpectedMonAtk));
+        uint8_t patch[10] = { 0xE9, 0, 0, 0, 0, 0x90, 0x90, 0x90, 0x90, 0x90 };
+        int32_t rel = static_cast<int32_t>(
+            reinterpret_cast<uintptr_t>(&MonsterAtkSkillStub) - (addr::MONSTER_ATK_SKILL_HOOK + 5));
+        std::memcpy(patch + 1, &rel, sizeof(rel));
+        if (PatchCodeBytes(addr::MONSTER_ATK_SKILL_HOOK, patch, sizeof(patch))) {
+            g_monsterAtkSkillPatched = true;
+            BotLog("Installed MonsterAtkSkillHook @ 0x%08X", addr::MONSTER_ATK_SKILL_HOOK);
+        }
+    } else if (!g_monsterAtkSkillPatched) {
+        BotLog("WARN: MonsterAtkSkill bytes mismatch @ 0x%08X; skipping patch", addr::MONSTER_ATK_SKILL_HOOK);
+    }
+
+    static const uint8_t kExpectedPvpAtk[10] = { 0x8B, 0x55, 0xFC, 0x83, 0xBA, 0x60, 0x77, 0x00, 0x00, 0x00 };
+    if (!g_pvpAtkSkillPatched && SafeMatchBytes(addr::PVP_ATK_SKILL_HOOK, kExpectedPvpAtk, sizeof(kExpectedPvpAtk))) {
+        std::memcpy(g_origPvpAtkSkillBytes, kExpectedPvpAtk, sizeof(kExpectedPvpAtk));
+        uint8_t patch[10] = { 0xE9, 0, 0, 0, 0, 0x90, 0x90, 0x90, 0x90, 0x90 };
+        int32_t rel = static_cast<int32_t>(
+            reinterpret_cast<uintptr_t>(&PvpAtkSkillStub) - (addr::PVP_ATK_SKILL_HOOK + 5));
+        std::memcpy(patch + 1, &rel, sizeof(rel));
+        if (PatchCodeBytes(addr::PVP_ATK_SKILL_HOOK, patch, sizeof(patch))) {
+            g_pvpAtkSkillPatched = true;
+            BotLog("Installed PvpAtkSkillHook @ 0x%08X", addr::PVP_ATK_SKILL_HOOK);
+        }
+    } else if (!g_pvpAtkSkillPatched) {
+        BotLog("WARN: PvpAtkSkill bytes mismatch @ 0x%08X; skipping patch", addr::PVP_ATK_SKILL_HOOK);
+    }
+
+    // 11. Draw the actual item sprite icon attached to the mouse cursor while holding a stack/potion from Bag (I)
+    static const uint8_t kExpectedCursorRender[7] = { 0x5F, 0x5E, 0x5B, 0x8B, 0xE5, 0x5D, 0xC2 };
+    if (!g_cursorIconPreviewPatched && SafeMatchBytes(addr::CURSOR_ITEM_RENDER_HOOK, kExpectedCursorRender, sizeof(kExpectedCursorRender))) {
+        std::memcpy(g_origCursorIconPreviewBytes, kExpectedCursorRender, 6);
+        uint8_t patch[6] = { 0xE9, 0, 0, 0, 0, 0x90 };
+        int32_t rel = static_cast<int32_t>(
+            reinterpret_cast<uintptr_t>(&CursorItemRenderHookStub) - (addr::CURSOR_ITEM_RENDER_HOOK + 5));
+        std::memcpy(patch + 1, &rel, sizeof(rel));
+        if (PatchCodeBytes(addr::CURSOR_ITEM_RENDER_HOOK, patch, sizeof(patch))) {
+            g_cursorIconPreviewPatched = true;
+            BotLog("Installed CursorItemRenderHook @ 0x%08X", addr::CURSOR_ITEM_RENDER_HOOK);
+        }
+    } else if (!g_cursorIconPreviewPatched) {
+        BotLog("WARN: CursorItemRender bytes mismatch @ 0x%08X; skipping patch", addr::CURSOR_ITEM_RENDER_HOOK);
+    }
 }
 
 void RemoveClientStabilityPatches() {
+    ClearStackCursorPreview();
+    if (g_cursorIconPreviewPatched) {
+        PatchCodeBytes(addr::CURSOR_ITEM_RENDER_HOOK, g_origCursorIconPreviewBytes, sizeof(g_origCursorIconPreviewBytes));
+        g_cursorIconPreviewPatched = false;
+    }
+    if (g_pvpAtkSkillPatched) {
+        PatchCodeBytes(addr::PVP_ATK_SKILL_HOOK, g_origPvpAtkSkillBytes, sizeof(g_origPvpAtkSkillBytes));
+        g_pvpAtkSkillPatched = false;
+    }
+    if (g_monsterAtkSkillPatched) {
+        PatchCodeBytes(addr::MONSTER_ATK_SKILL_HOOK, g_origMonsterAtkSkillBytes, sizeof(g_origMonsterAtkSkillBytes));
+        g_monsterAtkSkillPatched = false;
+    }
     if (g_dropReplyBulkPatched) {
         PatchCodeBytes(addr::DROP_REPLY_ERR_HOOK, g_origDropReplyBytes, sizeof(g_origDropReplyBytes));
         g_dropReplyBulkPatched = false;

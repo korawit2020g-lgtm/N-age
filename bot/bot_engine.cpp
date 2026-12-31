@@ -245,6 +245,7 @@ void BotEngine::Stop(const std::wstring& reason) {
     bool wasRunning = stats.running;
     stats.running = false;
     SetBotRunningForHoverBypass(false);
+    SetBotManagesSkillRotation(false);
     stats.paused = false;
     stats.resting = false;
     stats.statusText = reason;
@@ -737,15 +738,21 @@ bool BotEngine::TrySkillOnlyAttack(const PlayerState& ps, const MonsterInfo& tar
         wandWaitStart_ = 0;
     }
 
-    const DWORD cadence = static_cast<DWORD>(std::min(std::max(100, config.attackSkillIntervalMs), 200));
+    const DWORD cadence = 50;
     if (now - lastSkillTick_ < cadence) {
         return true;
+    }
+
+    int enabledSkillCount = 0;
+    for (int k = 0; k < 5; ++k) {
+        if (config.attackSkillEnabled[k]) ++enabledSkillCount;
     }
 
     const bool isRanged = (ps.classId == 6 || ps.classId == 7);
     const int page = GetCurrentSkillPage();
     const int tiles = TileDistance(ps.x, ps.z, target.x, target.z);
     bool anyReadyOutOfRange = false;
+    bool anyRefused = false;
 
     for (int tries = 0; tries < 5; ++tries) {
         const int s = (nextSkillCursor_ + tries) % 5;
@@ -774,7 +781,8 @@ bool BotEngine::TrySkillOnlyAttack(const PlayerState& ps, const MonsterInfo& tar
                 const int reach = WandSkillReach(skillId);
                 outOfReach = (tiles > reach);
             } else if (ps.classId == 7) {
-                const float maxDist = (cls == 6) ? 3.5f : 16.0f;
+                const int skillReach = WandSkillReach(skillId);
+                const float maxDist = (cls == 6) ? 3.5f : (skillReach > 0 ? static_cast<float>(skillReach) : 11.5f);
                 outOfReach = (target.distFromPlayer > maxDist);
             } else {
                 float maxDist = 4.5f;
@@ -805,7 +813,8 @@ bool BotEngine::TrySkillOnlyAttack(const PlayerState& ps, const MonsterInfo& tar
             cast ? "CAST" : "REFUSED", s + 1, page + 1, ps.classId, skillId, cls,
             target.distFromPlayer, target.entityId);
         if (!cast) {
-            wandSkipUntil_[s] = now + 1500;
+            anyRefused = true;
+            wandSkipUntil_[s] = now + (enabledSkillCount > 1 ? 300 : 120);
             continue;
         }
 
@@ -819,7 +828,7 @@ bool BotEngine::TrySkillOnlyAttack(const PlayerState& ps, const MonsterInfo& tar
         return true;
     }
 
-    if (anyReadyOutOfRange) {
+    if (anyReadyOutOfRange || (anyRefused && target.distFromPlayer > 3.0f)) {
         if (now - lastWalkTick_ >= 350) {
             WalkStepToward(ps.x, ps.z, target.x, target.z, true);
             lastWalkTick_ = now;
@@ -1257,6 +1266,7 @@ void BotEngine::TickOnMainThread() {
         if (stats.running) {
             Stop(nage::Tr(L"ออกจากโลกเกมแล้ว", L"Left game world", L"已退出游戏世界"));
         }
+        SetBotManagesSkillRotation(false);
         trackerInit_ = false;
         return;
     }
@@ -1277,6 +1287,9 @@ void BotEngine::TickOnMainThread() {
         BotLog("CHAR ENTERED WORLD name=%s lv=%d map=%d pos=(%.1f,%.1f) HP=%d/%d SP=%d/%d money=%u",
             ps.name.c_str(), ps.level, ps.mapId, ps.x, ps.z, ps.hp, ps.maxHp, ps.sp, ps.maxSp, ps.money);
     }
+
+    SetContinuousSkillMode(config.skillOnlyMode);
+    SetBotManagesSkillRotation(stats.running && config.huntEnabled && !stats.paused && !stats.resting && HasUsableAttackSkill(ps));
 
     // Live telemetry always updated (even while stopped)
     stats.durability = ReadDurabilityStatus();

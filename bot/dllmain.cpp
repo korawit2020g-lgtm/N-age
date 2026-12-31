@@ -151,7 +151,7 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             nage::GetBotUI().Init(hwnd);
             nage::GetShopUI().Init(hwnd);
             nage::DiscordRpc::Init();
-            SetTimer(hwnd, BOT_TIMER_ID, 200, nullptr);
+            SetTimer(hwnd, BOT_TIMER_ID, 60, nullptr);
             nage::BotLog("Auto-Bot v3.0.0 + In-Game Shop + Discord RPC initialized on game main thread (HWND=%p).", hwnd);
         }
         return 0;
@@ -215,28 +215,31 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         }
         if (wp == BOT_TIMER_ID) {
             static unsigned s_perfTick = 0;
+            ++s_perfTick;
             nage::AntiCheat::Tick();
             nage::GetBotEngine().TickOnMainThread();
             nage::GetStackMover().OnSlowWatchdogTick(hwnd);
-            if ((++s_perfTick % 5u) == 0u) {
+            if ((s_perfTick % 16u) == 0u) {
                 nage::ApplyLagReduction(nage::GetBotEngine().config.reduceEffects);
                 nage::EnforceClientNageIniAudio();
                 nage::SyncDisplayWindowRect(hwnd);
             }
-            const auto& ps = nage::GetBotEngine().stats.lastPlayer;
-            if (ps.inWorld) {
-                const auto& cfg = nage::GetBotEngine().config;
-                nage::ApplyNativeHudOffsets(
-                    cfg.nativeMainHudDx, cfg.nativeMainHudDy,
-                    cfg.nativeSkillHudDx, cfg.nativeSkillHudDy);
-            } else {
-                nage::ResetNativeHudTracking();
+            if ((s_perfTick % 3u) == 0u) {
+                const auto& ps = nage::GetBotEngine().stats.lastPlayer;
+                if (ps.inWorld) {
+                    const auto& cfg = nage::GetBotEngine().config;
+                    nage::ApplyNativeHudOffsets(
+                        cfg.nativeMainHudDx, cfg.nativeMainHudDy,
+                        cfg.nativeSkillHudDx, cfg.nativeSkillHudDy);
+                } else {
+                    nage::ResetNativeHudTracking();
+                }
+                nage::DiscordRpc::Update(ps.inWorld, ps.mapId, ps.level);
+                nage::GetBotUI().OnTimerTick();
+                nage::GetShopUI().OnTimerTick();
+                nage::UpdateRestartNotice(hwnd, ps.inWorld);
+                nage::UpdateBuffTimer(hwnd, ps.inWorld);
             }
-            nage::DiscordRpc::Update(ps.inWorld, ps.mapId, ps.level);
-            nage::GetBotUI().OnTimerTick();
-            nage::GetShopUI().OnTimerTick();
-            nage::UpdateRestartNotice(hwnd, ps.inWorld);
-            nage::UpdateBuffTimer(hwnd, ps.inWorld);
             return 0;
         }
         break;
@@ -493,6 +496,23 @@ LRESULT CALLBACK GameSubclassWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
             return 0;
         }
         if (nage::IsInWorld() && !nage::IsChatInputActive()) {
+            if (wp == VK_F8) {
+                auto& eng = nage::GetBotEngine();
+                eng.config.skillOnlyMode = !eng.config.skillOnlyMode;
+                nage::SetContinuousSkillMode(eng.config.skillOnlyMode);
+                eng.SaveConfig();
+                nage::GetBotUI().RefreshFromEngine();
+                nage::PushClientChatMessage(
+                    eng.config.skillOnlyMode
+                        ? nage::Tr(L"[สกิลต่อเนื่อง] เปิดใช้งาน (ใช้ได้ทั้งกดเองและบอท | กด F8 ปิด)",
+                                   L"[Auto Skill] ON (Manual + Bot | F8 to toggle)",
+                                   L"[连续技能] 已开启 (手动+挂机 | 按 F8 切换)")
+                        : nage::Tr(L"[สกิลต่อเนื่อง] ปิดใช้งาน (ตีธรรมดาปกติ | กด F8 เปิด)",
+                                   L"[Auto Skill] OFF (Normal attack | F8 to toggle)",
+                                   L"[连续技能] 已关闭 (普通攻击 | 按 F8 切换)"),
+                    1);
+                return 0;
+            }
             if (wp == VK_F9) {
                 nage::GetBotEngine().Toggle();
                 nage::GetBotUI().RefreshFromEngine();

@@ -163,6 +163,11 @@ namespace addr {
     // Inventory Stack Transfer & Native Chat Message
     constexpr uintptr_t INV_CELL_W            = 0x006EEC78; // int32_t: inventory cell width (game-space)
     constexpr uintptr_t INV_CELL_H            = 0x006EEC7C; // int32_t: inventory cell height (game-space)
+    constexpr uintptr_t INV_ICON_SRC_W        = 0x006EEC80; // int32_t: inventory icon source width
+    constexpr uintptr_t INV_ICON_SRC_H        = 0x006EEC84; // int32_t: inventory icon source height
+    constexpr uintptr_t FN_CURSOR_ICON_CTOR   = 0x00459500; // void __thiscall (void* iconObj)
+    constexpr uintptr_t FN_CURSOR_ICON_DRAW   = 0x004597F0; // void __thiscall (void* iconObj, void* display, float alpha)
+    constexpr uintptr_t CURSOR_ITEM_RENDER_HOOK = 0x0046672F; // 6B epilogue: 5F 5E 5B 8B E5 5D (followed by C2 04 00)
     constexpr uintptr_t INV_CURSOR_MGR        = 0x023D1CEC; // +0x40 tradeActive, +0x3720C holdFlag, +0x37214 heldTblIdx
     constexpr uintptr_t INV_MODAL_MGR         = 0x02409CA4; // +0x04 uint8_t modalFlag
     constexpr uintptr_t INV_STALL_MGR         = 0x024016F0; // +0x15C uint8_t stallFlag
@@ -188,6 +193,9 @@ namespace addr {
     constexpr uintptr_t FN_SEND_OFFI_DETACH   = 0x00607530; // void __cdecl (uint8_t slotIdx)
     constexpr uintptr_t FN_NET_SEND           = 0x00602750; // void __cdecl (const void* pkt, int len)
     constexpr uintptr_t DROP_REPLY_ERR_HOOK   = 0x00466E08; // 6B: 8B 45 0C 89 45 DC (intercept 0x272F bulk reply)
+    constexpr uintptr_t FN_GET_SKILL_SP_COST  = 0x00498290; // int __thiscall (void* skillMgr, int curHotbarIdx)
+    constexpr uintptr_t MONSTER_ATK_SKILL_HOOK= 0x005156CE; // 10B: 8B 4D FC 83 B9 60 77 00 00 00
+    constexpr uintptr_t PVP_ATK_SKILL_HOOK    = 0x005161B1; // 10B: 8B 55 FC 83 BA 60 77 00 00 00
     constexpr uintptr_t CHAT_BOX_MGR          = 0x00CE8854; // CChatBox*
     constexpr uintptr_t FN_ADD_CHAT_MSG       = 0x00420950; // void __thiscall (void* thisPtr, const char* cp874Msg, int colorType, int extra)
 }
@@ -342,6 +350,12 @@ void StabilizeServerPingChallenge();
 void InstallClientStabilityPatches();
 void RemoveClientStabilityPatches();
 void SetBotRunningForHoverBypass(bool running);
+void SetContinuousSkillMode(bool enabled);
+bool IsContinuousSkillMode();
+void SetBotManagesSkillRotation(bool managed);
+int GetCurrentSkillSpCost();
+void SetStackCursorPreview(int tblIdx);
+void ClearStackCursorPreview();
 struct MileageClaimItem {
     uint32_t idx = 0;
     uint16_t itemId = 0;

@@ -412,7 +412,7 @@ void BotUI::BuildPanelControls() {
     chkReturnAnchor_ = makeCtrl(L"BUTTON", nage::Tr(L"กลับจุด", L"Return Spot", L"返回挂机点"), BS_OWNERDRAW, 266, ty + 108, 102, 26, ID_TOG_RET_ANCHOR);
 
     // Attack Skills Toggle Row (F1..F5 pills)
-    chkSkillOnly_ = makeCtrl(L"BUTTON", nage::Tr(L"สกิลล้วน", L"Skill Only", L"纯技能"), BS_OWNERDRAW, 250, ty + 136, 118, 20, ID_TOG_SKILL_ONLY);
+    chkSkillOnly_ = makeCtrl(L"BUTTON", nage::Tr(L"สกิลต่อเนื่อง", L"Auto Skill", L"连续技能"), BS_OWNERDRAW, 250, ty + 136, 118, 20, ID_TOG_SKILL_ONLY);
     const wchar_t* fNames[5] = { L"F1", L"F2", L"F3", L"F4", L"F5" };
     for (int i = 0; i < 5; ++i) {
         chkSkillF_[i] = makeCtrl(L"BUTTON", fNames[i], BS_OWNERDRAW, 20 + i * 52, ty + 158, 48, 26, ID_TOG_SKILL_BASE + i);
@@ -663,6 +663,7 @@ void BotUI::HandleToggleClick(int ctrlId) {
     default:
         if (ctrlId == ID_TOG_SKILL_ONLY) {
             cfg.skillOnlyMode = !cfg.skillOnlyMode;
+            SetContinuousSkillMode(cfg.skillOnlyMode);
         } else if (ctrlId >= ID_TOG_SKILL_BASE && ctrlId < ID_TOG_SKILL_BASE + 5) {
             int i = ctrlId - ID_TOG_SKILL_BASE;
             cfg.attackSkillEnabled[i] = !cfg.attackSkillEnabled[i];

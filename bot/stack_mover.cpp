@@ -120,6 +120,7 @@ bool StackMover::IsSplitPromptOpen() const {
 }
 
 void StackMover::ResetToIdle(HWND hwnd) {
+    ClearStackCursorPreview();
     CloseSplitPrompt(false);
     HideBadgeWindow();
     if (dragActive_ && hwnd && IsWindow(hwnd) && GetCapture() == hwnd) {
@@ -412,6 +413,7 @@ void StackMover::CloseSplitPrompt(bool restoreFocus) {
 }
 
 void StackMover::OpenSplitPrompt(HWND hwnd, const InvSlotInfo& slot, int clientX, int clientY) {
+    ClearStackCursorPreview();
     CloseSplitPrompt(false);
 
     gameHwnd_ = hwnd;
@@ -424,6 +426,7 @@ void StackMover::OpenSplitPrompt(HWND hwnd, const InvSlotInfo& slot, int clientX
     srcServerSlot_ = slot.serverSlot;
     srcTblIdx_ = slot.tblIdx;
     itemName_ = FormatItemDisplayName(slot);
+    SetStackCursorPreview(slot.tblIdx);
 
     HINSTANCE hInst = GetModuleHandleW(nullptr);
     if (!g_splitClassRegistered) {
@@ -1009,6 +1012,7 @@ void StackMover::ArmSource(const InvSlotInfo& slot, int splitAmount) {
     srcServerSlot_ = slot.serverSlot;
     srcTblIdx_ = slot.tblIdx;
     itemName_ = FormatItemDisplayName(slot);
+    SetStackCursorPreview(slot.tblIdx);
 
     wchar_t buf[360] = {};
     if (splitAmount_ > 0) {
@@ -1082,6 +1086,7 @@ bool StackMover::StartTransfer(HWND hwnd, const InvSlotInfo& src, const InvSlotI
 
     dropMode_ = false;
     gameHwnd_ = hwnd;
+    ClearStackCursorPreview();
     srcContainer_ = src.container;
     dstContainer_ = dst.container;
     srcGrid_ = src.gridIdx;
@@ -1161,6 +1166,7 @@ bool StackMover::StartGroundDrop(HWND hwnd, const InvSlotInfo& src) {
     int want = isSplit ? std::min(splitAmount_, src.count) : src.count;
     dropMode_ = true;
     gameHwnd_ = hwnd;
+    ClearStackCursorPreview();
     srcContainer_ = src.container;
     dstContainer_ = src.container;
     srcGrid_ = src.gridIdx;
