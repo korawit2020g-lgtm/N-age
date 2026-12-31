@@ -17,6 +17,27 @@ constexpr uintptr_t VA_FIND_ACT = 0x407970;    // this=0x56E178 (skill type, ski
 constexpr uintptr_t VA_ADD_BUFF = 0x4D1590;    // this=state (slot data, skill data)
 constexpr uintptr_t VA_SEND_AREA = 0x43B880;   // this=world (char id, data, size, skip)
 constexpr uintptr_t VA_SEND_ONE = 0x43BDF0;    // this=world (char id, data, size)
+constexpr uintptr_t VA_WORLD_PTR = 0x005C61F4;
+constexpr uintptr_t VA_SYSMGR_PTR = 0x00648624;
+constexpr uintptr_t VA_NETMGR_PTR = 0x00575190;
+constexpr uintptr_t VA_DROP_SCALE_DBL = 0x00553510;
+constexpr uintptr_t VA_FIND_CHAR = 0x0043CB70;
+constexpr uintptr_t VA_FIND_SYSSRV = 0x004CC860;
+constexpr uintptr_t VA_GET_INV = 0x0040CEA0;
+constexpr uintptr_t VA_HAS_HAND = 0x0040CB70;
+constexpr uintptr_t VA_INV_ATTACH = 0x00419C20;
+constexpr uintptr_t VA_INV_DETACH = 0x00419E30;
+constexpr uintptr_t VA_OFFI_ATTACH = 0x0042B8D0;
+constexpr uintptr_t VA_OFFI_DETACH = 0x0042BAC0;
+constexpr uintptr_t VA_GET_CHAR_POS = 0x0040CCC0;
+constexpr uintptr_t VA_GET_INDOOR = 0x0040F6B0;
+constexpr uintptr_t VA_WORLD_ADD_DROP = 0x0043E600;
+constexpr uintptr_t VA_CASE_0C12 = 0x004993C7;
+constexpr uintptr_t VA_SWITCH_END = 0x0049DA54;
+constexpr uintptr_t VA_CAN_ENTER_J1 = 0x00462075;
+constexpr uintptr_t VA_CAN_ENTER_J2 = 0x0046208A;
+constexpr uintptr_t VA_CAN_ENTER_J3 = 0x00462105;
+constexpr uintptr_t VA_CAN_ENTER_J4 = 0x0046211A;
 
 constexpr int SLOTS = 10;
 #pragma pack(push, 1)
@@ -27,15 +48,39 @@ struct Slot {                 // 21 bytes, the server's own layout
 struct BuffPacket {           // 0x2898, 26 bytes
     WORD id; DWORD casterId, targetId; BYTE effect, skillType, skillNo; float value; int ms; WORD x, z; BYTE level;
 };
+struct BulkReplyPkt {
+    WORD op;
+    WORD code;
+};
+struct DbSlotPkt {
+    WORD op;
+    DWORD charId;
+    BYTE slot;
+};
+struct DbDropPkt {
+    WORD op;
+    DWORD charId;
+    DWORD serial;
+};
+struct AreaDropPkt {
+    WORD op;
+    WORD itemId;
+    DWORD extra;
+    DWORD serial;
+    BYTE floor;
+    WORD tileX;
+    WORD tileZ;
+};
 #pragma pack(pop)
 static_assert(sizeof(Slot) == 21 && sizeof(BuffPacket) == 26, "layout");
+static_assert(sizeof(BulkReplyPkt) == 4 && sizeof(DbSlotPkt) == 7 && sizeof(DbDropPkt) == 10 && sizeof(AreaDropPkt) == 17, "bulk layout");
 
 template <class T> T& At(void* p, size_t off) { return *reinterpret_cast<T*>(static_cast<char*>(p) + off); }
 void* State(void* ch) { return At<void*>(ch, 0x174); }
 DWORD CharId(void* ch) { return At<DWORD>(ch, 0xA0); }
 bool IsPlayer(void* ch) { return ch && CharId(ch) != 0 && CharId(ch) <= MOB_ID_BASE && State(ch) && At<void*>(ch, 0xE8); }
 
-struct Config { int sec[11]; int webSec; int graceSec; int restoreDelayMs; bool duration, keep, log; } g_cfg;
+struct Config { int sec[11]; int webSec; int graceSec; int restoreDelayMs; bool duration, keep, unlockMaxMapLv, bulkStack, log; } g_cfg;
 wchar_t g_ini[MAX_PATH], g_log[MAX_PATH];
 
 void Log(const char* fmt, ...) {
@@ -72,6 +117,8 @@ void LoadConfig() {
     g_cfg.restoreDelayMs = ReadInt(L"RestoreDelayMs", 3000, 0, 30000);
     g_cfg.duration = ReadInt(L"GunDuration", 1, 0, 1) != 0;
     g_cfg.keep = ReadInt(L"KeepOnMapChange", 1, 0, 1) != 0;
+    g_cfg.unlockMaxMapLv = ReadInt(L"UnlockMaxMapLevel", 1, 0, 1) != 0;
+    g_cfg.bulkStack = ReadInt(L"BulkStack", 1, 0, 1) != 0;
     g_cfg.log = ReadInt(L"Log", 1, 0, 1) != 0;
 }
 
@@ -293,12 +340,189 @@ void __fastcall TickHook(void* world, void*, void* ch, DWORD now) {
     AfterTick(world, ch, now, first);
 }
 
+// ---- 3. bulk stack move / drop -----------------------------------------------------------------
+void SendSysServer(void* sysConn, const void* buf, DWORD len) {
+    void* netMgr = *reinterpret_cast<void**>(VA_NETMGR_PTR);
+    if (!netMgr || !sysConn) return;
+    void** vtbl = *reinterpret_cast<void***>(netMgr);
+    using FnSend = void(__stdcall*)(void*, DWORD, const void*, DWORD, DWORD);
+    reinterpret_cast<FnSend>(vtbl[0x38 / 4])(netMgr, *reinterpret_cast<DWORD*>(static_cast<char*>(sysConn) + 4), buf, len, 0);
+}
+
+void SendBulkReply(void* world, DWORD charId, int seq, int moved) {
+    BulkReplyPkt rep = { 0x272F, static_cast<WORD>(0xE000 | ((seq & 0xF) << 8) | (moved & 0xFF)) };
+    using One = DWORD(__thiscall*)(void*, DWORD, void*, DWORD);
+    reinterpret_cast<One>(VA_SEND_ONE)(world, charId, &rep, sizeof rep);
+}
+
+bool DetachOne(void* ch, void* inv, int srcC, BYTE srcSlot, BYTE* outItem3C) {
+    memset(outItem3C, 0, 0x3C);
+    if (srcC == 0) {
+        using Fn = int(__thiscall*)(void*, void*, BYTE);
+        return reinterpret_cast<Fn>(VA_INV_DETACH)(inv, outItem3C, srcSlot) != 0;
+    }
+    using Fn = BYTE(__thiscall*)(void*, void*, BYTE);
+    return reinterpret_cast<Fn>(VA_OFFI_DETACH)(static_cast<char*>(ch) + 0x1F2, outItem3C, srcSlot) != 0;
+}
+
+bool AttachOne(void* ch, void* inv, int dstC, BYTE dstSlot, BYTE* item3C) {
+    if (dstC == 0) {
+        using Fn = int(__thiscall*)(void*, void*, BYTE, BYTE);
+        return reinterpret_cast<Fn>(VA_INV_ATTACH)(inv, item3C, dstSlot, 1) != 0;
+    }
+    using Fn = BYTE(__thiscall*)(void*, void*, BYTE);
+    return reinterpret_cast<Fn>(VA_OFFI_ATTACH)(static_cast<char*>(ch) + 0x1F2, item3C, dstSlot) != 0;
+}
+
+int __cdecl HandleBulkStack(const BYTE* pkt) {
+    __try {
+        if (!g_cfg.bulkStack || !pkt) return 0;
+        const WORD w1 = *reinterpret_cast<const WORD*>(pkt + 6);
+        const WORD w2 = *reinterpret_cast<const WORD*>(pkt + 8);
+        const int magic = (w1 >> 12) & 0xF;
+        if (magic != 0xE && magic != 0xF) return 0;
+
+        const DWORD charId = *reinterpret_cast<const DWORD*>(pkt + 2);
+        const int seq = (w1 >> 8) & 0xF;
+        const int srcC = (w1 >> 7) & 1;
+        const BYTE srcSlot = static_cast<BYTE>(w1 & 0x7F);
+        const int dstC = (w2 >> 15) & 1;
+        const BYTE dstSlot = static_cast<BYTE>((w2 >> 8) & 0x7F);
+        const int want = w2 & 0xFF;
+
+        void* world = *reinterpret_cast<void**>(VA_WORLD_PTR);
+        if (!world) return 1;
+        using FindCharFn = void*(__thiscall*)(void*, DWORD);
+        void* ch = reinterpret_cast<FindCharFn>(VA_FIND_CHAR)(world, charId);
+        if (!ch || !IsPlayer(ch)) return 1;
+
+        auto validSlot = [](int c, BYTE s) { return c == 0 ? s < 18 : s < 100; };
+        if (At<BYTE>(ch, 0x1A0) == 5 || want < 1 || want > 255 || !validSlot(srcC, srcSlot)) {
+            SendBulkReply(world, charId, seq, 0);
+            return 1;
+        }
+        using GetInvFn = void*(__thiscall*)(void*);
+        void* inv = reinterpret_cast<GetInvFn>(VA_GET_INV)(ch);
+        using HasHandFn = int(__thiscall*)(void*);
+        if (!inv || reinterpret_cast<HasHandFn>(VA_HAS_HAND)(inv) != 0) {
+            SendBulkReply(world, charId, seq, 0);
+            return 1;
+        }
+        void* sysMgr = *reinterpret_cast<void**>(VA_SYSMGR_PTR);
+        using FindSysFn = void*(__thiscall*)(void*, DWORD);
+        void* sysConn = sysMgr ? reinterpret_cast<FindSysFn>(VA_FIND_SYSSRV)(sysMgr, 0x1389) : nullptr;
+        if (!sysConn || !*reinterpret_cast<void**>(VA_NETMGR_PTR)) {
+            SendBulkReply(world, charId, seq, 0);
+            return 1;
+        }
+
+        int moved = 0;
+        if (magic == 0xE) {
+            if (!validSlot(dstC, dstSlot) || (srcC == dstC && srcSlot == dstSlot)) {
+                SendBulkReply(world, charId, seq, 0);
+                return 1;
+            }
+            const WORD detOp = srcC == 0 ? 0x0C0C : 0x0E0D;
+            const WORD attOp = dstC == 0 ? 0x0C0B : 0x0E0B;
+            for (int i = 0; i < want; ++i) {
+                BYTE item3C[0x3C];
+                if (!DetachOne(ch, inv, srcC, srcSlot, item3C)) break;
+                if (!AttachOne(ch, inv, dstC, dstSlot, item3C)) {
+                    AttachOne(ch, inv, srcC, srcSlot, item3C);
+                    break;
+                }
+                DbSlotPkt d1 = { detOp, charId, srcSlot };
+                DbSlotPkt d2 = { attOp, charId, dstSlot };
+                SendSysServer(sysConn, &d1, sizeof d1);
+                SendSysServer(sysConn, &d2, sizeof d2);
+                ++moved;
+            }
+            SendBulkReply(world, charId, seq, moved);
+            if (moved > 0) Log("bulk_move player=%u %d:%u->%d:%u moved=%d/%d", charId, srcC, srcSlot, dstC, dstSlot, moved, want);
+        } else {
+            using GetIndoorFn = WORD(__thiscall*)(void*);
+            using GetPosFn = void*(__thiscall*)(void*);
+            if (reinterpret_cast<GetIndoorFn>(VA_GET_INDOOR)(ch) != 0) {
+                SendBulkReply(world, charId, seq, 0);
+                return 1;
+            }
+            void* pos = reinterpret_cast<GetPosFn>(VA_GET_CHAR_POS)(ch);
+            if (!pos) {
+                SendBulkReply(world, charId, seq, 0);
+                return 1;
+            }
+            const BYTE floor = At<BYTE>(pos, 4);
+            const float px = At<float>(pos, 5);
+            const float pz = At<float>(pos, 0x0D);
+            const double scale = *reinterpret_cast<const double*>(VA_DROP_SCALE_DBL);
+            const WORD detOp = srcC == 0 ? 0x0C0C : 0x0E0D;
+            using AddDropFn = BYTE(__thiscall*)(void*, void*, float, float, BYTE, DWORD*, DWORD, DWORD);
+            using AreaFn = void(__thiscall*)(void*, DWORD, void*, DWORD, DWORD);
+            for (int i = 0; i < want; ++i) {
+                BYTE item3C[0x3C];
+                if (!DetachOne(ch, inv, srcC, srcSlot, item3C)) break;
+                DWORD serial = 0;
+                if ((reinterpret_cast<AddDropFn>(VA_WORLD_ADD_DROP)(world, item3C, px, pz, floor, &serial, 0, 0) & 0xFF) == 0) {
+                    AttachOne(ch, inv, srcC, srcSlot, item3C);
+                    break;
+                }
+                DbSlotPkt d1 = { detOp, charId, srcSlot };
+                DbDropPkt d2 = { 0x0C0A, charId, serial };
+                SendSysServer(sysConn, &d1, sizeof d1);
+                SendSysServer(sysConn, &d2, sizeof d2);
+                const WORD itemId = *reinterpret_cast<WORD*>(item3C);
+                const DWORD extra = *reinterpret_cast<DWORD*>(item3C + 2);
+                const WORD tileX = scale > 0.0 ? static_cast<WORD>(static_cast<int>(px / scale)) : 0;
+                const WORD tileZ = scale > 0.0 ? static_cast<WORD>(static_cast<int>(pz / scale)) : 0;
+                AreaDropPkt area = { 0x0C05, itemId, extra, serial, floor, tileX, tileZ };
+                reinterpret_cast<AreaFn>(VA_SEND_AREA)(world, charId, &area, sizeof area, 0);
+                ++moved;
+            }
+            SendBulkReply(world, charId, seq, moved);
+            if (moved > 0) Log("bulk_drop player=%u %d:%u moved=%d/%d", charId, srcC, srcSlot, moved, want);
+        }
+        return 1;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return 1;
+    }
+}
+
+DWORD g_case0C12Back = VA_CASE_0C12 + 9;
+DWORD g_case0C12End = VA_SWITCH_END;
+__declspec(naked) void BulkStackStub() {
+    __asm {
+        pushfd
+        pushad
+        cld
+        push dword ptr [ebp + 0Ch]
+        call HandleBulkStack
+        add esp, 4
+        test eax, eax
+        popad
+        jz normal_drop
+        popfd
+        jmp dword ptr [g_case0C12End]
+    normal_drop:
+        popfd
+        mov eax, dword ptr [ebp + 0Ch]
+        mov dword ptr [ebp - 0B6E4h], eax
+        jmp dword ptr [g_case0C12Back]
+    }
+}
+
 // ---- install -----------------------------------------------------------------------------------
 bool Same(uintptr_t va, const char* bytes, size_t n) {
     __try { return memcmp(reinterpret_cast<void*>(va), bytes, n) == 0; }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 DWORD Target(uintptr_t callVa) { return *reinterpret_cast<int*>(callVa + 1) + callVa + 5; }
+void WriteBytes(uintptr_t va, const void* bytes, size_t len) {
+    DWORD old;
+    if (!VirtualProtect(reinterpret_cast<void*>(va), len, PAGE_EXECUTE_READWRITE, &old)) return;
+    memcpy(reinterpret_cast<void*>(va), bytes, len);
+    VirtualProtect(reinterpret_cast<void*>(va), len, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(va), len);
+}
 void Write(uintptr_t va, BYTE op, void* to, size_t len) {
     DWORD old;
     if (!VirtualProtect(reinterpret_cast<void*>(va), len, PAGE_EXECUTE_READWRITE, &old)) return;
@@ -337,8 +561,41 @@ void Install() {
     if (g_cfg.keep && !OpenShared()) { g_cfg.keep = false; Log("shared memory failed, keep is off"); }
     if (g_cfg.duration) Write(VA_KEEPTIME, 0xE9, reinterpret_cast<void*>(&KeepTimeStub), 6);
     if (g_cfg.keep) Write(VA_TICK_CALL, 0xE8, reinterpret_cast<void*>(&TickHook), 5);
+    bool unlockDone = false;
+    if (g_cfg.unlockMaxMapLv) {
+        if (Same(VA_CAN_ENTER_J1, "\x39\x41\x5C\x7C\x15", 5) &&
+            Same(VA_CAN_ENTER_J2, "\x39\x42\x64\x7D\x07", 5) &&
+            Same(VA_CAN_ENTER_J3, "\x39\x42\x5C\x7C\x15", 5) &&
+            Same(VA_CAN_ENTER_J4, "\x39\x41\x64\x7D\x07", 5)) {
+            static const BYTE nop2[2] = { 0x90, 0x90 };
+            static const BYTE jmp7[2] = { 0xEB, 0x07 };
+            WriteBytes(VA_CAN_ENTER_J1 + 3, nop2, 2);
+            WriteBytes(VA_CAN_ENTER_J2 + 3, jmp7, 2);
+            WriteBytes(VA_CAN_ENTER_J3 + 3, nop2, 2);
+            WriteBytes(VA_CAN_ENTER_J4 + 3, jmp7, 2);
+            unlockDone = true;
+        } else {
+            Log("WARN: CanEnterMap bytes mismatch, unlock skipped");
+        }
+    }
+    bool bulkDone = false;
+    if (g_cfg.bulkStack) {
+        if (Same(VA_CASE_0C12, "\x8B\x45\x0C\x89\x85\x1C\x49\xFF\xFF", 9) &&
+            Same(VA_FIND_CHAR, "\x55\x8B\xEC", 3) && Same(VA_FIND_SYSSRV, "\x55\x8B\xEC", 3) &&
+            Same(VA_GET_INV, "\x55\x8B\xEC", 3) && Same(VA_HAS_HAND, "\x55\x8B\xEC", 3) &&
+            Same(VA_INV_ATTACH, "\x55\x8B\xEC", 3) && Same(VA_INV_DETACH, "\x55\x8B\xEC", 3) &&
+            Same(VA_OFFI_ATTACH, "\x55\x8B\xEC", 3) && Same(VA_OFFI_DETACH, "\x55\x8B\xEC", 3) &&
+            Same(VA_GET_CHAR_POS, "\x55\x8B\xEC", 3) && Same(VA_GET_INDOOR, "\x55\x8B\xEC", 3) &&
+            Same(VA_WORLD_ADD_DROP, "\x55\x8B\xEC", 3)) {
+            Write(VA_CASE_0C12, 0xE9, reinterpret_cast<void*>(&BulkStackStub), 9);
+            bulkDone = true;
+        } else {
+            Log("WARN: BulkStack bytes mismatch, bulk skipped");
+        }
+    }
     g_installed = true;
-    Log("installed duration=%d keep=%d web=%d +0..+7=%d,%d,%d,%d,%d,%d,%d,%d", g_cfg.duration, g_cfg.keep, g_cfg.webSec,
+    Log("installed duration=%d keep=%d unlock_max_map_lv=%d bulk_stack=%d web=%d +0..+7=%d,%d,%d,%d,%d,%d,%d,%d",
+        g_cfg.duration, g_cfg.keep, unlockDone ? 1 : 0, bulkDone ? 1 : 0, g_cfg.webSec,
         g_cfg.sec[0], g_cfg.sec[1], g_cfg.sec[2], g_cfg.sec[3], g_cfg.sec[4], g_cfg.sec[5], g_cfg.sec[6], g_cfg.sec[7]);
 }
 } // namespace

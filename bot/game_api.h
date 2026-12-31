@@ -186,6 +186,8 @@ namespace addr {
     constexpr uintptr_t FN_SEND_QSLOT_DETACH  = 0x00603640; // void __cdecl (uint8_t slot0to3)
     constexpr uintptr_t FN_SEND_OFFI_ATTACH   = 0x006074D0; // void __cdecl (uint8_t slotIdx)
     constexpr uintptr_t FN_SEND_OFFI_DETACH   = 0x00607530; // void __cdecl (uint8_t slotIdx)
+    constexpr uintptr_t FN_NET_SEND           = 0x00602750; // void __cdecl (const void* pkt, int len)
+    constexpr uintptr_t DROP_REPLY_ERR_HOOK   = 0x00466E08; // 6B: 8B 45 0C 89 45 DC (intercept 0x272F bulk reply)
     constexpr uintptr_t CHAT_BOX_MGR          = 0x00CE8854; // CChatBox*
     constexpr uintptr_t FN_ADD_CHAT_MSG       = 0x00420950; // void __thiscall (void* thisPtr, const char* cp874Msg, int colorType, int extra)
 }
@@ -390,6 +392,10 @@ bool SendInventoryAttach(int gridIdx, bool requireInvOpen = true);
 bool SendContainerDetach(SlotContainer container, int slotIndex);
 bool SendContainerAttach(SlotContainer container, int slotIndex, bool requireOpen = true);
 bool SendGroundDropAtPlayer();
+bool ConsumeBulkStackReply(uint8_t expectedSeq, int& outMoved);
+bool SendBulkStackMove(uint8_t seq, SlotContainer srcC, int srcSlot, SlotContainer dstC, int dstSlot, int want);
+bool SendBulkStackDrop(uint8_t seq, SlotContainer srcC, int srcSlot, int want);
+bool AdjustContainerSlotCount(SlotContainer container, int gridIdx, int delta);
 void PushClientChatMessage(const std::wstring& wideMsg, int colorType = 1);
 
 // Native Game HUD direct repositioning (HP/SP + 1-4 + STM & F1-F5 skill hotbar)

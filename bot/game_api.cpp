@@ -1638,6 +1638,45 @@ __declspec(naked) void UpgradeClearFeeStub() {
     }
 }
 
+bool g_dropReplyBulkPatched = false;
+uint8_t g_origDropReplyBytes[6] = {};
+std::atomic<bool> g_bulkReplyReady{ false };
+std::atomic<uint8_t> g_bulkReplySeq{ 0 };
+std::atomic<int> g_bulkReplyMoved{ 0 };
+uintptr_t g_dropReplyBack = 0x00466E0E;
+uintptr_t g_dropReplySkip = 0x00466E49;
+
+int __cdecl OnDropReplyErrorCode(uint32_t code) {
+    if ((code & 0xF000u) == 0xE000u) {
+        g_bulkReplySeq.store(static_cast<uint8_t>((code >> 8) & 0xFu), std::memory_order_relaxed);
+        g_bulkReplyMoved.store(static_cast<int>(code & 0xFFu), std::memory_order_relaxed);
+        g_bulkReplyReady.store(true, std::memory_order_release);
+        return 1;
+    }
+    return 0;
+}
+
+__declspec(naked) void DropReplyBulkHookStub() {
+    __asm {
+        pushfd
+        pushad
+        cld
+        push dword ptr [ebp + 0Ch]
+        call OnDropReplyErrorCode
+        add esp, 4
+        test eax, eax
+        popad
+        jz normal_drop_reply
+        popfd
+        jmp dword ptr [g_dropReplySkip]
+    normal_drop_reply:
+        popfd
+        mov eax, dword ptr [ebp + 0Ch]
+        mov dword ptr [ebp - 24h], eax
+        jmp dword ptr [g_dropReplyBack]
+    }
+}
+
 using FnSendUseByte = void(__cdecl*)(uint8_t);
 
 uint8_t* CreateSixByteTrampoline(uintptr_t targetVa, const uint8_t orig6[6]) {
@@ -2047,9 +2086,29 @@ void InstallClientStabilityPatches() {
     } else if (!g_presentHookPatched) {
         BotLog("WARN: CDisplay::Present callsite mismatch @ 0x%08X; skipping patch", addr::CDISPLAY_PRESENT_CALLSITE);
     }
+
+    // 9. Intercept 0x272F bulk stack reply codes (0xE000..0xEFFF) in OnDropReply error branch
+    static const uint8_t kExpectedDropReply[6] = { 0x8B, 0x45, 0x0C, 0x89, 0x45, 0xDC };
+    if (!g_dropReplyBulkPatched && SafeMatchBytes(addr::DROP_REPLY_ERR_HOOK, kExpectedDropReply, sizeof(kExpectedDropReply))) {
+        std::memcpy(g_origDropReplyBytes, kExpectedDropReply, sizeof(kExpectedDropReply));
+        uint8_t patch[6] = { 0xE9, 0, 0, 0, 0, 0x90 };
+        int32_t rel = static_cast<int32_t>(
+            reinterpret_cast<uintptr_t>(&DropReplyBulkHookStub) - (addr::DROP_REPLY_ERR_HOOK + 5));
+        std::memcpy(patch + 1, &rel, sizeof(rel));
+        if (PatchCodeBytes(addr::DROP_REPLY_ERR_HOOK, patch, sizeof(patch))) {
+            g_dropReplyBulkPatched = true;
+            BotLog("Installed DropReplyBulkHook @ 0x%08X", addr::DROP_REPLY_ERR_HOOK);
+        }
+    } else if (!g_dropReplyBulkPatched) {
+        BotLog("WARN: DropReply error branch bytes mismatch @ 0x%08X; skipping patch", addr::DROP_REPLY_ERR_HOOK);
+    }
 }
 
 void RemoveClientStabilityPatches() {
+    if (g_dropReplyBulkPatched) {
+        PatchCodeBytes(addr::DROP_REPLY_ERR_HOOK, g_origDropReplyBytes, sizeof(g_origDropReplyBytes));
+        g_dropReplyBulkPatched = false;
+    }
     if (g_presentHookPatched) {
         PatchCodeBytes(addr::CDISPLAY_PRESENT_CALLSITE, g_origPresentCallBytes, sizeof(g_origPresentCallBytes));
         g_presentHookPatched = false;
@@ -3426,6 +3485,103 @@ bool SendGroundDropAtPlayer() {
     if (!CallSendGroundDropRaw(ps.x, ps.z)) {
         BotLog("Exception in SendGroundDropAtPlayer(%.2f, %.2f)", ps.x, ps.z);
         return false;
+    }
+    return true;
+}
+
+namespace {
+
+bool CallNetSendRaw(const void* pkt, int len) {
+    using FnNetSend = void(__cdecl*)(const void*, int);
+    auto fn = reinterpret_cast<FnNetSend>(addr::FN_NET_SEND);
+    __try {
+        fn(pkt, len);
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
+} // namespace
+
+bool ConsumeBulkStackReply(uint8_t expectedSeq, int& outMoved) {
+    outMoved = 0;
+    if (!g_bulkReplyReady.load(std::memory_order_acquire)) return false;
+    uint8_t seq = g_bulkReplySeq.load(std::memory_order_relaxed);
+    if (seq != (expectedSeq & 0xFu)) return false;
+    outMoved = g_bulkReplyMoved.load(std::memory_order_relaxed);
+    g_bulkReplyReady.store(false, std::memory_order_release);
+    return true;
+}
+
+bool SendBulkStackMove(uint8_t seq, SlotContainer srcC, int srcSlot, SlotContainer dstC, int dstSlot, int want) {
+    if (!g_dropReplyBulkPatched) return false;
+    if (!IsInventoryTransferSafe(false) || IsInvPacketPending() || IsCursorHoldingItem()) return false;
+    if (want < 1 || want > 255) return false;
+    if ((srcC != SlotContainer::Inventory && srcC != SlotContainer::Officetel) ||
+        (dstC != SlotContainer::Inventory && dstC != SlotContainer::Officetel)) return false;
+    const int sc = (srcC == SlotContainer::Officetel) ? 1 : 0;
+    const int dc = (dstC == SlotContainer::Officetel) ? 1 : 0;
+    if (srcSlot < 0 || srcSlot >= (sc ? 100 : 18)) return false;
+    if (dstSlot < 0 || dstSlot >= (dc ? 100 : 18)) return false;
+
+    #pragma pack(push, 1)
+    struct BulkReq { uint16_t op; uint16_t w1; uint16_t w2; };
+    #pragma pack(pop)
+    static_assert(sizeof(BulkReq) == 6, "BulkReq size");
+    BulkReq pkt;
+    pkt.op = 0x2725;
+    pkt.w1 = static_cast<uint16_t>((0xEu << 12) | ((seq & 0xFu) << 8) | (sc << 7) | (srcSlot & 0x7F));
+    pkt.w2 = static_cast<uint16_t>((dc << 15) | ((dstSlot & 0x7F) << 8) | (want & 0xFF));
+    g_bulkReplyReady.store(false, std::memory_order_release);
+    return CallNetSendRaw(&pkt, sizeof(pkt));
+}
+
+bool SendBulkStackDrop(uint8_t seq, SlotContainer srcC, int srcSlot, int want) {
+    if (!g_dropReplyBulkPatched) return false;
+    if (!IsInventoryTransferSafe(false) || IsInvPacketPending() || IsCursorHoldingItem()) return false;
+    if (want < 1 || want > 255) return false;
+    if (srcC != SlotContainer::Inventory && srcC != SlotContainer::Officetel) return false;
+    PlayerState ps = ReadPlayerState();
+    if (!ps.inWorld || ps.dead || ps.hp <= 0) return false;
+    if (ps.indoor && !IsOfficetelOpen()) return false;
+    const int sc = (srcC == SlotContainer::Officetel) ? 1 : 0;
+    if (srcSlot < 0 || srcSlot >= (sc ? 100 : 18)) return false;
+
+    #pragma pack(push, 1)
+    struct BulkReq { uint16_t op; uint16_t w1; uint16_t w2; };
+    #pragma pack(pop)
+    static_assert(sizeof(BulkReq) == 6, "BulkReq size");
+    BulkReq pkt;
+    pkt.op = 0x2725;
+    pkt.w1 = static_cast<uint16_t>((0xFu << 12) | ((seq & 0xFu) << 8) | (sc << 7) | (srcSlot & 0x7F));
+    pkt.w2 = static_cast<uint16_t>(want & 0xFF);
+    g_bulkReplyReady.store(false, std::memory_order_release);
+    return CallNetSendRaw(&pkt, sizeof(pkt));
+}
+
+bool AdjustContainerSlotCount(SlotContainer container, int gridIdx, int delta) {
+    if (!IsClientSupported() || !IsInWorld() || delta == 0) return false;
+    uintptr_t gridBase = 0;
+    if (container == SlotContainer::Inventory) {
+        if (GridIdxToInvServerSlot(gridIdx) < 0) return false;
+        if (!SafeRead<uintptr_t>(addr::INV_MGR + 0x4A8, gridBase) || gridBase < 0x10000) return false;
+    } else if (container == SlotContainer::Officetel) {
+        int totalSlots = GetOfficetelSlotCount();
+        if (gridIdx < 0 || gridIdx >= totalSlots) return false;
+        if (!SafeRead<uintptr_t>(addr::OFFICETEL_MGR + 0x18A0, gridBase) || gridBase < 0x10000) return false;
+    } else {
+        return false;
+    }
+    uintptr_t cell = gridBase + static_cast<uintptr_t>(gridIdx) * 0x160;
+    int occupied = 0, curCnt = 0;
+    if (!SafeRead<int>(cell + 0x84, occupied) || occupied == 0) return false;
+    if (!SafeRead<int>(cell + 0xFC, curCnt)) return false;
+    int newCnt = curCnt + delta;
+    if (newCnt < 1 || newCnt > 255) return false;
+    if (!SafeWrite<int>(cell + 0xFC, newCnt)) return false;
+    if (container == SlotContainer::Inventory) {
+        SafeCallQuickSlotRecalc();
     }
     return true;
 }

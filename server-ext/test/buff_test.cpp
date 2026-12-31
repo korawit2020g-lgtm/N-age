@@ -41,6 +41,52 @@ static u8 world[0x46000];
 typedef void(__thiscall*Cast)(void*,void*,void*,u8*,void*,DWORD,float,float,DWORD);
 static void cast(Ch&a,Ch&t,int type,int no){u8 s[2]={(u8)no,(u8)type};((Cast)0x45CC30)(world,a.c,t.c,s,((Find)0x407970)((void*)0x56E178,type,no),0,0,0,0);}
 static int slotMs(Ch&h,int ef){for(int i=0;i<10;i++)if(B(h.st,0x25C+21*i+5)==ef)return D(h.st,0x25C+21*i+0xD);return -1;}
+// Helpers for "bulk" mode (file-scope so __stdcall/__fastcall/__asm work on MSVC)
+struct SysPkt { int n; u8 b[32]; };
+static std::vector<SysPkt> g_sysSent;
+static int g_invCnt[18], g_offiCnt[100];
+static WORD g_invId[18], g_offiId[100];
+static void* g_fakeChPtr = nullptr;
+static u8 g_fakeSysConn[16];
+static int g_testHand = 0;
+struct FakeNet { void** vtbl; };
+static void __stdcall FakeSendSys(void*,DWORD,const void*p,DWORD n,DWORD){SysPkt s{(int)n};memcpy(s.b,p,n<32?n:32);g_sysSent.push_back(s);}
+static void* __fastcall FakeFindChar(void*,void*,DWORD id){return id==400500?g_fakeChPtr:nullptr;}
+static void* __fastcall FakeFindSys(void*,void*,DWORD id){return id==0x1389?g_fakeSysConn:nullptr;}
+static void* __fastcall FakeGetInv(void*,void*){return (void*)g_invCnt;}
+static int __fastcall FakeHasHand(void*,void*){return g_testHand;}
+static int __fastcall FakeInvDet(void*,void*,u8*it,BYTE sl){if(sl>=18||g_invCnt[sl]<=0)return 0;g_invCnt[sl]--;W(it,0)=g_invId[sl];return 1;}
+static int __fastcall FakeInvAtt(void*,void*,u8*it,BYTE sl,BYTE cnt){if(sl>=18)return 0;if(g_invCnt[sl]>0&&g_invId[sl]!=W(it,0))return 0;if(g_invCnt[sl]+cnt>255)return 0;g_invId[sl]=W(it,0);g_invCnt[sl]+=cnt;return 1;}
+static BYTE __fastcall FakeOffiDet(void*,void*,u8*it,BYTE sl){if(sl>=100||g_offiCnt[sl]<=0)return 0;g_offiCnt[sl]--;W(it,0)=g_offiId[sl];return 1;}
+static BYTE __fastcall FakeOffiAtt(void*,void*,u8*it,BYTE sl){if(sl>=100)return 0;if(g_offiCnt[sl]>0&&g_offiId[sl]!=W(it,0))return 0;if(g_offiCnt[sl]+1>255)return 0;g_offiId[sl]=W(it,0);g_offiCnt[sl]+=1;return 1;}
+static DWORD g_savedEbp=0, g_savedEsp=0, g_handled=0;
+static bool Invoke0C12(u8* pkt){
+  static u8 frame[0x10000];
+  static u8* s_fakeEbp;
+  static DWORD s_stubVa = 0x004993C7;
+  s_fakeEbp = frame + 0xD000;
+  *(u8**)(s_fakeEbp + 0x0C) = pkt;
+  g_handled = 2;
+  __asm {
+    push ebx
+    push esi
+    push edi
+    push ebp
+    mov eax, offset done_0c12
+    push eax
+    mov g_savedEbp, ebp
+    mov g_savedEsp, esp
+    mov ecx, s_stubVa
+    mov ebp, s_fakeEbp
+    jmp ecx
+  done_0c12:
+    pop ebp
+    pop edi
+    pop esi
+    pop ebx
+  }
+  return g_handled==1;
+}
 static void tick(Ch&h){DWORD t=*(int*)0x437D28+0x437D2C;((void(__thiscall*)(void*,void*,DWORD))t)(world,h.c,GetTickCount());}
 static void run(Ch&h,int ms){DWORD e=GetTickCount()+ms;while((int)(e-GetTickCount())>0){tick(h);Sleep(15);}}
 static int loadTest(const char*exe){ // real Windows loader, stopped before the first server instruction
@@ -53,8 +99,9 @@ static int loadTest(const char*exe){ // real Windows loader, stopped before the 
     if(ev.dwDebugEventCode==EXIT_PROCESS_DEBUG_EVENT)break;
     if(ev.dwDebugEventCode==EXCEPTION_DEBUG_EVENT){DWORD x=ev.u.Exception.ExceptionRecord.ExceptionCode;
       DWORD at=(DWORD)ev.u.Exception.ExceptionRecord.ExceptionAddress;SIZE_T r;
-      if(at==0x4DFFD0){u8 a=0,b=0;ReadProcessMemory(pi.hProcess,(void*)0x45DA57,&a,1,&r);ReadProcessMemory(pi.hProcess,(void*)0x437D27,&b,1,&r);
-          DWORD t=0;ReadProcessMemory(pi.hProcess,(void*)0x437D28,&t,4,&r);ok=a==0xE9&&b==0xE8&&(t+0x437D2C<0x400000||t+0x437D2C>0x836000);break;}
+      if(at==0x4DFFD0){u8 a=0,b=0,e=0,u=0;ReadProcessMemory(pi.hProcess,(void*)0x45DA57,&a,1,&r);ReadProcessMemory(pi.hProcess,(void*)0x437D27,&b,1,&r);
+          ReadProcessMemory(pi.hProcess,(void*)0x4993C7,&e,1,&r);ReadProcessMemory(pi.hProcess,(void*)0x462078,&u,1,&r);
+          DWORD t=0;ReadProcessMemory(pi.hProcess,(void*)0x437D28,&t,4,&r);ok=a==0xE9&&b==0xE8&&e==0xE9&&u==0x90&&(t+0x437D2C<0x400000||t+0x437D2C>0x836000);break;}
       else if(x==0x4000001F||x==0x80000003){u8 cc=0xCC;WriteProcessMemory(pi.hProcess,(void*)0x4DFFD0,&cc,1,&r);}
       else c=DBG_EXCEPTION_NOT_HANDLED;}
     ContinueDebugEvent(ev.dwProcessId,ev.dwThreadId,c);}
@@ -112,5 +159,77 @@ int main(int c,char**v){setvbuf(stdout,0,_IONBF,0);
     Sleep(2700);
     run(q,3300);
     ck(slotMs(q,5)>19000000&&slotMs(q,7)>19000000,"map B: same-map re-entry with reused state pointer restored buffs");
+  }else if(!strcmp(v[1],"bulk")){
+    // 1. CanEnterMap max-level unlock (preserve min-level check)
+    ck(*(u8*)0x462078==0x90&&*(u8*)0x462079==0x90,"CanEnterMap J1 patched to NOP NOP");
+    ck(*(u8*)0x46208D==0xEB&&*(u8*)0x46208E==0x07,"CanEnterMap J2 patched to JMP +7");
+    ck(*(u8*)0x462108==0x90&&*(u8*)0x462109==0x90,"CanEnterMap J3 patched to NOP NOP");
+    ck(*(u8*)0x46211D==0xEB&&*(u8*)0x46211E==0x07,"CanEnterMap J4 patched to JMP +7");
+    ck(*(u8*)0x4993C7==0xE9,"BulkStack hook installed at case 0x0C12");
+    // 2. BulkStack simulation through the real 0x004993C7 stub
+    static void* vtblArr[0x40/4];
+    vtblArr[0x38/4] = (void*)FakeSendSys;
+    static FakeNet fakeNet{vtblArr};
+    static u8 fakeWorld[16], fakeSysMgr[16];
+    *(void**)0x005C61F4 = fakeWorld;
+    *(void**)0x00648624 = fakeSysMgr;
+    *(void**)0x00575190 = &fakeNet;
+    D(g_fakeSysConn,4)=77;
+    Ch p = mk(400500,0,0); g_fakeChPtr = p.c;
+    jmp(0x0043CB70,(void*)FakeFindChar);
+    jmp(0x004CC860,(void*)FakeFindSys);
+    jmp(0x0040CEA0,(void*)FakeGetInv);
+    jmp(0x0040CB70,(void*)FakeHasHand);
+    jmp(0x00419E30,(void*)FakeInvDet);
+    jmp(0x00419C20,(void*)FakeInvAtt);
+    jmp(0x0042BAC0,(void*)FakeOffiDet);
+    jmp(0x0042B8D0,(void*)FakeOffiAtt);
+    DWORD endOrig = 0x0049DA54, backOrig = 0x004993D0;
+    u8 svEnd[5], svBack[5];
+    u8* tr = (u8*)VirtualAlloc(0,64,MEM_COMMIT|MEM_RESERVE,PAGE_EXECUTE_READWRITE);
+    tr[0]=0xC7; tr[1]=0x05; *(DWORD**)(tr+2)=&g_handled; *(DWORD*)(tr+6)=1;
+    tr[10]=0x8B; tr[11]=0x2D; *(DWORD**)(tr+12)=&g_savedEbp;
+    tr[16]=0x8B; tr[17]=0x25; *(DWORD**)(tr+18)=&g_savedEsp;
+    tr[22]=0xC3;
+    memcpy(tr+32,tr,23); *(DWORD*)(tr+32+6)=0;
+    DWORD po1,po2; VirtualProtect((void*)endOrig,5,PAGE_EXECUTE_READWRITE,&po1);
+    VirtualProtect((void*)backOrig,5,PAGE_EXECUTE_READWRITE,&po2);
+    memcpy(svEnd,(void*)endOrig,5); memcpy(svBack,(void*)backOrig,5);
+    *(u8*)endOrig=0xE9; *(int*)(endOrig+1)=(int)tr-(int)endOrig-5;
+    *(u8*)backOrig=0xE9; *(int*)(backOrig+1)=(int)(tr+32)-(int)backOrig-5;
+    auto mkPkt = [](int magic,int seq,int srcC,int srcS,int dstC,int dstS,int want,u8* out){
+      memset(out,0,10); W(out,0)=0x0C12; D(out,2)=400500;
+      W(out,6)=(WORD)((magic<<12)|(seq<<8)|(srcC<<7)|srcS);
+      W(out,8)=(WORD)((dstC<<15)|(dstS<<8)|want);
+    };
+    u8 pkt[10];
+    // Test 1: inv -> inv 252 items
+    memset(g_invCnt,0,sizeof g_invCnt); memset(g_invId,0,sizeof g_invId);
+    memset(g_offiCnt,0,sizeof g_offiCnt); memset(g_offiId,0,sizeof g_offiId);
+    g_invCnt[0]=254; g_invId[0]=5001; g_invCnt[1]=1; g_invId[1]=5001;
+    sent.clear(); g_sysSent.clear();
+    mkPkt(0xE,1,0,0,0,1,252,pkt);
+    bool h1 = Invoke0C12(pkt);
+    ck(h1&&g_invCnt[0]==2&&g_invCnt[1]==253&&g_sysSent.size()==504&&W(g_sysSent[0].b,0)==0x0C0C&&W(g_sysSent[1].b,0)==0x0C0B&&sent.size()==1&&W(sent[0].b,0)==0x272F&&W(sent[0].b,2)==0xE1FC,"bulk inv->inv 252 items + 504 DB pairs + 0xE1FC reply");
+    // Test 2: inv -> offi 10 items, then offi -> inv 5 items
+    g_invCnt[2]=12; g_invId[2]=5002; sent.clear(); g_sysSent.clear();
+    mkPkt(0xE,2,0,2,1,7,10,pkt);
+    bool h2 = Invoke0C12(pkt);
+    ck(h2&&g_invCnt[2]==2&&g_offiCnt[7]==10&&g_sysSent.size()==20&&W(g_sysSent[0].b,0)==0x0C0C&&W(g_sysSent[1].b,0)==0x0E0B&&sent.size()==1&&W(sent[0].b,2)==0xE20A,"bulk inv->offi 10 items + DB pairs + 0xE20A reply");
+    sent.clear(); g_sysSent.clear();
+    mkPkt(0xE,4,1,7,0,3,5,pkt);
+    bool h2b = Invoke0C12(pkt);
+    ck(h2b&&g_offiCnt[7]==5&&g_invCnt[3]==5&&g_sysSent.size()==10&&W(g_sysSent[0].b,0)==0x0E0D&&W(g_sysSent[1].b,0)==0x0C0B&&sent.size()==1&&W(sent[0].b,2)==0xE405,"bulk offi->inv 5 items + DB pairs + 0xE405 reply");
+    // Test 3: full-slot rollback -> moved=0, 0 DB packets, reply 0xE300
+    g_invCnt[4]=10; g_invId[4]=5003; g_invCnt[5]=255; g_invId[5]=5003;
+    sent.clear(); g_sysSent.clear();
+    mkPkt(0xE,3,0,4,0,5,10,pkt);
+    bool h3 = Invoke0C12(pkt);
+    ck(h3&&g_invCnt[4]==10&&g_invCnt[5]==255&&g_sysSent.empty()&&sent.size()==1&&W(sent[0].b,2)==0xE300,"bulk full-slot rollback: moved=0, 0 DB packets, 0xE300 reply");
+    // Test 4: non-bulk packet passes through cleanly
+    memset(pkt,0,10); W(pkt,0)=0x0C12; D(pkt,2)=400500; W(pkt,6)=0x1234; W(pkt,8)=0x5678;
+    bool h4 = Invoke0C12(pkt);
+    ck(!h4,"non-bulk 0x0C12 packet passes through to normal drop handler");
+    memcpy((void*)endOrig,svEnd,5); memcpy((void*)backOrig,svBack,5);
   }
   ck(((Look)0x407A20)((void*)0x56E178,26)!=0,"effect table readable");printf("fails=%d\n",fails);return fails;}

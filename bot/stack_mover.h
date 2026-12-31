@@ -9,8 +9,9 @@
 namespace nage {
 
 constexpr UINT_PTR STACK_MOVE_TIMER_ID = 0x9A6F;
-constexpr UINT STACK_MOVE_TICK_MS = 25;
+constexpr UINT STACK_MOVE_TICK_MS = 10;
 constexpr DWORD STACK_MOVE_ACK_TIMEOUT_MS = 2500;
+constexpr DWORD STACK_BULK_ACK_TIMEOUT_MS = 800;
 
 class StackMover {
 public:
@@ -36,6 +37,7 @@ private:
         DropConfirm,
         SendingDetach,
         WaitDetachAck,
+        WaitBulkAck,
         SendingAttach,
         WaitAttachAck,
         SendingDrop,
@@ -103,6 +105,9 @@ private:
     DWORD lastBusyChatTick_ = 0;
     bool cancelRequested_ = false;
     bool attachRetriedToSrc_ = false;
+    uint8_t bulkSeq_ = 0;
+    int bulkWant_ = 0;
+    bool bulkFallback_ = false;
     bool swallowNextUp_ = false;
     bool dragActive_ = false;
     int dragStartX_ = 0;

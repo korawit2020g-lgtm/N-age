@@ -99,6 +99,7 @@ StackMover& GetStackMover() {
 bool StackMover::IsTransferring() const {
     return state_ == State::SendingDetach ||
            state_ == State::WaitDetachAck ||
+           state_ == State::WaitBulkAck ||
            state_ == State::SendingAttach ||
            state_ == State::WaitAttachAck ||
            state_ == State::SendingDrop ||
@@ -149,6 +150,8 @@ void StackMover::ResetToIdle(HWND hwnd) {
     stepStartTick_ = 0;
     cancelRequested_ = false;
     attachRetriedToSrc_ = false;
+    bulkWant_ = 0;
+    bulkFallback_ = false;
 }
 
 void StackMover::FinishTransfer(HWND hwnd, const std::wstring& msg, int colorType) {
@@ -1093,6 +1096,8 @@ bool StackMover::StartTransfer(HWND hwnd, const InvSlotInfo& src, const InvSlotI
     itemName_ = FormatItemDisplayName(src);
     cancelRequested_ = false;
     attachRetriedToSrc_ = false;
+    bulkWant_ = 0;
+    bulkFallback_ = false;
     stepStartTick_ = GetTickCount();
     state_ = State::SendingDetach;
 
@@ -1170,6 +1175,8 @@ bool StackMover::StartGroundDrop(HWND hwnd, const InvSlotInfo& src) {
     itemName_ = FormatItemDisplayName(src);
     cancelRequested_ = false;
     attachRetriedToSrc_ = false;
+    bulkWant_ = 0;
+    bulkFallback_ = false;
     stepStartTick_ = GetTickCount();
     state_ = State::SendingDetach;
 
@@ -1767,6 +1774,40 @@ void StackMover::OnTimerTick(HWND hwnd) {
             }
         }
 
+        if (!bulkFallback_ && !cancelRequested_ &&
+            (srcContainer_ == SlotContainer::Inventory || srcContainer_ == SlotContainer::Officetel) &&
+            (dropMode_ || dstContainer_ == SlotContainer::Inventory || dstContainer_ == SlotContainer::Officetel)) {
+            int bulkWant = 0;
+            if (dropMode_) {
+                int rem = plannedCount_ - movedCount_;
+                int maxKeepOne = src.count - 1;
+                bulkWant = std::min(rem, maxKeepOne);
+            } else {
+                InvSlotInfo dstCheck;
+                if (ReadContainerSlot(dstContainer_, dstGrid_, dstCheck) &&
+                    dstCheck.count > 0 && dstCheck.tblIdx == srcTblIdx_) {
+                    int rem = plannedCount_ - movedCount_;
+                    int maxKeepOne = src.count - 1;
+                    int room = std::max(0, dstCheck.maxCount - dstCheck.count);
+                    bulkWant = std::min({ rem, maxKeepOne, room });
+                }
+            }
+            if (bulkWant >= 2) {
+                bulkSeq_ = static_cast<uint8_t>((bulkSeq_ + 1) & 0xFu);
+                bool okBulk = dropMode_
+                    ? SendBulkStackDrop(bulkSeq_, srcContainer_, srcServerSlot_, bulkWant)
+                    : SendBulkStackMove(bulkSeq_, srcContainer_, srcServerSlot_, dstContainer_, dstServerSlot_, bulkWant);
+                if (okBulk) {
+                    bulkWant_ = bulkWant;
+                    state_ = State::WaitBulkAck;
+                    stepStartTick_ = now;
+                    BotLog("%s BULK SENT: seq=%u want=%d", logOp, static_cast<unsigned>(bulkSeq_), bulkWant);
+                    break;
+                }
+                bulkFallback_ = true;
+            }
+        }
+
         if (!SendContainerDetach(srcContainer_, srcGrid_)) {
             wchar_t buf[256] = {};
             swprintf_s(buf, Tr(
@@ -1780,6 +1821,60 @@ void StackMover::OnTimerTick(HWND hwnd) {
         }
         state_ = State::WaitDetachAck;
         stepStartTick_ = now;
+        break;
+    }
+
+    case State::WaitBulkAck: {
+        int moved = 0;
+        if (ConsumeBulkStackReply(bulkSeq_, moved)) {
+            if (moved > 0) {
+                AdjustContainerSlotCount(srcContainer_, srcGrid_, -moved);
+                if (!dropMode_) {
+                    AdjustContainerSlotCount(dstContainer_, dstGrid_, moved);
+                }
+                movedCount_ += moved;
+                UpdateBadgeForTransfer(hwnd);
+            }
+            BotLog("%s BULK ACK: seq=%u moved=%d/%d total=%d/%d",
+                logOp, static_cast<unsigned>(bulkSeq_), moved, bulkWant_, movedCount_, plannedCount_);
+            bulkWant_ = 0;
+            if (moved == 0) {
+                bulkFallback_ = true;
+                state_ = State::SendingDetach;
+                stepStartTick_ = now;
+                break;
+            }
+            if (cancelRequested_) {
+                wchar_t buf[256] = {};
+                swprintf_s(buf, Tr(
+                    L"%ls หยุดแล้ว (สำเร็จ %d/%d ชิ้น)",
+                    L"%ls Stopped (%d/%d done)",
+                    L"%ls 已停止 (已完成 %d/%d)"), gtag, movedCount_, plannedCount_);
+                FinishTransfer(hwnd, buf, kChatColorSystem);
+                return;
+            }
+            if (movedCount_ >= plannedCount_) {
+                wchar_t buf[256] = {};
+                swprintf_s(buf,
+                    dropMode_
+                        ? Tr(L"%ls ทิ้ง %ls สำเร็จ %d ชิ้น!", L"%ls Dropped %ls x%d!", L"%ls 成功丢弃 %ls x%d！")
+                        : Tr(L"%ls ย้าย %ls สำเร็จ %d ชิ้น!", L"%ls Moved %ls x%d!", L"%ls 成功移动 %ls x%d！"),
+                    tag, itemName_.c_str(), movedCount_);
+                BotLog("%s DONE (bulk): moved=%d/%d", logOp, movedCount_, plannedCount_);
+                FinishTransfer(hwnd, buf, kChatColorSystem);
+                return;
+            }
+            state_ = State::SendingDetach;
+            stepStartTick_ = now;
+            break;
+        }
+        if ((now - stepStartTick_) > STACK_BULK_ACK_TIMEOUT_MS) {
+            BotLog("%s BULK TIMEOUT (seq=%u), falling back to native", logOp, static_cast<unsigned>(bulkSeq_));
+            bulkWant_ = 0;
+            bulkFallback_ = true;
+            state_ = State::SendingDetach;
+            stepStartTick_ = now;
+        }
         break;
     }
 
