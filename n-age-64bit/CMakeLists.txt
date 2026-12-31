@@ -14,6 +14,10 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Static MSVC runtime (/MT, /MTd) so nage64_map_server.exe runs standalone
+# on Windows Server without requiring a matching VC++ Redistributable install.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 add_library(nage64_options INTERFACE)
 if(MSVC)
     target_compile_options(nage64_options INTERFACE
