@@ -1,3 +1,4 @@
+#include "nage64/legacy_client_crypto.hpp"
 #include "nage64/packet_framing.hpp"
 
 #include <winsock2.h>
@@ -36,6 +37,15 @@ std::atomic<int> g_client_conns{0};
 std::atomic<int> g_be0_rx_count{0};
 std::atomic<int> g_bfb_rx_count{0};
 std::atomic<int> g_handoff_count{0};
+std::atomic<int> g_agent_auth_ok{0};
+std::atomic<int> g_agent_auth_fail{0};
+std::atomic<int> g_legacy_fwd_pkts{0};
+std::atomic<uint64_t> g_crypto_seed{0x64616765ULL};
+
+constexpr uint16_t kAgentClientLoginReq = 0x0BC2u; // FUN_00410670
+constexpr uint16_t kAgentClientKeyReply = 0x0BC3u; // FUN_004114C0 (66B)
+constexpr uint16_t kAgentClientErrReply = 0x0BC4u; // FUN_00411530 (4B)
+constexpr uint16_t kMapNotifyCharLogin  = 0x0005u; // 7B: [0x05 0x00 0x01][char_id u32]
 
 void OnSignal(int) {
     g_stop.store(true);
@@ -222,9 +232,172 @@ void HandleAgentClient(SOCKET s) {
     ::closesocket(s);
 }
 
-// Client-facing gateway bridge: forwards framed client TCP traffic straight to the registered
-// nage64_map_server.exe listen port so players never connect directly to internal map ports.
+// Client-facing gateway bridge:
+// - Legacy N-Age 9.0 client flow (first opcode 0x0BC2): verifies (char_id, k0..k3)
+//   against pending 0x0BBF handoff from login_server, sends 0x0005 to map_server,
+//   replies 0x0BC3 (66B crypto descriptor), decrypts/CRC-checks client->map frames,
+//   and relays map->client frames unencrypted.
+// - Native 0xFE01..0xFE08 flow: transparent framed bridge straight to map_server.
 void HandlePlayerClient(SOCKET cli) {
+    auto send_agent_err = [&](uint16_t code) {
+        uint8_t err[4] = {
+            static_cast<uint8_t>(kAgentClientErrReply & 0xFFu),
+            static_cast<uint8_t>((kAgentClientErrReply >> 8u) & 0xFFu),
+            static_cast<uint8_t>(code & 0xFFu),
+            static_cast<uint8_t>((code >> 8u) & 0xFFu)
+        };
+        SendFrame(cli, err);
+    };
+
+    std::vector<uint8_t> rx;
+    uint8_t init_buf[4096]{};
+    fd_set fds{};
+    FD_ZERO(&fds);
+    FD_SET(cli, &fds);
+    timeval tv{5, 0};
+    if (::select(0, &fds, nullptr, nullptr, &tv) <= 0) {
+        ::closesocket(cli);
+        return;
+    }
+    const int n0 = ::recv(cli, reinterpret_cast<char*>(init_buf), sizeof(init_buf), 0);
+    if (n0 <= 0) {
+        ::closesocket(cli);
+        return;
+    }
+    rx.assign(init_buf, init_buf + n0);
+
+    nage64::PacketView one_view[1]{};
+    const auto ex0 = nage64::ExtractFrames(rx, one_view, true);
+    const bool is_legacy_0bc2 = (ex0.packet_count > 0 && one_view[0].payload_size >= 2 &&
+        (static_cast<uint16_t>(one_view[0].payload[0]) |
+         (static_cast<uint16_t>(one_view[0].payload[1]) << 8u)) == kAgentClientLoginReq);
+
+    if (is_legacy_0bc2) {
+        if (one_view[0].payload_size < 22) {
+            g_agent_auth_fail.fetch_add(1);
+            send_agent_err(0x03EAu);
+            ::closesocket(cli);
+            return;
+        }
+        uint32_t char_id = 0;
+        std::array<uint32_t, 4> cli_keys{};
+        std::memcpy(&char_id, one_view[0].payload + 2, 4);
+        std::memcpy(cli_keys.data(), one_view[0].payload + 6, 16);
+        rx.erase(rx.begin(), rx.begin() + static_cast<std::ptrdiff_t>(ex0.consumed_bytes));
+
+        bool key_ok = false;
+        {
+            std::lock_guard<std::mutex> lock(g_handoff_mu);
+            auto it = g_handoffs.find(char_id);
+            if (it != g_handoffs.end() && it->second.keys == cli_keys) {
+                key_ok = true;
+                g_handoffs.erase(it); // Single-use token prevents replay
+            }
+        }
+        if (!key_ok) {
+            g_agent_auth_fail.fetch_add(1);
+            std::printf("[peer-hub:cli] 0x0BC2 REJECT bad/missing key char_id=%u\n", char_id);
+            std::fflush(stdout);
+            send_agent_err(0x03EAu);
+            ::closesocket(cli);
+            return;
+        }
+
+        const uint16_t mport = g_map_port.load();
+        if (mport == 0) {
+            g_agent_auth_fail.fetch_add(1);
+            send_agent_err(1000u);
+            ::closesocket(cli);
+            return;
+        }
+        SOCKET up = ConnectUpstream(g_map_host, mport);
+        if (up == INVALID_SOCKET) {
+            g_agent_auth_fail.fetch_add(1);
+            send_agent_err(1000u);
+            ::closesocket(cli);
+            return;
+        }
+
+        // Notify map_server via 0x0005 [op u16][status u8=1][char_id u32] (7B exact live wire format)
+        {
+            std::lock_guard<std::mutex> lock(g_agent_mu);
+            if (g_agent_sock != INVALID_SOCKET) {
+                nage64::PacketWriter n5(7);
+                n5.WriteU16(kMapNotifyCharLogin);
+                n5.WriteU8(1);
+                n5.WriteU32(char_id);
+                SendFrame(g_agent_sock, n5.payload());
+            }
+        }
+
+        // Initialize per-client N-Age 9.0 cipher and reply 0x0BC3 (66B unencrypted)
+        nage64::LegacyClientCrypto crypto;
+        const uint32_t seed = static_cast<uint32_t>(
+            g_crypto_seed.fetch_add(0x9E3779B97F4A7C15ULL) ^
+            static_cast<uint64_t>(::GetTickCount64()));
+        crypto.InitServerRandom(seed, 0, true);
+        std::array<uint8_t, nage64::LegacyClientCrypto::kHandshakeBytes> bc3{};
+        bc3[0] = static_cast<uint8_t>(kAgentClientKeyReply & 0xFFu);
+        bc3[1] = static_cast<uint8_t>((kAgentClientKeyReply >> 8u) & 0xFFu);
+        const auto desc = crypto.ExportDescriptor();
+        std::memcpy(bc3.data() + 2, desc.data(), desc.size());
+        if (!SendFrame(cli, bc3)) {
+            ::closesocket(up);
+            ::closesocket(cli);
+            return;
+        }
+
+        g_agent_auth_ok.fetch_add(1);
+        g_client_conns.fetch_add(1);
+        std::printf("[peer-hub:cli] 0x0BC2 AUTH OK char_id=%u variant=0x%02X -> 0x0BC3 + map %s:%u\n",
+                    char_id, crypto.variant(), g_map_host.c_str(), mport);
+        std::fflush(stdout);
+
+        std::thread t_up([&]() {
+            uint8_t buf[4096]{};
+            nage64::PacketView views[32]{};
+            while (!g_stop.load()) {
+                while (!rx.empty()) {
+                    const auto ex = nage64::ExtractFrames(rx, views, true);
+                    if (ex.packet_count == 0) break;
+                    for (size_t i = 0; i < ex.packet_count; ++i) {
+                        std::vector<uint8_t> plain;
+                        const auto env = std::span<const uint8_t>(views[i].payload, views[i].payload_size);
+                        if (!crypto.OpenEnvelope(env, plain) || plain.empty()) {
+                            std::fprintf(stderr, "[peer-hub:cli] decrypt/CRC fail char_id=%u -> drop\n", char_id);
+                            ::shutdown(up, SD_SEND);
+                            return;
+                        }
+                        if (!SendFrame(up, plain)) {
+                            ::shutdown(up, SD_SEND);
+                            return;
+                        }
+                        g_legacy_fwd_pkts.fetch_add(1);
+                    }
+                    rx.erase(rx.begin(), rx.begin() + static_cast<std::ptrdiff_t>(ex.consumed_bytes));
+                }
+                const int n = ::recv(cli, reinterpret_cast<char*>(buf), sizeof(buf), 0);
+                if (n <= 0) break;
+                rx.insert(rx.end(), buf, buf + n);
+            }
+            ::shutdown(up, SD_SEND);
+        });
+
+        // Map -> Client (unencrypted, matching legacy agent_server)
+        uint8_t dbuf[4096]{};
+        while (!g_stop.load()) {
+            const int n = ::recv(up, reinterpret_cast<char*>(dbuf), sizeof(dbuf), 0);
+            if (n <= 0) break;
+            if (!SendAllRaw(cli, dbuf, static_cast<size_t>(n))) break;
+        }
+        ::shutdown(cli, SD_SEND);
+        t_up.join();
+        ::closesocket(up);
+        ::closesocket(cli);
+        return;
+    }
+
+    // Native passthrough bridge (preserves 0xFE01..0xFE08 and raw probes)
     const uint16_t mport = g_map_port.load();
     if (mport == 0) {
         std::fprintf(stderr, "[peer-hub:cli] No map_server registered yet; closing client\n");
@@ -241,6 +414,11 @@ void HandlePlayerClient(SOCKET cli) {
     std::printf("[peer-hub:cli] player connected -> bridged to map_server %s:%u\n", g_map_host.c_str(), mport);
     std::fflush(stdout);
 
+    if (!SendAllRaw(up, rx.data(), rx.size())) {
+        ::closesocket(up);
+        ::closesocket(cli);
+        return;
+    }
     auto pipe_fn = [](SOCKET src, SOCKET dst) {
         uint8_t buf[4096]{};
         while (!g_stop.load()) {
@@ -348,9 +526,10 @@ int main(int argc, char* argv[]) {
     ::closesocket(ls_sys);
     ::closesocket(ls_agt);
     ::closesocket(ls_cli);
-    std::printf("[peer-hub] SUMMARY sys_rx=%d agent_rx=%d client_conns=%d be0=%d bfb=%d handoffs=%d\n",
+    std::printf("[peer-hub] SUMMARY sys_rx=%d agent_rx=%d client_conns=%d be0=%d bfb=%d handoffs=%d agent_auth_ok=%d agent_auth_fail=%d legacy_fwd=%d\n",
                 g_sys_rx_count.load(), g_agent_rx_count.load(), g_client_conns.load(),
-                g_be0_rx_count.load(), g_bfb_rx_count.load(), g_handoff_count.load());
+                g_be0_rx_count.load(), g_bfb_rx_count.load(), g_handoff_count.load(),
+                g_agent_auth_ok.load(), g_agent_auth_fail.load(), g_legacy_fwd_pkts.load());
     ::WSACleanup();
     return 0;
 }

@@ -557,7 +557,8 @@ bool RecvOneFrame(SOCKET s, std::vector<uint8_t>& rx, std::vector<uint8_t>& out_
     return false;
 }
 
-int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& user, const std::string& pass) {
+int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& user, const std::string& pass,
+                   uint16_t agent_port = 0) {
     SOCKET s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
@@ -633,14 +634,67 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         return 9;
     }
     uint32_t char_id = 0;
+    std::array<uint32_t, 4> handoff_keys{};
     std::memcpy(&char_id, sel_ok.data() + 2, 4);
+    std::memcpy(handoff_keys.data(), sel_ok.data() + 6, 16);
     std::string agent_ip(reinterpret_cast<const char*>(sel_ok.data() + 22), 15);
     while (!agent_ip.empty() && agent_ip.back() == '\0') agent_ip.pop_back();
 
     ::closesocket(s);
-    std::printf("[LEGACY-PROBE] PASS variant=0x%02X prop_id=%u chars=%u char_id=%u agent_ip=%s\n",
-                cli.variant(), prop_id, char_count, char_id, agent_ip.c_str());
-    return 0;
+    if (agent_port == 0) {
+        std::printf("[LEGACY-PROBE] PASS variant=0x%02X prop_id=%u chars=%u char_id=%u agent_ip=%s\n",
+                    cli.variant(), prop_id, char_count, char_id, agent_ip.c_str());
+        return 0;
+    }
+
+    // Full end-to-end phase 2: connect to peer_hub/agent_server, send 0x0BC2, verify 0x0BC3,
+    // send encrypted 0xFE01 (Move/AOI) + 0x0D2E/0xFF01 through peer_hub -> map_server -> reply!
+    SOCKET as = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    sockaddr_in aaddr{};
+    aaddr.sin_family = AF_INET;
+    aaddr.sin_port = htons(agent_port);
+    if (as == INVALID_SOCKET ||
+        ::inet_pton(AF_INET, agent_ip.c_str(), &aaddr.sin_addr) != 1 ||
+        ::connect(as, reinterpret_cast<sockaddr*>(&aaddr), sizeof(aaddr)) != 0) {
+        std::fprintf(stderr, "[LEGACY-PROBE] FAIL connect agent %s:%u\n", agent_ip.c_str(), agent_port);
+        if (as != INVALID_SOCKET) ::closesocket(as);
+        return 10;
+    }
+    nage64::PacketWriter bc2(22);
+    bc2.WriteU16(0x0BC2u);
+    bc2.WriteU32(char_id);
+    for (uint32_t k : handoff_keys) bc2.WriteU32(k);
+    if (!SendFrame(as, bc2.payload())) {
+        ::closesocket(as);
+        return 11;
+    }
+    std::vector<uint8_t> arx, bc3;
+    if (!RecvOneFrame(as, arx, bc3) || bc3.size() != 66 || bc3[0] != 0xC3 || bc3[1] != 0x0B) {
+        std::fprintf(stderr, "[LEGACY-PROBE] FAIL expected 66B 0x0BC3 agent crypto handshake (got %zu)\n", bc3.size());
+        ::closesocket(as);
+        return 12;
+    }
+    nage64::LegacyClientCrypto acli;
+    if (!acli.InitFromDescriptor(std::span<const uint8_t>(bc3.data() + 2, 64))) {
+        ::closesocket(as);
+        return 13;
+    }
+    // Send encrypted 0x0C20 (direct ack op in map_server) through agent -> map_server
+    nage64::PacketWriter ping(6);
+    ping.WriteU16(0x0C20u);
+    ping.WriteU32(0u);
+    std::vector<uint8_t> aenv, mrep;
+    if (!acli.SealEnvelope(ping.payload(), aenv) || !SendFrame(as, aenv)) {
+        ::closesocket(as);
+        return 14;
+    }
+    const bool got_rep = RecvOneFrame(as, arx, mrep) && mrep.size() == 4 &&
+                         mrep[0] == 0x20 && mrep[1] == 0x0C && mrep[2] == 0x01 && mrep[3] == 0x00;
+    ::closesocket(as);
+    std::printf("[LEGACY-PROBE-FULL] %s login_var=0x%02X agent_var=0x%02X prop_id=%u char_id=%u agent=%s:%u map_reply_bytes=%zu\n",
+                got_rep ? "PASS" : "FAIL",
+                cli.variant(), acli.variant(), prop_id, char_id, agent_ip.c_str(), agent_port, mrep.size());
+    return got_rep ? 0 : 15;
 }
 
 } // namespace
@@ -654,6 +708,7 @@ int main(int argc, char* argv[]) {
     bool probe_legacy = false;
     std::string probe_host = "127.0.0.1";
     uint16_t probe_port = 16300;
+    uint16_t probe_agent_port = 0;
     std::string probe_user, probe_pass;
     int run_sec = 0;
 
@@ -664,6 +719,14 @@ int main(int argc, char* argv[]) {
             probe_legacy = true;
             probe_host = argv[++i];
             probe_port = static_cast<uint16_t>(std::stoul(argv[++i]));
+            probe_user = argv[++i];
+            probe_pass = argv[++i];
+        }
+        else if (arg == "--probe-full" && i + 5 < argc) {
+            probe_legacy = true;
+            probe_host = argv[++i];
+            probe_port = static_cast<uint16_t>(std::stoul(argv[++i]));
+            probe_agent_port = static_cast<uint16_t>(std::stoul(argv[++i]));
             probe_user = argv[++i];
             probe_pass = argv[++i];
         }
@@ -684,7 +747,7 @@ int main(int argc, char* argv[]) {
         return rc;
     }
     if (probe_legacy) {
-        const int rc = RunLegacyProbe(probe_host, probe_port, probe_user, probe_pass);
+        const int rc = RunLegacyProbe(probe_host, probe_port, probe_user, probe_pass, probe_agent_port);
         SecureZeroMemory(probe_pass.data(), probe_pass.size());
         ::WSACleanup();
         return rc;

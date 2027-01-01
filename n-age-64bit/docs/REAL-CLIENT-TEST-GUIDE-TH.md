@@ -21,9 +21,14 @@
      - `0x271B` (`DEL_CHAR`) -> ปฏิเสธด้วย `0x271C` (`1000`) เพื่อความปลอดภัยในโหมดทดสอบ
    - มีคำสั่งในตัว `--probe-legacy <host> <port> <user> <pass>` สำหรับจำลอง client เข้ารหัสจริงยิงเข้าทดสอบบนเครื่องใดก็ได้ (ไม่ต้องพึ่ง Python)
 
-3. **Peer Hub Handoff (`nage64_peer_hub.exe`)**:
-   - รับ `0x0BBF` จาก `nage64_login_server.exe` เก็บ pending session key ของ `char_id` และนับ `handoffs=` ใน summary
-   - คง gateway `--client-port 17200` ส่งต่อ traffic ไปยัง `nage64_map_server.exe`
+3. **Peer Hub Legacy Agent Gateway (`nage64_peer_hub.exe --client-port 17200`)**:
+   - Reverse-engineered จาก `agent_server.exe` (`FUN_00410670`, `FUN_004114C0`, `FUN_00411530`, `FUN_00420F30`, `FUN_00421550`) — ยืนยันว่าใช้ **`LegacyClientCrypto` ตัวเดียวกับ `login_server.exe` 100%**
+   - รับ `0x0BBF` จาก `nage64_login_server.exe` เก็บ pending session key (single-use) ของ `char_id`
+   - เมื่อ client เชื่อม `--client-port 17200` และส่ง **`0x0BC2`** (`22B: [op u16][char_id u32][k0..k3 u32x4]`):
+     - ตรวจคีย์ตรง -> ลบ token ป้องกัน replay -> ส่ง **`0x0005`** (`7B: [05 00 01][char_id u32]`) ให้ `nage64_map_server.exe` -> ตอบ **`0x0BC3`** (`66B` crypto descriptor ไม่เข้ารหัส) -> ถอดรหัสและตรวจ CRC ขาเข้า client->map ด้วย `LegacyClientCrypto::OpenEnvelope` และส่งต่อ map->client แบบไม่เข้ารหัส
+     - คีย์ผิด/หมดอายุ -> ตอบ **`0x0BC4`** (`4B: [C4 0B EA 03]`)
+   - คง passthrough สำหรับ native client (`0xFE01..0xFE08`) เมื่อแพ็กเก็ตแรกไม่ใช่ `0x0BC2`
+   - คำสั่งทดสอบครบวงจร 3 โปรเซส: `nage64_login_server.exe --probe-full 127.0.0.1 16300 17200 test64 test64`
 
 ## 2. พอร์ตของโซนทดสอบแยก (127.0.0.1 เท่านั้น)
 
