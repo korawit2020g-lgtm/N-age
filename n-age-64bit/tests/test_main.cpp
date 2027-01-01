@@ -7,6 +7,7 @@
 #include "nage64/game_data.hpp"
 #include "nage64/inventory.hpp"
 #include "nage64/legacy_char_codec.hpp"
+#include "nage64/legacy_client_crypto.hpp"
 #include "nage64/logger.hpp"
 #include "nage64/map_server_app.hpp"
 #include "nage64/net_server.hpp"
@@ -1346,6 +1347,69 @@ void TestLegacyCharCodecParity() {
           "EncodeLegacyBuffs round-tripped live NAGE_TEST buff blobs byte-for-byte");
 }
 
+void TestLegacyClientCryptoParity() {
+    std::printf("== LegacyClientCrypto (N-Age 9.0 Wire Cipher) ==\n");
+
+    // 1. Round-trip ALL 4 variants (0x10/0x20/0x40/0x80) x BOTH modes (1/3)
+    //    x BOTH shuffle flags (enabled/disabled) x lengths 1..48 (covers aligned, tail 1/2/3, <5 dwords, >=5 dwords).
+    const uint32_t variants[] = {0x10u, 0x20u, 0x40u, 0x80u};
+    const uint32_t modes[] = {1u, 3u};
+    const bool shuffles[] = {false, true};
+    const std::array<uint32_t, 12> key = {
+        0x12345678u, 0x9ABCDEF0u, 0x0FEDCBA9u, 0x87654321u,
+        0x00112233u, 0x01234567u, 0x09876543u, 0x05555555u,
+        0x00010001u, 0x00030003u, 0x00050005u, 0x00070007u,
+    };
+    int roundtrip_ok = 0;
+    int roundtrip_total = 0;
+    for (uint32_t m : modes) {
+        for (uint32_t v : variants) {
+            for (bool sh : shuffles) {
+                nage64::LegacyClientCrypto cli, srv;
+                const uint32_t sh_flag = sh ? nage64::LegacyClientCrypto::kShuffleEnabled
+                                            : nage64::LegacyClientCrypto::kShuffleDisabled;
+                cli.Init(m, v, sh_flag, key);
+                const auto desc = cli.ExportDescriptor();
+                Check(srv.InitFromDescriptor(desc), "InitFromDescriptor accepted exported 64B descriptor");
+                for (size_t len = 1; len <= 48; ++len) {
+                    std::vector<uint8_t> plain(len);
+                    for (size_t i = 0; i < len; ++i) {
+                        plain[i] = static_cast<uint8_t>((i * 37u + len * 13u + v) & 0xFFu);
+                    }
+                    std::vector<uint8_t> env, dec;
+                    const bool s_ok = cli.SealEnvelope(plain, env);
+                    const bool o_ok = s_ok && srv.OpenEnvelope(env, dec);
+                    ++roundtrip_total;
+                    if (o_ok && dec == plain) ++roundtrip_ok;
+                }
+            }
+        }
+    }
+    Check(roundtrip_ok == roundtrip_total && roundtrip_total == 2 * 4 * 2 * 48,
+          "All 768 cipher/mode/shuffle/length combinations round-tripped with LCG+CRC parity");
+
+    // 2. Handshake 0x292B layout + CRC tamper rejection
+    nage64::LegacyClientCrypto srv_hs, cli_hs;
+    Check(srv_hs.InitServerRandom(0x20270101u, 0x80u, true), "InitServerRandom succeeded");
+    const auto hs = srv_hs.BuildHandshakePacket();
+    Check(hs.size() == 66 && hs[0] == 0x2B && hs[1] == 0x29 &&
+          hs[2] == 3 && hs[6] == 0x80 && hs[10] == 0 && hs[14] == 0x00 && hs[15] == 0x10,
+          "0x292B handshake packet matched login_server FUN_004027A0 66B layout");
+    Check(cli_hs.InitFromDescriptor(std::span<const uint8_t>(hs.data() + 2, 64)),
+          "Client parsed 0x292B descriptor");
+
+    // Simulate real 0x2711 LOGIN_REQ (36 bytes) -> flip 1 byte -> must reject CRC
+    std::vector<uint8_t> login_req(36, 0);
+    login_req[0] = 0x11; login_req[1] = 0x27;
+    login_req[2] = 6;    login_req[3] = 6;
+    std::memcpy(login_req.data() + 4, "test64", 6);
+    std::memcpy(login_req.data() + 20, "test64", 6);
+    std::vector<uint8_t> env, dec;
+    Check(cli_hs.SealEnvelope(login_req, env), "SealEnvelope encrypted 0x2711 LOGIN_REQ");
+    env[0] ^= 0xFFu; // Tamper CRC byte
+    Check(!srv_hs.OpenEnvelope(env, dec), "OpenEnvelope rejected tampered CRC byte");
+}
+
 } // namespace
 
 int main() {
@@ -1368,6 +1432,7 @@ int main() {
     TestVerifiedProtocolHandlersEndToEnd();
     TestGameplayV2AndSocialEndToEnd();
     TestLegacyCharCodecParity();
+    TestLegacyClientCryptoParity();
 
     std::printf("[RESULT] checks=%d fails=%d\n", g_checks, g_fails);
     return g_fails == 0 ? 0 : 1;

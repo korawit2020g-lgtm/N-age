@@ -1,3 +1,4 @@
+#include "nage64/legacy_client_crypto.hpp"
 #include "nage64/packet_framing.hpp"
 
 #include <winsock2.h>
@@ -24,9 +25,29 @@ namespace {
 constexpr uint16_t kOpAuthRequest = 0xFE10u;
 constexpr uint16_t kOpAuthReply   = 0xFE11u;
 
+// Verified legacy N-Age 9.0 client <-> login_server opcodes (login_server.exe VA 0x00404320..0x00405380)
+constexpr uint16_t kLegacyVerCheck     = 0x0009u;
+constexpr uint16_t kLegacyVerOk        = 0x000Au;
+constexpr uint16_t kLegacyVerBad       = 0x000Bu;
+constexpr uint16_t kLegacySelCharOk    = 0x0BBDu;
+constexpr uint16_t kLegacyHubHandoff   = 0x0BBFu;
+constexpr uint16_t kLegacyLoginReq     = 0x2711u;
+constexpr uint16_t kLegacyLoginOk      = 0x2712u;
+constexpr uint16_t kLegacyLoginErr     = 0x2713u;
+constexpr uint16_t kLegacyNewCharReq   = 0x2714u;
+constexpr uint16_t kLegacyNewCharOk    = 0x2715u;
+constexpr uint16_t kLegacyNewCharErr   = 0x2716u;
+constexpr uint16_t kLegacySelCharReq   = 0x2717u;
+constexpr uint16_t kLegacySelCharErr   = 0x2719u;
+constexpr uint16_t kLegacyDelCharReq   = 0x271Bu;
+constexpr uint16_t kLegacyDelCharErr   = 0x271Cu;
+constexpr uint32_t kLegacyServerVer    = 0x04082401u; // FUN_00405330
+
 std::atomic<bool> g_stop{false};
 std::atomic<uint64_t> g_auth_ok{0};
 std::atomic<uint64_t> g_auth_fail{0};
+std::atomic<uint64_t> g_legacy_ok{0};
+std::atomic<uint64_t> g_legacy_sel{0};
 std::mutex g_rng_mu;
 std::mt19937_64 g_rng(0x646E616765ULL ^ static_cast<uint64_t>(::GetTickCount64()));
 
@@ -60,11 +81,141 @@ std::string TrimRight(const char* buf, SQLLEN ind) {
 struct LoginConfig {
     std::string host = "127.0.0.1";
     uint16_t port = 16001;
+    uint16_t legacy_port = 16300; // 0 disables legacy N-Age 9.0 client wire listener
     std::string agent_host = "127.0.0.1";
     uint16_t agent_port = 17200;
-    std::string odbc_conn; // Empty = offline test-account mode
+    uint16_t hub_agent_port = 0; // Optional peer_hub agent port for 0x0BBF handoff notice
+    std::string odbc_conn;       // Empty = offline test-account mode (NageMember read-only)
+    std::string game_odbc_conn;  // Optional NAGE_TEST read-only CharInfo char-list query
     bool allow_test_accounts = true;
 };
+
+struct CharSummary44 {
+    uint32_t char_id = 0;
+    std::array<uint8_t, 44> raw{}; // Exact 0x2C-byte slot layout expected by 0x2712
+};
+
+std::string ToLowerAscii(std::string s) {
+    for (char& c : s) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    return s;
+}
+
+bool IsSafeTestGameConn(const std::string& conn) {
+    const std::string lo = ToLowerAscii(conn);
+    return lo.find("database=nage_test") != std::string::npos ||
+           lo.find("initial catalog=nage_test") != std::string::npos;
+}
+
+std::vector<CharSummary44> BuildCharList(const LoginConfig& cfg, uint32_t prop_id) {
+    std::vector<CharSummary44> out;
+    if (!cfg.game_odbc_conn.empty() && IsSafeTestGameConn(cfg.game_odbc_conn)) {
+        SQLHENV env = SQL_NULL_HENV;
+        SQLHDBC dbc = SQL_NULL_HDBC;
+        SQLHSTMT stmt = SQL_NULL_HSTMT;
+        auto cleanup = [&]() {
+            if (stmt != SQL_NULL_HSTMT) ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+            if (dbc != SQL_NULL_HDBC) {
+                ::SQLDisconnect(dbc);
+                ::SQLFreeHandle(SQL_HANDLE_DBC, dbc);
+            }
+            if (env != SQL_NULL_HENV) ::SQLFreeHandle(SQL_HANDLE_ENV, env);
+        };
+        if (SQL_SUCCEEDED(::SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &env))) {
+            ::SQLSetEnvAttr(env, SQL_ATTR_ODBC_VERSION, reinterpret_cast<SQLPOINTER>(SQL_OV_ODBC3), 0);
+            SQLCHAR out_buf[512]{};
+            SQLSMALLINT out_len = 0;
+            if (SQL_SUCCEEDED(::SQLAllocHandle(SQL_HANDLE_DBC, env, &dbc)) &&
+                SQL_SUCCEEDED(::SQLDriverConnectA(dbc, nullptr,
+                    reinterpret_cast<SQLCHAR*>(const_cast<char*>(cfg.game_odbc_conn.c_str())), SQL_NTS,
+                    out_buf, sizeof(out_buf), &out_len, SQL_DRIVER_NOPROMPT)) &&
+                SQL_SUCCEEDED(::SQLAllocHandle(SQL_HANDLE_STMT, dbc, &stmt))) {
+                const char* sql =
+                    "SELECT TOP 4 charPropID, charName, charno, head, chest, leg, foot, basemap, baseskill, lv "
+                    "FROM dbo.CharInfo WITH (NOLOCK) WHERE charPropID = ? AND used = 1";
+                SQLLEN ind_id = 0;
+                SQLINTEGER cid = static_cast<SQLINTEGER>(prop_id);
+                if (SQL_SUCCEEDED(::SQLPrepareA(stmt, reinterpret_cast<SQLCHAR*>(const_cast<char*>(sql)), SQL_NTS)) &&
+                    SQL_SUCCEEDED(::SQLBindParameter(stmt, 1, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0,
+                        &cid, 0, &ind_id)) &&
+                    SQL_SUCCEEDED(::SQLExecute(stmt))) {
+                    while (SQL_SUCCEEDED(::SQLFetch(stmt)) && out.size() < 4) {
+                        CharSummary44 entry{};
+                        SQLINTEGER q_cid = 0, q_lv = 1;
+                        char q_name[32]{};
+                        SQLINTEGER q_charno = 0, q_head = 0, q_chest = 0, q_leg = 0, q_foot = 0, q_map = 0, q_skill = 0;
+                        SQLLEN ni = 0, ind = 0;
+                        ::SQLGetData(stmt, 1, SQL_C_SLONG, &q_cid, 0, &ind);
+                        ::SQLGetData(stmt, 2, SQL_C_CHAR, q_name, sizeof(q_name), &ni);
+                        ::SQLGetData(stmt, 3, SQL_C_SLONG, &q_charno, 0, &ind);
+                        ::SQLGetData(stmt, 4, SQL_C_SLONG, &q_head, 0, &ind);
+                        ::SQLGetData(stmt, 5, SQL_C_SLONG, &q_chest, 0, &ind);
+                        ::SQLGetData(stmt, 6, SQL_C_SLONG, &q_leg, 0, &ind);
+                        ::SQLGetData(stmt, 7, SQL_C_SLONG, &q_foot, 0, &ind);
+                        ::SQLGetData(stmt, 8, SQL_C_SLONG, &q_map, 0, &ind);
+                        ::SQLGetData(stmt, 9, SQL_C_SLONG, &q_skill, 0, &ind);
+                        ::SQLGetData(stmt, 10, SQL_C_SLONG, &q_lv, 0, &ind);
+                        const std::string name = TrimRight(q_name, ni);
+                        entry.char_id = static_cast<uint32_t>(q_cid);
+                        const size_t nlen = std::min<size_t>(name.size(), 16);
+                        std::memcpy(entry.raw.data() + 0, name.data(), nlen);
+                        entry.raw[17] = static_cast<uint8_t>(q_charno & 0xFF);
+                        entry.raw[18] = static_cast<uint8_t>(q_head & 0xFF);
+                        entry.raw[19] = static_cast<uint8_t>(q_chest & 0xFF);
+                        entry.raw[20] = static_cast<uint8_t>(q_leg & 0xFF);
+                        entry.raw[21] = static_cast<uint8_t>(q_foot & 0xFF);
+                        entry.raw[22] = static_cast<uint8_t>(q_map & 0xFF);
+                        entry.raw[23] = static_cast<uint8_t>(q_skill & 0xFF);
+                        const uint32_t lv = static_cast<uint32_t>(q_lv);
+                        std::memcpy(entry.raw.data() + 24, &lv, 4);
+                        std::memcpy(entry.raw.data() + 40, &entry.char_id, 4);
+                        out.push_back(entry);
+                    }
+                }
+            }
+        }
+        cleanup();
+    }
+    if (out.empty()) {
+        // Offline / fallback synthetic summary for test64 isolated zone verification
+        CharSummary44 entry{};
+        entry.char_id = prop_id;
+        const char* synth = "Test64Hero";
+        std::memcpy(entry.raw.data(), synth, std::strlen(synth));
+        entry.raw[22] = 30; // Central Field 1
+        const uint32_t lv = 300;
+        std::memcpy(entry.raw.data() + 24, &lv, 4);
+        std::memcpy(entry.raw.data() + 40, &entry.char_id, 4);
+        out.push_back(entry);
+    }
+    return out;
+}
+
+void NotifyHubHandoff(const LoginConfig& cfg, uint32_t prop_id, uint32_t char_id,
+                      const std::array<uint32_t, 4>& keys) {
+    if (cfg.hub_agent_port == 0) return;
+    SOCKET hs = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (hs == INVALID_SOCKET) return;
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(cfg.hub_agent_port);
+    if (::inet_pton(AF_INET, cfg.agent_host.c_str(), &addr.sin_addr) == 1 &&
+        ::connect(hs, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == 0) {
+        // Exact 0x0BBF 27B packet matching login_server FUN_004051A0
+        nage64::PacketWriter w(32);
+        w.WriteU16(kLegacyHubHandoff);
+        w.WriteU32(prop_id);
+        w.WriteU32(char_id);
+        w.WriteU8(0); // zone/flag
+        for (uint32_t k : keys) w.WriteU32(k);
+        std::vector<uint8_t> frame;
+        if (w.BuildFrame(frame)) {
+            ::send(hs, reinterpret_cast<const char*>(frame.data()), static_cast<int>(frame.size()), 0);
+        }
+    }
+    ::closesocket(hs);
+}
 
 struct AuthResult {
     bool ok = false;
@@ -222,14 +373,274 @@ void HandleClient(SOCKET s, const LoginConfig& cfg) {
     ::closesocket(s);
 }
 
+void HandleLegacyClient(SOCKET s, const LoginConfig& cfg) {
+    // 1. Initialize per-connection N-Age 9.0 cipher and send unencrypted 0x292B (66B) handshake
+    nage64::LegacyClientCrypto crypto;
+    const uint32_t seed = static_cast<uint32_t>(NextSessionToken() & 0xFFFFFFFFu);
+    crypto.InitServerRandom(seed, 0, true);
+    const auto hs = crypto.BuildHandshakePacket();
+    if (!SendFrame(s, hs)) {
+        ::closesocket(s);
+        return;
+    }
+
+    bool logged_in = false;
+    bool version_ok = false;
+    uint32_t prop_id = 0;
+    std::vector<CharSummary44> chars;
+
+    auto send_u16_code = [&](uint16_t op, uint16_t code) {
+        nage64::PacketWriter w(4);
+        w.WriteU16(op);
+        w.WriteU16(code);
+        SendFrame(s, w.payload());
+    };
+
+    std::vector<uint8_t> rx;
+    uint8_t tmp[4096]{};
+    nage64::PacketView views[16]{};
+    while (!g_stop.load()) {
+        const int n = ::recv(s, reinterpret_cast<char*>(tmp), sizeof(tmp), 0);
+        if (n <= 0) break;
+        rx.insert(rx.end(), tmp, tmp + n);
+        while (!rx.empty()) {
+            const auto ex = nage64::ExtractFrames(rx, views, true);
+            if (ex.packet_count == 0) break;
+            for (size_t i = 0; i < ex.packet_count; ++i) {
+                const auto raw_env = std::span<const uint8_t>(views[i].payload, views[i].payload_size);
+                std::vector<uint8_t> plain;
+                if (!crypto.OpenEnvelope(raw_env, plain) || plain.size() < 2) {
+                    std::fprintf(stderr, "[login-64:legacy] decrypt/CRC fail -> drop client\n");
+                    ::closesocket(s);
+                    return;
+                }
+                nage64::PacketReader r(plain);
+                uint16_t op = 0;
+                if (!r.ReadU16(op)) continue;
+
+                if (op == kLegacyLoginReq) {
+                    // FUN_00402940: +2 u8 user_len, +3 u8 pass_len, +4 char[16] id, +20 char[16] pass
+                    if (plain.size() < 36) {
+                        send_u16_code(kLegacyLoginErr, 1000);
+                        continue;
+                    }
+                    const size_t ulen = std::min<size_t>(plain[2], 16);
+                    const size_t plen = std::min<size_t>(plain[3], 16);
+                    std::string user(reinterpret_cast<const char*>(plain.data() + 4), ulen);
+                    std::string pass(reinterpret_cast<const char*>(plain.data() + 20), plen);
+                    while (!user.empty() && user.back() == '\0') user.pop_back();
+                    while (!pass.empty() && pass.back() == '\0') pass.pop_back();
+
+                    const auto res = VerifyCredentials(cfg, user, pass);
+                    SecureZeroMemory(pass.data(), pass.size());
+                    if (!res.ok) {
+                        g_auth_fail.fetch_add(1);
+                        send_u16_code(kLegacyLoginErr, 1000);
+                        continue;
+                    }
+                    g_auth_ok.fetch_add(1);
+                    g_legacy_ok.fetch_add(1);
+                    logged_in = true;
+                    prop_id = res.prop_id;
+                    chars = BuildCharList(cfg, prop_id);
+
+                    // 0x2712 (FUN_00404370 + FUN_004043D0): [op u16][status u8=1][prop_id u32][count u8][44B * count]
+                    nage64::PacketWriter ok(8 + chars.size() * 44);
+                    ok.WriteU16(kLegacyLoginOk);
+                    ok.WriteU8(1);
+                    ok.WriteU32(prop_id);
+                    ok.WriteU8(static_cast<uint8_t>(std::min<size_t>(chars.size(), 4)));
+                    for (size_t c = 0; c < std::min<size_t>(chars.size(), 4); ++c) {
+                        ok.WriteBytes(chars[c].raw);
+                    }
+                    SendFrame(s, ok.payload());
+
+                    // Immediately send 0x0009 version check (FUN_00405330)
+                    nage64::PacketWriter ver(6);
+                    ver.WriteU16(kLegacyVerCheck);
+                    ver.WriteU32(kLegacyServerVer);
+                    SendFrame(s, ver.payload());
+                } else if (op == kLegacyVerOk) {
+                    version_ok = true;
+                } else if (op == kLegacyVerBad) {
+                    version_ok = false;
+                } else if (op == kLegacyNewCharReq) {
+                    if (!logged_in || !version_ok || plain.size() < 15) {
+                        send_u16_code(kLegacyNewCharErr, logged_in ? 4 : 1000);
+                        continue;
+                    }
+                    // Stat rule verified from FUN_00402be0
+                    const bool is_alt = (plain[14] == 6 || plain[14] == 7);
+                    const uint8_t s0 = is_alt ? plain[11] : plain[9];
+                    const uint8_t s1 = is_alt ? plain[12] : plain[10];
+                    const uint8_t s2 = is_alt ? plain[13] : plain[11];
+                    if (s0 < 10 || s1 < 10 || s2 < 10 || (static_cast<uint32_t>(s0) + s1 + s2) > 55u) {
+                        send_u16_code(kLegacyNewCharErr, 1000);
+                    } else {
+                        nage64::PacketWriter w(2);
+                        w.WriteU16(kLegacyNewCharOk);
+                        SendFrame(s, w.payload());
+                    }
+                } else if (op == kLegacySelCharReq) {
+                    if (!logged_in || !version_ok || plain.size() < 3) {
+                        send_u16_code(kLegacySelCharErr, 1001);
+                        continue;
+                    }
+                    const size_t slot = plain[2];
+                    const uint32_t char_id = (slot < chars.size()) ? chars[slot].char_id : prop_id;
+                    std::array<uint32_t, 4> keys{};
+                    for (uint32_t& k : keys) k = static_cast<uint32_t>(NextSessionToken() & 0xFFFFFFFFu);
+                    NotifyHubHandoff(cfg, prop_id, char_id, keys);
+                    g_legacy_sel.fetch_add(1);
+
+                    // Exact 37B 0x0BBD reply matching login_server FUN_00405230
+                    nage64::PacketWriter sel(37);
+                    sel.WriteU16(kLegacySelCharOk);
+                    sel.WriteU32(char_id);
+                    for (uint32_t k : keys) sel.WriteU32(k);
+                    sel.WriteFixedString(cfg.agent_host, 15);
+                    SendFrame(s, sel.payload());
+                } else if (op == kLegacyDelCharReq) {
+                    // Safety guard: never delete characters via test login adapter
+                    send_u16_code(kLegacyDelCharErr, 1000);
+                }
+            }
+            rx.erase(rx.begin(), rx.begin() + static_cast<std::ptrdiff_t>(ex.consumed_bytes));
+        }
+    }
+    ::closesocket(s);
+}
+
 int RunSelfTest() {
     LoginConfig cfg{};
     const auto ok = VerifyCredentials(cfg, "test64", "test64");
     const auto bad = VerifyCredentials(cfg, "test64", "wrong");
-    const bool pass = ok.ok && ok.prop_id == 400016 && ok.session_token != 0 && !bad.ok;
-    std::printf("[LOGIN-SERVER SELFTEST] %s (offline_auth=%d reject_bad=%d)\n",
-                pass ? "PASS" : "FAIL", ok.ok ? 1 : 0, (!bad.ok) ? 1 : 0);
+
+    // Verify full legacy crypto handshake + encrypted 0x2711 round-trip
+    nage64::LegacyClientCrypto srv, cli;
+    srv.InitServerRandom(0x1337u, 0, true);
+    const auto hs = srv.BuildHandshakePacket();
+    const bool hs_ok = cli.InitFromDescriptor(std::span<const uint8_t>(hs.data() + 2, 64));
+    std::vector<uint8_t> req(36, 0), env, dec;
+    req[0] = 0x11; req[1] = 0x27; req[2] = 6; req[3] = 6;
+    std::memcpy(req.data() + 4, "test64", 6);
+    std::memcpy(req.data() + 20, "test64", 6);
+    const bool enc_ok = hs_ok && cli.SealEnvelope(req, env) && srv.OpenEnvelope(env, dec) && dec == req;
+
+    const bool pass = ok.ok && ok.prop_id == 400016 && ok.session_token != 0 && !bad.ok && enc_ok;
+    std::printf("[LOGIN-SERVER SELFTEST] %s (offline_auth=%d reject_bad=%d legacy_crypto_2711=%d)\n",
+                pass ? "PASS" : "FAIL", ok.ok ? 1 : 0, (!bad.ok) ? 1 : 0, enc_ok ? 1 : 0);
     return pass ? 0 : 1;
+}
+
+bool RecvOneFrame(SOCKET s, std::vector<uint8_t>& rx, std::vector<uint8_t>& out_payload) {
+    uint8_t tmp[2048]{};
+    nage64::PacketView one_view[1]{};
+    for (int attempt = 0; attempt < 50; ++attempt) {
+        if (!rx.empty()) {
+            const auto ex = nage64::ExtractFrames(rx, one_view, true);
+            if (ex.packet_count > 0) {
+                out_payload.assign(one_view[0].payload, one_view[0].payload + one_view[0].payload_size);
+                rx.erase(rx.begin(), rx.begin() + static_cast<std::ptrdiff_t>(ex.consumed_bytes));
+                return true;
+            }
+        }
+        fd_set fds{};
+        FD_ZERO(&fds);
+        FD_SET(s, &fds);
+        timeval tv{0, 100000};
+        if (::select(0, &fds, nullptr, nullptr, &tv) <= 0) continue;
+        const int n = ::recv(s, reinterpret_cast<char*>(tmp), sizeof(tmp), 0);
+        if (n <= 0) return false;
+        rx.insert(rx.end(), tmp, tmp + n);
+    }
+    return false;
+}
+
+int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& user, const std::string& pass) {
+    SOCKET s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    if (s == INVALID_SOCKET ||
+        ::inet_pton(AF_INET, host.c_str(), &addr.sin_addr) != 1 ||
+        ::connect(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+        std::fprintf(stderr, "[LEGACY-PROBE] FAIL connect %s:%u\n", host.c_str(), port);
+        if (s != INVALID_SOCKET) ::closesocket(s);
+        return 2;
+    }
+
+    std::vector<uint8_t> rx, pkt;
+    if (!RecvOneFrame(s, rx, pkt) || pkt.size() != 66 || pkt[0] != 0x2B || pkt[1] != 0x29) {
+        std::fprintf(stderr, "[LEGACY-PROBE] FAIL expected 66B 0x292B handshake (got %zu)\n", pkt.size());
+        ::closesocket(s);
+        return 3;
+    }
+    nage64::LegacyClientCrypto cli;
+    if (!cli.InitFromDescriptor(std::span<const uint8_t>(pkt.data() + 2, 64))) {
+        std::fprintf(stderr, "[LEGACY-PROBE] FAIL init crypto from 0x292B\n");
+        ::closesocket(s);
+        return 4;
+    }
+
+    // Encrypted 0x2711 LOGIN_REQ
+    std::vector<uint8_t> req(36, 0), env;
+    req[0] = 0x11; req[1] = 0x27;
+    req[2] = static_cast<uint8_t>(std::min<size_t>(user.size(), 16));
+    req[3] = static_cast<uint8_t>(std::min<size_t>(pass.size(), 16));
+    std::memcpy(req.data() + 4, user.data(), req[2]);
+    std::memcpy(req.data() + 20, pass.data(), req[3]);
+    if (!cli.SealEnvelope(req, env) || !SendFrame(s, env)) {
+        std::fprintf(stderr, "[LEGACY-PROBE] FAIL send encrypted 0x2711\n");
+        ::closesocket(s);
+        return 5;
+    }
+
+    // Expect 0x2712 (char list) then 0x0009 (version check)
+    std::vector<uint8_t> login_ok, ver_pkt;
+    if (!RecvOneFrame(s, rx, login_ok) || login_ok.size() < 8 ||
+        login_ok[0] != 0x12 || login_ok[1] != 0x27) {
+        std::fprintf(stderr, "[LEGACY-PROBE] FAIL expected 0x2712 login ok (got %zu)\n", login_ok.size());
+        ::closesocket(s);
+        return 6;
+    }
+    uint32_t prop_id = 0;
+    std::memcpy(&prop_id, login_ok.data() + 3, 4);
+    const uint8_t char_count = login_ok[7];
+
+    if (!RecvOneFrame(s, rx, ver_pkt) || ver_pkt.size() != 6 ||
+        ver_pkt[0] != 0x09 || ver_pkt[1] != 0x00) {
+        std::fprintf(stderr, "[LEGACY-PROBE] FAIL expected 6B 0x0009 version check (got %zu)\n", ver_pkt.size());
+        ::closesocket(s);
+        return 7;
+    }
+
+    // Send encrypted 0x000A (version OK) + encrypted 0x2717 (SEL_CHAR slot 0)
+    const uint8_t ver_ok[2] = {0x0A, 0x00};
+    const uint8_t sel_req[3] = {0x17, 0x27, 0x00};
+    if (!cli.SealEnvelope(ver_ok, env) || !SendFrame(s, env) ||
+        !cli.SealEnvelope(sel_req, env) || !SendFrame(s, env)) {
+        std::fprintf(stderr, "[LEGACY-PROBE] FAIL send 0x000A/0x2717\n");
+        ::closesocket(s);
+        return 8;
+    }
+
+    std::vector<uint8_t> sel_ok;
+    if (!RecvOneFrame(s, rx, sel_ok) || sel_ok.size() != 37 ||
+        sel_ok[0] != 0xBD || sel_ok[1] != 0x0B) {
+        std::fprintf(stderr, "[LEGACY-PROBE] FAIL expected 37B 0x0BBD sel char ok (got %zu)\n", sel_ok.size());
+        ::closesocket(s);
+        return 9;
+    }
+    uint32_t char_id = 0;
+    std::memcpy(&char_id, sel_ok.data() + 2, 4);
+    std::string agent_ip(reinterpret_cast<const char*>(sel_ok.data() + 22), 15);
+    while (!agent_ip.empty() && agent_ip.back() == '\0') agent_ip.pop_back();
+
+    ::closesocket(s);
+    std::printf("[LEGACY-PROBE] PASS variant=0x%02X prop_id=%u chars=%u char_id=%u agent_ip=%s\n",
+                cli.variant(), prop_id, char_count, char_id, agent_ip.c_str());
+    return 0;
 }
 
 } // namespace
@@ -240,21 +651,41 @@ int main(int argc, char* argv[]) {
 
     LoginConfig cfg{};
     bool selftest = false;
+    bool probe_legacy = false;
+    std::string probe_host = "127.0.0.1";
+    uint16_t probe_port = 16300;
+    std::string probe_user, probe_pass;
     int run_sec = 0;
 
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--selftest") selftest = true;
+        else if (arg == "--probe-legacy" && i + 4 < argc) {
+            probe_legacy = true;
+            probe_host = argv[++i];
+            probe_port = static_cast<uint16_t>(std::stoul(argv[++i]));
+            probe_user = argv[++i];
+            probe_pass = argv[++i];
+        }
         else if (arg == "--host" && i + 1 < argc) cfg.host = argv[++i];
         else if (arg == "--port" && i + 1 < argc) cfg.port = static_cast<uint16_t>(std::stoul(argv[++i]));
+        else if (arg == "--legacy-port" && i + 1 < argc) cfg.legacy_port = static_cast<uint16_t>(std::stoul(argv[++i]));
         else if (arg == "--agent-host" && i + 1 < argc) cfg.agent_host = argv[++i];
         else if (arg == "--agent-port" && i + 1 < argc) cfg.agent_port = static_cast<uint16_t>(std::stoul(argv[++i]));
+        else if (arg == "--hub-agent-port" && i + 1 < argc) cfg.hub_agent_port = static_cast<uint16_t>(std::stoul(argv[++i]));
         else if (arg == "--connstr" && i + 1 < argc) cfg.odbc_conn = argv[++i];
+        else if (arg == "--game-connstr" && i + 1 < argc) cfg.game_odbc_conn = argv[++i];
         else if (arg == "--duration-sec" && i + 1 < argc) run_sec = std::stoi(argv[++i]);
     }
 
     if (selftest) {
         const int rc = RunSelfTest();
+        ::WSACleanup();
+        return rc;
+    }
+    if (probe_legacy) {
+        const int rc = RunLegacyProbe(probe_host, probe_port, probe_user, probe_pass);
+        SecureZeroMemory(probe_pass.data(), probe_pass.size());
         ::WSACleanup();
         return rc;
     }
@@ -274,11 +705,31 @@ int main(int argc, char* argv[]) {
         return 2;
     }
 
+    SOCKET ls_legacy = INVALID_SOCKET;
+    if (cfg.legacy_port != 0) {
+        ls_legacy = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        ::setsockopt(ls_legacy, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&yes), sizeof(yes));
+        sockaddr_in laddr{};
+        laddr.sin_family = AF_INET;
+        laddr.sin_port = htons(cfg.legacy_port);
+        if (::inet_pton(AF_INET, cfg.host.c_str(), &laddr.sin_addr) != 1 ||
+            ::bind(ls_legacy, reinterpret_cast<sockaddr*>(&laddr), sizeof(laddr)) != 0 ||
+            ::listen(ls_legacy, 64) != 0) {
+            std::fprintf(stderr, "[login-64] FAIL bind legacy %s:%u\n", cfg.host.c_str(), cfg.legacy_port);
+            ::closesocket(ls_legacy);
+            ::closesocket(ls);
+            ::WSACleanup();
+            return 3;
+        }
+    }
+
     std::signal(SIGINT, OnSignal);
     std::signal(SIGTERM, OnSignal);
-    std::printf("[login-64] READY listen=%s:%u agent=%s:%u sql=%s\n",
-                cfg.host.c_str(), cfg.port, cfg.agent_host.c_str(), cfg.agent_port,
-                cfg.odbc_conn.empty() ? "offline_test" : "odbc_nagemember");
+    std::printf("[login-64] READY listen=%s:%u legacy=%u agent=%s:%u sql=%s game_sql=%s\n",
+                cfg.host.c_str(), cfg.port, cfg.legacy_port,
+                cfg.agent_host.c_str(), cfg.agent_port,
+                cfg.odbc_conn.empty() ? "offline_test" : "odbc_nagemember",
+                (!cfg.game_odbc_conn.empty() && IsSafeTestGameConn(cfg.game_odbc_conn)) ? "nage_test_ro" : "synthetic");
     std::fflush(stdout);
 
     const auto start = std::chrono::steady_clock::now();
@@ -286,11 +737,20 @@ int main(int argc, char* argv[]) {
         fd_set fds{};
         FD_ZERO(&fds);
         FD_SET(ls, &fds);
+        if (ls_legacy != INVALID_SOCKET) FD_SET(ls_legacy, &fds);
         timeval tv{0, 200000};
         if (::select(0, &fds, nullptr, nullptr, &tv) > 0) {
-            SOCKET c = ::accept(ls, nullptr, nullptr);
-            if (c != INVALID_SOCKET) {
-                std::thread([c, cfg]() { HandleClient(c, cfg); }).detach();
+            if (FD_ISSET(ls, &fds)) {
+                SOCKET c = ::accept(ls, nullptr, nullptr);
+                if (c != INVALID_SOCKET) {
+                    std::thread([c, cfg]() { HandleClient(c, cfg); }).detach();
+                }
+            }
+            if (ls_legacy != INVALID_SOCKET && FD_ISSET(ls_legacy, &fds)) {
+                SOCKET c = ::accept(ls_legacy, nullptr, nullptr);
+                if (c != INVALID_SOCKET) {
+                    std::thread([c, cfg]() { HandleLegacyClient(c, cfg); }).detach();
+                }
             }
         }
         if (run_sec > 0) {
@@ -299,10 +759,13 @@ int main(int argc, char* argv[]) {
         }
     }
     g_stop.store(true);
+    if (ls_legacy != INVALID_SOCKET) ::closesocket(ls_legacy);
     ::closesocket(ls);
-    std::printf("[login-64] SUMMARY auth_ok=%llu auth_fail=%llu\n",
+    std::printf("[login-64] SUMMARY auth_ok=%llu auth_fail=%llu legacy_ok=%llu legacy_sel=%llu\n",
                 static_cast<unsigned long long>(g_auth_ok.load()),
-                static_cast<unsigned long long>(g_auth_fail.load()));
+                static_cast<unsigned long long>(g_auth_fail.load()),
+                static_cast<unsigned long long>(g_legacy_ok.load()),
+                static_cast<unsigned long long>(g_legacy_sel.load()));
     ::WSACleanup();
     return 0;
 }

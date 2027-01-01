@@ -40,6 +40,7 @@ add_library(nage64_core STATIC
     src/game_data.cpp
     src/character_store.cpp
     src/legacy_char_codec.cpp
+    src/legacy_client_crypto.cpp
     src/database_odbc.cpp
     src/world_grid.cpp
     src/buff_manager.cpp

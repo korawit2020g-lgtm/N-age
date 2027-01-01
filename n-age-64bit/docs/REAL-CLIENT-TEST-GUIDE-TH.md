@@ -1,0 +1,61 @@
+# คู่มือทดสอบตัวเกมจริงกับเซิร์ฟเวอร์ `n-age 64bit` (โซนแยก)
+
+เอกสารนี้อธิบายการเชื่อมต่อ **N-Age 9.0 Real Client Wire Protocol** เข้ากับชุดเซิร์ฟเวอร์ `n-age 64bit` แบบแยกอิสระ โดย **ไม่แตะต้อง** เซิร์ฟเวอร์จริง (`C:\N-age\Server\*`), ฐานข้อมูลจริง (`.\NAGE`, `NageMember`), หรือ `C:\Nage9-TH\Nage9-Launcher.json`
+
+## 1. สิ่งที่ Implement และ Verify แล้ว
+
+1. **Legacy Client Packet Crypto (`LegacyClientCrypto`)** — Reverse-engineered ตรงจาก `login_server.exe` (`VA 0x00407E80..0x004098DB`):
+   - Handshake **`0x292B`** (`66` ไบต์ ไม่เข้ารหัส): `[0x292B u16][mode u32][variant u32][shuffle u32][0x1000 u32][12 x u32 key]`
+   - Envelope เข้ารหัสฝั่ง Client -> Server (`VA 0x004045E0`): `[crc: u8][enc_len: u16 LE][encrypted_payload]`
+   - ครบทั้ง 4 variant (`0x10 XOR`, `0x20 ADD/SUB`, `0x40 SUB/ADD`, `0x80 MIXED`), ทั้ง 2 mode (`1-pass`, `3-pass`), ทั้งเปิด/ปิด shuffle 8-pair, และ LCG 4-lane advance
+   - ทดสอบ round-trip ครบ **768** กรณี (2 modes × 4 variants × 2 shuffle × length 1..48) + ปฏิเสธ CRC ที่ถูกแก้ไข
+
+2. **Legacy Login Server Adapter (`nage64_login_server.exe --legacy-port 16300`)**:
+   - คง native protocol `--port 16001` (`0xFE10/0xFE11`) ไว้ตามเดิม
+   - เพิ่ม legacy listener `--legacy-port 16300` รองรับ:
+     - ส่ง `0x292B` ทันทีเมื่อเชื่อมต่อ
+     - `0x2711` (`LOGIN_REQ`) -> ตรวจรหัสผ่านแบบ constant-time + `SecureZeroMemory` -> ตอบ `0x2712` (รายการตัวละคร `0x2C` ไบต์/ตัว จาก `NAGE_TEST` read-only หรือ `Test64Hero` ในโหมด offline) + `0x0009` (`0x04082401` server version) หรือ `0x2713` (error `1000`)
+     - `0x000A` / `0x000B` (version check OK / mismatch)
+     - `0x2714` (`NEW_CHAR`) -> ตรวจ stat rule (`>= 10`, ผลรวม `<= 55`) -> `0x2715` / `0x2716`
+     - `0x2717` (`SEL_CHAR`) -> สร้าง 4×`u32` session key -> ส่ง `0x0BBF` (27B) แจ้ง `nage64_peer_hub.exe` + ตอบ `0x0BBD` (37B) กลับ client
+     - `0x271B` (`DEL_CHAR`) -> ปฏิเสธด้วย `0x271C` (`1000`) เพื่อความปลอดภัยในโหมดทดสอบ
+   - มีคำสั่งในตัว `--probe-legacy <host> <port> <user> <pass>` สำหรับจำลอง client เข้ารหัสจริงยิงเข้าทดสอบบนเครื่องใดก็ได้ (ไม่ต้องพึ่ง Python)
+
+3. **Peer Hub Handoff (`nage64_peer_hub.exe`)**:
+   - รับ `0x0BBF` จาก `nage64_login_server.exe` เก็บ pending session key ของ `char_id` และนับ `handoffs=` ใน summary
+   - คง gateway `--client-port 17200` ส่งต่อ traffic ไปยัง `nage64_map_server.exe`
+
+## 2. พอร์ตของโซนทดสอบแยก (127.0.0.1 เท่านั้น)
+
+| Process | Port | หน้าที่ |
+|---|---:|---|
+| `nage64_login_server.exe` | `16001` | Native auth (`0xFE10/0xFE11`) |
+| `nage64_login_server.exe` | `16300` | Legacy N-Age 9.0 client login (`0x292B` + encrypted `0x2711/0x2717`) |
+| `nage64_peer_hub.exe` | `15001` | System peer (`0x0004` + 771 boot frames) |
+| `nage64_peer_hub.exe` | `17001` | Agent peer (`0x0BBF` handoff + `0x0BE0/0x0BFB`) |
+| `nage64_peer_hub.exe` | `17200` | Client gateway -> `nage64_map_server.exe` |
+| `nage64_map_server.exe` | `17101` | Isolated map server (`NAGE_TEST`) |
+
+## 3. วิธีรันโซนทดสอบแยก
+
+```cmd
+Start-TestZone.cmd
+```
+
+หรือรัน probe ทดสอบ handshake + encrypted login + char select:
+
+```cmd
+nage64_login_server.exe --probe-legacy 127.0.0.1 16300 test64 test64
+```
+
+## 4. โปรไฟล์ Launcher แยก (`Nage9-Launcher.test64.json`)
+
+- `Nage9-Launcher.exe` (โปรดักชัน) ใช้ `LauncherConfig.LoadEmbedded()` เพื่อป้องกันการสลับ host ในตัวจริง จึง **ไม่แก้ไข** `C:\Nage9-TH\Nage9-Launcher.json`
+- ใช้ไฟล์ [`Nage9-Launcher.test64.json`](../dist/Nage9-Launcher.test64.json) เป็นโปรไฟล์อ้างอิงสำหรับชี้ทดสอบไปที่ `127.0.0.1:16300` (login) และ `17200` (agent)
+
+## 5. ข้อจำกัดที่ยังไม่ทดสอบ (ซื่อสัตย์)
+
+- การทดสอบอัตโนมัติในรอบนี้จำลองสายส่งจริงระดับไบต์ (encrypted TCP wire protocol `0x292B -> 0x2711 -> 0x2712/0x0009 -> 0x000A -> 0x2717 -> 0x0BBD -> 0x0BBF -> peer_hub`) **ยังไม่ได้เปิด `N-Age-Play.218.exe` GUI เชื่อมเข้าเล่นจริง**
+- ก่อนเปิด `N-Age-Play.218.exe` ชี้เข้าโซนทดสอบ จะต้องตรวจสอบเพิ่มเติมเรื่อง:
+  1. อัลกอริทึมเข้ารหัสฝั่ง `agent_server` (หาก client เข้ารหัสขาเข้ากับ `agent_server` แบบเดียวกับ `login_server`)
+  2. รูปแบบแพ็กเก็ต `enter-world` (`0x0CB2` / snapshot ตัวละครแรกเข้า) และโครงสร้าง 44 ไบต์ของ `0x2712` เมื่อมีตัวละครจริงหลายตัวใน `NAGE_TEST`

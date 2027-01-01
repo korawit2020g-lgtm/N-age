@@ -4,6 +4,7 @@
 #include <ws2tcpip.h>
 
 #include <atomic>
+#include <array>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
@@ -11,12 +12,21 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 
 namespace {
 
+struct PendingHandoff {
+    uint32_t prop_id = 0;
+    uint32_t char_id = 0;
+    std::array<uint32_t, 4> keys{};
+};
+
 std::atomic<bool> g_stop{false};
 std::mutex g_agent_mu;
+std::mutex g_handoff_mu;
+std::unordered_map<uint32_t, PendingHandoff> g_handoffs;
 SOCKET g_agent_sock = INVALID_SOCKET;
 std::string g_map_host = "127.0.0.1";
 std::atomic<uint16_t> g_map_port{0};
@@ -25,6 +35,7 @@ std::atomic<int> g_agent_rx_count{0};
 std::atomic<int> g_client_conns{0};
 std::atomic<int> g_be0_rx_count{0};
 std::atomic<int> g_bfb_rx_count{0};
+std::atomic<int> g_handoff_count{0};
 
 void OnSignal(int) {
     g_stop.store(true);
@@ -182,6 +193,19 @@ void HandleAgentClient(SOCKET s) {
                     }
                     std::printf("[peer-hub:agt] 0x0004 map startup port=%u\n", map_port);
                     std::fflush(stdout);
+                } else if (op == 0x0BBF && views[i].payload_size >= 27) {
+                    PendingHandoff h{};
+                    std::memcpy(&h.prop_id, views[i].payload + 2, 4);
+                    std::memcpy(&h.char_id, views[i].payload + 6, 4);
+                    std::memcpy(h.keys.data(), views[i].payload + 11, 16);
+                    {
+                        std::lock_guard<std::mutex> lock(g_handoff_mu);
+                        g_handoffs[h.char_id] = h;
+                    }
+                    g_handoff_count.fetch_add(1);
+                    std::printf("[peer-hub:agt] 0x0BBF handoff registered prop_id=%u char_id=%u\n",
+                                h.prop_id, h.char_id);
+                    std::fflush(stdout);
                 } else if (op == 0x0BE0) {
                     g_be0_rx_count.fetch_add(1);
                     std::printf("[peer-hub:agt] 0x0BE0 received (from 0x0CB2 relay!)\n");
@@ -324,9 +348,9 @@ int main(int argc, char* argv[]) {
     ::closesocket(ls_sys);
     ::closesocket(ls_agt);
     ::closesocket(ls_cli);
-    std::printf("[peer-hub] SUMMARY sys_rx=%d agent_rx=%d client_conns=%d be0=%d bfb=%d\n",
+    std::printf("[peer-hub] SUMMARY sys_rx=%d agent_rx=%d client_conns=%d be0=%d bfb=%d handoffs=%d\n",
                 g_sys_rx_count.load(), g_agent_rx_count.load(), g_client_conns.load(),
-                g_be0_rx_count.load(), g_bfb_rx_count.load());
+                g_be0_rx_count.load(), g_bfb_rx_count.load(), g_handoff_count.load());
     ::WSACleanup();
     return 0;
 }

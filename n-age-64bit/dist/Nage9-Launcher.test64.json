@@ -1,0 +1,20 @@
+{
+  "ServerName": "N-Age 64bit • ISOLATED TEST ZONE",
+  "ServerSubtitle": "ทดสอบเซิร์ฟเวอร์ 64-bit แยกจากของจริง (127.0.0.1 / NAGE_TEST)",
+  "ServerHost": "127.0.0.1",
+  "GameLoginPort": 16300,
+  "GameAgentPort": 17200,
+  "WebUrl": "",
+  "GatewayUrl": "",
+  "CertificateSha256": "",
+  "NormalGameExe": "N-Age-Play.218.exe",
+  "NormalGameArgs": "1 0",
+  "OfflineShopExe": "",
+  "OfflineGameExe": "N-Age-Play.218.exe",
+  "RegisterExe": "",
+  "GuideFile": "REAL-CLIENT-TEST-GUIDE-TH.md",
+  "PatchManifestUrl": "",
+  "WebsiteUrl": "",
+  "DiscordUrl": "",
+  "Announcement": "โปรไฟล์นี้ชี้ไปที่โซนทดสอบ 64-bit แยก (127.0.0.1:16300 -> 17200, ฐานข้อมูล NAGE_TEST) เท่านั้น ไม่แตะต้องเซิร์ฟเวอร์จริง"
+}
