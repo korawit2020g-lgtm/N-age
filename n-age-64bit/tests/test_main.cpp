@@ -1,4 +1,5 @@
 #include "nage64/game_store.hpp"
+#include "nage64/boss_rules.hpp"
 #include "nage64/buff_manager.hpp"
 #include "nage64/character_store.hpp"
 #include "nage64/combat_boss.hpp"
@@ -1581,9 +1582,10 @@ nage64::CombatTables CombatFixture() {
     std::string skills = "level\tgain_martial\tgain_dodge\tgain_brandish\tgain_tactic\tgain_chakra\tgain_prana\tgain_luck\t"
                          "prob_martial\tprob_brandish\tprob_chakra\tprob_prana\tprob_tactic\n";
     for (int i = 0; i <= 100; ++i) skills += std::to_string(i) + "\t30592\t57600\t42112\t4000\t23872\t23872\t100000\t15\t20\t20\t20\t15\n";
-    Check(t.ParseMonsters("name\tmodel\thp\tlevel\texp\tap\tmax_addap\tdp\tdodge\tmartial\tfind\trun\tattack_ms\trespawn_ms\tflee\tdrops\n"
-                          "Wolf\t11\t300\t5\t40\t20\t5\t3\t10\t0\t10\t8\t2000\t15000\t0\t1\n"
-                          "Wolf\t11\t900\t9\t90\t20\t5\t3\t10\t0\t0\t0\t2000\t15000\t0\t2\n", e) &&
+    Check(t.ParseMonsters("name\tmodel\thp\tlevel\texp\tap\tmax_addap\tdp\tdodge\tmartial\tfind\trun\tattack_ms\trespawn_ms\tflee\tdrops\tboss_drops\tno_counter\tskills\n"
+                          "Wolf\t11\t300\t5\t40\t20\t5\t3\t10\t0\t10\t8\t2000\t15000\t0\t1\t0\t0\t-\n"
+                          "Wolf\t11\t900\t9\t90\t20\t5\t3\t10\t0\t0\t0\t2000\t15000\t0\t2\t0\t0\t-\n"
+                          "Boss\t48\t1000\t50\t90\t100\t5\t3\t10\t0\t10\t20\t1000\t11000000\t0\t0\t4\t1\t45:2:0:0:0:0:30:0,78:1:0:7:60:40:6:1,49:0:3:9:10:10:3:0\n", e) &&
           t.ParseLevels(levels, e) && t.ParseSkills(skills, e) &&
           t.ParseActs("act\tspecial\tskill\tneed_level\tadd_ap\tmin_ap\tcrit_bonus\tcrit_chance\n36\t0\t0\t0\t1\t85\t50\t20\n60\t0\t2\t0\t1\t100\t0\t0\n", e) &&
           t.ParseItemStats("item\tattack\tdefence\tstr\tdex\tint\tesp\tspt\thp\tsp\tstm\tap\tdp\tmartial\tbrandish\tdodge\ttactic\tchakra\tprana\t"
@@ -1806,6 +1808,93 @@ void TestCombatRules() {
     Check(w.target == 42, "until they attack it");
 }
 
+void TestBossRules() {
+    using namespace nage64;
+    const auto t = CombatFixture();
+    const MonsterStats& boss = *t.FindMonster("Boss", 48, 1000);
+    Check(boss.boss_drops == 4 && boss.no_counter && boss.skills.size() == 3 && boss.skills[1].act == 78 && boss.skills[1].kind == MonsterSkill::Around &&
+          boss.skills[1].cool_ms == 6000 && boss.skills[1].no_counter && boss.skills[2].keep_off == 3, "monster skills load");
+    CombatTables copy = t;
+    std::string e;
+    const std::string head = "name\tmodel\thp\tlevel\texp\tap\tmax_addap\tdp\tdodge\tmartial\tfind\trun\tattack_ms\trespawn_ms\tflee\tdrops\tboss_drops\tno_counter\tskills\n"
+                             "B\t48\t1000\t50\t90\t100\t5\t3\t10\t0\t10\t20\t1000\t11000000\t0\t0\t4\t1\t";
+    bool refused = true;
+    for (const char* bad : {"", "78", "78:1:0:7:60:40:6", "78:1:0:7:60:40:6:1:1", "78:3:0:7:60:40:6:1", "0:1:0:7:60:40:6:1", "78:1:0:7:60:40:x:1"}) {
+        if (*bad != 0) refused = refused && !copy.ParseMonsters(head + bad + "\n", e);
+    }
+    Check(refused && copy.monster_count() == 3, "bad monster skills keep the old table");
+
+    Rng rng(9);
+    Progress p{};
+    p.hp = 100; p.str = 20; p.dex = 20; p.job = 2;
+    const Fighter f{p, {}};
+    bool right = true;
+    for (int i = 0; i < 300; ++i) {
+        const int around = static_cast<int>(RollMonsterDamage(boss, f, rng, {}, &boss.skills[1])) + f.Defence();
+        const int same = static_cast<int>(RollMonsterDamage(boss, f, rng, {}, &boss.skills[2])) + f.Defence();
+        right = right && around >= 140 && around < 160 && same == 100;
+    }
+    Check(right && MonsterHitChance(boss, f, {}, true) == 200, "a skill adds its share of AP, equal shares nothing, and it hits");
+
+    SpawnWorld world(3);
+    world.Reset({{true, 1, 48, "Boss", 1000, 200, 200, 0, 1, 0, 4}, {true, 1, 11, "Wolf", 300, 500, 500, 0, 1, 0, 4}}, 0, nullptr, &t);
+    PlayerPos me{42, 1, 50, 206, 200};
+    std::vector<SpawnWorld::Swing> swings;
+    for (int64_t now = 0; now <= 4600; now += 200) world.Tick(now, std::span(&me, 1), &swings);
+    Check(swings.size() >= 4 && swings[0].skill && swings[0].skill->act == 45 && swings[1].skill->act == 78 && swings[2].skill->act == 49 &&
+          std::hypot(world.entities()[0].x - 206, world.entities()[0].z - 200) < 2.0f && swings[3].skill == nullptr, "a boss strengthens itself, strikes from afar, then walks up");
+    me.x = world.entities()[0].x; me.z = world.entities()[0].z;
+    swings.clear();
+    for (int64_t now = 4800; now <= 12'000; now += 200) world.Tick(now, std::span(&me, 1), &swings);
+    const auto times = [&](uint16_t act) { return std::count_if(swings.begin(), swings.end(), [&](const auto& s) { return s.skill && s.skill->act == act; }); };
+    Check(times(45) == 0 && times(49) == 0 && times(78) >= 1 && times(78) <= 2, "skills wait for their time and a far one is not used close by");
+
+    // The schedule: away, two announcements, here, and back to waiting after its death.
+    std::vector<BossQuest> quests;
+    const std::string quest_head = "name\tmodel\thp\tmap\trestart_s\tsoon_s\tlast_call_s\tnear_all\tnear_repeat\tnear\tsoon_all\tsoon_repeat\tsoon\t"
+                                   "last_all\tlast_repeat\tlast\there_all\there_repeat\there\tfallen_all\tfallen_repeat\tfallen\n";
+    Check(ParseBossQuests(quest_head + "Boss\t48\t1000\t1\t10\t120\t60\t1\t0\tcomes\t0\t60\tin <T>\t0\t0\tnow <T>\t0\t0\there\t1\t0\tfell to <UN>\n", quests, e) &&
+          quests.size() == 1 && !ParseBossQuests(quest_head + "Boss\t48\n", quests, e) && quests.size() == 1, "boss quests load");
+    BossSchedule plan;
+    plan.Reset(quests, 0);
+    plan.Attach(world);
+    const WorldEntity& b = world.entities()[0];
+    Check(b.hp == 0 && b.gone && world.entities()[1].hp == 300, "a boss on a schedule is away at first");
+    std::vector<Announcement> news;
+    std::vector<std::string> said;
+    for (int64_t now = 0; now <= 200'000; now += 1000) {
+        world.Tick(now);
+        plan.Tick(world, now, news);
+        for (const auto& n : news) said.push_back(std::to_string(now / 1000) + (n.all_maps ? "*" : " ") + std::to_string(n.packet[2]) + " " + std::string(n.packet.begin() + 5, n.packet.end()));
+        news.clear();
+        if (now == 189'000) Check(b.hp == 0, "the boss is not early");
+    }
+    Check(said == std::vector<std::string>{"10*0 comes", "10 3 in 3", "70 3 in 2", "130 2 now 1", "190 3 here"} && b.hp == 1000 && !b.gone, "it is announced and comes");
+    BossSchedule again = plan;
+    again.Attach(world);
+    Check(b.hp == 1000, "a boss that is here survives a reload of the tables");
+    world.Damage(*world.Find(b.id), 42, 5000, 201'000);
+    Check(plan.Killed(b, "Me", 201'000, news) && news.size() == 1 && news[0].all_maps && news[0].packet == Packet{5, 0x2A, 4, 10, 0, 'f', 'e', 'l', 'l', ' ', 't', 'o', ' ', 'M', 'e'} &&
+          !plan.Killed(b, "Me", 201'000, news) && !plan.Killed(world.entities()[1], "Me", 201'000, news), "its death is told once");
+    for (int64_t now = 201'000; now <= 390'000; now += 1000) { world.Tick(now); plan.Tick(world, now, news); }
+    Check(b.hp == 0 && b.gone, "it stays away in between");
+    for (int64_t now = 391'000; now <= 392'000; now += 1000) plan.Tick(world, now, news);
+    Check(b.hp == 1000, "and comes back");
+
+    BossDrops drops;
+    Check(drops.Parse("group\titem\tterm\tmin\tmax\n4\t100\t1\t0\t0\n4\t101\t5\t0\t0\n4\t45001\t2\t50\t60\n", e) && !drops.Parse("group\titem\tterm\tmin\tmax\n4\t100\t0\t0\t0\n", e) &&
+          drops.Roll(3, rng).empty(), "boss drops load");
+    int always = 0, fifth = 0, money = 0;
+    for (int i = 0; i < 1000; ++i) {
+        for (const Drop& d : drops.Roll(4, rng)) {
+            always += d.item == 100;
+            fifth += d.item == 101;
+            money += d.item == 45001 && d.money >= 50 && d.money <= 60;
+        }
+    }
+    Check(always == 1000 && fifth >= 180 && fifth <= 220 && money >= 450 && money <= 550, "a row falls once in its number of kills");
+}
+
 void TestNpcShop() {
     const std::string head = "npc\trole\titem\tname\tprice\tstack\tslot\tdurability\n";
     std::string rows = head + "Food\t1\t11001\tSandwich\t340\t50\t0\t0\nArms\t10\t21001\tStick\t200\t1\t3\t7770\r\n";
@@ -1966,6 +2055,7 @@ int main() {
     TestSpawnWorld();
     TestCombatRules();
     TestSpecialRules();
+    TestBossRules();
     TestNpcShop();
     TestGameStore();
 

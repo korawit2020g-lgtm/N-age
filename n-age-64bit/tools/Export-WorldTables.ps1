@@ -1,7 +1,7 @@
 <#
 Reads the game's own tables and writes the files the server loads: world_spawns.tsv, npc_shops.tsv and
-items.tsv, and for combat monsters.tsv, levels.tsv, skills.tsv, acts.tsv, item_stats.tsv, specials.tsv
-and drops.tsv. Only SELECTs run on the database.
+items.tsv, and for combat monsters.tsv, levels.tsv, skills.tsv, acts.tsv, item_stats.tsv, specials.tsv,
+drops.tsv, boss_drops.tsv and boss_quests.tsv. Only SELECTs run on the database.
 
   .\Export-WorldTables.ps1 -Server .\SQLEXPRESS -ClientDir C:\Nage9-Test64
 #>
@@ -122,10 +122,31 @@ function Get-Table([string]$header, [string]$sql, [scriptblock]$row) {
     , $lines
 }
 $asRow = { param($r) $r.ItemArray -join "`t" }
-$monsterLines = Get-Table 'name model hp level exp ap max_addap dp dodge martial find run attack_ms respawn_ms flee drops' `
-    ('SELECT propid, level, exp, ap, max_addap, dp, dodge, martial, find_dist, run_dist, attack_time, response_time, RunAwayPer, norm_drop ' +
+# Skills of monsters as act:kind:keep_off:range:ap_max:ap_min:cool_s:no_counter. kind 0 one target, 1 all around, 2 itself.
+$shape = @{}
+foreach ($r in (Get-Rows ('SELECT a.act_no, a.spact_no, a.need_skill, s.Dir d, s.Dist dist, s.H_Range h, s.V_Range v FROM dbo.ActInfo a JOIN (SELECT 0 k, Spact_No n, Dir, Dist, H_Range, V_Range FROM dbo.SpMsInfo ' +
+        'UNION ALL SELECT 2, Spact_No, Dir, Dist, H_Range, V_Range FROM dbo.SpBrInfo) s ON s.k = a.need_skill AND s.n = a.spact_no WHERE a.spact_no > 0'))) {
+    $kind = if ([int]$r.d -eq 8) { 1 } elseif (-not ([int]$r.d + [int]$r.h + [int]$r.v)) { 2 } else { 0 }
+    $shape[[int]$r.act_no] = @($kind, [Math]::Floor([int]$r.dist / 2))
+}
+foreach ($r in (Get-Rows ('SELECT a.act_no, s.t, s.m, CAST(s.l AS int) l FROM dbo.ActInfo a JOIN (SELECT 6 k, EspCesAct_No n, TargetEspAct t, MultipleAttack m, LengthBase l FROM dbo.EspCesAct ' +
+        'UNION ALL SELECT 7, EspPesAct_No, TargetEspAct, MultipleAttack, LengthBase FROM dbo.EspPesAct) s ON s.k = a.need_skill AND s.n = a.spact_no WHERE a.spact_no > 0'))) {
+    $shape[[int]$r.act_no] = @($(if ([int]$r.t -ne 1) { 2 } elseif ([int]$r.m) { 1 } else { 0 }), [Math]::Floor([int]$r.l / 2))
+}
+$npcSkill = @{}
+foreach ($r in (Get-Rows 'SELECT si, act_no, bNearAttEnable, bRangeH, bAPMax, bAPMin, bRebirthTime, bDelaySec, bNoCrossCounter FROM dbo.NpcSkill')) {
+    $s = $shape[[int]$r.act_no]
+    if (-not $s) { continue } # the rows without an act are empty
+    $cool = if ($s[0] -eq 2) { [Math]::Max(20, [int]$r.bDelaySec) } else { [int]$r.bRebirthTime }
+    $keep = if ([int]$r.bNearAttEnable) { $s[1] } else { 0 }
+    $npcSkill[[int]$r.si] = @($r.act_no, $s[0], $keep, $r.bRangeH, $r.bAPMax, $r.bAPMin, $cool, $r.bNoCrossCounter) -join ':'
+}
+$monsterLines = Get-Table 'name model hp level exp ap max_addap dp dodge martial find run attack_ms respawn_ms flee drops boss_drops no_counter skills' `
+    ('SELECT propid, level, exp, ap, max_addap, dp, dodge, martial, find_dist, run_dist, attack_time, response_time, RunAwayPer, norm_drop, spec_drop, bNoCrossCounter, skill_count, bSkillIndex1, bSkillIndex2, bSkillIndex3, bSkillIndex4, bSkillIndex5 ' +
      'FROM dbo.npcinfo WHERE attribute <> 15 AND store = 0 ORDER BY propid') `
-    { param($r) $n = $info[[int]$r.propid]; (@($n.Name, $n.Model, $n.Hp) + $r.ItemArray[1..13]) -join "`t" }
+    { param($r) $n = $info[[int]$r.propid]
+      $k = @(for ($i = 1; $i -le [int]$r.skill_count; $i++) { $npcSkill[[int]$r["bSkillIndex$i"]] }) | Where-Object { $_ }
+      (@($n.Name, $n.Model, $n.Hp) + $r.ItemArray[1..15] + $(if ($k) { @($k) -join ',' } else { '-' })) -join "`t" }
 $levelLines = Get-Table 'level next_exp' 'SELECT lv, nexp FROM dbo.ExpInfo ORDER BY lv' $asRow
 # gain_*: experience for one use, prob_*: how often one counts. The original keeps the low 16 bits of a gain.
 $skillLines = Get-Table 'level gain_martial gain_dodge gain_brandish gain_tactic gain_chakra gain_prana gain_luck prob_martial prob_brandish prob_chakra prob_prana prob_tactic' @'
@@ -174,6 +195,16 @@ $specialLines = Get-Table ('skill no kind passive tree target need_level need_bl
       $n = $needs["$($v[0])|$($v[1])"]; $e = $effects["$($r.ItemArray[26])"]
       ($v + $(if ($n) { $n } else { '-' }) + $(if ($e) { $e } else { '-' })) -join "`t" }
 $dropLines = Get-Table 'group item prob min max' 'SELECT dropid, itemid, prob, minMoney, maxMoney FROM dbo.NpcDrop ORDER BY dropid, di' $asRow
+$bossDropLines = Get-Table 'group item term min max' 'SELECT dropid, itemid, maxTerm, minMoney, maxMoney FROM dbo.BossDrop WHERE itemid > 0 AND maxTerm > 0 ORDER BY dropid, di' $asRow
+# The original counts down 25 and then 5 minutes; only the time before that is in the table.
+$texts = 'text_all', 'text_b30', 'text_b5', 'text_boss', 'text_end'
+$questLines = Get-Table ('name model hp map restart_s soon_s last_call_s near_all near_repeat near soon_all soon_repeat soon last_all last_repeat last ' +
+    'here_all here_repeat here fallen_all fallen_repeat fallen') `
+    ('SELECT npcpropid, map, restarttime, allmap_all, resendtime_all, allmap_b30, resendtime_b30, allmap_b5, resendtime_b5, allmap_boss, resendtime_boss, allmap_end, resendtime_end, ' +
+     (($texts | ForEach-Object { "CAST($_ AS varbinary(600)) $_" }) -join ', ') + ' FROM dbo.BossQuest ORDER BY map') `
+    { param($r) $n = $info[[int]$r.npcpropid]; $v = @($n.Name, $n.Model, $n.Hp, $r.map, $r.restarttime, 1500, 300)
+      for ($i = 0; $i -lt 5; $i++) { $v += @($r[3 + 2 * $i], $r[4 + 2 * $i], (ConvertTo-Name $r[$texts[$i]])) }
+      $v -join "`t" }
 $conn.Close()
 
 $shopLines = New-Object Collections.Generic.List[string]
@@ -200,6 +231,8 @@ Write-Table 'acts.tsv' $actLines
 Write-Table 'item_stats.tsv' $statLines
 Write-Table 'specials.tsv' $specialLines
 Write-Table 'drops.tsv' $dropLines
+Write-Table 'boss_drops.tsv' $bossDropLines
+Write-Table 'boss_quests.tsv' $questLines
 Write-Table 'items.tsv' $itemLines
 Write-Table 'npc_shops.tsv' $shopLines
 Write-Table 'world_spawns.tsv' $spawns # last: the server reloads when this one changes

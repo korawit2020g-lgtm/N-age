@@ -79,6 +79,12 @@ std::span<const uint8_t> AllowedNpcModels(uint8_t map_id) noexcept {
 }
 
 std::string ToClientName(std::string_view utf8) {
+    std::string out = ToClientText(utf8);
+    if (out.size() > 16) out.resize(16);
+    return out;
+}
+
+std::string ToClientText(std::string_view utf8) {
     if (utf8.empty()) return {};
     const int wn = ::MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0);
     if (wn <= 0) return {};
@@ -88,7 +94,6 @@ std::string ToClientName(std::string_view utf8) {
     if (n <= 0) return {};
     std::string out(static_cast<size_t>(n), '\0');
     ::WideCharToMultiByte(874, 0, w.data(), wn, out.data(), n, "?", nullptr);
-    if (out.size() > 16) out.resize(16);
     return out;
 }
 
@@ -328,6 +333,7 @@ void SpawnWorld::Reset(const std::vector<SpawnDef>& defs, int64_t now_ms, const 
             e.hp = e.max_hp = d.hp;
             e.monster = d.monster;
             if (stats) e.stats = *stats;
+            e.skill_ready_ms.resize(e.stats.skills.size());
             e.x = d.x;
             e.z = d.z;
             if (d.count > 1) { // spread a group over its area
@@ -345,6 +351,63 @@ void SpawnWorld::Reset(const std::vector<SpawnDef>& defs, int64_t now_ms, const 
             entities_.push_back(std::move(e));
         }
     }
+}
+
+void SpawnWorld::Revive(WorldEntity& e, int64_t now_ms) {
+    std::uniform_real_distribution<float> unit(0.0f, 1.0f);
+    const float r = e.radius * std::sqrt(unit(rng_));
+    const float a = unit(rng_) * 2.0f * kPi;
+    e.x = std::max(0.0f, e.home_x + r * std::sin(a));
+    e.z = std::max(0.0f, e.home_z + r * std::cos(a));
+    e.hp = e.max_hp;
+    e.gone = false;
+    e.next_move_ms = now_ms + 3000;
+    e.target = 0;
+    e.returning = e.moving = e.casting = false;
+    e.dealt.clear();
+    e.buffs.clear();
+}
+
+WorldEntity* SpawnWorld::Find(uint32_t id) noexcept {
+    const auto it = std::find_if(entities_.begin(), entities_.end(), [&](const WorldEntity& e) { return e.id == id; });
+    return it == entities_.end() ? nullptr : &*it;
+}
+
+void SpawnWorld::Schedule(std::string_view name, uint8_t model, uint32_t hp, uint8_t map_id, bool here) {
+    for (WorldEntity& e : entities_) {
+        if (!e.monster || e.map_id != map_id || (e.type & 0xFFu) != model || e.max_hp != hp || e.stats.name != name) continue;
+        e.scheduled = true;
+        if (here) continue;
+        e.hp = 0;
+        e.gone = true;
+    }
+}
+
+void SpawnWorld::Call(std::string_view name, uint8_t model, uint32_t hp, uint8_t map_id, int64_t now_ms) {
+    for (WorldEntity& e : entities_) {
+        if (e.scheduled && e.hp == 0 && e.map_id == map_id && (e.type & 0xFFu) == model && e.max_hp == hp && e.stats.name == name) Revive(e, now_ms);
+    }
+}
+
+// The original looks for a buff for itself first, then takes the first skill that reaches.
+const MonsterSkill* SpawnWorld::PickSkill(WorldEntity& e, float dx, float dz, int64_t now_ms) {
+    const auto& all = e.stats.skills;
+    std::vector<size_t> own;
+    for (size_t i = 0; i < all.size(); ++i) {
+        if (all[i].kind == MonsterSkill::Itself && now_ms >= e.skill_ready_ms[i]) own.push_back(i);
+    }
+    size_t pick = all.size();
+    if (!own.empty()) pick = own[rng_() % own.size()];
+    const float ax = std::abs(dx), az = std::abs(dz);
+    for (size_t i = 0; i < all.size() && pick == all.size(); ++i) {
+        const MonsterSkill& k = all[i];
+        if (k.kind == MonsterSkill::Itself || now_ms < e.skill_ready_ms[i] || (k.keep_off != 0 && ax <= k.keep_off && az <= k.keep_off) ||
+            ax > k.range + kMonsterReach || az > k.range + kMonsterReach) continue;
+        pick = i;
+    }
+    if (pick == all.size()) return nullptr;
+    e.skill_ready_ms[pick] = now_ms + all[pick].cool_ms;
+    return &all[pick];
 }
 
 // Chasing, hitting and giving up. Returns false when the monster has nothing to do with anyone.
@@ -394,18 +457,22 @@ bool SpawnWorld::Fight(WorldEntity& e, int64_t now_ms, std::span<const PlayerPos
         }
         return true;
     }
-    if (std::abs(dx) <= kMonsterReach && std::abs(dz) <= kMonsterReach) {
+    const bool ready = now_ms >= e.next_attack_ms && swings != nullptr;
+    const MonsterSkill* skill = ready ? PickSkill(e, dx, dz, now_ms) : nullptr;
+    if (!ready && e.casting) return true;
+    e.casting = skill != nullptr;
+    if (skill != nullptr || (std::abs(dx) <= kMonsterReach && std::abs(dz) <= kMonsterReach)) {
         if (e.moving) {
             e.moving = false;
             e.direction = DirectionTo(dx, dz);
             out.push_back({e.id, EncodeEntityStop(e)});
         }
-        if (now_ms >= e.next_attack_ms && swings != nullptr) {
+        if (ready) {
             const BuffSums sums = SumBuffs(e.buffs);
             const double slower = std::max(-90.0, sums[kBuffSlower] - sums[kBuffFaster]);
             e.next_attack_ms = now_ms + e.stats.attack_ms + static_cast<int64_t>(e.stats.attack_ms * slower / 100.0);
             e.direction = DirectionTo(dx, dz);
-            swings->push_back({&e, e.target});
+            swings->push_back({e.id, e.target, skill});
         }
         return true;
     }
@@ -423,18 +490,8 @@ std::vector<SpawnWorld::Update> SpawnWorld::Tick(int64_t now_ms, std::span<const
     for (WorldEntity& e : entities_) {
         if (e.hp == 0) {
             if (now_ms - e.died_ms >= kCorpseMs) e.gone = true;
-            if (now_ms - e.died_ms < std::max<int64_t>(kRespawnMs, e.stats.respawn_ms)) continue;
-            const float r = e.radius * std::sqrt(unit(rng_));
-            const float a = unit(rng_) * 2.0f * kPi;
-            e.x = std::max(0.0f, e.home_x + r * std::sin(a));
-            e.z = std::max(0.0f, e.home_z + r * std::cos(a));
-            e.hp = e.max_hp;
-            e.gone = false;
-            e.next_move_ms = now_ms + 3000;
-            e.target = 0;
-            e.returning = e.moving = false;
-            e.dealt.clear();
-            e.buffs.clear();
+            if (e.scheduled || now_ms - e.died_ms < std::max<int64_t>(kRespawnMs, e.stats.respawn_ms)) continue;
+            Revive(e, now_ms);
             continue;
         }
         const bool held = !e.buffs.empty() && IsHeld(e.buffs);

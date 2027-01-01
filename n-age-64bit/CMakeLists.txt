@@ -34,6 +34,7 @@ add_library(nage64_core STATIC
     src/npc_shop.cpp
     src/combat_rules.cpp
     src/special_rules.cpp
+    src/boss_rules.cpp
     src/player_rules.cpp
     src/drop_engine.cpp
     src/config.cpp

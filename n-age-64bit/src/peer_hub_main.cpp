@@ -1,3 +1,4 @@
+#include "nage64/boss_rules.hpp"
 #include "nage64/game_store.hpp"
 #include "nage64/legacy_client_crypto.hpp"
 #include "nage64/legacy_enter_world.hpp"
@@ -56,6 +57,8 @@ std::unordered_map<uint32_t, std::shared_ptr<ActiveClient>> g_active_clients;
 std::unordered_map<uint32_t, nage64::EnterWorldSnapshot> g_pending_snapshots;
 std::mutex g_world_mu; // lock order: g_cli_mu, g_world_mu, ActiveClient::send_mu
 nage64::SpawnWorld g_world{static_cast<uint32_t>(::GetTickCount64())};
+nage64::BossSchedule g_bosses; // g_world_mu
+nage64::BossDrops g_boss_drops; // g_world_mu
 std::string g_spawn_path;
 nage64::ShopTable g_shops;                                             // g_world_mu
 nage64::CombatTables g_tables;                                         // g_world_mu
@@ -306,7 +309,7 @@ bool SendBootTableBurst(SOCKET s) {
 }
 
 // Loads the combat tables beside the spawn table when one of them changes. All or nothing.
-bool ReloadCombatIfChanged(std::filesystem::file_time_type& last) {
+bool ReloadCombatIfChanged(std::filesystem::file_time_type& last, int64_t now_ms) {
     struct Table { const char* file; bool (nage64::CombatTables::*parse)(std::string_view, std::string&); };
     constexpr Table files[] = {
         {"monsters.tsv", &nage64::CombatTables::ParseMonsters}, {"levels.tsv", &nage64::CombatTables::ParseLevels},
@@ -316,33 +319,51 @@ bool ReloadCombatIfChanged(std::filesystem::file_time_type& last) {
     const std::filesystem::path base(g_spawn_path);
     std::filesystem::file_time_type newest{};
     std::error_code ec;
-    for (const Table& t : files) {
-        const auto w = std::filesystem::last_write_time(std::filesystem::path(base).replace_filename(t.file), ec);
+    const auto look = [&](const char* file) {
+        const auto w = std::filesystem::last_write_time(std::filesystem::path(base).replace_filename(file), ec);
         if (!ec) newest = std::max(newest, w);
-    }
+    };
+    const auto read = [&](const char* file) {
+        std::ifstream f(std::filesystem::path(base).replace_filename(file), std::ios::binary);
+        return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    };
+    for (const Table& t : files) look(t.file);
+    look("boss_drops.tsv");
+    look("boss_quests.tsv");
     if (newest == last) return false;
     last = newest;
     nage64::CombatTables tables;
+    nage64::BossDrops boss_drops;
+    std::vector<nage64::BossQuest> quests;
+    std::string error;
+    const char* bad = nullptr;
     for (const Table& t : files) {
-        std::ifstream f(std::filesystem::path(base).replace_filename(t.file), std::ios::binary);
-        const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
-        std::string error;
-        if (!(tables.*t.parse)(text, error)) {
-            std::printf("[peer-hub:world] combat tables NOT loaded, keeping the old ones: %s: %s\n", t.file, error.c_str());
-            std::fflush(stdout);
-            return false;
-        }
+        if (bad == nullptr && !(tables.*t.parse)(read(t.file), error)) bad = t.file;
+    }
+    if (bad == nullptr && !boss_drops.Parse(read("boss_drops.tsv"), error)) bad = "boss_drops.tsv";
+    const std::string quest_text = read("boss_quests.tsv");
+    if (bad == nullptr && !nage64::ParseBossQuests(quest_text, quests, error)) bad = "boss_quests.tsv";
+    if (bad != nullptr) {
+        std::printf("[peer-hub:world] combat tables NOT loaded, keeping the old ones: %s: %s\n", bad, error.c_str());
+        std::fflush(stdout);
+        return false;
     }
     std::lock_guard<std::mutex> lock(g_world_mu);
     g_tables = std::move(tables);
-    std::printf("[peer-hub:world] loaded combat tables, %zu monsters\n", g_tables.monster_count());
+    g_boss_drops = std::move(boss_drops);
+    static std::string last_quests;
+    if (quest_text != last_quests) { // otherwise the bosses keep their times
+        g_bosses.Reset(std::move(quests), now_ms);
+        last_quests = quest_text;
+    }
+    std::printf("[peer-hub:world] loaded combat tables, %zu monsters, %zu bosses on a schedule\n", g_tables.monster_count(), g_bosses.size());
     return true;
 }
 
 // Reloads the spawn table and npc_shops.tsv beside it when a time stamp changes. A bad file keeps the old data.
 bool ReloadSpawnsIfChanged(std::filesystem::file_time_type& last, std::filesystem::file_time_type& last_shops,
                            std::filesystem::file_time_type& last_combat, int64_t now_ms) {
-    const bool combat_changed = ReloadCombatIfChanged(last_combat);
+    const bool combat_changed = ReloadCombatIfChanged(last_combat, now_ms);
     std::error_code ec;
     const auto t = std::filesystem::last_write_time(std::filesystem::path(g_spawn_path), ec);
     if (ec) return false;
@@ -383,6 +404,7 @@ bool ReloadSpawnsIfChanged(std::filesystem::file_time_type& last, std::filesyste
     }
     std::lock_guard<std::mutex> lock(g_world_mu);
     g_world.Reset(defs, now_ms, &g_shops, &g_tables);
+    g_bosses.Attach(g_world);
     const auto plain = std::count_if(g_world.entities().begin(), g_world.entities().end(),
                                      [](const nage64::WorldEntity& e) { return e.monster && e.stats.name.empty(); });
     std::printf("[peer-hub:world] loaded %zu spawn rows -> %zu entities, %zu monsters without combat data\n", defs.size(),
@@ -534,31 +556,38 @@ void ApplyEffects(const nage64::Special& s, int level, const Target& caster, con
     auto& buffs = t.Buffs();
     const bool self = t.id == caster.id;
     if (s.skill == kSkillMartial || s.skill == kSkillBrandish) {
-        Buff b = TimedBuff(s, level, caster.id, caster.live->data.progress.level);
+        Buff b = TimedBuff(s, level, caster.id, caster.monster ? caster.monster->stats.level : caster.live->data.progress.level);
         if (AddTimedBuff(buffs, b, s)) Show(clients, t.id, EncodeBuffOn(t.id, b, 0, 0), out);
     }
     for (const SpecialEffect& e : s.effects) {
-        if (e.need_level > level) continue;
+        if (e.need_level > level && caster.monster == nullptr) continue; // monsters have no levels and need none
         if (!self && s.kind == kSpecialAttack && !EffectTakes(e, level, SumBuffs(buffs), g_rng)) continue;
         const Buff b = EffectBuff(s, e, level, caster.id);
         ShowFaded(clients, t.id, TakeBuffs(buffs, [&](const Buff& o) {
                       return !o.Timed() && std::find(e.clears.begin(), e.clears.end(), o.kind) != e.clears.end();
                   }), out);
         float to_x = 0.0f, to_z = 0.0f;
-        if (e.kind == kBuffTeleport && self) {
+        if (e.kind == kBuffTeleport && self && caster.live != nullptr) {
             auto& me = caster.ac->self;
             if (std::hypot(x - me.x, z - me.z) > SpecialReach(s, level)) continue;
             me.x = to_x = x;
             me.z = to_z = z;
             me.moving = false;
             out.Watchers(clients, me.id, EncodeEntityStop(me));
-        } else if (e.kind == kBuffPushed && t.monster != nullptr) {
+        } else if (e.kind == kBuffPushed && t.monster != nullptr && caster.live != nullptr) {
             auto& m = *t.monster;
             const float dx = m.x - caster.ac->self.x, dz = m.z - caster.ac->self.z, far_off = std::hypot(dx, dz);
             m.x = to_x = std::max(0.0f, m.x + (far_off < 0.1f ? 0.0f : dx / far_off * b.value));
             m.z = to_z = std::max(0.0f, m.z + (far_off < 0.1f ? 0.0f : dz / far_off * b.value));
             m.moving = false;
-        } else if (e.kind == kBuffDrainHp && t.monster != nullptr) {
+        } else if (e.kind == kBuffDrainHp && caster.monster != nullptr && t.live != nullptr) {
+            auto& p = t.live->data.progress;
+            const int taken = static_cast<int>(p.hp * e.value);
+            p.hp -= taken;
+            auto& m = *caster.monster;
+            m.hp = static_cast<uint32_t>(std::min<uint64_t>(m.max_hp, uint64_t{m.hp} + static_cast<uint64_t>(taken)));
+            out.To(t.ac).push_back(EncodeGauges(p.hp, p.sp));
+        } else if (e.kind == kBuffDrainHp && t.monster != nullptr && caster.live != nullptr) {
             const auto taken = static_cast<uint32_t>(static_cast<double>(t.monster->hp) * e.value);
             g_world.Damage(*t.monster, caster.id, taken, now);
             caster.live->data.progress.hp += static_cast<int>(std::min<uint32_t>(taken, 1'000'000'000u));
@@ -598,6 +627,14 @@ const nage64::Special* StartSpecial(LiveChar& live, const nage64::Fighter& f, co
     return s;
 }
 
+void TellAll(const Clients& clients, const std::vector<nage64::Announcement>& all, Outbox& out) {
+    for (const auto& a : all) {
+        for (const auto& c : clients) {
+            if (c->self.id != 0 && (a.all_maps || c->self.map_id == a.map_id)) out.To(c).push_back(a.packet);
+        }
+    }
+}
+
 // Experience, luck and the drop for a monster that just died.
 void RewardKill(const nage64::WorldEntity& m, uint32_t last_hitter, const Clients& clients, int64_t now, Outbox& out) {
     uint32_t owner = last_hitter, most = 0;
@@ -630,16 +667,26 @@ void RewardKill(const nage64::WorldEntity& m, uint32_t last_hitter, const Client
         std::printf("[peer-hub:kill] char_id=%u exp=+%llu+%llu left=%llu lv=%u\n", id, static_cast<unsigned long long>(gain),
                     static_cast<unsigned long long>(bonus), static_cast<unsigned long long>(p.exp), p.level);
     }
-    nage64::Drop drop{};
-    if (!g_tables.RollDrop(m.stats.drops, g_rng, drop)) return;
-    const nage64::ShopItem* item = g_shops.FindItem(drop.item);
-    uint32_t serial = 0;
-    if (drop.item != nage64::kMoneyItem) {
-        if (item == nullptr || g_next_serial >= g_serial_end) return;
-        serial = g_next_serial++;
+    std::vector<nage64::Drop> drops;
+    std::vector<nage64::Announcement> news;
+    const auto killer = std::find_if(clients.begin(), clients.end(), [&](const auto& x) { return x->self.id == last_hitter; });
+    if (g_bosses.Killed(m, killer == clients.end() ? std::string{} : (*killer)->self.client_name, now, news)) {
+        drops = g_boss_drops.Roll(m.stats.boss_drops, g_rng);
+        std::printf("[peer-hub:boss] %s fell to char_id=%u, %zu drops\n", m.stats.name.c_str(), last_hitter, drops.size());
+        TellAll(clients, news, out);
+    } else if (nage64::Drop drop{}; g_tables.RollDrop(m.stats.drops, g_rng, drop)) {
+        drops.push_back(drop);
     }
-    g_ground.DropFrom(drop, item ? item->durability : uint16_t{0}, serial, m.map_id, m.x, m.z, {owner}, now, g_rng);
-    std::printf("[peer-hub:drop] item=%u money=%u owner=%u\n", drop.item, drop.money, owner);
+    for (const nage64::Drop& drop : drops) {
+        const nage64::ShopItem* item = g_shops.FindItem(drop.item);
+        uint32_t serial = 0;
+        if (drop.item != nage64::kMoneyItem) {
+            if (item == nullptr || g_next_serial >= g_serial_end) continue;
+            serial = g_next_serial++;
+        }
+        g_ground.DropFrom(drop, item ? item->durability : uint16_t{0}, serial, m.map_id, m.x, m.z, {owner}, now, g_rng);
+        std::printf("[peer-hub:drop] item=%u money=%u owner=%u\n", drop.item, drop.money, owner);
+    }
 }
 
 // Martial special 8 sometimes returns what a monster dealt.
@@ -668,24 +715,29 @@ void CounterBlow(uint32_t monster, uint32_t damage, const std::shared_ptr<Active
     if (m->hp == 0) RewardKill(*m, ac->self.id, clients, now, out);
 }
 
-// One monster swings at one player.
-void MonsterAttack(const nage64::WorldEntity& m, uint32_t player, const Clients& clients, int64_t now, Outbox& out) {
+// One monster swings at one player. skill: nullptr = a plain blow.
+void MonsterAttack(nage64::WorldEntity& m, uint32_t player, const nage64::MonsterSkill* skill, const Clients& clients, int64_t now, Outbox& out) {
     const auto c = std::find_if(clients.begin(), clients.end(), [&](const auto& x) { return x->self.id == player; });
     LiveChar* live = c == clients.end() ? nullptr : FindLive(*c);
     if (live == nullptr || live->data.progress.hp <= 0) return;
     auto& p = live->data.progress;
     auto& mine = out.To(*c);
     const auto f = FighterOf(*live);
-    const auto act = static_cast<uint16_t>(36 + g_rng() % 4u); // the original picks one of these four
+    // The original picks one of four plain blows.
+    const auto act = skill != nullptr ? skill->act : static_cast<uint16_t>(36 + g_rng() % 4u);
+    const nage64::ActRule* rule = skill == nullptr ? nullptr : g_tables.FindAct(act);
+    const nage64::Special* special = rule == nullptr ? nullptr : g_tables.FindSpecial(rule->skill, rule->special);
+    const bool harmless = special != nullptr && special->kind != nage64::kSpecialAttack; // only its effects count, and it cannot miss
     const auto own = nage64::SumBuffs(m.buffs);
-    if (static_cast<int>(g_rng() % 100u) > nage64::MonsterHitChance(m.stats, f, own)) {
+    if (!harmless && static_cast<int>(g_rng() % 100u) > nage64::MonsterHitChance(m.stats, f, own, skill != nullptr)) {
         const auto swing = nage64::EncodeEntityAnim(m.id, act, m.direction);
         mine.push_back(swing);
         out.Watchers(clients, m.id, swing, c->get());
         TellSkills(nage64::GainOnDodge(p, f, g_tables, m.stats, g_rng), mine);
         return;
     }
-    const uint32_t damage = nage64::RollMonsterDamage(m.stats, f, g_rng, own);
+    if (special != nullptr) ApplyEffects(*special, 0, {m.id, &m}, {player, nullptr, *c, live}, m.x, m.z, now, clients, out);
+    const uint32_t damage = harmless ? 0 : nage64::RollMonsterDamage(m.stats, f, g_rng, own, skill);
     p.hp = std::max(0, p.hp - static_cast<int>(std::min<uint32_t>(damage, 0x7FFFFFFFu)));
     const uint8_t part = nage64::StruckPart(g_rng);
     const auto wear = nage64::WearItem(live->data.inventory, part, 1 + static_cast<int>(g_rng() % 2u));
@@ -694,7 +746,7 @@ void MonsterAttack(const nage64::WorldEntity& m, uint32_t player, const Clients&
     SyncSelf(**c, *live);
     out.Watchers(clients, player, nage64::EncodeHitSeen(m.id, {player, static_cast<uint32_t>(p.hp), false}, act));
     if (p.hp > 0) {
-        CounterBlow(m.id, damage, *c, *live, f, clients, now, out);
+        if (!harmless && !m.stats.no_counter && (skill == nullptr || !skill->no_counter)) CounterBlow(m.id, damage, *c, *live, f, clients, now, out);
         return;
     }
     (*c)->self.moving = false;
@@ -706,6 +758,26 @@ void MonsterAttack(const nage64::WorldEntity& m, uint32_t player, const Clients&
     live->dirty = live->stored;
     std::printf("[peer-hub:death] char_id=%u by 0x%08X exp left=%llu\n", player, m.id, static_cast<unsigned long long>(p.exp));
     std::fflush(stdout);
+}
+
+// A monster acts: on itself, on everyone around it, or on the one it is after.
+void MonsterActs(const nage64::SpawnWorld::Swing& s, std::span<const nage64::PlayerPos> players, const Clients& clients, int64_t now, Outbox& out) {
+    nage64::WorldEntity* m = g_world.Find(s.monster);
+    if (m == nullptr || m->hp == 0) return; // a counter blow got it
+    if (s.skill == nullptr || s.skill->kind == nage64::MonsterSkill::Single) {
+        MonsterAttack(*m, s.player, s.skill, clients, now, out);
+    } else if (s.skill->kind == nage64::MonsterSkill::Itself) {
+        out.Watchers(clients, m->id, nage64::EncodeEntityAnim(m->id, s.skill->act, m->direction));
+        const nage64::ActRule* rule = g_tables.FindAct(s.skill->act);
+        const nage64::Special* special = rule == nullptr ? nullptr : g_tables.FindSpecial(rule->skill, rule->special);
+        if (special != nullptr) ApplyEffects(*special, 0, {m->id, m}, {m->id, m}, m->x, m->z, now, clients, out);
+    } else {
+        const float reach = s.skill->range + nage64::kMonsterReach;
+        for (const auto& p : players) {
+            if (p.map_id == m->map_id && m->hp > 0 && std::abs(p.x - m->x) <= reach && std::abs(p.z - m->z) <= reach)
+                MonsterAttack(*m, p.id, s.skill, clients, now, out);
+        }
+    }
 }
 
 void WorldLoop() {
@@ -763,7 +835,10 @@ void WorldLoop() {
                 }
                 for (auto& p : g_ground.Refresh(ac->ground, ac->self.map_id, ac->self.x, ac->self.z)) out.push_back(std::move(p));
             }
-            for (const auto& s : swings) MonsterAttack(*s.monster, s.player, clients, now, outbox);
+            for (const auto& s : swings) MonsterActs(s, players, clients, now, outbox);
+            std::vector<nage64::Announcement> news;
+            g_bosses.Tick(g_world, now, news);
+            TellAll(clients, news, outbox);
         }
         outbox.Flush();
     }

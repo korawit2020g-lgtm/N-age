@@ -86,6 +86,30 @@ void Progress::ApplyTo(EnterWorldSnapshot& s) const {
 
 bool CombatTables::ParseMonsters(std::string_view text, std::string& error) {
     std::vector<MonsterStats> rows;
+    // act:kind:keep_off:range:ap_max:ap_min:cool_s:no_counter, separated by commas
+    const auto skills = [](std::string_view s, std::vector<MonsterSkill>& to) {
+        while (!s.empty() && s != "-") {
+            const size_t comma = s.find(',');
+            std::string_view g = s.substr(0, comma);
+            s.remove_prefix(comma == std::string_view::npos ? s.size() : comma + 1);
+            std::array<std::string_view, 8> f{};
+            for (size_t i = 0; i < f.size(); ++i) {
+                const size_t colon = g.find(':');
+                if ((colon == std::string_view::npos) != (i + 1 == f.size())) return false;
+                f[i] = g.substr(0, colon);
+                g.remove_prefix(colon == std::string_view::npos ? g.size() : colon + 1);
+            }
+            MonsterSkill k{};
+            int cool_s = 0, no_counter = 0;
+            if (!TsvNumber(f[0], 1, 65535, k.act) || !TsvNumber(f[1], 0, 2, k.kind) || !TsvNumber(f[2], 0, 255, k.keep_off) ||
+                !TsvNumber(f[3], 0, 255, k.range) || !TsvNumber(f[4], 0, 255, k.ap_max) || !TsvNumber(f[5], 0, 255, k.ap_min) ||
+                !TsvNumber(f[6], 0, 255, cool_s) || !TsvNumber(f[7], 0, 1, no_counter)) return false;
+            k.cool_ms = static_cast<uint32_t>(cool_s) * 1000u;
+            k.no_counter = no_counter != 0;
+            to.push_back(k);
+        }
+        return to.size() <= 5;
+    };
     const auto row = [&](const std::vector<std::string_view>& f) -> const char* {
         MonsterStats m{};
         m.name = std::string(f[0]);
@@ -94,15 +118,18 @@ bool CombatTables::ParseMonsters(std::string_view text, std::string& error) {
             TsvNumber(f[5], 0, 10'000'000, m.ap) && TsvNumber(f[6], 0, 10'000'000, m.max_addap) &&
             TsvNumber(f[7], 0, 10'000'000, m.dp) && TsvNumber(f[8], 0, 255, m.dodge) && TsvNumber(f[9], 0, 255, m.martial) &&
             TsvNumber(f[10], 0, 255, m.find) && TsvNumber(f[11], 0, 255, m.run) && TsvNumber(f[12], 0, 3'600'000, m.attack_ms) &&
-            TsvNumber(f[13], 0, 604'800'000, m.respawn_ms) && TsvNumber(f[14], 0, 100, m.flee) && TsvNumber(f[15], 0, 65535, m.drops);
+            TsvNumber(f[13], 0, 604'800'000, m.respawn_ms) && TsvNumber(f[14], 0, 100, m.flee) && TsvNumber(f[15], 0, 65535, m.drops) &&
+            TsvNumber(f[16], 0, 255, m.boss_drops);
         if (!ok) return "bad monster";
+        m.no_counter = f[17] == "1";
+        if (!skills(f[18], m.skills)) return "bad skills";
         m.attack_ms = std::max<uint32_t>(m.attack_ms, 500);
         m.respawn_ms = std::max<uint32_t>(m.respawn_ms, 10'000);
         rows.push_back(std::move(m));
         return nullptr;
     };
-    if (!ReadTsv(text, "name\tmodel\thp\tlevel\texp\tap\tmax_addap\tdp\tdodge\tmartial\tfind\trun\tattack_ms\trespawn_ms\tflee\tdrops",
-                 16, error, row)) return false;
+    if (!ReadTsv(text, "name\tmodel\thp\tlevel\texp\tap\tmax_addap\tdp\tdodge\tmartial\tfind\trun\tattack_ms\trespawn_ms\tflee\tdrops\t"
+                       "boss_drops\tno_counter\tskills", 19, error, row)) return false;
     monsters_ = std::move(rows);
     return true;
 }
@@ -385,8 +412,9 @@ int HitChance(const Fighter& f, const ActRule& act, const MonsterStats& m, const
     return static_cast<int>(chance + static_cast<int>(chance * LevelPenalty(f.p.job, static_cast<int>(f.p.level) - m.level)));
 }
 
-int MonsterHitChance(const MonsterStats& m, const Fighter& f, const BuffSums& own) noexcept {
-    return static_cast<int>((m.martial + 100.0) / (f.SkillLevel(kSkillDodge) * 2 + 150) * 100) + static_cast<int>(own[23] - own[24]) -
+int MonsterHitChance(const MonsterStats& m, const Fighter& f, const BuffSums& own, bool special) noexcept {
+    constexpr int kSpecialDice = 200; // of every special a monster has
+    return (special ? kSpecialDice : static_cast<int>((m.martial + 100.0) / (f.SkillLevel(kSkillDodge) * 2 + 150) * 100)) + static_cast<int>(own[23] - own[24]) -
            f.Buffed(11);
 }
 
@@ -404,8 +432,12 @@ Damage RollDamage(const Fighter& f, const ActRule& act, const MonsterStats& m, R
     return RollDamage(f.ApRange(act).second, act, m.dp, rng);
 }
 
-uint32_t RollMonsterDamage(const MonsterStats& m, const Fighter& f, Rng& rng, const BuffSums& own) {
-    return static_cast<uint32_t>(std::max(1, m.ap + static_cast<int>(own[1] - own[2]) + Roll(rng, m.max_addap) - f.Defence()));
+uint32_t RollMonsterDamage(const MonsterStats& m, const Fighter& f, Rng& rng, const BuffSums& own, const MonsterSkill* skill) {
+    int ap = m.ap + static_cast<int>(own[1] - own[2]);
+    if (skill == nullptr) ap += Roll(rng, m.max_addap);
+    else if (skill->ap_max > skill->ap_min) // equal ones add nothing, as in the original
+        ap += static_cast<int>(static_cast<int64_t>(ap) * (skill->ap_min + Roll(rng, skill->ap_max - skill->ap_min)) / 100);
+    return static_cast<uint32_t>(std::max(1, ap - f.Defence()));
 }
 
 uint64_t KillExp(const MonsterStats& m, uint32_t max_hp, uint32_t dealt, uint16_t level) noexcept {

@@ -1,3 +1,4 @@
+#include "nage64/boss_rules.hpp"
 #include "nage64/game_store.hpp"
 #include "nage64/legacy_client_crypto.hpp"
 #include "nage64/legacy_enter_world.hpp"
@@ -903,6 +904,8 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         const uint32_t plain_act = job == 2 ? 60 : 36;
         bool special_turn = false; // with --act it uses that special until one lands
         int special_hits = 0;
+        std::map<uint32_t, int> notices, skills; // announcements by kind, and special acts of monsters
+        uint32_t lowest_hp = u32(ew_c32, 0x2E);
         int learned = 0, buffs = early_buffs, marks = 0, faded = 0, points_told = 0;
         uint32_t sp_now = u16(ew_c32, 0x32);
         if (g_probe_learn != 0) fields({{2, nage64::kOpLearnSpecial}, {1, static_cast<uint32_t>(g_probe_learn)}});
@@ -968,6 +971,10 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
             } else if (op == nage64::kOpPlayerHit && f.size() == 17) {
                 ++hurt;
                 hp = u32(f, 9);
+                lowest_hp = std::min(lowest_hp, hp);
+                if (u16(f, 6) >= 40) ++skills[u16(f, 6)]; // 36 to 39 are plain blows
+            } else if (op == nage64::kOpAnnounce && f.size() >= 5 && f.size() == 5 + u16(f, 3)) {
+                ++notices[f[2]];
             } else if (op == nage64::kOpExpGained || op == nage64::kOpExpBonus) {
                 exp += u32(f, 2);
             } else if (op == nage64::kOpLevelUp) {
@@ -993,6 +1000,11 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         }
         const bool won = ok && kills >= g_probe_kills && (!g_probe_die || (died && revived && hp > 0));
         got_rep = got_rep && won;
+        std::string told = "notices=";
+        for (const auto& [kind, n] : notices) told += std::to_string(kind) + "x" + std::to_string(n) + ",";
+        told += " skills=";
+        for (const auto& [act, n] : skills) told += std::to_string(act) + "x" + std::to_string(n) + ",";
+        std::printf("[LEGACY-PROBE-BOSS] %s lowest_hp=%u\n", told.c_str(), lowest_hp);
         std::printf("[LEGACY-PROBE-COMBAT] %s kills=%d hits=%d misses=%d hurt=%d exp=%llu levels=%d points=%d picked=%d refused=%d died=%d revived=%d hp=%u\n",
                     won ? "PASS" : "FAIL", kills, hits, misses, hurt, static_cast<unsigned long long>(exp), levels, points, picked, refused,
                     died ? 1 : 0, revived ? 1 : 0, hp);

@@ -24,6 +24,18 @@ inline constexpr int32_t  kSkillExpCap   = 100'000'000;
 inline constexpr uint16_t kMaxLevel      = 300;
 inline constexpr int32_t  kMaxStat       = 2000;
 
+// A special a monster uses (NpcSkill). Effects and looks come with its act.
+struct MonsterSkill {
+    enum Kind : uint8_t { Single = 0, Around = 1, Itself = 2 };
+    uint16_t act = 0;
+    uint8_t kind = Single;
+    uint8_t keep_off = 0; // not against someone this close along both axes
+    uint8_t range = 0;    // along each axis, kMonsterReach comes on top
+    uint8_t ap_max = 0, ap_min = 0; // percent added to its AP
+    uint32_t cool_ms = 0;
+    bool no_counter = false;
+};
+
 struct MonsterStats {
     std::string name; // UTF-8, as in world_spawns.tsv
     uint8_t model = 0;
@@ -37,6 +49,9 @@ struct MonsterStats {
     uint32_t attack_ms = 2000, respawn_ms = 10000;
     uint8_t flee = 0; // runs away below this percentage of its HP
     uint16_t drops = 0;
+    uint8_t boss_drops = 0; // group in BossDrops, for a boss on a schedule
+    bool no_counter = false; // martial special 8 does not answer it
+    std::vector<MonsterSkill> skills;
 };
 
 struct ActRule { // one attack motion
@@ -157,13 +172,14 @@ struct Fighter {
 
 double LevelPenalty(uint8_t job, int diff) noexcept; // chance lost against a higher level, as a factor to add
 int HitChance(const Fighter& f, const ActRule& act, const MonsterStats& m, const BuffSums& target = {}) noexcept;
-int MonsterHitChance(const MonsterStats& m, const Fighter& f, const BuffSums& own = {}) noexcept;
+// `special`: the act is one, which hits nearly always.
+int MonsterHitChance(const MonsterStats& m, const Fighter& f, const BuffSums& own = {}, bool special = false) noexcept;
 struct Damage { uint32_t amount = 0; bool critical = false; };
 // `highest`: what the act can do at most, before the target's defence.
 Damage RollDamage(int highest, const ActRule& act, int defence, Rng& rng);
 Damage RollDamage(const Fighter& f, const ActRule& act, const MonsterStats& m, Rng& rng);
 int MonsterDefence(const MonsterStats& m, const BuffSums& own) noexcept;
-uint32_t RollMonsterDamage(const MonsterStats& m, const Fighter& f, Rng& rng, const BuffSums& own = {});
+uint32_t RollMonsterDamage(const MonsterStats& m, const Fighter& f, Rng& rng, const BuffSums& own = {}, const MonsterSkill* skill = nullptr);
 
 // What one player gets for a kill after dealing `dealt` of the monster's HP.
 uint64_t KillExp(const MonsterStats& m, uint32_t max_hp, uint32_t dealt, uint16_t level) noexcept;

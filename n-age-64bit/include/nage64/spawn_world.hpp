@@ -47,6 +47,7 @@ std::span<const uint8_t> AllowedNpcModels(uint8_t map_id) noexcept;
 
 // UTF-8 -> cp874, at most 16 bytes. Characters cp874 cannot hold become '?'.
 std::string ToClientName(std::string_view utf8);
+std::string ToClientText(std::string_view utf8); // the same, any length
 
 struct SpawnDef {
     bool monster = false;
@@ -90,11 +91,14 @@ struct WorldEntity {
     // combat
     bool monster = false;
     bool gone = false; // dead and already taken off the screen
+    bool scheduled = false; // comes back only when called
     int64_t died_ms = 0;
     MonsterStats stats{};
     uint32_t target = 0; // player it is after
     bool returning = false;
     int64_t next_attack_ms = 0, next_think_ms = 0, chase_since_ms = 0;
+    std::vector<int64_t> skill_ready_ms; // one for each of stats.skills
+    bool casting = false;                // stands still until its next attack
     std::vector<Buff> buffs;
     std::vector<std::pair<uint32_t, uint32_t>> dealt; // player id, damage since it appeared
 };
@@ -147,7 +151,8 @@ public:
                const CombatTables* tables = nullptr);
     // Appends the walk/stop packets caused by this step.
     struct Update { uint32_t id; std::vector<uint8_t> packet; };
-    struct Swing { const WorldEntity* monster; uint32_t player; }; // a monster attacks; the caller rolls for it
+    // A monster attacks; the caller rolls for it. skill: one of monster->stats.skills, nullptr = a plain blow.
+    struct Swing { uint32_t monster; uint32_t player; const MonsterSkill* skill; };
     struct Faded { uint32_t id; Buff buff; }; // a buff on a monster ran out
     std::vector<Faded> TickBuffs(int64_t passed_ms);
     std::vector<Update> Tick(int64_t now_ms, std::span<const PlayerPos> players = {}, std::vector<Swing>* swings = nullptr);
@@ -156,11 +161,17 @@ public:
     HitOutcome Aim(uint32_t target, uint8_t map_id, float x, float z, WorldEntity*& monster, float reach = kMaxHitRange);
     // Takes HP and makes the monster go after its attacker, also when it was missed (damage 0).
     void Damage(WorldEntity& monster, uint32_t player, uint32_t damage, int64_t now_ms);
+    WorldEntity* Find(uint32_t id) noexcept;
+    // Takes a monster out of the normal coming back. Unless `here`, it is away until Call.
+    void Schedule(std::string_view name, uint8_t model, uint32_t hp, uint8_t map_id, bool here);
+    void Call(std::string_view name, uint8_t model, uint32_t hp, uint8_t map_id, int64_t now_ms);
     const std::vector<WorldEntity>& entities() const noexcept { return entities_; }
 
 private:
     bool Fight(WorldEntity& e, int64_t now_ms, std::span<const PlayerPos> players, std::vector<Update>& out,
                std::vector<Swing>* swings);
+    void Revive(WorldEntity& e, int64_t now_ms);
+    const MonsterSkill* PickSkill(WorldEntity& e, float dx, float dz, int64_t now_ms);
     std::vector<WorldEntity> entities_;
     std::mt19937 rng_;
     int64_t last_ms_ = 0;
