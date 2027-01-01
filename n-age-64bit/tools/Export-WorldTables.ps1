@@ -1,7 +1,7 @@
 <#
 Reads the game's own tables and writes the files the server loads: world_spawns.tsv, npc_shops.tsv and
-items.tsv, and for combat monsters.tsv, levels.tsv, skills.tsv, acts.tsv, item_stats.tsv and drops.tsv.
-Only SELECTs run on the database.
+items.tsv, and for combat monsters.tsv, levels.tsv, skills.tsv, acts.tsv, item_stats.tsv, specials.tsv
+and drops.tsv. Only SELECTs run on the database.
 
   .\Export-WorldTables.ps1 -Server .\SQLEXPRESS -ClientDir C:\Nage9-Test64
 #>
@@ -149,6 +149,30 @@ $statLines = Get-Table ('item attack defence str dex int esp spt hp sp stm ap dp
     'CAST(att_spec_flag AS int) FROM dbo.iteminfo ORDER BY ItemID') `
     { param($r) $v = $r.ItemArray; if ($v[26] -eq 0) { $v[22] = 0 }; $v = $v[0..25]
       if (@($v[1..25] | Where-Object { $_ -ne 0 }).Count) { $v -join "`t" } }
+# Specials of the four classes in one table. Martial and weapon ones have a duration where the others have a cooldown.
+$needs = @{}
+foreach ($r in (Get-Rows 'SELECT 6 skill, EspCesAct_No a, NeedCesAct_No b, Need_Point n FROM dbo.EspCesNeedLearn UNION ALL SELECT 7, EspPesAct_No, NeedPesAct_No, Need_Point FROM dbo.EspPesNeedLearn ORDER BY 1, 2, 3')) {
+    $k = "$($r.skill)|$($r.a)"; $needs[$k] = (@($needs[$k]) + "$($r.b):$($r.n)" | Where-Object { $_ }) -join ','
+}
+$effects = @{}
+foreach ($r in (Get-Rows 'SELECT u.UseEffect_No, u.Need_Point, e.* FROM dbo.EspUseEffect u JOIN dbo.EspEffect e ON e.EspEffect_No = u.EspEffect_No ORDER BY u.UseEffect_No, u.EspEffect_No')) {
+    $v = @($r.EffectNo, $r.Need_Point, $r.EffectProbBase, $r.EffectProbUp, $r.EffectValueBase, $r.EffectValueUp, $r.KeepTimeBase, $r.KeepTimeUp)
+    $v += 1..10 | ForEach-Object { $r["DisableEffectNo{0:D2}" -f $_] } | Where-Object { [int]$_ -ne 0 }
+    $k = "$($r.UseEffect_No)"; $text = ($v | ForEach-Object { ([double]$_).ToString('0.####', $inv) }) -join ':'
+    $effects[$k] = (@($effects[$k]) + $text | Where-Object { $_ }) -join ','
+}
+$weaponSql = 'SELECT {0} skill, Spact_No no, 0 kind, CASE WHEN {0} = 0 AND Spact_No IN (8, 9) THEN 1 ELSE 0 END passive, 0 tree, 0 target, need_sk_lv need_level, ' +
+    '0 need_blv, 1 blv_step, Max_Spact_PT max_level, Effect effect, Max_Delay max_delay, Base_Ap_Per ap, Up_AP ap_up, Up_DP dp_up, Up_Speed speed_up, Need_SP sp, Up_Need_SP sp_up, ' +
+    'Delay cool, Up_Delay cool_up, CASE WHEN Dist > H_Range AND Dist > V_Range THEN Dist WHEN H_Range > V_Range THEN H_Range ELSE V_Range END length, 0 length_up, ' +
+    '0 scope, 0 scope_up, Dice dice, Up_Dice dice_up, 0 uses FROM dbo.{1}'
+$mindSql = 'SELECT {0}, {1}Act_No, Attribute, Passive, SkillTree, TargetEspAct, need_skill_lv, need_blv, CASE WHEN EnableIncPntBLv > 0 THEN EnableIncPntBLv ELSE 1 END, maxSpactPt, ' +
+    '0, 0, ApPerBase, ApPerUp, 0, 0, NeedSpBase, NeedSpUp, CoolDownTimeBase, CoolDownTimeUp, LengthBase, LengthUp, ScopeBase, ScopeUp, DiceBase, DiceUp, UseEffect_No FROM dbo.{1}Act'
+$specialLines = Get-Table ('skill no kind passive tree target need_level need_blv blv_step max_level effect max_delay ap ap_up dp_up speed_up sp sp_up cool cool_up ' +
+    'length length_up scope scope_up dice dice_up needs effects') `
+    ((($weaponSql -f 0, 'SpMsInfo'), ($weaponSql -f 2, 'SpBrInfo'), ($mindSql -f 6, 'EspCes'), ($mindSql -f 7, 'EspPes')) -join ' UNION ALL ') `
+    { param($r) $v = @($r.ItemArray[0..25] | ForEach-Object { ([double]$_).ToString('0.####', $inv) })
+      $n = $needs["$($v[0])|$($v[1])"]; $e = $effects["$($r.ItemArray[26])"]
+      ($v + $(if ($n) { $n } else { '-' }) + $(if ($e) { $e } else { '-' })) -join "`t" }
 $dropLines = Get-Table 'group item prob min max' 'SELECT dropid, itemid, prob, minMoney, maxMoney FROM dbo.NpcDrop ORDER BY dropid, di' $asRow
 $conn.Close()
 
@@ -174,6 +198,7 @@ Write-Table 'levels.tsv' $levelLines
 Write-Table 'skills.tsv' $skillLines
 Write-Table 'acts.tsv' $actLines
 Write-Table 'item_stats.tsv' $statLines
+Write-Table 'specials.tsv' $specialLines
 Write-Table 'drops.tsv' $dropLines
 Write-Table 'items.tsv' $itemLines
 Write-Table 'npc_shops.tsv' $shopLines

@@ -21,17 +21,6 @@ double SkillFactor(int diff) noexcept {
     return diff <= 50 ? 0.2 : 0.1;
 }
 
-// Chance lost against a higher level monster, as a factor to add.
-double LevelPenalty(uint8_t job, int diff) noexcept {
-    switch (job) {
-    case kSkillMartial:  return diff >= -1 ? 0.0 : diff <= -10 ? -0.8 : (diff + 1) / 10.0;
-    case kSkillBrandish: return diff >= 0 ? 0.0 : diff <= -8 ? -0.9 : diff * 0.05 - 0.5;
-    case kSkillChakra:   return diff >= 0 ? 0.0 : diff <= -5 ? -0.9 : diff * 0.1 - 0.4;
-    case kSkillPrana:    return diff >= 0 ? 0.0 : diff <= -6 ? -0.9 : diff * 0.05 - 0.6;
-    default:             return 0.0;
-    }
-}
-
 void AddSkill(Progress& p, uint8_t skill, int64_t amount, SkillChanges& out) {
     int32_t& exp = p.skill_exp[skill];
     const int before = exp / kSkillLevelExp;
@@ -46,6 +35,16 @@ void GainTactic(Progress& p, const Fighter& f, const CombatTables& t, double fac
 }
 
 } // namespace
+
+double LevelPenalty(uint8_t job, int diff) noexcept {
+    switch (job) {
+    case kSkillMartial:  return diff >= -1 ? 0.0 : diff <= -10 ? -0.8 : (diff + 1) / 10.0;
+    case kSkillBrandish: return diff >= 0 ? 0.0 : diff <= -8 ? -0.9 : diff * 0.05 - 0.5;
+    case kSkillChakra:   return diff >= 0 ? 0.0 : diff <= -5 ? -0.9 : diff * 0.1 - 0.4;
+    case kSkillPrana:    return diff >= 0 ? 0.0 : diff <= -6 ? -0.9 : diff * 0.05 - 0.6;
+    default:             return 0.0;
+    }
+}
 
 Progress Progress::From(const EnterWorldSnapshot& s) {
     Progress p{};
@@ -64,6 +63,7 @@ Progress Progress::From(const EnterWorldSnapshot& s) {
     p.job = s.base_skill;
     p.hero = s.hero != 0;
     p.skill_exp = s.skill_exp;
+    p.specials = s.passive_skills;
     return p;
 }
 
@@ -81,6 +81,7 @@ void Progress::ApplyTo(EnterWorldSnapshot& s) const {
     s.lv_points = lv_points;
     s.sk_points = sk_points;
     s.skill_exp = skill_exp;
+    s.passive_skills = specials;
 }
 
 bool CombatTables::ParseMonsters(std::string_view text, std::string& error) {
@@ -191,6 +192,67 @@ bool CombatTables::ParseDrops(std::string_view text, std::string& error) {
     return true;
 }
 
+bool CombatTables::ParseSpecials(std::string_view text, std::string& error) {
+    std::vector<Special> rows;
+    // "a:b:c,d:e:f" -> calls each({a, b, c}) for every group
+    const auto groups = [](std::string_view s, auto each) {
+        while (!s.empty() && s != "-") {
+            const size_t comma = s.find(',');
+            std::string_view g = s.substr(0, comma);
+            s.remove_prefix(comma == std::string_view::npos ? s.size() : comma + 1);
+            std::vector<double> v;
+            while (true) {
+                const size_t colon = g.find(':');
+                double d = 0;
+                if (!TsvReal(g.substr(0, colon), 1e7, d)) return false;
+                v.push_back(d);
+                if (colon == std::string_view::npos) break;
+                g.remove_prefix(colon + 1);
+            }
+            if (!each(v)) return false;
+        }
+        return true;
+    };
+    const auto byte = [](double v) { return static_cast<uint8_t>(std::clamp(v, 0.0, 255.0)); };
+    const auto row = [&](const std::vector<std::string_view>& f) -> const char* {
+        Special s{};
+        int passive = 0;
+        if (!TsvNumber(f[0], 0, 7, s.skill) || !TsvNumber(f[1], 1, 29, s.no) || !TsvNumber(f[2], 0, 4, s.kind) ||
+            !TsvNumber(f[3], 0, 1, passive) || !TsvNumber(f[4], 0, 255, s.tree) || !TsvNumber(f[5], 0, 255, s.target) ||
+            !TsvNumber(f[6], 0, 255, s.need_level) || !TsvNumber(f[7], 0, 300, s.need_blv) || !TsvNumber(f[8], 1, 300, s.blv_step) ||
+            !TsvNumber(f[9], 0, 255, s.max_level) || !TsvNumber(f[10], 0, 46, s.effect) || !TsvNumber(f[11], 0, 86'400'000, s.max_delay)) return "bad special";
+        s.passive = passive != 0;
+        double* const to[] = {&s.ap, &s.ap_up, &s.dp_up, &s.speed_up, &s.sp, &s.sp_up, &s.cool, &s.cool_up, &s.length, &s.length_up,
+                              &s.scope, &s.scope_up, &s.dice, &s.dice_up};
+        for (size_t i = 0; i < std::size(to); ++i) if (!TsvReal(f[12 + i], 1e7, *to[i])) return "bad number";
+        if (!groups(f[26], [&](const std::vector<double>& v) {
+                if (v.size() != 2) return false;
+                s.needs.emplace_back(byte(v[0]), byte(v[1]));
+                return true;
+            })) return "bad needs";
+        if (!groups(f[27], [&](const std::vector<double>& v) { // kind, need level, prob, up, value, up, ms, up, cleared kinds
+                if (v.size() < 8 || v[0] < 1 || v[0] > 46) return false;
+                SpecialEffect e{byte(v[0]), byte(v[1]), v[2], v[3], v[4], v[5], static_cast<int32_t>(v[6]), static_cast<int32_t>(v[7]), {}};
+                for (size_t i = 8; i < v.size(); ++i) e.clears.push_back(byte(v[i]));
+                s.effects.push_back(std::move(e));
+                return true;
+            })) return "bad effects";
+        for (const Special& o : rows) if (o.skill == s.skill && o.no == s.no) return "special listed twice";
+        rows.push_back(std::move(s));
+        return nullptr;
+    };
+    if (!ReadTsv(text, "skill\tno\tkind\tpassive\ttree\ttarget\tneed_level\tneed_blv\tblv_step\tmax_level\teffect\tmax_delay\t"
+                       "ap\tap_up\tdp_up\tspeed_up\tsp\tsp_up\tcool\tcool_up\tlength\tlength_up\tscope\tscope_up\tdice\tdice_up\t"
+                       "needs\teffects", 28, error, row)) return false;
+    specials_ = std::move(rows);
+    return true;
+}
+
+const Special* CombatTables::FindSpecial(uint8_t skill, uint8_t no) const noexcept {
+    const auto it = std::find_if(specials_.begin(), specials_.end(), [&](const Special& s) { return s.skill == skill && s.no == no; });
+    return it == specials_.end() ? nullptr : &*it;
+}
+
 const MonsterStats* CombatTables::FindMonster(std::string_view name, uint8_t model, uint32_t hp) const noexcept {
     const MonsterStats* best = nullptr;
     const auto off = [hp](const MonsterStats& m) { return m.hp > hp ? m.hp - hp : hp - m.hp; };
@@ -284,21 +346,21 @@ int Fighter::MaxSp() const noexcept {
     if (p.job == kSkillChakra) v = Spt() * 4;
     else if (p.job == kSkillPrana) v = Spt() * 2;
     else v = Dex() * (p.hero ? 2.5 : 2.0);
-    return std::max(0, static_cast<int>(v) + gear.sp);
+    return std::max(0, static_cast<int>(v) + gear.sp + Buffed(19));
 }
 
 int Fighter::MaxStm() const noexcept {
     const double v = Mind() ? Spt() * 1.5 : p.level * 7 + std::max(Int(), Dex()) * 2;
-    return std::max(0, static_cast<int>(v) + gear.stm);
+    return std::max(0, static_cast<int>(v) + gear.stm + Buffed(17));
 }
 
 int Fighter::BaseAp() const noexcept {
-    if (Mind()) return Esp() / 10 + SkillLevel(p.job) / 10 + SkillLevel(kSkillTactic) / 10 + 5 + (p.hero ? 30 : 0);
-    return Str() / 5 + SkillLevel(kSkillTactic) / 20 + SkillLevel(kSkillMartial) / 20 + 3;
+    if (Mind()) return Esp() / 10 + SkillLevel(p.job) / 10 + SkillLevel(kSkillTactic) / 10 + 5 + (p.hero ? 30 : 0) + Buffed(1);
+    return Str() / 5 + SkillLevel(kSkillTactic) / 20 + SkillLevel(kSkillMartial) / 20 + 3 + Buffed(1);
 }
 
 int Fighter::Defence() const noexcept {
-    int v = gear.defence + gear.dp;
+    int v = gear.defence + gear.dp + Buffed(3);
     if (p.job == kSkillChakra) v += Spt() / 10 + SkillLevel(kSkillChakra) / 10 + 3;
     else if (p.job == kSkillPrana) v += Spt() / 10 + SkillLevel(kSkillPrana) / 10 + 5;
     else v += Dex() / 10 + 7 + (p.hero ? 30 : 0);
@@ -315,27 +377,35 @@ std::pair<int, int> Fighter::ApRange(const ActRule& act) const noexcept {
     return {total * act.min_ap / 100, total};
 }
 
-int HitChance(const Fighter& f, const ActRule& act, const MonsterStats& m) noexcept {
+int HitChance(const Fighter& f, const ActRule& act, const MonsterStats& m, const BuffSums& target) noexcept {
     const double own = f.SkillLevel(act.skill);
     double chance = act.skill == kSkillMartial ? (own + 100) / (m.dodge * 2 + 150) * 100 : (own + 20) / (m.dodge * 2 + 50) * 100;
-    chance = static_cast<int>(chance) + f.SkillLevel(kSkillLuck) / 10 + (act.skill == kSkillPrana ? 25 : 0) + f.gear.hit_pct;
+    chance = static_cast<int>(chance) + f.SkillLevel(kSkillLuck) / 10 + (act.skill == kSkillPrana ? 25 : 0) + f.gear.hit_pct +
+             f.Buffed(23) - static_cast<int>(target[11] - target[12]);
     return static_cast<int>(chance + static_cast<int>(chance * LevelPenalty(f.p.job, static_cast<int>(f.p.level) - m.level)));
 }
 
-int MonsterHitChance(const MonsterStats& m, const Fighter& f) noexcept {
-    return static_cast<int>((m.martial + 100.0) / (f.SkillLevel(kSkillDodge) * 2 + 150) * 100);
+int MonsterHitChance(const MonsterStats& m, const Fighter& f, const BuffSums& own) noexcept {
+    return static_cast<int>((m.martial + 100.0) / (f.SkillLevel(kSkillDodge) * 2 + 150) * 100) + static_cast<int>(own[23] - own[24]) -
+           f.Buffed(11);
+}
+
+int MonsterDefence(const MonsterStats& m, const BuffSums& own) noexcept { return std::max(0, m.dp + static_cast<int>(own[3] - own[4])); }
+
+Damage RollDamage(int highest, const ActRule& act, int defence, Rng& rng) {
+    const int lo = highest * act.min_ap / 100;
+    int v = lo + Roll(rng, highest - lo + 1);
+    const bool critical = Roll(rng, 100) < act.crit_chance;
+    if (critical) v += v * act.crit_bonus / 100;
+    return {static_cast<uint32_t>(std::max(1, v - defence)), critical};
 }
 
 Damage RollDamage(const Fighter& f, const ActRule& act, const MonsterStats& m, Rng& rng) {
-    const auto [lo, hi] = f.ApRange(act);
-    int v = lo + Roll(rng, hi - lo + 1);
-    const bool critical = Roll(rng, 100) < act.crit_chance;
-    if (critical) v += v * act.crit_bonus / 100;
-    return {static_cast<uint32_t>(std::max(1, v - m.dp)), critical};
+    return RollDamage(f.ApRange(act).second, act, m.dp, rng);
 }
 
-uint32_t RollMonsterDamage(const MonsterStats& m, const Fighter& f, Rng& rng) {
-    return static_cast<uint32_t>(std::max(1, m.ap + Roll(rng, m.max_addap) - f.Defence()));
+uint32_t RollMonsterDamage(const MonsterStats& m, const Fighter& f, Rng& rng, const BuffSums& own) {
+    return static_cast<uint32_t>(std::max(1, m.ap + static_cast<int>(own[1] - own[2]) + Roll(rng, m.max_addap) - f.Defence()));
 }
 
 uint64_t KillExp(const MonsterStats& m, uint32_t max_hp, uint32_t dealt, uint16_t level) noexcept {

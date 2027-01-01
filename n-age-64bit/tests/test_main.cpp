@@ -20,6 +20,7 @@
 #include "nage64/packet_framing.hpp"
 #include "nage64/peer_client.hpp"
 #include "nage64/npc_shop.hpp"
+#include "nage64/special_rules.hpp"
 #include "nage64/spawn_world.hpp"
 #include "nage64/upgrade_engine.hpp"
 #include "nage64/world_grid.hpp"
@@ -1595,6 +1596,98 @@ nage64::CombatTables CombatFixture() {
     return t;
 }
 
+void TestSpecialRules() {
+    using namespace nage64;
+    auto t = CombatFixture();
+    std::string e;
+    const std::string header =
+        "skill\tno\tkind\tpassive\ttree\ttarget\tneed_level\tneed_blv\tblv_step\tmax_level\teffect\tmax_delay\tap\tap_up\tdp_up\tspeed_up\t"
+        "sp\tsp_up\tcool\tcool_up\tlength\tlength_up\tscope\tscope_up\tdice\tdice_up\tneeds\teffects\n";
+    const std::string rows =
+        "2\t1\t0\t0\t0\t0\t20\t0\t1\t10\t11\t100000\t0\t1\t0\t0\t0\t5\t50000\t5000\t0\t0\t0\t0\t90\t0\t-\t-\n"
+        "2\t3\t0\t0\t0\t0\t30\t0\t1\t2\t0\t0\t0\t0.09\t0\t0\t15\t3\t0\t0\t3\t0\t0\t0\t200\t5\t-\t-\n"
+        "2\t4\t0\t0\t0\t0\t30\t0\t1\t10\t16\t0\t0\t0\t0\t0\t45\t0\t2000\t500\t1\t0\t0\t0\t80\t0\t-\t-\n"
+        "6\t1\t0\t0\t1\t1\t20\t7\t1\t10\t0\t0\t41\t4\t0\t0\t35\t3\t1500\t0\t10\t0.2\t0\t0\t150\t5\t-\t-\n"
+        "6\t2\t0\t0\t1\t1\t20\t9\t2\t10\t0\t0\t80\t5\t0\t0\t35\t3\t1000\t100\t10\t0.2\t6\t0\t10\t5\t1:2\t6:1:80:2:1:1:5000:1000:5,8:3:0:0:1:1:5000:1000:7\n"
+        "6\t6\t0\t1\t1\t1\t20\t9\t2\t10\t0\t0\t0\t2\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t-\t-\n";
+    Check(t.ParseSpecials(header + rows, e) && t.FindSpecial(6, 2)->effects.size() == 2 && t.FindSpecial(6, 2)->effects[0].clears == std::vector<uint8_t>{5} &&
+          t.FindSpecial(6, 3) == nullptr, "specials load");
+    Check(!t.ParseSpecials(header + rows + rows, e) && t.FindSpecial(2, 1) != nullptr, "a special listed twice keeps the old table");
+
+    Progress p{};
+    p.job = 2; p.level = 10; p.str = 20; p.dex = 20; p.hp = 50; p.sp = 40;
+    p.skill_exp[2] = 20'000'000;
+    Check(SpecialPointTotal(p) == 1 && GrantSpecialPoints(p) && p.sk_points == 1 && !GrantSpecialPoints(p), "the first point comes at weapon skill 20");
+    p.skill_exp[2] = 41'000'000;
+    Check(SpecialPointTotal(p) == 23, "a point a level, two for even ones from 40");
+    p.skill_exp[2] = 100'000'000; p.level = 300; p.hero = 1;
+    Check(SpecialPointTotal(p) == 232, "232 points are the most");
+    p.skill_exp[2] = 20'000'000; p.level = 10; p.hero = 0;
+    const auto learn = [&](uint8_t no) { return *HandleLearnSpecial(p, t, std::vector<uint8_t>{0x5E, 0x29, no}); };
+    Check(learn(9) == Packet{0x60, 0x29, 1, 0} && learn(3) == Packet{0x60, 0x29, 6, 0} && learn(1) == Packet{0x5F, 0x29, 1, 1} &&
+          learn(1) == Packet{0x60, 0x29, 3, 0} && p.specials[0] == 1 && p.sk_points == 0, "a special costs a point and needs the skill");
+    p.skill_exp[2] = 30'000'000; GrantSpecialPoints(p);
+    Check(p.sk_points == 10 && learn(3)[3] == 1 && learn(3)[3] == 2 && learn(3) == Packet{0x60, 0x29, 4, 0} && p.sk_points == 8, "a special has a highest level");
+    auto wrong = p;
+    wrong.sk_points = 50;
+    CheckSpecialPoints(p);
+    CheckSpecialPoints(wrong);
+    Check(p.specials[2] == 2 && wrong.specials[2] == 0 && wrong.sk_points == 11, "points that do not add up are given back");
+
+    Progress q{};
+    q.job = 6; q.level = 9; q.hp = 50; q.sk_points = 9; q.skill_exp[6] = 30'000'000;
+    const auto learn6 = [&](uint8_t no) { return *HandleLearnSpecial(q, t, std::vector<uint8_t>{0x5E, 0x29, no}); };
+    Check(learn6(2)[2] == 7 && learn6(1)[3] == 1 && learn6(1)[3] == 2 && learn6(2)[3] == 1 && learn6(2)[2] == 4, "a mind special follows another one and the level");
+    q.level = 8;
+    q.specials[1] = 0;
+    Check(learn6(2)[2] == 8, "a mind special needs a character level");
+
+    // Numbers: base AP 22/5... see TestCombatRules; here 20/5 + 30/20 + 3
+    const auto& act = *t.FindAct(60);
+    const Fighter f{p, {}};
+    const int base = f.BaseAp();
+    Check(SpecialAp(f, t, *t.FindSpecial(2, 3), 2, act, 0) == static_cast<int>(base * 2 * 0.09) && SpecialCost(*t.FindSpecial(2, 3), 2) == 21 &&
+          SpecialHitChance(f, *t.FindSpecial(2, 3), 2, {}, 5) == 210 && SpecialCooldown(*t.FindSpecial(2, 3), 2, {}) == 0 &&
+          SpecialReach(*t.FindSpecial(2, 3), 2) == 7.0f, "a weapon special grows with its level");
+    q.specials[1] = 1;
+    Fighter m{q, {}};
+    m.gear.attack = 10;
+    BuffSums slow{};
+    slow[kBuffSlower] = 50;
+    Check(SpecialAp(m, t, *t.FindSpecial(6, 1), 2, {}, 0) == 41 + 8 + 10 && SpecialCooldown(*t.FindSpecial(6, 2), 2, slow) == 1800 &&
+          SpecialReach(*t.FindSpecial(6, 2), 1) == 21.0f, "a chakra special adds the gear");
+    q.specials[5] = 3;
+    Check(SpecialAp({q, m.gear}, t, *t.FindSpecial(6, 1), 2, {}, 0) == 2 * (6 + 4) + 41 + 10, "the passive of its tree makes it stronger");
+
+    // Buffs
+    std::vector<Buff> buffs;
+    Buff b = TimedBuff(*t.FindSpecial(2, 1), 3, 77, 10);
+    Check(b.value == 3.0f && b.left_ms == 75'000 && AddTimedBuff(buffs, b, *t.FindSpecial(2, 1)), "a weapon buff lasts longer with both levels");
+    Check(Fighter{p, {}, SumBuffs(buffs)}.BaseAp() == base + 3, "an AP buff adds to the attack");
+    b = TimedBuff(*t.FindSpecial(2, 1), 5, 77, 10);
+    Check(AddTimedBuff(buffs, b, *t.FindSpecial(2, 1)) && buffs.size() == 1 && buffs[0].left_ms == 100'000 && buffs[0].value == 3.0f, "casting again adds time up to a limit");
+    const auto on = EncodeBuffOn(5, b, 10, 20), off = EncodeBuffOff(5, b);
+    Check(on.size() == 26 && on[0] == 0x98 && on[2] == 77 && on[6] == 5 && on[10] == 11 && on[11] == 2 && on[12] == 1 && on[21] == 200 && on[25] == 5 &&
+          off.size() == 13 && off[6] == 11 && EncodeGauges(300, 7) == Packet{0x85, 0x29, 0x2C, 1, 0, 0, 7, 0}, "buff packets have the client's layout");
+    Check(TickBuffs(buffs, 99'999).empty() && TickBuffs(buffs, 1).size() == 1 && buffs.empty(), "a buff runs out");
+    Buff stun = TimedBuff(*t.FindSpecial(2, 4), 2, 77, 10);
+    Special stunning = *t.FindSpecial(2, 4);
+    stunning.max_delay = 7000;
+    Check(stun.left_ms == 3000 && AddTimedBuff(buffs, stun, stunning) && IsHeld(buffs) && !AddTimedBuff(buffs, stun, stunning), "a stun holds and cannot be made longer");
+    const auto& s2 = *t.FindSpecial(6, 2);
+    const Buff slower = EffectBuff(s2, s2.effects[0], 4, 77);
+    Check(slower.kind == kBuffSpeedDown && slower.value == 5.0f && slower.left_ms == 9000 && !slower.aura, "an effect grows with the level");
+    Rng rng(3);
+    BuffSums strong{};
+    strong[kBuffResistUp] = 200;
+    int taken = 0, resisted = 0;
+    for (int i = 0; i < 1000; ++i) {
+        taken += EffectTakes(s2.effects[0], 2, {}, rng) ? 1 : 0;
+        resisted += EffectTakes(s2.effects[0], 2, strong, rng) ? 0 : 1;
+    }
+    Check(taken > 800 && taken < 890 && resisted == 1000, "resistance keeps effects away");
+}
+
 void TestCombatRules() {
     const auto t = CombatFixture();
     nage64::Rng rng(5);
@@ -1872,6 +1965,7 @@ int main() {
     TestLegacyEnterWorldSnapshot();
     TestSpawnWorld();
     TestCombatRules();
+    TestSpecialRules();
     TestNpcShop();
     TestGameStore();
 

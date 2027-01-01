@@ -11,6 +11,7 @@
 
 #include "nage64/combat_rules.hpp"
 #include "nage64/npc_shop.hpp"
+#include "nage64/special_rules.hpp"
 
 namespace nage64 {
 
@@ -94,6 +95,7 @@ struct WorldEntity {
     uint32_t target = 0; // player it is after
     bool returning = false;
     int64_t next_attack_ms = 0, next_think_ms = 0, chase_since_ms = 0;
+    std::vector<Buff> buffs;
     std::vector<std::pair<uint32_t, uint32_t>> dealt; // player id, damage since it appeared
 };
 
@@ -146,10 +148,12 @@ public:
     // Appends the walk/stop packets caused by this step.
     struct Update { uint32_t id; std::vector<uint8_t> packet; };
     struct Swing { const WorldEntity* monster; uint32_t player; }; // a monster attacks; the caller rolls for it
+    struct Faded { uint32_t id; Buff buff; }; // a buff on a monster ran out
+    std::vector<Faded> TickBuffs(int64_t passed_ms);
     std::vector<Update> Tick(int64_t now_ms, std::span<const PlayerPos> players = {}, std::vector<Swing>* swings = nullptr);
     // The monster a player at (x, z) may hit. Ignored: NPCs, unknown ids and the dead.
     enum class HitOutcome { Ignored, OutOfRange, Hit };
-    HitOutcome Aim(uint32_t target, uint8_t map_id, float x, float z, WorldEntity*& monster);
+    HitOutcome Aim(uint32_t target, uint8_t map_id, float x, float z, WorldEntity*& monster, float reach = kMaxHitRange);
     // Takes HP and makes the monster go after its attacker, also when it was missed (damage 0).
     void Damage(WorldEntity& monster, uint32_t player, uint32_t damage, int64_t now_ms);
     const std::vector<WorldEntity>& entities() const noexcept { return entities_; }

@@ -352,9 +352,9 @@ StoreResult GameStore::Load(uint32_t char_id, EnterWorldSnapshot& out, std::stri
         "SELECT CAST(charName AS varbinary(16)), charNo, head, chest, leg, foot, basemap, baseskill, hero, Lv, Exp, ecLv, ecExp, "
         "HP, SP, STM, Str, Dex, Esp, Spt, [Int], flv, lic, lvpoint, skpoint, money, bankmoney, tradestr, omap, otype, pk, "
         "cmap, x, z, struct, layer, mission_gage, chat_flag, exch_flag, hide_flag, bPrivate, bFriend, "
-        "skey, cskill, pskill, rstrAbil, qitem, item_effect, hitem_, eitem_, iitem_, titem_, b_skill, b_att, b_effect, b_value, b_spd "
+        "skey, cskill, pskill, rstrAbil, qitem, item_effect, hitem_, eitem_, iitem_, titem_, b_skill, b_att, b_effect, b_value, b_spd, natt "
         "FROM dbo.CharInfo WHERE charPropID = ? AND used = 1";
-    const std::string types = "b" + std::string(41, 'i') + std::string(15, 'b');
+    const std::string types = "b" + std::string(41, 'i') + std::string(15, 'b') + "i";
     if (!impl_->Run(sql, {static_cast<int64_t>(char_id)}, types, &rows, nullptr, error)) return StoreResult::Error;
     if (rows.empty()) return StoreResult::NotFound;
 
@@ -380,9 +380,11 @@ StoreResult GameStore::Load(uint32_t char_id, EnterWorldSnapshot& out, std::stri
     r(s.hand); r(s.equipment); r(s.bag); r(s.storage);
     LegacyCharBlobs blobs{};
     r(blobs.b_skill); r(blobs.b_att); r(blobs.b_effect); r(blobs.b_value); r(blobs.b_spd);
+    size_t timed = 0;
+    r(timed);
     std::array<ActiveBuff, kMaxBuffSlots> buffs{};
     DecodeLegacyBuffs(blobs, buffs);
-    for (size_t i = 0; i < kMaxBuffSlots; ++i) {
+    for (size_t i = 0; i < std::min<size_t>(timed, kMaxBuffSlots); ++i) { // what follows natt is left over
         s.buffs[i] = {buffs[i].skill_no, buffs[i].skill_type, buffs[i].effect, buffs[i].value, buffs[i].remain_ms};
     }
     const auto count = [](std::span<const uint8_t> raw, size_t n) {
@@ -404,14 +406,29 @@ StoreResult GameStore::Save(const CharSave& c, std::string& error) {
     std::lock_guard<std::mutex> lock(impl_->mu);
     const Progress& p = c.progress;
     const auto small = [](int32_t v) { return static_cast<int64_t>(std::clamp(v, 0, 32767)); }; // smallint columns
+    std::array<ActiveBuff, kMaxBuffSlots> buffs{}; // the first byte column holds the skill, the second the special
+    int64_t timed = 0;
+    for (const Buff& x : c.buffs) {
+        if (!x.Timed() || timed >= static_cast<int64_t>(kMaxTimedBuffs)) continue;
+        ActiveBuff& to = buffs[static_cast<size_t>(timed++)];
+        to.skill_no = x.skill;
+        to.skill_type = x.no;
+        to.effect = x.kind;
+        to.value = x.value;
+        to.remain_ms = static_cast<int32_t>(x.left_ms);
+    }
+    LegacyCharBlobs b{};
+    EncodeLegacyBuffs(buffs, b);
     int64_t changed = 0;
     if (!impl_->Run("UPDATE dbo.CharInfo SET Lv = ?, Exp = ?, HP = ?, SP = ?, STM = ?, Str = ?, Dex = ?, Esp = ?, Spt = ?, [Int] = ?, "
-                    "lvpoint = ?, skpoint = ?, cskill = ?, money = ?, cmap = ?, x = ?, z = ?, hitem_ = ?, eitem_ = ?, iitem_ = ?, "
+                    "lvpoint = ?, skpoint = ?, cskill = ?, pskill = CAST(? AS binary(29)) + SUBSTRING(pskill, 30, 3), "
+                    "natt = ?, b_skill = ?, b_att = ?, b_effect = ?, b_value = ?, b_spd = ?, money = ?, cmap = ?, x = ?, z = ?, hitem_ = ?, eitem_ = ?, iitem_ = ?, "
                     "glogout = GETDATE() WHERE charPropID = ? AND used = 1 AND CAST(charName AS varbinary(16)) = ?",
                     {static_cast<int64_t>(std::min<uint16_t>(p.level, 32767)),
                      static_cast<int64_t>(std::min<uint64_t>(p.exp, INT64_MAX)), static_cast<int64_t>(std::max(p.hp, 0)),
                      small(p.sp), small(p.stm), small(p.str), small(p.dex), small(p.esp), small(p.spt), small(p.intel),
-                     small(p.lv_points), small(p.sk_points), Raw(p.skill_exp),
+                     small(p.lv_points), small(p.sk_points), Raw(p.skill_exp), Raw(p.specials),
+                     timed, Raw(b.b_skill), Raw(b.b_att), Raw(b.b_effect), Raw(b.b_value), Raw(b.b_spd),
                      static_cast<int64_t>(std::min<uint32_t>(c.inventory.money, INT32_MAX)), static_cast<int64_t>(c.map_id),
                      static_cast<int64_t>(ToDbCoord(c.x)), static_cast<int64_t>(ToDbCoord(c.z)), Raw(c.inventory.hand),
                      Raw(c.inventory.equipment), Raw(c.inventory.bag), static_cast<int64_t>(c.char_id), NameBytes(c.name)},

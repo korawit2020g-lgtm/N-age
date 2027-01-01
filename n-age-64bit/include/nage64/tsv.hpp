@@ -51,4 +51,13 @@ bool TsvNumber(std::string_view s, long long lo, long long hi, T& out) {
     return true;
 }
 
+// Any number from -limit to limit.
+inline bool TsvReal(std::string_view s, double limit, double& out) {
+    double v = 0;
+    const auto r = std::from_chars(s.data(), s.data() + s.size(), v);
+    if (r.ec != std::errc{} || r.ptr != s.data() + s.size() || !(v >= -limit && v <= limit)) return false;
+    out = v;
+    return true;
+}
+
 } // namespace nage64

@@ -69,6 +69,10 @@ struct LiveChar {
     bool dirty = false;  // has changes the database does not have yet
     nage64::CharSave data{};
     std::shared_ptr<ActiveClient> owner; // the session playing it now
+    std::array<int64_t, 30> ready_ms{};  // when each special may be used again
+    uint8_t aura = 0;                    // number of the special it keeps up
+    int64_t aura_pay_ms = 0;
+    bool tell_buffs = false;             // its client has just entered and does not know its buffs
     std::shared_ptr<std::mutex> save_mu = std::make_shared<std::mutex>(); // lock before g_world_mu
 };
 std::unordered_map<uint32_t, LiveChar> g_chars; // g_world_mu
@@ -307,7 +311,8 @@ bool ReloadCombatIfChanged(std::filesystem::file_time_type& last) {
     constexpr Table files[] = {
         {"monsters.tsv", &nage64::CombatTables::ParseMonsters}, {"levels.tsv", &nage64::CombatTables::ParseLevels},
         {"skills.tsv", &nage64::CombatTables::ParseSkills},     {"acts.tsv", &nage64::CombatTables::ParseActs},
-        {"item_stats.tsv", &nage64::CombatTables::ParseItemStats}, {"drops.tsv", &nage64::CombatTables::ParseDrops}};
+        {"item_stats.tsv", &nage64::CombatTables::ParseItemStats}, {"specials.tsv", &nage64::CombatTables::ParseSpecials},
+        {"drops.tsv", &nage64::CombatTables::ParseDrops}};
     const std::filesystem::path base(g_spawn_path);
     std::filesystem::file_time_type newest{};
     std::error_code ec;
@@ -427,7 +432,7 @@ private:
 // The functions below need g_world_mu.
 
 nage64::Fighter FighterOf(const LiveChar& c) {
-    return {c.data.progress, nage64::SumGear(c.data.inventory, g_tables, c.data.progress.job)};
+    return {c.data.progress, nage64::SumGear(c.data.inventory, g_tables, c.data.progress.job), nage64::SumBuffs(c.data.buffs)};
 }
 
 LiveChar* FindLive(const std::shared_ptr<ActiveClient>& ac) {
@@ -438,8 +443,10 @@ LiveChar* FindLive(const std::shared_ptr<ActiveClient>& ac) {
 // What others see of a player follows from its own state.
 void SyncSelf(ActiveClient& ac, LiveChar& c) {
     auto& p = c.data.progress;
-    const int max_hp = FighterOf(c).MaxHp();
+    const auto f = FighterOf(c);
+    const int max_hp = f.MaxHp();
     p.hp = std::clamp(p.hp, 0, max_hp);
+    p.sp = std::clamp(p.sp, 0, f.MaxSp());
     ac.self.hp = static_cast<uint32_t>(p.hp);
     ac.self.max_hp = static_cast<uint32_t>(max_hp);
     nage64::EnterWorldSnapshot worn{};
@@ -456,6 +463,139 @@ void Redraw(const Clients& clients, uint32_t id, Outbox& out) {
 
 void TellSkills(const nage64::SkillChanges& changes, std::vector<nage64::Packet>& to) {
     for (const auto& [skill, level] : changes) to.push_back(nage64::EncodeSkillLevel(skill, level));
+}
+
+// Points for specials come with the level of the class skill and with high character levels.
+void TellPoints(nage64::Progress& p, std::vector<nage64::Packet>& to) {
+    if (nage64::GrantSpecialPoints(p)) to.push_back(nage64::EncodeWord(nage64::kOpSpecialPoints, p.sk_points));
+}
+
+// To everyone who sees `id`, and to that player.
+void Show(const Clients& clients, uint32_t id, const nage64::Packet& p, Outbox& out) {
+    for (const auto& c : clients) {
+        if (c->self.id == id) out.To(c).push_back(p);
+    }
+    out.Watchers(clients, id, p);
+}
+
+void ShowFaded(const Clients& clients, uint32_t id, const std::vector<nage64::Buff>& faded, Outbox& out) {
+    for (const auto& b : faded) Show(clients, id, nage64::EncodeBuffOff(id, b), out);
+}
+
+void EndAura(const Clients& clients, ActiveClient& ac, LiveChar& live, Outbox& out) {
+    if (live.aura == 0) return;
+    live.aura = 0;
+    ShowFaded(clients, ac.self.id, nage64::TakeBuffs(live.data.buffs, [](const nage64::Buff& b) { return b.aura; }), out);
+    out.Watchers(clients, ac.self.id, nage64::EncodeId(nage64::kOpAuraEnded, ac.self.id));
+    SyncSelf(ac, live);
+}
+
+// Buffs of players: time runs out, auras cost SP.
+void TickPlayerBuffs(const Clients& clients, int64_t now, int64_t passed, Outbox& out) {
+    for (const auto& ac : clients) {
+        LiveChar* live = FindLive(ac);
+        if (live == nullptr) continue;
+        if (live->tell_buffs) {
+            for (const auto& b : live->data.buffs) out.To(ac).push_back(nage64::EncodeBuffOn(ac->self.id, b, 0, 0));
+        }
+        live->tell_buffs = false;
+        if (live->data.buffs.empty()) continue;
+        const auto faded = nage64::TickBuffs(live->data.buffs, passed);
+        ShowFaded(clients, ac->self.id, faded, out);
+        if (!faded.empty()) SyncSelf(*ac, *live);
+        if (live->aura == 0 || now < live->aura_pay_ms) continue;
+        auto& p = live->data.progress;
+        const nage64::Special* s = g_tables.FindSpecial(p.job, live->aura);
+        const int cost = s == nullptr ? 0 : nage64::SpecialCost(*s, nage64::SpecialLevel(FighterOf(*live), live->aura));
+        if (s == nullptr || p.sp < cost) {
+            EndAura(clients, *ac, *live, out);
+            continue;
+        }
+        live->aura_pay_ms = now + nage64::kAuraPayMs;
+        p.sp -= cost;
+        out.To(ac).push_back(nage64::EncodeGauges(p.hp, p.sp));
+    }
+}
+
+// Whoever a special works on: a monster or a player.
+struct Target {
+    uint32_t id = 0;
+    nage64::WorldEntity* monster = nullptr;
+    std::shared_ptr<ActiveClient> ac;
+    LiveChar* live = nullptr;
+    std::vector<nage64::Buff>& Buffs() const { return monster ? monster->buffs : live->data.buffs; }
+    int32_t Hp() const { return monster ? static_cast<int32_t>(monster->hp) : live->data.progress.hp; }
+};
+
+// What a special leaves on one target besides damage. `x`, `z`: where the caster pointed at.
+void ApplyEffects(const nage64::Special& s, int level, const Target& caster, const Target& t, float x, float z, int64_t now,
+                  const Clients& clients, Outbox& out) {
+    using namespace nage64;
+    auto& buffs = t.Buffs();
+    const bool self = t.id == caster.id;
+    if (s.skill == kSkillMartial || s.skill == kSkillBrandish) {
+        Buff b = TimedBuff(s, level, caster.id, caster.live->data.progress.level);
+        if (AddTimedBuff(buffs, b, s)) Show(clients, t.id, EncodeBuffOn(t.id, b, 0, 0), out);
+    }
+    for (const SpecialEffect& e : s.effects) {
+        if (e.need_level > level) continue;
+        if (!self && s.kind == kSpecialAttack && !EffectTakes(e, level, SumBuffs(buffs), g_rng)) continue;
+        const Buff b = EffectBuff(s, e, level, caster.id);
+        ShowFaded(clients, t.id, TakeBuffs(buffs, [&](const Buff& o) {
+                      return !o.Timed() && std::find(e.clears.begin(), e.clears.end(), o.kind) != e.clears.end();
+                  }), out);
+        float to_x = 0.0f, to_z = 0.0f;
+        if (e.kind == kBuffTeleport && self) {
+            auto& me = caster.ac->self;
+            if (std::hypot(x - me.x, z - me.z) > SpecialReach(s, level)) continue;
+            me.x = to_x = x;
+            me.z = to_z = z;
+            me.moving = false;
+            out.Watchers(clients, me.id, EncodeEntityStop(me));
+        } else if (e.kind == kBuffPushed && t.monster != nullptr) {
+            auto& m = *t.monster;
+            const float dx = m.x - caster.ac->self.x, dz = m.z - caster.ac->self.z, far_off = std::hypot(dx, dz);
+            m.x = to_x = std::max(0.0f, m.x + (far_off < 0.1f ? 0.0f : dx / far_off * b.value));
+            m.z = to_z = std::max(0.0f, m.z + (far_off < 0.1f ? 0.0f : dz / far_off * b.value));
+            m.moving = false;
+        } else if (e.kind == kBuffDrainHp && t.monster != nullptr) {
+            const auto taken = static_cast<uint32_t>(static_cast<double>(t.monster->hp) * e.value);
+            g_world.Damage(*t.monster, caster.id, taken, now);
+            caster.live->data.progress.hp += static_cast<int>(std::min<uint32_t>(taken, 1'000'000'000u));
+            SyncSelf(*caster.ac, *caster.live); // not above its maximum
+            out.To(caster.ac).push_back(EncodeGauges(caster.live->data.progress.hp, caster.live->data.progress.sp));
+        } else if (e.kind == kBuffRevive && t.live != nullptr && t.live->data.progress.hp <= 0) {
+            auto& p = t.live->data.progress;
+            p.hp = std::max(1, static_cast<int>(b.value));
+            SyncSelf(*t.ac, *t.live);
+            t.live->dirty = t.live->stored;
+            out.To(t.ac).push_back(EncodeRevived(t.ac->self.x, t.ac->self.z, p.hp, 0));
+            Redraw(clients, t.id, out);
+        }
+        if (b.left_ms > 0 || b.aura) {
+            TakeBuffs(buffs, [&](const Buff& o) { return !o.Timed() && o.kind == b.kind; });
+            if (buffs.size() >= kMaxBuffs) continue;
+            buffs.push_back(b);
+        }
+        Show(clients, t.id, EncodeBuffOn(t.id, b, to_x, to_z), out);
+    }
+    if (t.live != nullptr) SyncSelf(*t.ac, *t.live);
+}
+
+// Checks that a player may use this special now and takes the SP for it. nullptr = not now.
+const nage64::Special* StartSpecial(LiveChar& live, const nage64::Fighter& f, const nage64::ActRule& act, int64_t now) {
+    auto& p = live.data.progress;
+    const nage64::Special* s = act.skill == p.job ? g_tables.FindSpecial(act.skill, act.special) : nullptr;
+    const int level = nage64::SpecialLevel(f, act.special);
+    if (s == nullptr || s->passive || level == 0 || f.SkillLevel(act.skill) < std::max<int>(act.need_level, s->need_level)) return nullptr;
+    const bool mind = p.job == nage64::kSkillChakra || p.job == nage64::kSkillPrana;
+    const auto& weapon = live.data.inventory.equipment[nage64::kLegacyWeaponSlot];
+    if (mind && (weapon[0] | weapon[1]) == 0) return nullptr;
+    const int cost = nage64::SpecialCost(*s, level);
+    if (now < live.ready_ms[act.special] || p.sp < cost) return nullptr;
+    p.sp -= cost;
+    live.ready_ms[act.special] = now + nage64::SpecialCooldown(*s, level, f.buffs);
+    return s;
 }
 
 // Experience, luck and the drop for a monster that just died.
@@ -482,6 +622,7 @@ void RewardKill(const nage64::WorldEntity& m, uint32_t last_hitter, const Client
             p.stm = f.MaxStm();
             SyncSelf(**c, *live);
             mine.push_back(nage64::EncodeAmount(nage64::kOpLevelUp, p.exp));
+            TellPoints(p, mine);
             out.Watchers(clients, id, nage64::EncodeId(nage64::kOpSomeoneLevelUp, id));
         }
         if (id == last_hitter) TellSkills(nage64::GainOnKill(p, g_tables), mine);
@@ -501,8 +642,34 @@ void RewardKill(const nage64::WorldEntity& m, uint32_t last_hitter, const Client
     std::printf("[peer-hub:drop] item=%u money=%u owner=%u\n", drop.item, drop.money, owner);
 }
 
+// Martial special 8 sometimes returns what a monster dealt.
+void CounterBlow(uint32_t monster, uint32_t damage, const std::shared_ptr<ActiveClient>& ac, LiveChar& live, const nage64::Fighter& f,
+                 const Clients& clients, int64_t now, Outbox& out) {
+    constexpr uint8_t kNo = 8;
+    constexpr uint16_t kAct = 53;
+    const int level = live.data.progress.job == nage64::kSkillMartial ? nage64::SpecialLevel(f, kNo) : 0;
+    const nage64::Special* s = level == 0 ? nullptr : g_tables.FindSpecial(nage64::kSkillMartial, kNo);
+    nage64::WorldEntity* m = nullptr;
+    if (s == nullptr || s->need_level > f.SkillLevel(nage64::kSkillMartial) ||
+        g_world.Aim(monster, ac->self.map_id, ac->self.x, ac->self.z, m) != nage64::SpawnWorld::HitOutcome::Hit) return;
+    const auto sums = nage64::SumBuffs(m->buffs);
+    const int chance = static_cast<int>(level * s->dice_up + s->dice + f.buffs[nage64::kBuffHitUp] - f.buffs[nage64::kBuffHitDown] -
+                                        sums[nage64::kBuffEvadeUp] + sums[nage64::kBuffEvadeDown]);
+    if (chance < static_cast<int>(g_rng() % 100u)) return;
+    const int back = static_cast<int>(damage * (level * s->ap_up)) - nage64::MonsterDefence(m->stats, sums);
+    g_world.Damage(*m, ac->self.id, static_cast<uint32_t>(std::max(0, back)), now);
+    const nage64::HitTarget hit{m->id, m->hp, false};
+    const nage64::Buff mark{ac->self.id, nage64::kSkillMartial, kNo, nage64::kTimedCounter, static_cast<uint8_t>(level), 0.0f, 0, false};
+    Show(clients, m->id, nage64::EncodeBuffOn(m->id, mark, 0, 0), out);
+    const auto& weapon = live.data.inventory.equipment[nage64::kLegacyWeaponSlot];
+    out.To(ac).push_back(nage64::EncodeHitResult(hit, kAct, static_cast<uint16_t>(std::clamp(live.data.progress.sp, 0, 32767)),
+                                                 static_cast<uint16_t>(weapon[8] | weapon[9] << 8)));
+    out.Watchers(clients, ac->self.id, nage64::EncodeHitSeen(ac->self.id, hit, kAct));
+    if (m->hp == 0) RewardKill(*m, ac->self.id, clients, now, out);
+}
+
 // One monster swings at one player.
-void MonsterAttack(const nage64::WorldEntity& m, uint32_t player, const Clients& clients, Outbox& out) {
+void MonsterAttack(const nage64::WorldEntity& m, uint32_t player, const Clients& clients, int64_t now, Outbox& out) {
     const auto c = std::find_if(clients.begin(), clients.end(), [&](const auto& x) { return x->self.id == player; });
     LiveChar* live = c == clients.end() ? nullptr : FindLive(*c);
     if (live == nullptr || live->data.progress.hp <= 0) return;
@@ -510,14 +677,15 @@ void MonsterAttack(const nage64::WorldEntity& m, uint32_t player, const Clients&
     auto& mine = out.To(*c);
     const auto f = FighterOf(*live);
     const auto act = static_cast<uint16_t>(36 + g_rng() % 4u); // the original picks one of these four
-    if (static_cast<int>(g_rng() % 100u) > nage64::MonsterHitChance(m.stats, f)) {
+    const auto own = nage64::SumBuffs(m.buffs);
+    if (static_cast<int>(g_rng() % 100u) > nage64::MonsterHitChance(m.stats, f, own)) {
         const auto swing = nage64::EncodeEntityAnim(m.id, act, m.direction);
         mine.push_back(swing);
         out.Watchers(clients, m.id, swing, c->get());
         TellSkills(nage64::GainOnDodge(p, f, g_tables, m.stats, g_rng), mine);
         return;
     }
-    const uint32_t damage = nage64::RollMonsterDamage(m.stats, f, g_rng);
+    const uint32_t damage = nage64::RollMonsterDamage(m.stats, f, g_rng, own);
     p.hp = std::max(0, p.hp - static_cast<int>(std::min<uint32_t>(damage, 0x7FFFFFFFu)));
     const uint8_t part = nage64::StruckPart(g_rng);
     const auto wear = nage64::WearItem(live->data.inventory, part, 1 + static_cast<int>(g_rng() % 2u));
@@ -525,8 +693,13 @@ void MonsterAttack(const nage64::WorldEntity& m, uint32_t player, const Clients&
     if (wear.broken) mine.push_back(nage64::EncodeWornBroken(player, part));
     SyncSelf(**c, *live);
     out.Watchers(clients, player, nage64::EncodeHitSeen(m.id, {player, static_cast<uint32_t>(p.hp), false}, act));
-    if (p.hp > 0) return;
+    if (p.hp > 0) {
+        CounterBlow(m.id, damage, *c, *live, f, clients, now, out);
+        return;
+    }
     (*c)->self.moving = false;
+    EndAura(clients, **c, *live, out);
+    ShowFaded(clients, player, nage64::TakeBuffs(live->data.buffs, [](const nage64::Buff&) { return true; }), out);
     TellSkills(nage64::LoseOnDeath(p, g_tables, g_rng), mine);
     mine.push_back(nage64::EncodePlayerDied(m.id, p.exp));
     out.Watchers(clients, player, nage64::EncodeSomeoneDied(player, m.id));
@@ -550,7 +723,8 @@ void WorldLoop() {
         Outbox outbox;
         {
             std::lock_guard<std::mutex> lock(g_world_mu);
-            const float dt = static_cast<float>(now - last_ms) / 1000.0f;
+            const int64_t passed = now - last_ms;
+            const float dt = static_cast<float>(passed) / 1000.0f;
             last_ms = now;
             std::vector<nage64::PlayerPos> players;
             for (const auto& ac : clients) {
@@ -560,6 +734,8 @@ void WorldLoop() {
                 if (live->data.progress.hp > 0)
                     players.push_back({ac->self.id, ac->self.map_id, live->data.progress.level, ac->self.x, ac->self.z});
             }
+            TickPlayerBuffs(clients, now, passed, outbox);
+            for (const auto& f : g_world.TickBuffs(passed)) Show(clients, f.id, nage64::EncodeBuffOff(f.id, f.buff), outbox);
             std::vector<nage64::SpawnWorld::Swing> swings;
             auto updates = g_world.Tick(now, players, &swings);
             g_ground.Tick(now);
@@ -587,7 +763,7 @@ void WorldLoop() {
                 }
                 for (auto& p : g_ground.Refresh(ac->ground, ac->self.map_id, ac->self.x, ac->self.z)) out.push_back(std::move(p));
             }
-            for (const auto& s : swings) MonsterAttack(*s.monster, s.player, clients, outbox);
+            for (const auto& s : swings) MonsterAttack(*s.monster, s.player, clients, now, outbox);
         }
         outbox.Flush();
     }
@@ -634,16 +810,82 @@ bool HandleCombat(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8
                 }
             }
             auto& mine = out.To(ac);
-            const auto sp = static_cast<uint16_t>(std::clamp(p.sp, 0, 32767));
             const auto f = FighterOf(*live);
+            const nage64::Special* special = nullptr;
+            const bool held = nage64::IsHeld(live->data.buffs);
+            if (!held && act.special != 0) {
+                const nage64::Special* s = g_tables.FindSpecial(act.skill, act.special);
+                nage64::WorldEntity* m = nullptr;
+                const bool far_off = single && s != nullptr && // costs nothing then
+                    g_world.Aim(ids[0], me.map_id, me.x, me.z, m, nage64::SpecialReach(*s, nage64::SpecialLevel(f, act.special))) ==
+                        nage64::SpawnWorld::HitOutcome::OutOfRange;
+                if (!far_off) special = StartSpecial(*live, f, act, now);
+            }
+            const auto sp = static_cast<uint16_t>(std::clamp(p.sp, 0, 32767));
+            if (held || (act.special != 0 && special == nullptr)) {
+                std::printf("[peer-hub:hit] char_id=%u act=%u special=%u refused sp=%u\n", me.id, act_no, act.special, sp);
+                mine.push_back(single ? nage64::EncodeMissResult(ids[0], act_no, sp) : nage64::EncodeWord(nage64::kOpAreaReject, 0));
+                ids.clear();
+            }
+            const int level = special ? nage64::SpecialLevel(f, act.special) : 0;
+            const Target self{me.id, nullptr, ac, live};
+            const float x = static_cast<float>(u16(single ? 10 : 5)) * 0.05f, z = static_cast<float>(u16(single ? 12 : 7)) * 0.05f;
             const bool able = f.SkillLevel(act.skill) >= act.need_level;
             std::vector<nage64::HitTarget> hits;
             std::vector<nage64::WorldEntity*> dead;
+            const bool on_self = special != nullptr && (special->kind == nage64::kSpecialAura ||
+                (special->kind != nage64::kSpecialAttack && special->target == 0) || special->effect == nage64::kTimedAp ||
+                special->effect == nage64::kTimedDp || special->effect == nage64::kTimedSpeed);
+            if (special != nullptr && (on_self || special->kind != nage64::kSpecialAttack)) { // helps or hinders, no damage
+                if (special->kind == nage64::kSpecialAura) {
+                    EndAura(clients, *ac, *live, out);
+                    live->aura = act.special;
+                    live->aura_pay_ms = now + nage64::kAuraPayMs;
+                }
+                if (on_self || ids.empty()) ids.assign(1, me.id);
+                for (const uint32_t id : ids) {
+                    Target t{id};
+                    if (id == me.id) {
+                        if (!on_self && special->kind == 1) continue;
+                        t = self;
+                    } else if (special->kind == 1) {
+                        if (g_world.Aim(id, me.map_id, me.x, me.z, t.monster, nage64::SpecialReach(*special, level)) !=
+                            nage64::SpawnWorld::HitOutcome::Hit) continue;
+                    } else if (special->kind == 3) {
+                        const auto c = std::find_if(clients.begin(), clients.end(), [&](const auto& o) { return o->self.id == id; });
+                        if (c == clients.end() || (t.live = FindLive(*c)) == nullptr || (*c)->self.map_id != me.map_id ||
+                            std::hypot((*c)->self.x - me.x, (*c)->self.z - me.z) > nage64::SpecialReach(*special, level)) continue;
+                        t.ac = *c;
+                        const bool revives = std::any_of(special->effects.begin(), special->effects.end(),
+                                                         [](const auto& e) { return e.kind == nage64::kBuffRevive; });
+                        if (revives != (t.live->data.progress.hp <= 0)) continue;
+                    } else {
+                        continue; // against other players, which comes later
+                    }
+                    ApplyEffects(*special, level, self, t, x, z, now, clients, out);
+                    hits.push_back({id, static_cast<uint32_t>(std::max(0, t.Hp())), false});
+                    std::printf("[peer-hub:special] char_id=%u target=0x%08X special=%u/%u level=%d sp=%u buffs=%zu\n", me.id, id,
+                                act.skill, act.special, level, sp, t.Buffs().size());
+                }
+                if (hits.empty() && single) mine.push_back(nage64::EncodeMissResult(ids[0], act_no, sp));
+                live->dirty = live->stored;
+                ids.clear();
+            }
+            // Martial special 9 makes some normal blows much stronger.
+            const nage64::Special* marvel = act.special == 0 && act.skill == nage64::kSkillMartial && p.job == nage64::kSkillMartial &&
+                                            nage64::SpecialLevel(f, 9) > 0 ? g_tables.FindSpecial(nage64::kSkillMartial, 9) : nullptr;
             for (const uint32_t id : ids) {
                 nage64::WorldEntity* m = nullptr;
-                const auto r = g_world.Aim(id, me.map_id, me.x, me.z, m);
+                const auto r = g_world.Aim(id, me.map_id, me.x, me.z, m,
+                                           special ? nage64::SpecialReach(*special, level) : nage64::kMaxHitRange);
                 if (r == nage64::SpawnWorld::HitOutcome::Ignored) continue;
-                const bool hit = m != nullptr && able && static_cast<int>(g_rng() % 100u) <= nage64::HitChance(f, act, m->stats);
+                bool hit = m != nullptr && able;
+                if (hit) {
+                    const auto sums = nage64::SumBuffs(m->buffs);
+                    const int chance = special ? nage64::SpecialHitChance(f, *special, level, sums, m->stats.level)
+                                               : nage64::HitChance(f, act, m->stats, sums);
+                    hit = static_cast<int>(g_rng() % 100u) <= chance;
+                }
                 if (!hit) {
                     if (m != nullptr && able) g_world.Damage(*m, me.id, 0, now);
                     if (single) {
@@ -652,13 +894,23 @@ bool HandleCombat(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8
                     }
                     continue;
                 }
-                const auto d = nage64::RollDamage(f, act, m->stats, g_rng);
+                // A blow wakes the stunned.
+                ShowFaded(clients, id, nage64::TakeBuffs(m->buffs, [](const nage64::Buff& b) { return b.kind == nage64::kTimedStunned; }), out);
+                const int defence = nage64::MonsterDefence(m->stats, nage64::SumBuffs(m->buffs));
+                int highest = special ? nage64::SpecialAp(f, g_tables, *special, level, act, static_cast<int>(std::min<uint32_t>(m->hp, 1'000'000'000u)) + defence)
+                                      : nage64::NormalAp(f, g_tables, act);
+                if (marvel != nullptr && static_cast<int>(g_rng() % 100u) <= marvel->dice + nage64::SpecialLevel(f, 9) * marvel->dice_up) {
+                    highest = static_cast<int>(highest * marvel->ap_up);
+                }
+                const auto d = nage64::RollDamage(highest, act, defence, g_rng);
                 TellSkills(nage64::GainOnHit(p, f, g_tables, act.skill, m->stats.dodge, g_rng), mine);
+                TellPoints(p, mine);
                 g_world.Damage(*m, me.id, d.amount, now);
+                if (special != nullptr && m->hp > 0) ApplyEffects(*special, level, self, {id, m}, x, z, now, clients, out);
                 hits.push_back({id, m->hp, d.critical});
                 if (m->hp == 0) dead.push_back(m);
-                std::printf("[peer-hub:hit] char_id=%u target=0x%08X act=%u damage=%u hp=%u%s%s\n", me.id, id, act_no, d.amount,
-                            m->hp, d.critical ? " CRIT" : "", m->hp == 0 ? " DEAD" : "");
+                std::printf("[peer-hub:hit] char_id=%u target=0x%08X act=%u special=%u damage=%u hp=%u%s%s\n", me.id, id, act_no,
+                            act.special, d.amount, m->hp, d.critical ? " CRIT" : "", m->hp == 0 ? " DEAD" : "");
             }
             if (!hits.empty()) {
                 const auto weapon = static_cast<uint8_t>(nage64::kLegacyWeaponSlot + 1);
@@ -704,6 +956,11 @@ bool HandlePlayer(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8
             out.To(ac).push_back(nage64::EncodeRevived(me.x, me.z, p.hp, lost));
             reply = nage64::EncodeMoveTo(me.direction, me.x, me.z);
             Redraw(clients, me.id, out);
+        } else if (op == nage64::kOpStopAura) {
+            EndAura(clients, *ac, *live, out);
+            reply = nage64::Packet{static_cast<uint8_t>(nage64::kOpAuraStopped & 0xFFu), static_cast<uint8_t>(nage64::kOpAuraStopped >> 8u)};
+        } else if (auto learned = nage64::HandleLearnSpecial(p, g_tables, plain)) {
+            reply = std::move(learned);
         } else if (auto stat = nage64::HandleAddStat(p, plain)) {
             reply = std::move(stat);
         } else if (auto heal = nage64::HandleHospitalHeal(p, FighterOf(*live).MaxHp(), inv.money, plain)) {
@@ -972,8 +1229,14 @@ void HandleAgentClient(SOCKET s) {
                         auto& c = it->second;
                         if (fresh) {
                             c.stored = snap.from_database;
-                            c.data = {char_id, snap.char_name, nage64::Progress::From(snap), snap.map_id, snap.x, snap.z,
-                                      nage64::PlayerInventory::From(snap)};
+                            c.data = {char_id, snap.char_name, nage64::Progress::From(snap),
+                                      {}, snap.map_id, snap.x, snap.z, nage64::PlayerInventory::From(snap)};
+                            for (const auto& b : snap.buffs) { // the first byte holds the skill, the second the special
+                                if (b.effect == 0 || b.remain_ms <= 0) continue;
+                                const nage64::Buff kept{char_id, b.skill_no, b.skill_type, b.effect, 1, b.value, b.remain_ms, false};
+                                if (kept.Timed()) c.data.buffs.push_back(kept);
+                            }
+                            nage64::CheckSpecialPoints(c.data.progress);
                         } else if (c.stored) {
                             if (c.owner && c.owner->self.id != 0) {
                                 c.data.x = c.owner->self.x;
@@ -991,6 +1254,9 @@ void HandleAgentClient(SOCKET s) {
                         }
                         p.hp = std::min(p.hp, max_hp);
                         p.ApplyTo(snap);
+                        c.aura = 0; // a new client knows of no aura, and is told only about timed buffs
+                        nage64::TakeBuffs(c.data.buffs, [](const nage64::Buff& b) { return !b.Timed(); });
+                        c.tell_buffs = true;
                         c.data.inventory.ApplyTo(snap);
                         c.owner = ac;
                     }

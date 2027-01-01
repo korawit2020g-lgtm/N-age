@@ -53,6 +53,28 @@ struct GearStats { // of one item, or the sum of everything worn
     int32_t use_hp = 0, use_sp = 0, use_stm = 0;
 };
 
+struct SpecialEffect { // of a chakra or prana special (EspEffect)
+    uint8_t kind = 0, need_level = 0; // need_level: of the special
+    double prob = 0, prob_up = 0, value = 0, value_up = 0;
+    int32_t ms = 0, ms_up = 0;
+    std::vector<uint8_t> clears; // kinds of buffs it ends
+};
+
+struct Special { // SpMsInfo, SpBrInfo, EspCesAct and EspPesAct in one shape; *_up is per level
+    uint8_t skill = 0, no = 0, kind = 0, tree = 0, target = 0, need_level = 0, max_level = 0;
+    bool passive = false;
+    uint16_t need_blv = 0, blv_step = 1;
+    double ap = 0, ap_up = 0, dp_up = 0, speed_up = 0, sp = 0, sp_up = 0;
+    double cool = 0, cool_up = 0; // ms; how long the effect lasts for martial and weapon specials
+    double length = 0, length_up = 0, scope = 0, scope_up = 0, dice = 0, dice_up = 0;
+    uint8_t effect = 0;           // martial and weapon specials only
+    int32_t max_delay = 0;
+    std::vector<std::pair<uint8_t, uint8_t>> needs; // special, level
+    std::vector<SpecialEffect> effects;
+};
+
+using BuffSums = std::array<double, 47>; // by BuffKind, see special_rules.hpp
+
 struct DropRow { uint16_t item = 0; uint32_t prob = 0, min_money = 0, max_money = 0; };
 struct Drop { uint16_t item = 0; uint32_t money = 0; };
 inline constexpr uint16_t kMoneyItem = 45001;
@@ -67,6 +89,7 @@ struct Progress {
     uint8_t job = 0;  // baseskill: 0 martial, 2 weapon, 6 chakra, 7 prana
     bool hero = false;
     std::array<int32_t, 13> skill_exp{};
+    std::array<uint8_t, 29> specials{}; // CharInfo.pskill, levels by number - 1
     bool operator==(const Progress&) const = default;
 
     static Progress From(const EnterWorldSnapshot& s);
@@ -83,11 +106,13 @@ public:
     bool ParseSkills(std::string_view text, std::string& error);
     bool ParseActs(std::string_view text, std::string& error);
     bool ParseItemStats(std::string_view text, std::string& error);
+    bool ParseSpecials(std::string_view text, std::string& error);
     bool ParseDrops(std::string_view text, std::string& error);
 
     const MonsterStats* FindMonster(std::string_view name, uint8_t model, uint32_t hp) const noexcept;
     const ActRule* FindAct(uint16_t act) const noexcept;
     const GearStats* FindItem(uint16_t item) const noexcept;
+    const Special* FindSpecial(uint8_t skill, uint8_t no) const noexcept;
     uint64_t NextExp(uint16_t level) const noexcept; // 0 = unknown
     int32_t SkillGain(uint8_t skill, int level) const noexcept;
     int32_t SkillProb(uint8_t skill, int level) const noexcept;
@@ -100,6 +125,7 @@ private:
     std::vector<uint64_t> levels_;    // [level]
     std::vector<SkillRow> skills_;    // [level]
     std::unordered_map<uint16_t, ActRule> acts_;
+    std::vector<Special> specials_;
     std::unordered_map<uint16_t, GearStats> items_;
     std::unordered_map<uint16_t, std::vector<DropRow>> drops_;
 };
@@ -110,13 +136,15 @@ GearStats SumGear(const PlayerInventory& inv, const CombatTables& t, uint8_t job
 struct Fighter {
     const Progress& p;
     GearStats gear;
+    BuffSums buffs{};
 
     int SkillLevel(uint8_t skill) const noexcept;
-    int Str() const noexcept { return p.str + gear.str; }
-    int Dex() const noexcept { return p.dex + gear.dex; }
+    int Str() const noexcept { return p.str + gear.str + Buffed(36); }
+    int Dex() const noexcept { return p.dex + gear.dex + Buffed(38); }
     int Int() const noexcept { return p.intel + gear.intel; }
-    int Esp() const noexcept { return p.esp + gear.esp; }
-    int Spt() const noexcept { return p.spt + gear.spt; }
+    int Esp() const noexcept { return p.esp + gear.esp + Buffed(40); }
+    int Spt() const noexcept { return p.spt + gear.spt + Buffed(42); }
+    int Buffed(size_t up) const noexcept { return static_cast<int>(buffs[up] - buffs[up + 1]); } // up and down are neighbours
     bool Mind() const noexcept { return p.job == kSkillChakra || p.job == kSkillPrana; }
     int MaxHp() const noexcept;
     int MaxSp() const noexcept;
@@ -127,11 +155,15 @@ struct Fighter {
     std::pair<int, int> ApRange(const ActRule& act) const noexcept;
 };
 
-int HitChance(const Fighter& f, const ActRule& act, const MonsterStats& m) noexcept;
-int MonsterHitChance(const MonsterStats& m, const Fighter& f) noexcept;
+double LevelPenalty(uint8_t job, int diff) noexcept; // chance lost against a higher level, as a factor to add
+int HitChance(const Fighter& f, const ActRule& act, const MonsterStats& m, const BuffSums& target = {}) noexcept;
+int MonsterHitChance(const MonsterStats& m, const Fighter& f, const BuffSums& own = {}) noexcept;
 struct Damage { uint32_t amount = 0; bool critical = false; };
+// `highest`: what the act can do at most, before the target's defence.
+Damage RollDamage(int highest, const ActRule& act, int defence, Rng& rng);
 Damage RollDamage(const Fighter& f, const ActRule& act, const MonsterStats& m, Rng& rng);
-uint32_t RollMonsterDamage(const MonsterStats& m, const Fighter& f, Rng& rng);
+int MonsterDefence(const MonsterStats& m, const BuffSums& own) noexcept;
+uint32_t RollMonsterDamage(const MonsterStats& m, const Fighter& f, Rng& rng, const BuffSums& own = {});
 
 // What one player gets for a kill after dealing `dealt` of the monster's HP.
 uint64_t KillExp(const MonsterStats& m, uint32_t max_hp, uint32_t dealt, uint16_t level) noexcept;

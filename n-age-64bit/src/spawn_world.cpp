@@ -401,7 +401,9 @@ bool SpawnWorld::Fight(WorldEntity& e, int64_t now_ms, std::span<const PlayerPos
             out.push_back({e.id, EncodeEntityStop(e)});
         }
         if (now_ms >= e.next_attack_ms && swings != nullptr) {
-            e.next_attack_ms = now_ms + e.stats.attack_ms;
+            const BuffSums sums = SumBuffs(e.buffs);
+            const double slower = std::max(-90.0, sums[kBuffSlower] - sums[kBuffFaster]);
+            e.next_attack_ms = now_ms + e.stats.attack_ms + static_cast<int64_t>(e.stats.attack_ms * slower / 100.0);
             e.direction = DirectionTo(dx, dz);
             swings->push_back({&e, e.target});
         }
@@ -432,8 +434,27 @@ std::vector<SpawnWorld::Update> SpawnWorld::Tick(int64_t now_ms, std::span<const
             e.target = 0;
             e.returning = e.moving = false;
             e.dealt.clear();
+            e.buffs.clear();
             continue;
         }
+        const bool held = !e.buffs.empty() && IsHeld(e.buffs);
+        const float normal_speed = e.speed;
+        if (held) {
+            if (e.moving) {
+                e.moving = false;
+                out.push_back({e.id, EncodeEntityStop(e)});
+            }
+            continue;
+        }
+        if (!e.buffs.empty()) { // the values are in tenths of a unit per second
+            const BuffSums sums = SumBuffs(e.buffs);
+            e.speed = std::max(0.3f, e.speed + static_cast<float>(sums[kBuffSpeedUp] - sums[kBuffSpeedDown]) * 0.1f);
+        }
+        struct Restore {
+            float& to;
+            float value;
+            ~Restore() { to = value; }
+        } const restore{e.speed, normal_speed};
         if (e.monster && (e.target != 0 || e.returning || e.stats.find > 0)) {
             if (e.target != 0 || e.returning) {
                 if (AdvanceEntity(e, dt)) out.push_back({e.id, EncodeEntityStop(e)});
@@ -460,12 +481,21 @@ std::vector<SpawnWorld::Update> SpawnWorld::Tick(int64_t now_ms, std::span<const
     return out;
 }
 
-SpawnWorld::HitOutcome SpawnWorld::Aim(uint32_t target, uint8_t map_id, float x, float z, WorldEntity*& monster) {
+SpawnWorld::HitOutcome SpawnWorld::Aim(uint32_t target, uint8_t map_id, float x, float z, WorldEntity*& monster, float reach) {
     const auto it = std::find_if(entities_.begin(), entities_.end(), [&](const WorldEntity& e) { return e.id == target; });
     if (it == entities_.end() || !it->monster || it->hp == 0 || it->map_id != map_id) return HitOutcome::Ignored;
-    if (!(std::hypot(it->x - x, it->z - z) <= kMaxHitRange)) return HitOutcome::OutOfRange;
+    if (!(std::hypot(it->x - x, it->z - z) <= std::min(reach, kMaxHitRange))) return HitOutcome::OutOfRange;
     monster = &*it;
     return HitOutcome::Hit;
+}
+
+std::vector<SpawnWorld::Faded> SpawnWorld::TickBuffs(int64_t passed_ms) {
+    std::vector<Faded> out;
+    for (WorldEntity& e : entities_) {
+        if (e.buffs.empty()) continue;
+        for (const Buff& b : nage64::TickBuffs(e.buffs, passed_ms)) out.push_back({e.id, b});
+    }
+    return out;
 }
 
 void SpawnWorld::Damage(WorldEntity& e, uint32_t player, uint32_t damage, int64_t now_ms) {

@@ -34,6 +34,9 @@ namespace {
 
 bool g_probe_combat = false;
 int g_probe_kills = 1;            // --kills N, with --combat
+int g_probe_learn = 0;            // --learn N, number of a special, with --combat
+int g_probe_act = 0;              // --act N, the act to fight with instead of a plain blow
+int g_probe_self = 0;             // --self-act N, an act to use on itself first
 bool g_probe_die = false;         // --die, with --combat
 bool g_probe_shop = false;
 bool g_probe_state = false;       // --state: print what the character owns after entering
@@ -780,6 +783,7 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
     uint32_t monster_id = 0;
     std::map<uint8_t, std::array<uint32_t, 3>> shop_npcs; // role -> id, x, z
     uint16_t monster_x = 0, monster_z = 0;
+    int early_buffs = 0;
     const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(6);
     while (std::chrono::steady_clock::now() < until && !(got_rep && npcs + monsters > 0 && moves > 0 && (!g_probe_combat || monster_id != 0))) {
         std::vector<uint8_t> f;
@@ -804,6 +808,8 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
                 std::memcpy(&monster_x, f.data() + 18, 2);
                 std::memcpy(&monster_z, f.data() + 20, 2);
             }
+        } else if (op == nage64::kOpBuffOn && f.size() == 26) {
+            ++early_buffs;
         } else if (op == nage64::kOpEntityWalk || op == nage64::kOpEntityStop) {
             ++moves;
         }
@@ -893,7 +899,14 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
             fields({{2, nage64::kOpDetachBag}, {1, 0}});
             fields({{2, nage64::kOpAttachBody}, {1, 3}});
         }
-        const uint32_t act = ew_c32[0x8F] == 2 ? 60 : 36;
+        const uint32_t job = ew_c32[0x8F];
+        const uint32_t plain_act = job == 2 ? 60 : 36;
+        bool special_turn = false; // with --act it uses that special until one lands
+        int special_hits = 0;
+        int learned = 0, buffs = early_buffs, marks = 0, faded = 0, points_told = 0;
+        uint32_t sp_now = u16(ew_c32, 0x32);
+        if (g_probe_learn != 0) fields({{2, nage64::kOpLearnSpecial}, {1, static_cast<uint32_t>(g_probe_learn)}});
+        if (g_probe_self != 0) fields({{2, nage64::kOpClientHit}, {4, char_id}, {2, static_cast<uint32_t>(g_probe_self)}, {4, 0}, {4, 0}, {2, 0}, {1, 0}});
         int hits = 0, misses = 0, kills = 0, hurt = 0, levels = 0, picked = 0, points = 0, refused = 0;
         uint64_t exp = 0;
         uint32_t target = 0, hp = u32(ew_c32, 0x2E), slot = 1;
@@ -907,11 +920,13 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
             const bool fighting = kills < g_probe_kills, dying = !fighting && g_probe_die && !died;
             if ((fighting || dying) && clock() >= next) {
                 next = clock() + std::chrono::milliseconds(300);
-                if (target == 0 && !mobs.empty()) {
-                    target = mobs.begin()->first;
-                    const auto [x, z] = mobs.begin()->second;
+                if (target == 0 && !mobs.empty()) target = mobs.begin()->first;
+                if (const auto at = mobs.find(target); at != mobs.end()) { // stays beside it
+                    const auto [x, z] = at->second;
                     ok = fields({{2, nage64::kOpClientWalk}, {2, 0}, {2, x}, {2, z}, {2, x}, {2, z}, {2, 0}});
                 }
+                special_turn = g_probe_act != 0 && special_hits == 0;
+                const uint32_t act = special_turn ? static_cast<uint32_t>(g_probe_act) : plain_act;
                 if (target != 0 && ok) ok = fields({{2, nage64::kOpClientHit}, {4, target}, {2, act}, {4, 0}, {4, 0}, {2, 0}, {1, 0}});
                 if (dying && target != 0) next = stop; // one blow to make it angry
             }
@@ -920,10 +935,28 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
             const uint32_t op = u16(f, 0);
             if (op == nage64::kOpEntityAppear && f.size() == nage64::kEntityAppearSize && (f[13] & 0xF0) != 0 && f[13] != 0x1F) {
                 mobs[u32(f, 4)] = {u16(f, 18), u16(f, 20)};
+            } else if (op == nage64::kOpEntityWalk && f.size() == 18 && mobs.contains(u32(f, 2))) {
+                mobs[u32(f, 2)] = {u16(f, 12), u16(f, 14)};
+            } else if (op == nage64::kOpEntityStop && f.size() == 11 && mobs.contains(u32(f, 2))) {
+                mobs[u32(f, 2)] = {u16(f, 7), u16(f, 9)};
             } else if (op == nage64::kOpEntityRemove) {
                 mobs.erase(u32(f, 2));
                 if (u32(f, 2) == target) target = 0;
+            } else if (op == nage64::kOpSpecialLearned && f.size() == 4) {
+                learned = f[3];
+            } else if (op == nage64::kOpLearnReject) {
+                learned = -static_cast<int>(u16(f, 2));
+            } else if (op == nage64::kOpSpecialPoints) {
+                ++points_told;
+            } else if (op == nage64::kOpBuffOn && f.size() == 26) {
+                ++(u32(f, 6) == char_id ? buffs : marks);
+            } else if (op == nage64::kOpBuffOff && f.size() == 13) {
+                ++faded;
+            } else if (op == nage64::kOpHitResult && f.size() == 26 && u32(f, 2) == char_id) {
+                sp_now = u16(f, 23);
             } else if (op == nage64::kOpHitResult && f.size() == 26) {
+                sp_now = u16(f, 23);
+                if (g_probe_act != 0 && u16(f, 6) == static_cast<uint32_t>(g_probe_act)) ++special_hits;
                 ++hits;
                 if (u32(f, 17) == 0) {
                     ++kills;
@@ -963,6 +996,8 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         std::printf("[LEGACY-PROBE-COMBAT] %s kills=%d hits=%d misses=%d hurt=%d exp=%llu levels=%d points=%d picked=%d refused=%d died=%d revived=%d hp=%u\n",
                     won ? "PASS" : "FAIL", kills, hits, misses, hurt, static_cast<unsigned long long>(exp), levels, points, picked, refused,
                     died ? 1 : 0, revived ? 1 : 0, hp);
+        std::printf("[LEGACY-PROBE-SPECIAL] job=%u learned=%d buffs=%d marks=%d faded=%d points_told=%d special_hits=%d sp=%u->%u\n", job, learned, buffs, marks,
+                    faded, points_told, special_hits, u16(ew_c32, 0x32), sp_now);
     }
     got_rep = got_rep && go();
     if (g_probe_hold_sec > 0) {
@@ -1000,6 +1035,9 @@ int main(int argc, char* argv[]) {
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--selftest") selftest = true;
+        else if (arg == "--learn" && i + 1 < argc) g_probe_learn = std::atoi(argv[++i]);
+        else if (arg == "--act" && i + 1 < argc) g_probe_act = std::atoi(argv[++i]);
+        else if (arg == "--self-act" && i + 1 < argc) g_probe_self = std::atoi(argv[++i]);
         else if (arg == "--combat") g_probe_combat = true; // with --probe-full
         else if (arg == "--shop") g_probe_shop = true;     // with --probe-full
         else if (arg == "--kills" && i + 1 < argc) g_probe_kills = std::stoi(argv[++i]);
