@@ -871,6 +871,22 @@ void TestVerifiedProtocolHandlersEndToEnd() {
         Check(send_pkt(p1, c73_ok) && recv_until_op(syssrv, 0x0C73, reply) && reply.size() == 7,
               "0x0C73 valid payload forwarded to system_server");
 
+        nage64::PacketWriter ee9_short; ee9_short.WriteU16(0x0EE9); ee9_short.WriteU32(4001);
+        Check(send_pkt(p1, ee9_short) && recv_until_op(p1, 0x17A4, reply) && reply.size() == 4,
+              "0x0EE9 short payload replied exact 0x17A4");
+
+        nage64::PacketWriter ee9_ok; ee9_ok.WriteU16(0x0EE9); ee9_ok.WriteU32(4001); ee9_ok.WriteU8(2);
+        Check(send_pkt(p1, ee9_ok) && recv_until_op(syssrv, 0x0EE9, reply) && reply.size() == 7,
+              "0x0EE9 valid payload forwarded to system_server");
+
+        nage64::PacketWriter cc3_short; cc3_short.WriteU16(0x0CC3); cc3_short.WriteU32(4001);
+        Check(send_pkt(p1, cc3_short) && recv_until_op(p1, 0x17CB, reply) && reply.size() == 4,
+              "0x0CC3 short payload replied exact 0x17CB");
+
+        nage64::PacketWriter d21; d21.WriteU16(0x0D21); d21.WriteU32(4001);
+        Check(send_pkt(p1, d21) && recv_until_op(syssrv, 0x0D21, reply) && reply.size() == 6,
+              "0x0D21 forwarded to system_server");
+
         ::closesocket(syssrv);
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }

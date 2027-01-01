@@ -164,6 +164,102 @@ void RegisterGameplayCoreHandlers(PacketDispatcher& dispatcher, HandlerServices&
             }
         });
     }
+
+    // 7. 0x0EE9, 0x0EEB, 0x0EED, 0x0EEF (VAs 0x0046E093..0x0046E8F0)
+    // Exact constants: 0x03E8 (no system_server), 0x17A4 (invalid/short bonus request).
+    constexpr std::array<uint16_t, 4> kBonusExtOps = {0x0EE9, 0x0EEB, 0x0EED, 0x0EEF};
+    for (uint16_t op : kBonusExtOps) {
+        dispatcher.RegisterHandler(op, [&svc](SessionContext& ctx, uint16_t code_op, std::span<const uint8_t> body) {
+            PacketReader r(body);
+            uint32_t char_id = 0;
+            if (!r.ReadU32(char_id) || char_id == 0) return;
+            if (!svc.SessionAuthorizedForChar(ctx.session_id, char_id)) return;
+            PlayerEntity player{};
+            if (!svc.world.GetPlayerCopy(char_id, player)) return;
+
+            PeerServerInfo sys{};
+            if (!svc.peers.FindFirstByType(server_type::kSystem, sys)) {
+                SendError4(ctx, kErrNoSysServer, 0);
+                return;
+            }
+            if (body.size() < 5) {
+                SendError4(ctx, kErrBonusInvalid, 0);
+                return;
+            }
+            if (!ForwardFullToSystem(svc, code_op, body)) {
+                SendError4(ctx, kErrNoSysServer, 0);
+            }
+        });
+    }
+
+    // 8. 0x0D03, 0x0D06, 0x0D0C, 0x0D15, 0x0D18, 0x0D1E, 0x0D30, 0x0E73 (player-checked sys relays -> err 0x03E8)
+    constexpr std::array<uint16_t, 8> kPlayerSys3E8Ops = {
+        0x0D03, 0x0D06, 0x0D0C, 0x0D15, 0x0D18, 0x0D1E, 0x0D30, 0x0E73
+    };
+    for (uint16_t op : kPlayerSys3E8Ops) {
+        dispatcher.RegisterHandler(op, [&svc](SessionContext& ctx, uint16_t code_op, std::span<const uint8_t> body) {
+            PacketReader r(body);
+            uint32_t char_id = 0;
+            if (!r.ReadU32(char_id) || char_id == 0) return;
+            if (!svc.SessionAuthorizedForChar(ctx.session_id, char_id)) return;
+            PlayerEntity player{};
+            if (!svc.world.GetPlayerCopy(char_id, player)) return;
+
+            if (!ForwardFullToSystem(svc, code_op, body)) {
+                SendError4(ctx, kErrNoSysServer, 0);
+            }
+        });
+    }
+
+    // 9. 0x0D20, 0x0D21, 0x0D23 (system relays -> err 0x03E8)
+    constexpr std::array<uint16_t, 3> kSys3E8Ops = {0x0D20, 0x0D21, 0x0D23};
+    for (uint16_t op : kSys3E8Ops) {
+        dispatcher.RegisterHandler(op, [&svc](SessionContext& ctx, uint16_t code_op, std::span<const uint8_t> body) {
+            PacketReader r(body);
+            uint32_t char_id = 0;
+            if (r.ReadU32(char_id) && char_id != 0 && !svc.SessionAuthorizedForChar(ctx.session_id, char_id)) return;
+            if (!ForwardFullToSystem(svc, code_op, body)) {
+                SendError4(ctx, kErrNoSysServer, 0);
+            }
+        });
+    }
+
+    // 10. 0x0DD6, 0x0EA1 (player-checked sys relay or 0x03E8)
+    constexpr std::array<uint16_t, 2> kCheck3E8Ops = {0x0DD6, 0x0EA1};
+    for (uint16_t op : kCheck3E8Ops) {
+        dispatcher.RegisterHandler(op, [&svc](SessionContext& ctx, uint16_t code_op, std::span<const uint8_t> body) {
+            PacketReader r(body);
+            uint32_t char_id = 0;
+            if (!r.ReadU32(char_id) || char_id == 0) return;
+            if (!svc.SessionAuthorizedForChar(ctx.session_id, char_id)) return;
+            PlayerEntity player{};
+            if (!svc.world.GetPlayerCopy(char_id, player)) return;
+
+            if (!ForwardFullToSystem(svc, code_op, body)) {
+                SendError4(ctx, kErrNoSysServer, 0);
+            }
+        });
+    }
+
+    // 11. 0x0CC3, 0x0CC6 (VAs 0x0048DAF9 / 0x0048E091): player-checked ops with exact error 0x17CB
+    constexpr uint16_t kErrInvalidParamCB = 0x17CBu;
+    constexpr std::array<uint16_t, 2> kParamCBOps = {0x0CC3, 0x0CC6};
+    for (uint16_t op : kParamCBOps) {
+        dispatcher.RegisterHandler(op, [&svc](SessionContext& ctx, uint16_t code_op, std::span<const uint8_t> body) {
+            PacketReader r(body);
+            uint32_t char_id = 0;
+            if (!r.ReadU32(char_id) || char_id == 0) return;
+            if (!svc.SessionAuthorizedForChar(ctx.session_id, char_id)) return;
+            PlayerEntity player{};
+            if (!svc.world.GetPlayerCopy(char_id, player)) return;
+
+            if (body.size() < 5) {
+                SendError4(ctx, kErrInvalidParamCB, 0);
+                return;
+            }
+            SendCode4(ctx, code_op, 1);
+        });
+    }
 }
 
 } // namespace nage64
