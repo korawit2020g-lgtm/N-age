@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "nage64/combat_rules.hpp"
 #include "nage64/legacy_enter_world.hpp"
 #include "nage64/npc_shop.hpp"
 
@@ -45,8 +46,7 @@ EnterWorldSnapshot BuildNewCharacter(uint32_t char_id, const NewCharRequest& r, 
 struct CharSave {
     uint32_t char_id = 0;
     std::string name; // guards against a character deleted and made again under the same id
-    uint16_t level = 1;
-    uint64_t exp = 0;
+    Progress progress{};
     uint8_t map_id = 1;
     float x = 0.0f, z = 0.0f;
     PlayerInventory inventory;

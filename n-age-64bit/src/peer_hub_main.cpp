@@ -2,6 +2,7 @@
 #include "nage64/legacy_client_crypto.hpp"
 #include "nage64/legacy_enter_world.hpp"
 #include "nage64/packet_framing.hpp"
+#include "nage64/player_rules.hpp"
 #include "nage64/spawn_world.hpp"
 
 #include <winsock2.h>
@@ -41,9 +42,8 @@ struct ActiveClient {
     // Guarded by g_world_mu. self.id stays 0 until 0x0C32 has been sent.
     nage64::WorldEntity self{};
     nage64::EntityView view{};
+    std::unordered_map<uint32_t, nage64::Packet> ground; // items on screen, and how to take each away
     std::vector<uint8_t> move_packet; // latest walk/stop, not yet relayed to others
-    uint16_t sp = 0;
-    uint16_t weapon_durability = 0;
     int64_t last_hit_ms = 0;
 };
 
@@ -58,6 +58,9 @@ std::mutex g_world_mu; // lock order: g_cli_mu, g_world_mu, ActiveClient::send_m
 nage64::SpawnWorld g_world{static_cast<uint32_t>(::GetTickCount64())};
 std::string g_spawn_path;
 nage64::ShopTable g_shops;                                             // g_world_mu
+nage64::CombatTables g_tables;                                         // g_world_mu
+nage64::GroundItems g_ground;                                          // g_world_mu
+nage64::Rng g_rng{std::random_device{}()};                             // g_world_mu
 
 // A character in play. With a database it lives here until its last change is saved and the player has left;
 // without one it stays until the server stops.
@@ -167,11 +170,29 @@ void ReleaseChar(uint32_t char_id) {
     if (!g_active_clients.contains(char_id) && !it->second.dirty) g_chars.erase(it);
 }
 
-// Positions every 30 s, and once a second whatever could not be saved before.
+// Sets aside item numbers before they run out, so that drops never wait for the database.
+void TopUpSerials() {
+    {
+        std::lock_guard<std::mutex> lock(g_world_mu);
+        if (g_next_serial < g_serial_end && g_serial_end - g_next_serial >= kSerialBlock / 5u) return;
+    }
+    std::string error;
+    if (const uint32_t first = g_store->ReserveSerials(kSerialBlock, error); first != 0) {
+        std::lock_guard<std::mutex> lock(g_world_mu);
+        g_next_serial = first;
+        g_serial_end = first + kSerialBlock;
+    } else {
+        std::printf("[peer-hub:save] no item serials: %s\n", error.c_str());
+        std::fflush(stdout);
+    }
+}
+
+// Positions and HP every 30 s, and once a second whatever could not be saved before.
 void SaveLoop() {
     int64_t last_full = static_cast<int64_t>(::GetTickCount64());
     while (!g_stop.load()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+        TopUpSerials();
         const int64_t now = static_cast<int64_t>(::GetTickCount64());
         const bool full = now - last_full >= 30'000;
         if (full) last_full = now;
@@ -198,7 +219,7 @@ void TrackPlayerMove(ActiveClient& ac, std::span<const uint8_t> plain) {
     const uint16_t op = u16(0);
     std::lock_guard<std::mutex> lock(g_world_mu);
     auto& e = ac.self;
-    if (e.id == 0) return;
+    if (e.id == 0 || e.hp == 0) return;
     if (op == nage64::kOpClientWalk && plain.size() >= 12) {
         e.speed = static_cast<float>(u16(2)) * 0.1f;
         e.x = static_cast<float>(u16(4)) * 0.05f;
@@ -280,15 +301,50 @@ bool SendBootTableBurst(SOCKET s) {
            SendFrame(s, f96.payload()) && SendFrame(s, d5c.payload());
 }
 
+// Loads the combat tables beside the spawn table when one of them changes. All or nothing.
+bool ReloadCombatIfChanged(std::filesystem::file_time_type& last) {
+    struct Table { const char* file; bool (nage64::CombatTables::*parse)(std::string_view, std::string&); };
+    constexpr Table files[] = {
+        {"monsters.tsv", &nage64::CombatTables::ParseMonsters}, {"levels.tsv", &nage64::CombatTables::ParseLevels},
+        {"skills.tsv", &nage64::CombatTables::ParseSkills},     {"acts.tsv", &nage64::CombatTables::ParseActs},
+        {"item_stats.tsv", &nage64::CombatTables::ParseItemStats}, {"drops.tsv", &nage64::CombatTables::ParseDrops}};
+    const std::filesystem::path base(g_spawn_path);
+    std::filesystem::file_time_type newest{};
+    std::error_code ec;
+    for (const Table& t : files) {
+        const auto w = std::filesystem::last_write_time(std::filesystem::path(base).replace_filename(t.file), ec);
+        if (!ec) newest = std::max(newest, w);
+    }
+    if (newest == last) return false;
+    last = newest;
+    nage64::CombatTables tables;
+    for (const Table& t : files) {
+        std::ifstream f(std::filesystem::path(base).replace_filename(t.file), std::ios::binary);
+        const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        std::string error;
+        if (!(tables.*t.parse)(text, error)) {
+            std::printf("[peer-hub:world] combat tables NOT loaded, keeping the old ones: %s: %s\n", t.file, error.c_str());
+            std::fflush(stdout);
+            return false;
+        }
+    }
+    std::lock_guard<std::mutex> lock(g_world_mu);
+    g_tables = std::move(tables);
+    std::printf("[peer-hub:world] loaded combat tables, %zu monsters\n", g_tables.monster_count());
+    return true;
+}
+
 // Reloads the spawn table and npc_shops.tsv beside it when a time stamp changes. A bad file keeps the old data.
-bool ReloadSpawnsIfChanged(std::filesystem::file_time_type& last, std::filesystem::file_time_type& last_shops, int64_t now_ms) {
+bool ReloadSpawnsIfChanged(std::filesystem::file_time_type& last, std::filesystem::file_time_type& last_shops,
+                           std::filesystem::file_time_type& last_combat, int64_t now_ms) {
+    const bool combat_changed = ReloadCombatIfChanged(last_combat);
     std::error_code ec;
     const auto t = std::filesystem::last_write_time(std::filesystem::path(g_spawn_path), ec);
     if (ec) return false;
     const auto shop_path = std::filesystem::path(g_spawn_path).replace_filename("npc_shops.tsv");
     const auto st = std::filesystem::last_write_time(shop_path, ec);
     const bool shops_changed = !ec && st != last_shops;
-    if (t == last && !shops_changed) return false;
+    if (t == last && !shops_changed && !combat_changed) return false;
     if (shops_changed) {
         std::ifstream sf(shop_path, std::ios::binary);
         if (!sf) return false;
@@ -321,14 +377,166 @@ bool ReloadSpawnsIfChanged(std::filesystem::file_time_type& last, std::filesyste
         return false;
     }
     std::lock_guard<std::mutex> lock(g_world_mu);
-    g_world.Reset(defs, now_ms, &g_shops);
-    std::printf("[peer-hub:world] loaded %zu spawn rows -> %zu entities\n", defs.size(), g_world.entities().size());
+    g_world.Reset(defs, now_ms, &g_shops, &g_tables);
+    const auto plain = std::count_if(g_world.entities().begin(), g_world.entities().end(),
+                                     [](const nage64::WorldEntity& e) { return e.monster && e.stats.name.empty(); });
+    std::printf("[peer-hub:world] loaded %zu spawn rows -> %zu entities, %zu monsters without combat data\n", defs.size(),
+                g_world.entities().size(), static_cast<size_t>(plain));
     std::fflush(stdout);
     return true;
 }
 
+using Clients = std::vector<std::shared_ptr<ActiveClient>>;
+
+Clients OnlineClients() {
+    std::lock_guard<std::mutex> lock(g_cli_mu);
+    Clients out;
+    for (const auto& [id, c] : g_active_clients) out.push_back(c);
+    return out;
+}
+
+// Packets collected under g_world_mu and sent after it is released.
+class Outbox {
+public:
+    std::vector<nage64::Packet>& To(const std::shared_ptr<ActiveClient>& c) {
+        for (auto& [who, packets] : list_) {
+            if (who == c) return packets;
+        }
+        return list_.emplace_back(c, std::vector<nage64::Packet>{}).second;
+    }
+    // Everyone who has entity `id` on screen, except that player.
+    void Watchers(const Clients& clients, uint32_t id, const nage64::Packet& p, const ActiveClient* except = nullptr) {
+        for (const auto& c : clients) {
+            if (c.get() != except && c->self.id != 0 && c->self.id != id && c->view.known.contains(id)) To(c).push_back(p);
+        }
+    }
+    void Flush() {
+        for (auto& [c, packets] : list_) {
+            std::lock_guard<std::mutex> lock(c->send_mu);
+            if (c->sock == INVALID_SOCKET) continue; // the client left meanwhile
+            for (const auto& p : packets) {
+                if (!SendFrame(c->sock, p)) break;
+            }
+        }
+    }
+
+private:
+    std::vector<std::pair<std::shared_ptr<ActiveClient>, std::vector<nage64::Packet>>> list_;
+};
+
+// The functions below need g_world_mu.
+
+nage64::Fighter FighterOf(const LiveChar& c) {
+    return {c.data.progress, nage64::SumGear(c.data.inventory, g_tables, c.data.progress.job)};
+}
+
+LiveChar* FindLive(const std::shared_ptr<ActiveClient>& ac) {
+    const auto it = g_chars.find(ac->self.id);
+    return ac->self.id == 0 || it == g_chars.end() || it->second.owner != ac ? nullptr : &it->second;
+}
+
+// What others see of a player follows from its own state.
+void SyncSelf(ActiveClient& ac, LiveChar& c) {
+    auto& p = c.data.progress;
+    const int max_hp = FighterOf(c).MaxHp();
+    p.hp = std::clamp(p.hp, 0, max_hp);
+    ac.self.hp = static_cast<uint32_t>(p.hp);
+    ac.self.max_hp = static_cast<uint32_t>(max_hp);
+    nage64::EnterWorldSnapshot worn{};
+    std::memcpy(worn.equipment.data(), c.data.inventory.equipment.data(), worn.equipment.size());
+    ac.self.weapon = nage64::EquippedWeaponId(worn);
+}
+
+// Makes everyone draw this player anew. WorldLoop shows it again in its next step.
+void Redraw(const Clients& clients, uint32_t id, Outbox& out) {
+    for (const auto& c : clients) {
+        if (c->self.id != id && c->view.known.erase(id) != 0) out.To(c).push_back(nage64::EncodeEntityRemove(id));
+    }
+}
+
+void TellSkills(const nage64::SkillChanges& changes, std::vector<nage64::Packet>& to) {
+    for (const auto& [skill, level] : changes) to.push_back(nage64::EncodeSkillLevel(skill, level));
+}
+
+// Experience, luck and the drop for a monster that just died.
+void RewardKill(const nage64::WorldEntity& m, uint32_t last_hitter, const Clients& clients, int64_t now, Outbox& out) {
+    uint32_t owner = last_hitter, most = 0;
+    for (const auto& [id, dealt] : m.dealt) {
+        if (dealt > most) {
+            most = dealt;
+            owner = id;
+        }
+        const auto c = std::find_if(clients.begin(), clients.end(), [&, who = id](const auto& x) { return x->self.id == who; });
+        LiveChar* live = c == clients.end() ? nullptr : FindLive(*c);
+        if (live == nullptr || live->data.progress.hp <= 0 || (*c)->self.map_id != m.map_id) continue;
+        auto& p = live->data.progress;
+        auto& mine = out.To(*c);
+        const uint64_t gain = nage64::KillExp(m.stats, m.max_hp, dealt, p.level);
+        const uint64_t bonus = id == last_hitter ? nage64::LastHitBonus(m.stats, p.level) : 0;
+        mine.push_back(nage64::EncodeAmount(nage64::kOpExpGained, gain));
+        if (bonus != 0) mine.push_back(nage64::EncodeAmount(nage64::kOpExpBonus, bonus));
+        if (nage64::GainExp(p, g_tables, gain + bonus)) {
+            const auto f = FighterOf(*live);
+            p.hp = f.MaxHp();
+            p.sp = f.MaxSp();
+            p.stm = f.MaxStm();
+            SyncSelf(**c, *live);
+            mine.push_back(nage64::EncodeAmount(nage64::kOpLevelUp, p.exp));
+            out.Watchers(clients, id, nage64::EncodeId(nage64::kOpSomeoneLevelUp, id));
+        }
+        if (id == last_hitter) TellSkills(nage64::GainOnKill(p, g_tables), mine);
+        live->dirty = live->stored;
+        std::printf("[peer-hub:kill] char_id=%u exp=+%llu+%llu left=%llu lv=%u\n", id, static_cast<unsigned long long>(gain),
+                    static_cast<unsigned long long>(bonus), static_cast<unsigned long long>(p.exp), p.level);
+    }
+    nage64::Drop drop{};
+    if (!g_tables.RollDrop(m.stats.drops, g_rng, drop)) return;
+    const nage64::ShopItem* item = g_shops.FindItem(drop.item);
+    uint32_t serial = 0;
+    if (drop.item != nage64::kMoneyItem) {
+        if (item == nullptr || g_next_serial >= g_serial_end) return;
+        serial = g_next_serial++;
+    }
+    g_ground.DropFrom(drop, item ? item->durability : uint16_t{0}, serial, m.map_id, m.x, m.z, {owner}, now, g_rng);
+    std::printf("[peer-hub:drop] item=%u money=%u owner=%u\n", drop.item, drop.money, owner);
+}
+
+// One monster swings at one player.
+void MonsterAttack(const nage64::WorldEntity& m, uint32_t player, const Clients& clients, Outbox& out) {
+    const auto c = std::find_if(clients.begin(), clients.end(), [&](const auto& x) { return x->self.id == player; });
+    LiveChar* live = c == clients.end() ? nullptr : FindLive(*c);
+    if (live == nullptr || live->data.progress.hp <= 0) return;
+    auto& p = live->data.progress;
+    auto& mine = out.To(*c);
+    const auto f = FighterOf(*live);
+    const auto act = static_cast<uint16_t>(36 + g_rng() % 4u); // the original picks one of these four
+    if (static_cast<int>(g_rng() % 100u) > nage64::MonsterHitChance(m.stats, f)) {
+        const auto swing = nage64::EncodeEntityAnim(m.id, act, m.direction);
+        mine.push_back(swing);
+        out.Watchers(clients, m.id, swing, c->get());
+        TellSkills(nage64::GainOnDodge(p, f, g_tables, m.stats, g_rng), mine);
+        return;
+    }
+    const uint32_t damage = nage64::RollMonsterDamage(m.stats, f, g_rng);
+    p.hp = std::max(0, p.hp - static_cast<int>(std::min<uint32_t>(damage, 0x7FFFFFFFu)));
+    const uint8_t part = nage64::StruckPart(g_rng);
+    const auto wear = nage64::WearItem(live->data.inventory, part, 1 + static_cast<int>(g_rng() % 2u));
+    mine.push_back(nage64::EncodePlayerHit(m.id, act, p.hp, part, wear.left));
+    if (wear.broken) mine.push_back(nage64::EncodeWornBroken(player, part));
+    SyncSelf(**c, *live);
+    out.Watchers(clients, player, nage64::EncodeHitSeen(m.id, {player, static_cast<uint32_t>(p.hp), false}, act));
+    if (p.hp > 0) return;
+    (*c)->self.moving = false;
+    TellSkills(nage64::LoseOnDeath(p, g_tables, g_rng), mine);
+    mine.push_back(nage64::EncodePlayerDied(m.id, p.exp));
+    out.Watchers(clients, player, nage64::EncodeSomeoneDied(player, m.id));
+    live->dirty = live->stored;
+    std::printf("[peer-hub:death] char_id=%u by 0x%08X exp left=%llu\n", player, m.id, static_cast<unsigned long long>(p.exp));
+    std::fflush(stdout);
+}
+
 void WorldLoop() {
-    std::filesystem::file_time_type last{}, last_shops{};
+    std::filesystem::file_time_type last{}, last_shops{}, last_combat{};
     int64_t last_check = 0, last_ms = static_cast<int64_t>(::GetTickCount64());
     while (!g_stop.load()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -336,31 +544,36 @@ void WorldLoop() {
         bool reloaded = false;
         if (!g_spawn_path.empty() && now - last_check >= 1000) {
             last_check = now;
-            reloaded = ReloadSpawnsIfChanged(last, last_shops, now);
+            reloaded = ReloadSpawnsIfChanged(last, last_shops, last_combat, now);
         }
-        std::vector<std::shared_ptr<ActiveClient>> clients;
-        {
-            std::lock_guard<std::mutex> lock(g_cli_mu);
-            for (const auto& [id, ac] : g_active_clients) clients.push_back(ac);
-        }
-        std::vector<std::pair<std::shared_ptr<ActiveClient>, std::vector<std::vector<uint8_t>>>> outbox;
+        const Clients clients = OnlineClients();
+        Outbox outbox;
         {
             std::lock_guard<std::mutex> lock(g_world_mu);
-            auto updates = g_world.Tick(now);
             const float dt = static_cast<float>(now - last_ms) / 1000.0f;
             last_ms = now;
+            std::vector<nage64::PlayerPos> players;
+            for (const auto& ac : clients) {
+                const LiveChar* live = FindLive(ac);
+                if (live == nullptr) continue;
+                nage64::AdvanceEntity(ac->self, dt);
+                if (live->data.progress.hp > 0)
+                    players.push_back({ac->self.id, ac->self.map_id, live->data.progress.level, ac->self.x, ac->self.z});
+            }
+            std::vector<nage64::SpawnWorld::Swing> swings;
+            auto updates = g_world.Tick(now, players, &swings);
+            g_ground.Tick(now);
             std::vector<const nage64::WorldEntity*> all;
             for (const auto& e : g_world.entities()) all.push_back(&e);
             for (const auto& ac : clients) {
                 if (ac->self.id == 0) continue;
-                nage64::AdvanceEntity(ac->self, dt);
                 all.push_back(&ac->self);
                 if (!ac->move_packet.empty()) updates.push_back({ac->self.id, std::move(ac->move_packet)});
                 ac->move_packet.clear();
             }
             for (const auto& ac : clients) {
                 if (ac->self.id == 0) continue;
-                std::vector<std::vector<uint8_t>> out;
+                auto& out = outbox.To(ac);
                 if (reloaded) { // ids are reused by the new table, so clear the old ones first
                     for (const uint32_t id : ac->view.known) out.push_back(nage64::EncodeEntityRemove(id));
                     ac->view.known.clear();
@@ -372,16 +585,11 @@ void WorldLoop() {
                 for (const auto& u : updates) {
                     if (before.contains(u.id) && ac->view.known.contains(u.id)) out.push_back(u.packet);
                 }
-                if (!out.empty()) outbox.emplace_back(ac, std::move(out));
+                for (auto& p : g_ground.Refresh(ac->ground, ac->self.map_id, ac->self.x, ac->self.z)) out.push_back(std::move(p));
             }
+            for (const auto& s : swings) MonsterAttack(*s.monster, s.player, clients, outbox);
         }
-        for (auto& [ac, packets] : outbox) {
-            std::lock_guard<std::mutex> lock(ac->send_mu);
-            if (ac->sock == INVALID_SOCKET) continue; // the client left meanwhile
-            for (const auto& p : packets) {
-                if (!SendFrame(ac->sock, p)) break;
-            }
-        }
+        outbox.Flush();
     }
 }
 
@@ -398,25 +606,23 @@ bool HandleCombat(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8
     const bool anim = op == nage64::kOpEntityAnim && plain.size() >= 9;
     if (!single && !area && !anim) return false;
 
-    std::vector<std::shared_ptr<ActiveClient>> clients;
-    {
-        std::lock_guard<std::mutex> lock(g_cli_mu);
-        for (const auto& [id, c] : g_active_clients) clients.push_back(c);
-    }
-    std::vector<std::pair<std::shared_ptr<ActiveClient>, std::vector<std::vector<uint8_t>>>> outbox;
+    const Clients clients = OnlineClients();
+    Outbox out;
     {
         std::lock_guard<std::mutex> lock(g_world_mu);
-        const auto& me = ac->self;
-        if (me.id == 0) return !anim;
-        std::vector<uint8_t> mine, seen;
-        std::vector<nage64::SpawnWorld::Update> stops;
+        auto& me = ac->self;
+        LiveChar* live = FindLive(ac);
+        if (live == nullptr) return !anim;
+        auto& p = live->data.progress;
+        if (p.hp <= 0) return true;
+        const int64_t now = static_cast<int64_t>(::GetTickCount64());
         if (anim) {
-            seen = nage64::EncodeEntityAnim(me.id, u16(6), plain[8]);
-        } else {
-            const int64_t now = static_cast<int64_t>(::GetTickCount64());
-            if (now - ac->last_hit_ms < 100) return true;
+            out.Watchers(clients, me.id, nage64::EncodeEntityAnim(me.id, u16(6), plain[8]));
+        } else if (now - ac->last_hit_ms >= 100) {
             ac->last_hit_ms = now;
-            const uint16_t skill = u16(single ? 6 : 2);
+            const uint16_t act_no = u16(single ? 6 : 2);
+            const nage64::ActRule* known = g_tables.FindAct(act_no);
+            const nage64::ActRule act = known ? *known : nage64::ActRule{};
             std::vector<uint32_t> ids;
             if (single) {
                 ids.push_back(u32(2));
@@ -427,59 +633,102 @@ bool HandleCombat(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8
                     if (std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
                 }
             }
+            auto& mine = out.To(ac);
+            const auto sp = static_cast<uint16_t>(std::clamp(p.sp, 0, 32767));
+            const auto f = FighterOf(*live);
+            const bool able = f.SkillLevel(act.skill) >= act.need_level;
             std::vector<nage64::HitTarget> hits;
+            std::vector<nage64::WorldEntity*> dead;
             for (const uint32_t id : ids) {
-                nage64::HitTarget h{};
-                const auto r = g_world.Hit(id, me.map_id, me.x, me.z, now, h, stops);
-                if (r == nage64::SpawnWorld::HitOutcome::Hit) hits.push_back(h);
-                else if (single && r == nage64::SpawnWorld::HitOutcome::OutOfRange) mine = nage64::EncodeMissResult(id, skill, ac->sp);
+                nage64::WorldEntity* m = nullptr;
+                const auto r = g_world.Aim(id, me.map_id, me.x, me.z, m);
+                if (r == nage64::SpawnWorld::HitOutcome::Ignored) continue;
+                const bool hit = m != nullptr && able && static_cast<int>(g_rng() % 100u) <= nage64::HitChance(f, act, m->stats);
+                if (!hit) {
+                    if (m != nullptr && able) g_world.Damage(*m, me.id, 0, now);
+                    if (single) {
+                        mine.push_back(nage64::EncodeMissResult(id, act_no, sp));
+                        out.Watchers(clients, me.id, nage64::EncodeEntityAnim(me.id, act_no, me.direction));
+                    }
+                    continue;
+                }
+                const auto d = nage64::RollDamage(f, act, m->stats, g_rng);
+                TellSkills(nage64::GainOnHit(p, f, g_tables, act.skill, m->stats.dodge, g_rng), mine);
+                g_world.Damage(*m, me.id, d.amount, now);
+                hits.push_back({id, m->hp, d.critical});
+                if (m->hp == 0) dead.push_back(m);
+                std::printf("[peer-hub:hit] char_id=%u target=0x%08X act=%u damage=%u hp=%u%s%s\n", me.id, id, act_no, d.amount,
+                            m->hp, d.critical ? " CRIT" : "", m->hp == 0 ? " DEAD" : "");
             }
-            if (single && !hits.empty()) {
-                mine = nage64::EncodeHitResult(hits[0], skill, ac->sp, ac->weapon_durability);
-                seen = nage64::EncodeHitSeen(me.id, hits[0], skill);
-            } else if (area && !hits.empty()) {
-                mine = nage64::EncodeAreaResult(hits, skill, ac->sp, ac->weapon_durability);
-                seen = nage64::EncodeAreaSeen(me.id, hits, skill);
+            if (!hits.empty()) {
+                const auto weapon = static_cast<uint8_t>(nage64::kLegacyWeaponSlot + 1);
+                const auto wear = nage64::WearItem(live->data.inventory, weapon, nage64::WeaponWear(act, g_rng));
+                mine.push_back(single ? nage64::EncodeHitResult(hits[0], act_no, sp, wear.left)
+                                      : nage64::EncodeAreaResult(hits, act_no, sp, wear.left));
+                out.Watchers(clients, me.id, single ? nage64::EncodeHitSeen(me.id, hits[0], act_no)
+                                                    : nage64::EncodeAreaSeen(me.id, hits, act_no));
+                if (wear.broken) {
+                    mine.push_back(nage64::EncodeWornBroken(me.id, weapon));
+                    SyncSelf(*ac, *live);
+                    live->dirty = live->stored;
+                    Redraw(clients, me.id, out);
+                }
             }
-            for (const auto& h : hits) {
-                std::printf("[peer-hub:hit] char_id=%u target=0x%08X skill=%u hp=%u%s%s\n", me.id, h.id, skill, h.hp,
-                            h.critical ? " CRIT" : "", h.hp == 0 ? " DEAD" : "");
-            }
+            for (const auto* m : dead) RewardKill(*m, me.id, clients, now, out);
             std::fflush(stdout);
         }
-        for (const auto& c : clients) {
-            if (c->self.id == 0) continue;
-            std::vector<std::vector<uint8_t>> out;
-            for (const auto& s : stops) {
-                if (c->view.known.contains(s.id)) out.push_back(s.packet);
-            }
-            if (c == ac) {
-                if (!mine.empty()) out.push_back(mine);
-            } else if (!seen.empty() && c->view.known.contains(me.id)) {
-                out.push_back(seen);
-            }
-            if (!out.empty()) outbox.emplace_back(c, std::move(out));
-        }
     }
-    for (auto& [c, packets] : outbox) {
-        std::lock_guard<std::mutex> lock(c->send_mu);
-        if (c->sock == INVALID_SOCKET) continue;
-        for (const auto& p : packets) {
-            if (!SendFrame(c->sock, p)) break;
+    out.Flush();
+    return true;
+}
+
+// Coming back to life, healing, stat points and picking things up. Returns true when the packet is dealt with.
+bool HandlePlayer(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t> plain) {
+    if (plain.size() < 2) return false;
+    const auto op = static_cast<uint16_t>(plain[0] | (plain[1] << 8));
+    const Clients clients = OnlineClients();
+    Outbox out;
+    {
+        std::lock_guard<std::mutex> lock(g_world_mu);
+        LiveChar* live = FindLive(ac);
+        if (live == nullptr) return false;
+        auto& me = ac->self;
+        auto& p = live->data.progress;
+        auto& inv = live->data.inventory;
+        std::optional<nage64::Packet> reply;
+        if (op == nage64::kOpReviveInTown) {
+            if (p.hp > 0) return true;
+            const uint32_t lost = nage64::Revive(p, FighterOf(*live).MaxHp(), inv.money);
+            nage64::BaseLoginPos(me.map_id, me.x, me.z);
+            me.moving = false;
+            out.To(ac).push_back(nage64::EncodeRevived(me.x, me.z, p.hp, lost));
+            reply = nage64::EncodeMoveTo(me.direction, me.x, me.z);
+            Redraw(clients, me.id, out);
+        } else if (auto stat = nage64::HandleAddStat(p, plain)) {
+            reply = std::move(stat);
+        } else if (auto heal = nage64::HandleHospitalHeal(p, FighterOf(*live).MaxHp(), inv.money, plain)) {
+            reply = std::move(heal);
+        } else if (p.hp > 0) {
+            const int64_t now = static_cast<int64_t>(::GetTickCount64());
+            reply = g_ground.PickUp(inv, g_shops, me.id, me.map_id, me.x, me.z, now, plain);
         }
+        if (!reply) return false;
+        SyncSelf(*ac, *live);
+        live->dirty = live->stored;
+        std::printf("[peer-hub:player] char_id=%u op=0x%04X -> 0x%04X hp=%d money=%u\n", me.id, op,
+                    (*reply)[0] | (*reply)[1] << 8, p.hp, inv.money);
+        std::fflush(stdout);
+        out.To(ac).push_back(std::move(*reply));
     }
+    out.Flush();
     return true;
 }
 
 // Shops, the bag and worn items. Returns true when the packet must not go to the map server.
 bool HandleShop(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t> plain) {
-    std::vector<std::shared_ptr<ActiveClient>> clients;
-    {
-        std::lock_guard<std::mutex> lock(g_cli_mu);
-        for (const auto& [id, c] : g_active_clients) clients.push_back(c);
-    }
+    const Clients clients = OnlineClients();
     std::optional<nage64::BagReply> r;
-    std::vector<std::shared_ptr<ActiveClient>> watchers;
+    Outbox out;
     uint32_t me_id = 0;
     bool changed = false;
     const uint16_t op = plain.size() < 2 ? uint16_t{0} : static_cast<uint16_t>(plain[0] | (plain[1] << 8));
@@ -517,6 +766,8 @@ bool HandleShop(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t
             }
             return nullptr;
         };
+        const bool eats = op == nage64::kOpUseBagItem && plain.size() >= 4 && plain[2] < inv.bag.size();
+        const uint16_t food = eats ? static_cast<uint16_t>(inv.bag[plain[2]][0] | (inv.bag[plain[2]][1] << 8)) : uint16_t{0};
         if (op == nage64::kOpBuyItem && g_next_serial >= g_serial_end) {
             r = nage64::BagReply{{static_cast<uint8_t>(nage64::kOpBuyItemReject & 0xFFu), static_cast<uint8_t>(nage64::kOpBuyItemReject >> 8u), 0, 0}, false};
         } else {
@@ -528,24 +779,15 @@ bool HandleShop(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t
         const uint16_t answer = r->packet.size() < 2 ? uint16_t{0} : static_cast<uint16_t>(r->packet[0] | (r->packet[1] << 8));
         std::printf("[peer-hub:shop] char_id=%u op=0x%04X -> 0x%04X money=%u\n", me_id, op, answer, inv.money);
         std::fflush(stdout);
-        if (r->equipment_changed) {
-            nage64::EnterWorldSnapshot worn{};
-            std::memcpy(worn.equipment.data(), inv.equipment.data(), worn.equipment.size());
-            me.weapon = nage64::EquippedWeaponId(worn);
-            ac->weapon_durability = nage64::EquippedWeaponDurability(worn);
-            // Others learn the new look when the player appears again, which WorldLoop does next.
-            for (const auto& c : clients) {
-                if (c != ac && c->view.known.erase(me_id) != 0) watchers.push_back(c);
-            }
+        if (const auto* stats = g_tables.FindItem(food); changed && stats != nullptr) {
+            nage64::Consume(live->second.data.progress, FighterOf(live->second), *stats);
         }
+        if (changed) SyncSelf(*ac, live->second);
+        if (!r->packet.empty()) out.To(ac).push_back(r->packet);
+        if (r->equipment_changed) Redraw(clients, me_id, out);
     }
     if (changed) SaveChar(me_id); // before the player hears about it
-    const auto send = [](const std::shared_ptr<ActiveClient>& c, const std::vector<uint8_t>& packet) {
-        std::lock_guard<std::mutex> lock(c->send_mu);
-        if (c->sock != INVALID_SOCKET) SendFrame(c->sock, packet);
-    };
-    if (!r->packet.empty()) send(ac, r->packet);
-    for (const auto& c : watchers) send(c, nage64::EncodeEntityRemove(me_id));
+    out.Flush();
     return true;
 }
 
@@ -730,18 +972,25 @@ void HandleAgentClient(SOCKET s) {
                         auto& c = it->second;
                         if (fresh) {
                             c.stored = snap.from_database;
-                            c.data = {char_id, snap.char_name, snap.level, snap.exp, snap.map_id, snap.x, snap.z,
+                            c.data = {char_id, snap.char_name, nage64::Progress::From(snap), snap.map_id, snap.x, snap.z,
                                       nage64::PlayerInventory::From(snap)};
                         } else if (c.stored) {
                             if (c.owner && c.owner->self.id != 0) {
                                 c.data.x = c.owner->self.x;
                                 c.data.z = c.owner->self.z;
                             }
-                            snap.level = c.data.level;
-                            snap.exp = c.data.exp;
                             snap.x = c.data.x;
                             snap.z = c.data.z;
                         }
+                        const int max_hp = FighterOf(c).MaxHp();
+                        auto& p = c.data.progress;
+                        if (p.hp <= 0) { // left the game while dead
+                            nage64::Revive(p, max_hp, c.data.inventory.money);
+                            nage64::BaseLoginPos(snap.map_id, snap.x, snap.z);
+                            c.dirty = c.stored;
+                        }
+                        p.hp = std::min(p.hp, max_hp);
+                        p.ApplyTo(snap);
                         c.data.inventory.ApplyTo(snap);
                         c.owner = ac;
                     }
@@ -762,15 +1011,14 @@ void HandleAgentClient(SOCKET s) {
                             e.map_id = snap.map_id;
                             e.appearance = snap.appearance;
                             e.weapon = nage64::EquippedWeaponId(snap);
-                            ac->weapon_durability = nage64::EquippedWeaponDurability(snap);
                             e.body = snap.char_no;
                             e.client_name = snap.char_name;
                             e.hp = e.max_hp = static_cast<uint32_t>(std::max(snap.hp, 1));
-                            ac->sp = static_cast<uint16_t>(std::clamp(snap.sp, 0, 32767));
                             e.x = snap.x;
                             e.z = snap.z;
                             e.direction = snap.direction;
                             e.id = char_id;
+                            if (LiveChar* live = FindLive(ac)) SyncSelf(*ac, *live);
                         }
                         g_enter_world_ok.fetch_add(1);
                         std::printf("[peer-hub:agt] 0x0C32 (%zuB) enter-world sent char_id=%u map=%u x=%.0f z=%.0f from_db=%d\n",
@@ -955,7 +1203,7 @@ void HandlePlayerClient(SOCKET cli) {
                         }
                         if (g_log_client_ops.load()) LogClientOp(char_id, plain);
                         TrackPlayerMove(*ac, plain);
-                        if (HandleCombat(ac, plain) || HandleShop(ac, plain)) continue;
+                        if (HandleCombat(ac, plain) || HandlePlayer(ac, plain) || HandleShop(ac, plain)) continue;
                         if (!SendFrame(up, plain)) {
                             ::shutdown(up, SD_SEND);
                             return;

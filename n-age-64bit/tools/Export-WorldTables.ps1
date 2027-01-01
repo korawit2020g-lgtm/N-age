@@ -1,6 +1,7 @@
 <#
-Reads the game's own tables (NpcPos, npcinfo, StoreItem, iteminfo) and writes the three files the
-server loads: world_spawns.tsv, npc_shops.tsv and items.tsv. Only SELECTs run on the database.
+Reads the game's own tables and writes the files the server loads: world_spawns.tsv, npc_shops.tsv and
+items.tsv, and for combat monsters.tsv, levels.tsv, skills.tsv, acts.tsv, item_stats.tsv and drops.tsv.
+Only SELECTs run on the database.
 
   .\Export-WorldTables.ps1 -Server .\SQLEXPRESS -ClientDir C:\Nage9-Test64
 #>
@@ -113,6 +114,42 @@ foreach ($r in (Get-Rows 'SELECT storeid, itemid FROM dbo.StoreItem ORDER BY sto
     if (-not $stock.ContainsKey([int]$r.storeid)) { $stock[[int]$r.storeid] = New-Object Collections.Generic.List[int] }
     $stock[[int]$r.storeid].Add([int]$r.itemid)
 }
+# Combat. Numbers go out as the original server reads them; the rules are in src/combat_rules.cpp.
+function Get-Table([string]$header, [string]$sql, [scriptblock]$row) {
+    $lines = New-Object Collections.Generic.List[string]
+    $lines.Add($header.Replace(' ', "`t"))
+    foreach ($r in (Get-Rows $sql)) { $line = & $row $r; if ($line) { $lines.Add($line) } }
+    , $lines
+}
+$asRow = { param($r) $r.ItemArray -join "`t" }
+$monsterLines = Get-Table 'name model hp level exp ap max_addap dp dodge martial find run attack_ms respawn_ms flee drops' `
+    ('SELECT propid, level, exp, ap, max_addap, dp, dodge, martial, find_dist, run_dist, attack_time, response_time, RunAwayPer, norm_drop ' +
+     'FROM dbo.npcinfo WHERE attribute <> 15 AND store = 0 ORDER BY propid') `
+    { param($r) $n = $info[[int]$r.propid]; (@($n.Name, $n.Model, $n.Hp) + $r.ItemArray[1..13]) -join "`t" }
+$levelLines = Get-Table 'level next_exp' 'SELECT lv, nexp FROM dbo.ExpInfo ORDER BY lv' $asRow
+# gain_*: experience for one use, prob_*: how often one counts. The original keeps the low 16 bits of a gain.
+$skillLines = Get-Table 'level gain_martial gain_dodge gain_brandish gain_tactic gain_chakra gain_prana gain_luck prob_martial prob_brandish prob_chakra prob_prana prob_tactic' @'
+SELECT t.level, m.g & 65535, d.g & 65535, b.g & 65535, t.g & 65535, c.g & 65535, p.g & 65535, f.g, m.n, b.n, c.n, p.n, t.n
+FROM (SELECT level, MAX(getexp) g, MAX(prob_mb) n FROM dbo.TacticInfo GROUP BY level) t
+JOIN (SELECT level, MAX(getexp) g, MAX(nprob) n FROM dbo.MartialInfo GROUP BY level) m ON m.level = t.level
+JOIN (SELECT level, MAX(getexp) g FROM dbo.DodgeInfo GROUP BY level) d ON d.level = t.level
+JOIN (SELECT level, MAX(getexp) g, MAX(nprob) n FROM dbo.BrandishInfo GROUP BY level) b ON b.level = t.level
+JOIN (SELECT level, MAX(getexp) g, MAX(nprob) n FROM dbo.ChakraInfo GROUP BY level) c ON c.level = t.level
+JOIN (SELECT level, MAX(getexp) g, MAX(nprob) n FROM dbo.PranaInfo GROUP BY level) p ON p.level = t.level
+JOIN (SELECT lv, MAX(getexp) g FROM dbo.FortuneInfo GROUP BY lv) f ON f.lv = t.level
+ORDER BY t.level
+'@ $asRow
+$actLines = Get-Table 'act special skill need_level add_ap min_ap crit_bonus crit_chance' `
+    'SELECT act_no, spact_no, need_skill, need_sk_lv, add_ap, min_ap, over_heat, over_heat_prob FROM dbo.ActInfo ORDER BY act_no' $asRow
+$bonuses = 'attack defence add_Str add_Dex add_INT add_esp add_spt wAddHp wAddSp bAddSt bAddAp bAddDp bAddMartial bAddBrandish bAddDodge bAddTactic ' +
+    'add_chakra add_prana bAddHitPer bAddDefPer bAddApPer att_spec_ratio'
+$statSql = ($bonuses.Split(' ') | ForEach-Object { "CAST($_ AS int)" }) -join ', '
+$statLines = Get-Table ('item attack defence str dex int esp spt hp sp stm ap dp martial brandish dodge tactic chakra prana hit_pct def_pct ap_pct ratio ' +
+    'use_hp use_sp use_stm') ("SELECT CAST(ItemID AS int), $statSql, CAST(HP AS int), CAST(SP AS int), CAST(stamina AS int), " +
+    'CAST(att_spec_flag AS int) FROM dbo.iteminfo ORDER BY ItemID') `
+    { param($r) $v = $r.ItemArray; if ($v[26] -eq 0) { $v[22] = 0 }; $v = $v[0..25]
+      if (@($v[1..25] | Where-Object { $_ -ne 0 }).Count) { $v -join "`t" } }
+$dropLines = Get-Table 'group item prob min max' 'SELECT dropid, itemid, prob, minMoney, maxMoney FROM dbo.NpcDrop ORDER BY dropid, di' $asRow
 $conn.Close()
 
 $shopLines = New-Object Collections.Generic.List[string]
@@ -132,6 +169,12 @@ foreach ($g in $groups) {
     }
 }
 
+Write-Table 'monsters.tsv' $monsterLines
+Write-Table 'levels.tsv' $levelLines
+Write-Table 'skills.tsv' $skillLines
+Write-Table 'acts.tsv' $actLines
+Write-Table 'item_stats.tsv' $statLines
+Write-Table 'drops.tsv' $dropLines
 Write-Table 'items.tsv' $itemLines
 Write-Table 'npc_shops.tsv' $shopLines
 Write-Table 'world_spawns.tsv' $spawns # last: the server reloads when this one changes

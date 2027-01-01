@@ -1,7 +1,7 @@
 #include "nage64/npc_shop.hpp"
+#include "nage64/tsv.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cstring>
 #include <utility>
 
@@ -45,15 +45,6 @@ std::vector<uint8_t> Plain(uint16_t op) {
     return b;
 }
 
-template <class T>
-bool Number(std::string_view s, uint32_t lo, uint32_t hi, T& out) {
-    uint32_t v = 0;
-    const auto r = std::from_chars(s.data(), s.data() + s.size(), v);
-    if (r.ec != std::errc{} || r.ptr != s.data() + s.size() || v < lo || v > hi) return false;
-    out = static_cast<T>(v);
-    return true;
-}
-
 // The client only opens its shop window for these.
 bool IsShopRole(uint8_t role) {
     constexpr uint8_t ok[] = {1, 3, 5, 6, 7, 8, 9, 10};
@@ -77,48 +68,14 @@ std::vector<uint8_t> StorePage(const Shop& shop, size_t start) {
     return b;
 }
 
-// Calls row(fields) for each data line; row returns nullptr or what is wrong.
-template <class Row>
-bool ReadTable(std::string_view text, std::string_view header, size_t columns, std::string& error, Row row) {
-    if (text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);
-    size_t line_no = 0;
-    std::vector<std::string_view> f;
-    while (!text.empty()) {
-        const size_t nl = text.find('\n');
-        std::string_view line = text.substr(0, nl);
-        text.remove_prefix(nl == std::string_view::npos ? text.size() : nl + 1);
-        if (line.ends_with('\r')) line.remove_suffix(1);
-        ++line_no;
-        const char* why = nullptr;
-        if (line_no == 1) {
-            if (line != header) why = "unexpected header";
-        } else if (!line.empty() && line.front() != '#') {
-            f.clear();
-            for (size_t at = 0;;) {
-                const size_t tab = line.find('\t', at);
-                f.push_back(line.substr(at, tab == std::string_view::npos ? tab : tab - at));
-                if (tab == std::string_view::npos) break;
-                at = tab + 1;
-            }
-            why = f.size() != columns ? "wrong number of columns" : row(f);
-        }
-        if (why != nullptr) {
-            error = "line " + std::to_string(line_no) + ": " + why;
-            return false;
-        }
-    }
-    if (line_no == 0) error = "empty file";
-    return line_no != 0;
-}
-
 // item .. price stack slot durability
 const char* ReadItem(std::string_view id, std::string_view price, std::string_view stack, std::string_view slot,
                      std::string_view durability, ShopItem& it) {
-    if (!Number(id, 1, 65535, it.id)) return "bad item";
-    if (!Number(price, 0, 2'000'000'000, it.price)) return "bad price";
-    if (!Number(stack, 1, 255, it.stack)) return "bad stack";
-    if (!Number(slot, 0, 9, it.body_slot)) return "bad slot";
-    if (!Number(durability, 0, 65535, it.durability)) return "bad durability";
+    if (!TsvNumber(id, 1, 65535, it.id)) return "bad item";
+    if (!TsvNumber(price, 0, 2'000'000'000, it.price)) return "bad price";
+    if (!TsvNumber(stack, 1, 255, it.stack)) return "bad stack";
+    if (!TsvNumber(slot, 0, 9, it.body_slot)) return "bad slot";
+    if (!TsvNumber(durability, 0, 65535, it.durability)) return "bad durability";
     return nullptr;
 }
 
@@ -131,7 +88,7 @@ bool ShopTable::Parse(std::string_view text, std::string& error) {
         uint8_t role = 0;
         ShopItem it{};
         if (f[0].empty()) return "npc is empty";
-        if (!Number(f[1], 1, 255, role) || !IsShopRole(role)) return "role is not a shop";
+        if (!TsvNumber(f[1], 1, 255, role) || !IsShopRole(role)) return "role is not a shop";
         if (const char* why = ReadItem(f[2], f[4], f[5], f[6], f[7], it)) return why;
         it.usable = it.body_slot == 0;
         auto shop = std::find_if(shops.begin(), shops.end(), [&](const Shop& s) { return s.npc == f[0]; });
@@ -151,7 +108,7 @@ bool ShopTable::Parse(std::string_view text, std::string& error) {
         shop->items.push_back(it);
         return nullptr;
     };
-    if (!ReadTable(text, "npc\trole\titem\tname\tprice\tstack\tslot\tdurability", 8, error, row)) return false;
+    if (!ReadTsv(text, "npc\trole\titem\tname\tprice\tstack\tslot\tdurability", 8, error, row)) return false;
     shops_ = std::move(shops);
     items_ = std::move(items);
     return true;
@@ -163,11 +120,11 @@ bool ShopTable::ParseItems(std::string_view text, std::string& error) {
         ShopItem it{};
         if (const char* why = ReadItem(f[0], f[2], f[3], f[4], f[5], it)) return why;
         uint8_t usable = 0;
-        if (!Number(f[6], 0, 1, usable)) return "usable must be 0 or 1";
+        if (!TsvNumber(f[6], 0, 1, usable)) return "usable must be 0 or 1";
         it.usable = usable != 0;
         return items.emplace(it.id, it).second ? nullptr : "item listed twice";
     };
-    if (!ReadTable(text, "item\tname\tprice\tstack\tslot\tdurability\tusable", 7, error, row)) return false;
+    if (!ReadTsv(text, "item\tname\tprice\tstack\tslot\tdurability\tusable", 7, error, row)) return false;
     catalog_ = std::move(items);
     return true;
 }

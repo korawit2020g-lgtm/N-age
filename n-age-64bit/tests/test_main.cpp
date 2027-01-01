@@ -7,6 +7,7 @@
 #include "nage64/drop_engine.hpp"
 #include "nage64/game_data.hpp"
 #include "nage64/inventory.hpp"
+#include "nage64/player_rules.hpp"
 #include "nage64/legacy_char_codec.hpp"
 #include "nage64/legacy_client_crypto.hpp"
 #include "nage64/legacy_enter_world.hpp"
@@ -1536,29 +1537,24 @@ void TestSpawnWorld() {
 
     // Combat: NPCs cannot be hit, distance counts, a monster dies, disappears and comes back.
     const int64_t t0 = 200'000;
-    std::vector<nage64::SpawnWorld::Update> stops;
-    nage64::HitTarget hit{};
+    nage64::WorldEntity* m = nullptr;
     const uint32_t mob = world.entities()[1].id;
     const auto pos = [&] { return std::pair{world.entities()[1].x, world.entities()[1].z}; };
     using Out = nage64::SpawnWorld::HitOutcome;
-    Check(world.Hit(world.entities()[0].id, 1, 272, 502, t0, hit, stops) == Out::Ignored &&
-          world.Hit(mob, 1, 100, 100, t0, hit, stops) == Out::OutOfRange &&
-          world.Hit(mob, 2, pos().first, pos().second, t0, hit, stops) == Out::Ignored, "invalid hits do nothing");
-    uint32_t last = 300;
-    int count = 0;
-    bool falls = true;
-    while (last > 0 && count < 20) {
-        falls = falls && world.Hit(mob, 1, pos().first, pos().second, t0, hit, stops) == Out::Hit && hit.hp < last;
-        last = hit.hp;
-        ++count;
-    }
-    Check(falls && last == 0 && count >= 2 && world.Hit(mob, 1, pos().first, pos().second, t0, hit, stops) == Out::Ignored,
-          "a monster loses HP, dies and cannot be hit again");
+    Check(world.Aim(world.entities()[0].id, 1, 272, 502, m) == Out::Ignored && world.Aim(mob, 1, 100, 100, m) == Out::OutOfRange &&
+          world.Aim(mob, 2, pos().first, pos().second, m) == Out::Ignored && m == nullptr, "invalid hits do nothing");
+    Check(world.Aim(mob, 1, pos().first, pos().second, m) == Out::Hit && m->hp == 300, "a monster in range can be hit");
+    world.Damage(*m, 77, 100, t0);
+    world.Damage(*m, 78, 50, t0);
+    world.Damage(*m, 77, 500, t0);
+    Check(m->hp == 0 && m->dealt == std::vector<std::pair<uint32_t, uint32_t>>{{77, 250}, {78, 50}} &&
+          world.Aim(mob, 1, pos().first, pos().second, m) == Out::Ignored, "damage is counted per player, and the dead cannot be hit");
     world.Tick(t0 + 1000);
     const bool corpse = !world.entities()[1].gone;
     world.Tick(t0 + nage64::kCorpseMs);
     const bool gone_now = world.entities()[1].gone && world.entities()[1].hp == 0;
-    world.Tick(t0 + nage64::kRespawnMs);
+    const int64_t back = t0 + std::max<int64_t>(nage64::kRespawnMs, world.entities()[1].stats.respawn_ms);
+    world.Tick(back);
     Check(corpse && gone_now && !world.entities()[1].gone && world.entities()[1].hp == 300, "the body goes, then the monster respawns");
     const nage64::HitTarget two[] = {{0x11223344u, 7, false}, {0x55667788u, 0, false}};
     const auto hr = nage64::EncodeHitResult(two[0], 36, 2000, 7770);
@@ -1574,6 +1570,147 @@ void TestSpawnWorld() {
           nage64::RefreshView(view, 1, 1, 278, 500, all).empty(), "nearby entities appear once");
     const auto gone = nage64::RefreshView(view, 1, 1, 100, 100, all);
     Check(gone.size() == 4 && gone[0].size() == 6 && gone[0][0] == 0xE6 && view.known.empty(), "far entities are removed");
+}
+
+// Small tables with the rows the checks below need; values are the game's own.
+nage64::CombatTables CombatFixture() {
+    nage64::CombatTables t;
+    std::string e;
+    std::string levels = "level\tnext_exp\n1\t19\n2\t26\n3\t60\n4\t100\n";
+    std::string skills = "level\tgain_martial\tgain_dodge\tgain_brandish\tgain_tactic\tgain_chakra\tgain_prana\tgain_luck\t"
+                         "prob_martial\tprob_brandish\tprob_chakra\tprob_prana\tprob_tactic\n";
+    for (int i = 0; i <= 100; ++i) skills += std::to_string(i) + "\t30592\t57600\t42112\t4000\t23872\t23872\t100000\t15\t20\t20\t20\t15\n";
+    Check(t.ParseMonsters("name\tmodel\thp\tlevel\texp\tap\tmax_addap\tdp\tdodge\tmartial\tfind\trun\tattack_ms\trespawn_ms\tflee\tdrops\n"
+                          "Wolf\t11\t300\t5\t40\t20\t5\t3\t10\t0\t10\t8\t2000\t15000\t0\t1\n"
+                          "Wolf\t11\t900\t9\t90\t20\t5\t3\t10\t0\t0\t0\t2000\t15000\t0\t2\n", e) &&
+          t.ParseLevels(levels, e) && t.ParseSkills(skills, e) &&
+          t.ParseActs("act\tspecial\tskill\tneed_level\tadd_ap\tmin_ap\tcrit_bonus\tcrit_chance\n36\t0\t0\t0\t1\t85\t50\t20\n60\t0\t2\t0\t1\t100\t0\t0\n", e) &&
+          t.ParseItemStats("item\tattack\tdefence\tstr\tdex\tint\tesp\tspt\thp\tsp\tstm\tap\tdp\tmartial\tbrandish\tdodge\ttactic\tchakra\tprana\t"
+                           "hit_pct\tdef_pct\tap_pct\tratio\tuse_hp\tuse_sp\tuse_stm\n"
+                           "21001\t10\t0\t2\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\n"
+                           "11001\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t0\t80\t0\t100\n", e) &&
+          t.ParseDrops("group\titem\tprob\tmin\tmax\n1\t45001\t10000000\t50\t60\n2\t21001\t10000000\t0\t0\n", e), "combat tables load");
+    Check(!t.ParseLevels("level\tnext_exp\n2\t5\n", e) && !t.ParseActs("act\n", e) && t.NextExp(3) == 60 && t.NextExp(5) == 0,
+          "a bad combat table keeps the old one");
+    return t;
+}
+
+void TestCombatRules() {
+    const auto t = CombatFixture();
+    nage64::Rng rng(5);
+    const auto* wolf = t.FindMonster("Wolf", 11, 310);
+    Check(wolf != nullptr && wolf->level == 5 && t.FindMonster("Wolf", 11, 800)->level == 9 && t.FindMonster("Wolf", 12, 300) == nullptr,
+          "monsters are found by name, model and HP");
+
+    nage64::Progress p{};
+    p.level = 1; p.exp = 19; p.hp = 40; p.str = 20; p.dex = 20; p.intel = 15; p.job = 2;
+    p.skill_exp[2] = 20'000'000; p.skill_exp[3] = 10'000'000;
+    nage64::PlayerInventory inv{};
+    inv.equipment[2][0] = 0x09; inv.equipment[2][1] = 0x52; inv.equipment[2][8] = 3;
+    const nage64::Fighter f{p, nage64::SumGear(inv, t, p.job)};
+    Check(f.Str() == 22 && f.MaxHp() == 66 && f.MaxSp() == 40 && f.MaxStm() == 47 && f.BaseAp() == 7 && f.Defence() == 9,
+          "gauges, attack and defence follow the original formulas");
+    const auto& brandish = *t.FindAct(60);
+    // AP = 22/5 + 10/20 + 3 = 7, +1 act, +10 weapon, +5 for weapon acts
+    Check(f.ApRange(brandish) == std::pair{23, 23} && nage64::RollDamage(f, brandish, *wolf, rng).amount == 20, "damage is attack minus defence");
+    // (20+20)/(2*10+50) = 57%, and 4 levels below a monster take 70% of it away
+    Check(nage64::HitChance(f, brandish, *wolf) == 18 && nage64::MonsterHitChance(*wolf, f) == 66, "hit chances follow skill, dodge and level");
+    bool in_range = true;
+    for (int i = 0; i < 500; ++i) {
+        const auto d = nage64::RollMonsterDamage(*wolf, f, rng);
+        in_range = in_range && d >= 11 && d <= 15;
+    }
+    Check(in_range, "a monster deals its AP plus a roll minus defence");
+
+    Check(nage64::KillExp(*wolf, 300, 300, 5) == 40 && nage64::KillExp(*wolf, 300, 150, 5) == 20 && nage64::KillExp(*wolf, 300, 300, 9) == 28 &&
+          nage64::KillExp(*wolf, 300, 300, 30) == 1 && nage64::LastHitBonus(*wolf, 1) == 0 && nage64::LastHitBonus(*t.FindMonster("Wolf", 11, 900), 1) == 18,
+          "experience is shared by damage and falls with level");
+    Check(!nage64::GainExp(p, t, 18) && p.exp == 1 && nage64::GainExp(p, t, 50) && p.level == 2 && p.exp == 26 && p.lv_points == 3,
+          "experience counts down and a level gives three points");
+    p.level = 4; p.exp = 5;
+    Check(!nage64::GainExp(p, t, 50) && p.level == 4 && p.exp == 5, "the last level in the table is the end");
+    nage64::LoseOnDeath(p, t, rng);
+    Check(p.exp == 7, "dying costs two percent of a level");
+
+    int gained = 0;
+    for (int i = 0; i < 1000; ++i) {
+        const int before = p.skill_exp[2];
+        nage64::GainOnHit(p, {p, {}}, t, 2, 10, rng);
+        gained += p.skill_exp[2] > before ? 1 : 0;
+    }
+    Check(gained > 600 && gained < 850 && p.skill_exp[3] > 10'000'000 && p.skill_exp[2] <= nage64::kSkillExpCap, "weapon skill grows on about 5 of 7 hits");
+
+    nage64::Progress q{};
+    q.lv_points = 1;
+    const std::vector<uint8_t> add_esp = {0x24, 0x2A}, food = {0x22, 0x27};
+    auto r = nage64::HandleAddStat(q, add_esp);
+    const auto no = nage64::HandleAddStat(q, add_esp);
+    Check(r && *r == nage64::Packet{0x25, 0x2A} && q.esp == 1 && q.lv_points == 0 && no && *no == nage64::Packet{0x26, 0x2A, 0xA4, 0x17} &&
+          !nage64::HandleAddStat(q, food), "a stat point is spent once");
+
+    uint32_t money = 1000;
+    q.hp = 0;
+    Check(nage64::Revive(q, 300, money) == 50 && money == 950 && q.hp == 30, "reviving costs 5% and gives a tenth of the HP");
+    const std::vector<uint8_t> heal = {0x2C, 0x29};
+    q.level = 6;
+    Check(nage64::HandleHospitalHeal(q, 300, money, heal)->size() == 2 && q.hp == 300 && money == 350 &&
+          nage64::HandleHospitalHeal(q, 300, money, heal)->at(2) == 2 && money == 350, "the hospital heals for twice the HP in money");
+    p.hp = 10; p.stm = 0;
+    nage64::Consume(p, {p, {}}, *t.FindItem(11001));
+    Check(p.hp == 60 && p.stm == 68, "food fills HP and stamina up to the maximum");
+
+    Check(nage64::WearItem(inv, 3, 2).left == 1 && !nage64::WearItem(inv, 1, 2).broken && nage64::WearItem(inv, 3, 2).broken && inv.equipment[2][0] == 0,
+          "a worn out weapon is gone");
+
+    // Picking things up
+    nage64::ShopTable items;
+    std::string e;
+    Check(items.ParseItems("item\tname\tprice\tstack\tslot\tdurability\tusable\n21001\tStick\t200\t2\t3\t7770\t0\n", e), "items load");
+    nage64::GroundItems ground;
+    nage64::Drop d{};
+    Check(t.RollDrop(1, rng, d) && d.item == nage64::kMoneyItem && d.money >= 50 && d.money <= 60 && !t.RollDrop(9, rng, d), "a drop group is rolled");
+    ground.DropFrom({nage64::kMoneyItem, 55}, 0, 0, 1, 100, 100, {7}, 0, rng);
+    for (int i = 0; i < 3; ++i) ground.DropFrom({21001, 0}, 7770, 900u + static_cast<uint32_t>(i), 1, 100, 100, {7}, 0, rng);
+    std::unordered_map<uint32_t, nage64::Packet> known;
+    const auto shown = ground.Refresh(known, 1, 100, 100);
+    Check(shown.size() == 4 && shown[0].size() == 14 && shown[1].size() == 17 && shown[1][4] == 0x84 && shown[1][8] == 2 &&
+          ground.Refresh(known, 1, 100, 100).empty(), "drops appear once");
+    const auto pick = [&](uint32_t who, int64_t now, std::vector<uint8_t> p2) { return *ground.PickUp(inv, items, who, 1, 100, 100, now, p2); };
+    const auto op = [](const nage64::Packet& x) { return x[0] | (x[1] << 8); };
+    inv.money = 5;
+    Check(op(pick(8, 1000, {0x47, 0x27, 1, 0, 0, 0, 55, 0, 0, 0})) == 0x274B && op(pick(7, 1000, {0x47, 0x27, 1, 0, 0, 0, 56, 0, 0, 0})) == 0x274B &&
+          op(pick(7, 1000, {0x47, 0x27, 1, 0, 0, 0, 55, 0, 0, 0})) == 0x2749 && inv.money == 60, "money goes to its owner");
+    const auto hand = pick(8, 5000, {0x24, 0x27, 0x09, 0x52, 0x84, 3, 0, 0, 2, 0, 0, 0});
+    Check(hand.size() == 62 && op(hand) == 0x2738 && hand[2] == 0x09 && inv.hand[2] == 0x84 && inv.hand[56] == 1 &&
+          op(pick(8, 5000, {0x24, 0x27, 0x09, 0x52, 0x85, 3, 0, 0, 3, 0, 0, 0})) == 0x272E, "one item fits on the cursor, after five seconds anyone's");
+    Check(op(pick(7, 5000, {0x53, 0x27, 0x09, 0x52, 0x85, 3, 0, 0, 4, 3, 0, 0, 0})) == 0x2754 && inv.bag[4][0] == 0x09 &&
+          op(pick(7, 5000, {0x56, 0x27, 0x09, 0x52, 0x86, 3, 0, 0, 4, 4, 0, 0, 0})) == 0x2757 && inv.bag[4][56] == 2 && ground.items().empty(),
+          "the bag takes an item and a stack another");
+    const auto taken = ground.Refresh(known, 1, 100, 100);
+    Check(taken.size() == 4 && std::count_if(taken.begin(), taken.end(), [&](const auto& x) { return op(x) == 0x0C07 && x.size() == 12; }) == 3,
+          "taken items leave the screen");
+
+    // A monster chases, hits, and goes home again.
+    nage64::SpawnWorld world(3);
+    world.Reset({{true, 1, 11, "Wolf", 300, 200, 200, 0, 1, 5, 4}}, 0, nullptr, &t);
+    const auto& w = world.entities()[0];
+    nage64::PlayerPos me{42, 1, 5, 207, 200};
+    std::vector<nage64::SpawnWorld::Swing> swings;
+    int64_t now = 0;
+    for (; now < 10'000; now += 200) world.Tick(now, std::span(&me, 1), &swings);
+    Check(w.target == 42 && std::hypot(w.x - me.x, w.z - me.z) < 2.0f && swings.size() >= 3 && swings.size() <= 5, "an aggressive monster comes and attacks every two seconds");
+    me.x = 260;
+    world.Tick(now += 200, std::span(&me, 1), &swings);
+    Check(w.target == 0 && w.returning, "it gives up when the player is far away");
+    for (const int64_t end = now + 10'000; now < end; now += 200) world.Tick(now, std::span(&me, 1), &swings);
+    Check(!w.returning && std::hypot(w.x - 200, w.z - 200) < 7.5f, "and walks home");
+    me = {42, 1, 50, 205, 200};
+    for (const int64_t end = now + 5000; now < end; now += 200) world.Tick(now, std::span(&me, 1), &swings);
+    Check(w.target == 0, "it leaves players far above its level alone");
+    nage64::WorldEntity* hit = nullptr;
+    world.Aim(w.id, 1, 205, 200, hit);
+    world.Damage(*hit, 42, 0, now);
+    Check(w.target == 42, "until they attack it");
 }
 
 void TestNpcShop() {
@@ -1734,6 +1871,7 @@ int main() {
     TestLegacyClientCryptoParity();
     TestLegacyEnterWorldSnapshot();
     TestSpawnWorld();
+    TestCombatRules();
     TestNpcShop();
     TestGameStore();
 

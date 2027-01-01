@@ -402,11 +402,16 @@ StoreResult GameStore::Load(uint32_t char_id, EnterWorldSnapshot& out, std::stri
 
 StoreResult GameStore::Save(const CharSave& c, std::string& error) {
     std::lock_guard<std::mutex> lock(impl_->mu);
+    const Progress& p = c.progress;
+    const auto small = [](int32_t v) { return static_cast<int64_t>(std::clamp(v, 0, 32767)); }; // smallint columns
     int64_t changed = 0;
-    if (!impl_->Run("UPDATE dbo.CharInfo SET Lv = ?, Exp = ?, money = ?, cmap = ?, x = ?, z = ?, hitem_ = ?, eitem_ = ?, iitem_ = ?, "
+    if (!impl_->Run("UPDATE dbo.CharInfo SET Lv = ?, Exp = ?, HP = ?, SP = ?, STM = ?, Str = ?, Dex = ?, Esp = ?, Spt = ?, [Int] = ?, "
+                    "lvpoint = ?, skpoint = ?, cskill = ?, money = ?, cmap = ?, x = ?, z = ?, hitem_ = ?, eitem_ = ?, iitem_ = ?, "
                     "glogout = GETDATE() WHERE charPropID = ? AND used = 1 AND CAST(charName AS varbinary(16)) = ?",
-                    {static_cast<int64_t>(std::min<uint16_t>(c.level, 32767)),
-                     static_cast<int64_t>(std::min<uint64_t>(c.exp, INT64_MAX)),
+                    {static_cast<int64_t>(std::min<uint16_t>(p.level, 32767)),
+                     static_cast<int64_t>(std::min<uint64_t>(p.exp, INT64_MAX)), static_cast<int64_t>(std::max(p.hp, 0)),
+                     small(p.sp), small(p.stm), small(p.str), small(p.dex), small(p.esp), small(p.spt), small(p.intel),
+                     small(p.lv_points), small(p.sk_points), Raw(p.skill_exp),
                      static_cast<int64_t>(std::min<uint32_t>(c.inventory.money, INT32_MAX)), static_cast<int64_t>(c.map_id),
                      static_cast<int64_t>(ToDbCoord(c.x)), static_cast<int64_t>(ToDbCoord(c.z)), Raw(c.inventory.hand),
                      Raw(c.inventory.equipment), Raw(c.inventory.bag), static_cast<int64_t>(c.char_id), NameBytes(c.name)},

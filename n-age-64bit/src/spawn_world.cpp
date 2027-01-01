@@ -307,7 +307,8 @@ bool AdvanceEntity(WorldEntity& e, float dt_sec) noexcept {
     return false;
 }
 
-void SpawnWorld::Reset(const std::vector<SpawnDef>& defs, int64_t now_ms, const ShopTable* shops) {
+void SpawnWorld::Reset(const std::vector<SpawnDef>& defs, int64_t now_ms, const ShopTable* shops,
+                       const CombatTables* tables) {
     entities_.clear();
     last_ms_ = now_ms;
     uint32_t npc_id = kTownNpcIdBase, roamer_id = kRoamerIdBase;
@@ -315,6 +316,7 @@ void SpawnWorld::Reset(const std::vector<SpawnDef>& defs, int64_t now_ms, const 
     for (const SpawnDef& d : defs) {
         const std::string name = ToClientName(d.name);
         const Shop* shop = (shops && !d.monster) ? shops->FindForSpawn(d.name, d.map_id) : nullptr;
+        const MonsterStats* stats = (tables && d.monster) ? tables->FindMonster(d.name, d.model, d.hp) : nullptr;
         for (uint32_t i = 0; i < d.count; ++i) {
             WorldEntity e{};
             e.id = (d.monster || d.radius > 0.0f) ? roamer_id++ : npc_id++;
@@ -325,6 +327,7 @@ void SpawnWorld::Reset(const std::vector<SpawnDef>& defs, int64_t now_ms, const 
             e.client_name = name;
             e.hp = e.max_hp = d.hp;
             e.monster = d.monster;
+            if (stats) e.stats = *stats;
             e.x = d.x;
             e.z = d.z;
             if (d.count > 1) { // spread a group over its area
@@ -344,7 +347,73 @@ void SpawnWorld::Reset(const std::vector<SpawnDef>& defs, int64_t now_ms, const 
     }
 }
 
-std::vector<SpawnWorld::Update> SpawnWorld::Tick(int64_t now_ms) {
+// Chasing, hitting and giving up. Returns false when the monster has nothing to do with anyone.
+bool SpawnWorld::Fight(WorldEntity& e, int64_t now_ms, std::span<const PlayerPos> players, std::vector<Update>& out,
+                       std::vector<Swing>* swings) {
+    const auto walk_to = [&](float x, float z) {
+        e.tx = std::max(0.0f, x);
+        e.tz = std::max(0.0f, z);
+        e.direction = DirectionTo(e.tx - e.x, e.tz - e.z);
+        e.moving = true;
+        e.next_think_ms = now_ms + 600;
+        out.push_back({e.id, EncodeEntityWalk(e)});
+    };
+    if (e.target == 0 && !e.returning && e.stats.find > 0 && now_ms >= e.next_think_ms) {
+        e.next_think_ms = now_ms + 1000;
+        float best = 1e9f;
+        for (const PlayerPos& p : players) {
+            const float dx = std::abs(p.x - e.x), dz = std::abs(p.z - e.z);
+            if (p.map_id != e.map_id || dx > e.stats.find || dz > e.stats.find || p.level - e.stats.level >= 10) continue;
+            if (dx + dz < best) {
+                best = dx + dz;
+                e.target = p.id;
+            }
+        }
+        if (e.target != 0) e.chase_since_ms = now_ms;
+    }
+    if (e.target == 0) {
+        if (!e.returning) return false;
+        if (!e.moving) e.returning = false;
+        return e.returning;
+    }
+
+    const auto p = std::find_if(players.begin(), players.end(), [&](const PlayerPos& q) { return q.id == e.target; });
+    const float leash = e.stats.run > 0 ? 2.0f * e.stats.run : kDefaultLeash;
+    if (p == players.end() || p->map_id != e.map_id || std::hypot(p->x - e.x, p->z - e.z) > leash ||
+        now_ms - e.chase_since_ms > kChaseLimitMs) {
+        e.target = 0;
+        e.returning = true;
+        walk_to(e.home_x, e.home_z);
+        return true;
+    }
+    const float dx = p->x - e.x, dz = p->z - e.z, dist = std::hypot(dx, dz);
+    if (static_cast<uint64_t>(e.hp) * 100 < static_cast<uint64_t>(e.stats.flee) * e.max_hp) {
+        if (!e.moving || now_ms >= e.next_think_ms) {
+            const float k = dist < 0.1f ? 0.0f : 8.0f / dist;
+            walk_to(e.x - dx * k, e.z - dz * k);
+        }
+        return true;
+    }
+    if (std::abs(dx) <= kMonsterReach && std::abs(dz) <= kMonsterReach) {
+        if (e.moving) {
+            e.moving = false;
+            e.direction = DirectionTo(dx, dz);
+            out.push_back({e.id, EncodeEntityStop(e)});
+        }
+        if (now_ms >= e.next_attack_ms && swings != nullptr) {
+            e.next_attack_ms = now_ms + e.stats.attack_ms;
+            e.direction = DirectionTo(dx, dz);
+            swings->push_back({&e, e.target});
+        }
+        return true;
+    }
+    // Stop one step short, so the two do not stand inside each other.
+    const float gx = p->x - dx / dist, gz = p->z - dz / dist;
+    if (!e.moving || (now_ms >= e.next_think_ms && std::hypot(gx - e.tx, gz - e.tz) > 0.5f)) walk_to(gx, gz);
+    return true;
+}
+
+std::vector<SpawnWorld::Update> SpawnWorld::Tick(int64_t now_ms, std::span<const PlayerPos> players, std::vector<Swing>* swings) {
     std::vector<Update> out;
     const float dt = static_cast<float>(std::clamp<int64_t>(now_ms - last_ms_, 0, 1000)) / 1000.0f;
     last_ms_ = now_ms;
@@ -352,7 +421,7 @@ std::vector<SpawnWorld::Update> SpawnWorld::Tick(int64_t now_ms) {
     for (WorldEntity& e : entities_) {
         if (e.hp == 0) {
             if (now_ms - e.died_ms >= kCorpseMs) e.gone = true;
-            if (now_ms - e.died_ms < kRespawnMs) continue;
+            if (now_ms - e.died_ms < std::max<int64_t>(kRespawnMs, e.stats.respawn_ms)) continue;
             const float r = e.radius * std::sqrt(unit(rng_));
             const float a = unit(rng_) * 2.0f * kPi;
             e.x = std::max(0.0f, e.home_x + r * std::sin(a));
@@ -360,7 +429,17 @@ std::vector<SpawnWorld::Update> SpawnWorld::Tick(int64_t now_ms) {
             e.hp = e.max_hp;
             e.gone = false;
             e.next_move_ms = now_ms + 3000;
+            e.target = 0;
+            e.returning = e.moving = false;
+            e.dealt.clear();
             continue;
+        }
+        if (e.monster && (e.target != 0 || e.returning || e.stats.find > 0)) {
+            if (e.target != 0 || e.returning) {
+                if (AdvanceEntity(e, dt)) out.push_back({e.id, EncodeEntityStop(e)});
+                e.next_move_ms = now_ms + 2000;
+            }
+            if (Fight(e, now_ms, players, out, swings)) continue;
         }
         if (e.radius <= 0.0f) continue;
         if (e.moving) {
@@ -381,26 +460,34 @@ std::vector<SpawnWorld::Update> SpawnWorld::Tick(int64_t now_ms) {
     return out;
 }
 
-SpawnWorld::HitOutcome SpawnWorld::Hit(uint32_t target, uint8_t map_id, float x, float z, int64_t now_ms,
-                                       HitTarget& result, std::vector<Update>& updates) {
+SpawnWorld::HitOutcome SpawnWorld::Aim(uint32_t target, uint8_t map_id, float x, float z, WorldEntity*& monster) {
     const auto it = std::find_if(entities_.begin(), entities_.end(), [&](const WorldEntity& e) { return e.id == target; });
     if (it == entities_.end() || !it->monster || it->hp == 0 || it->map_id != map_id) return HitOutcome::Ignored;
-    WorldEntity& e = *it;
-    if (!(std::hypot(e.x - x, e.z - z) <= kMaxHitRange)) return HitOutcome::OutOfRange;
-    if (e.moving) {
-        e.moving = false;
-        updates.push_back({e.id, EncodeEntityStop(e)});
-    }
-    e.direction = DirectionTo(x - e.x, z - e.z);
-    e.next_move_ms = now_ms + 5000;
-    // Placeholder damage until character stats and weapons are read from the game data.
-    uint32_t damage = std::uniform_int_distribution<uint32_t>(40, 80)(rng_);
-    const bool critical = std::uniform_int_distribution<int>(1, 10)(rng_) == 1;
-    if (critical) damage *= 2;
-    e.hp -= std::min(e.hp, damage);
-    if (e.hp == 0) e.died_ms = now_ms;
-    result = {e.id, e.hp, critical};
+    if (!(std::hypot(it->x - x, it->z - z) <= kMaxHitRange)) return HitOutcome::OutOfRange;
+    monster = &*it;
     return HitOutcome::Hit;
+}
+
+void SpawnWorld::Damage(WorldEntity& e, uint32_t player, uint32_t damage, int64_t now_ms) {
+    damage = std::min(damage, e.hp);
+    e.hp -= damage;
+    if (damage > 0) {
+        const auto it = std::find_if(e.dealt.begin(), e.dealt.end(), [&](const auto& d) { return d.first == player; });
+        if (it == e.dealt.end()) e.dealt.emplace_back(player, damage);
+        else it->second += damage;
+    }
+    if (e.hp == 0) {
+        e.died_ms = now_ms;
+        e.moving = false;
+        e.target = 0;
+        return;
+    }
+    if (e.target == 0) {
+        e.target = player;
+        e.returning = false;
+        e.chase_since_ms = now_ms;
+        e.next_attack_ms = std::max(e.next_attack_ms, now_ms + 500);
+    }
 }
 
 std::vector<std::vector<uint8_t>> RefreshView(EntityView& view, uint32_t self_id, uint8_t map_id, float x, float z,

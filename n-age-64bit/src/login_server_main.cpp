@@ -2,6 +2,7 @@
 #include "nage64/legacy_client_crypto.hpp"
 #include "nage64/legacy_enter_world.hpp"
 #include "nage64/packet_framing.hpp"
+#include "nage64/player_rules.hpp"
 #include "nage64/spawn_world.hpp"
 
 #include <winsock2.h>
@@ -32,6 +33,8 @@
 namespace {
 
 bool g_probe_combat = false;
+int g_probe_kills = 1;            // --kills N, with --combat
+bool g_probe_die = false;         // --die, with --combat
 bool g_probe_shop = false;
 bool g_probe_state = false;       // --state: print what the character owns after entering
 bool g_probe_delete = false;      // --delete: delete the character in the slot instead of playing
@@ -870,50 +873,96 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         got_rep = got_rep && ok && shops > 0;
     }
     if (g_probe_combat) {
-        // Walk up to the first monster shown, hit it until it dies, then wait for its body to go.
+        // Fights like a player would: takes the weapon from the bag, kills g_probe_kills monsters one after the
+        // other, picks up what they drop, spends stat points, and with --die lets the next one win and revives.
         const auto send = [&](const nage64::PacketWriter& w) {
             std::vector<uint8_t> env;
             return acli.SealEnvelope(w.payload(), env) && SendFrame(as, env);
         };
-        int hits = 0;
-        uint32_t hp = 1;
-        bool removed = false;
-        nage64::PacketWriter walk(14);
-        walk.WriteU16(nage64::kOpClientWalk);
-        walk.WriteU16(0);
-        for (const uint16_t v : {monster_x, monster_z, monster_x, monster_z}) walk.WriteU16(v);
-        walk.WriteU16(0);
-        bool ok = monster_id != 0 && send(walk);
-        const auto stop = std::chrono::steady_clock::now() + std::chrono::seconds(20);
-        bool waiting = false;
-        while (ok && !removed && std::chrono::steady_clock::now() < stop) {
-            if (hp > 0 && !waiting) {
-                std::this_thread::sleep_for(std::chrono::milliseconds(120));
-                nage64::PacketWriter hit(19);
-                hit.WriteU16(nage64::kOpClientHit);
-                hit.WriteU32(monster_id);
-                hit.WriteU16(36);
-                for (int i = 0; i < 11; ++i) hit.WriteU8(0);
-                ok = send(hit);
-                waiting = true;
+        const auto fields = [&](std::initializer_list<std::pair<int, uint32_t>> list) {
+            nage64::PacketWriter w(32);
+            for (const auto& [n, v] : list) n == 1 ? w.WriteU8(static_cast<uint8_t>(v)) : n == 2 ? w.WriteU16(static_cast<uint16_t>(v)) : w.WriteU32(v);
+            return send(w);
+        };
+        const auto u16 = [](const std::vector<uint8_t>& f, size_t o) { return static_cast<uint32_t>(f[o] | (f[o + 1] << 8)); };
+        const auto u32 = [&](const std::vector<uint8_t>& f, size_t o) { return u16(f, o) | (u16(f, o + 2) << 16); };
+        const auto clock = [] { return std::chrono::steady_clock::now(); };
+        std::map<uint32_t, std::array<uint32_t, 2>> mobs; // id -> x, z
+        if (monster_id != 0) mobs[monster_id] = {monster_x, monster_z};
+        if (u16(ew_c32, 0xBB + 2 * 60) == 0 && u16(ew_c32, 0x2E7) != 0) { // the starting weapon is in the first bag slot
+            fields({{2, nage64::kOpDetachBag}, {1, 0}});
+            fields({{2, nage64::kOpAttachBody}, {1, 3}});
+        }
+        const uint32_t act = ew_c32[0x8F] == 2 ? 60 : 36;
+        int hits = 0, misses = 0, kills = 0, hurt = 0, levels = 0, picked = 0, points = 0, refused = 0;
+        uint64_t exp = 0;
+        uint32_t target = 0, hp = u32(ew_c32, 0x2E), slot = 1;
+        bool died = false, revived = false;
+        const int seconds = 15 + 15 * g_probe_kills + (g_probe_die ? 40 : 0);
+        const auto stop = clock() + std::chrono::seconds(seconds);
+        auto next = clock(), done = stop;
+        bool ok = true;
+        while (ok && clock() < std::min(stop, done) && !(died && !g_probe_die)) {
+            if (kills >= g_probe_kills && done == stop && (!g_probe_die || revived)) done = clock() + std::chrono::milliseconds(2500); // late drops
+            const bool fighting = kills < g_probe_kills, dying = !fighting && g_probe_die && !died;
+            if ((fighting || dying) && clock() >= next) {
+                next = clock() + std::chrono::milliseconds(300);
+                if (target == 0 && !mobs.empty()) {
+                    target = mobs.begin()->first;
+                    const auto [x, z] = mobs.begin()->second;
+                    ok = fields({{2, nage64::kOpClientWalk}, {2, 0}, {2, x}, {2, z}, {2, x}, {2, z}, {2, 0}});
+                }
+                if (target != 0 && ok) ok = fields({{2, nage64::kOpClientHit}, {4, target}, {2, act}, {4, 0}, {4, 0}, {2, 0}, {1, 0}});
+                if (dying && target != 0) next = stop; // one blow to make it angry
             }
             std::vector<uint8_t> f;
-            if (!RecvOneFrame(as, arx, f) || f.size() < 6) break;
-            const uint16_t op = static_cast<uint16_t>(f[0] | (f[1] << 8));
-            uint32_t id = 0;
-            std::memcpy(&id, f.data() + 2, 4);
-            if (id != monster_id) continue;
-            if (op == nage64::kOpHitResult && f.size() == 26) {
-                std::memcpy(&hp, f.data() + 17, 4);
-                ++hits;
-                waiting = false;
+            if (!RecvOneFrame(as, arx, f) || f.size() < 2) break;
+            const uint32_t op = u16(f, 0);
+            if (op == nage64::kOpEntityAppear && f.size() == nage64::kEntityAppearSize && (f[13] & 0xF0) != 0 && f[13] != 0x1F) {
+                mobs[u32(f, 4)] = {u16(f, 18), u16(f, 20)};
             } else if (op == nage64::kOpEntityRemove) {
-                removed = true;
+                mobs.erase(u32(f, 2));
+                if (u32(f, 2) == target) target = 0;
+            } else if (op == nage64::kOpHitResult && f.size() == 26) {
+                ++hits;
+                if (u32(f, 17) == 0) {
+                    ++kills;
+                    mobs.erase(u32(f, 2));
+                    target = 0;
+                }
+            } else if (op == nage64::kOpMissResult) {
+                ++misses;
+            } else if (op == nage64::kOpPlayerHit && f.size() == 17) {
+                ++hurt;
+                hp = u32(f, 9);
+            } else if (op == nage64::kOpExpGained || op == nage64::kOpExpBonus) {
+                exp += u32(f, 2);
+            } else if (op == nage64::kOpLevelUp) {
+                ++levels;
+                ok = fields({{2, nage64::kOpAddStr}});
+            } else if (op == nage64::kOpAddStr + 1u) {
+                ++points;
+            } else if (op == nage64::kOpMoneyAppear && f.size() == 14) {
+                ok = fields({{2, nage64::kOpPickUpMoney}, {4, u32(f, 6)}, {4, u32(f, 2)}});
+            } else if (op == nage64::kOpItemAppear && f.size() == 17) {
+                ok = fields({{2, nage64::kOpPickUpToBag}, {2, u16(f, 2)}, {4, u32(f, 4)}, {1, slot++}, {4, u32(f, 8)}});
+            } else if (op == 0x2749u || op == 0x2754u) {
+                ++picked;
+            } else if (op == 0x274Bu || op == 0x2755u) {
+                ++refused;
+            } else if (op == nage64::kOpPlayerDied && f.size() == 14) {
+                died = true;
+                ok = fields({{2, nage64::kOpReviveInTown}});
+            } else if (op == nage64::kOpRevived && f.size() == 14) {
+                revived = true;
+                hp = u32(f, 6);
             }
         }
-        got_rep = got_rep && removed && hp == 0;
-        std::printf("[LEGACY-PROBE-COMBAT] %s monster=0x%08X hits=%d hp=%u removed=%d\n", removed && hp == 0 ? "PASS" : "FAIL",
-                    monster_id, hits, hp, removed ? 1 : 0);
+        const bool won = ok && kills >= g_probe_kills && (!g_probe_die || (died && revived && hp > 0));
+        got_rep = got_rep && won;
+        std::printf("[LEGACY-PROBE-COMBAT] %s kills=%d hits=%d misses=%d hurt=%d exp=%llu levels=%d points=%d picked=%d refused=%d died=%d revived=%d hp=%u\n",
+                    won ? "PASS" : "FAIL", kills, hits, misses, hurt, static_cast<unsigned long long>(exp), levels, points, picked, refused,
+                    died ? 1 : 0, revived ? 1 : 0, hp);
     }
     got_rep = got_rep && go();
     if (g_probe_hold_sec > 0) {
@@ -953,6 +1002,8 @@ int main(int argc, char* argv[]) {
         if (arg == "--selftest") selftest = true;
         else if (arg == "--combat") g_probe_combat = true; // with --probe-full
         else if (arg == "--shop") g_probe_shop = true;     // with --probe-full
+        else if (arg == "--kills" && i + 1 < argc) g_probe_kills = std::stoi(argv[++i]);
+        else if (arg == "--die") g_probe_die = true;
         else if (arg == "--state") g_probe_state = true;
         else if (arg == "--keep") g_probe_keep = true;
         else if (arg == "--delete") g_probe_delete = true;
