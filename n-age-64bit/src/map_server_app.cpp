@@ -106,9 +106,40 @@ bool MapServerApp::Start(bool test_ephemeral_port) {
     }
 
     if (!test_ephemeral_port) {
-        if (cfg_.system_server_port > 0) system_peer_.Start(cfg_.system_server_host, cfg_.system_server_port);
-        if (cfg_.agent_server_port > 0)  agent_peer_.Start(cfg_.agent_server_host, cfg_.agent_server_port);
-        if (cfg_.npc_server_port > 0)    npc_peer_.Start(cfg_.npc_server_host, cfg_.npc_server_port);
+        auto wire_peer = [this](TcpPeerClient& client, uint8_t type, uint16_t peer_id, uint64_t synthetic_sid) {
+            client.SetConnectCallback([this, &client, type, peer_id, synthetic_sid]() {
+                PeerServerInfo info{};
+                info.server_id = peer_id;
+                info.type = type;
+                info.session_id = synthetic_sid;
+                info.send_payload = [&client](std::span<const uint8_t> pl) { return client.SendPayload(pl); };
+                peers_.Register(std::move(info));
+                // Send exact live N-Age 9.0 4-byte 0x0004 [listen_port u16] startup handshake
+                PacketWriter hs(4);
+                hs.WriteU16(0x0004);
+                hs.WriteU16(net_.bound_port());
+                (void)client.SendPayload(hs.payload());
+            });
+            client.SetPacketCallback([this, &client, synthetic_sid](std::span<const uint8_t> pl) {
+                if (pl.size() < 2) return;
+                SessionContext ctx{};
+                ctx.session_id = synthetic_sid;
+                ctx.send_payload = [&client](std::span<const uint8_t> out) { return client.SendPayload(out); };
+                dispatcher_.Dispatch(ctx, pl);
+            });
+        };
+        if (cfg_.system_server_port > 0) {
+            wire_peer(system_peer_, server_type::kSystem, cfg_.system_server_port, 0xFFFF'0000'0000'0001ULL);
+            system_peer_.Start(cfg_.system_server_host, cfg_.system_server_port);
+        }
+        if (cfg_.agent_server_port > 0) {
+            wire_peer(agent_peer_, server_type::kAgent, cfg_.agent_server_port, 0xFFFF'0000'0000'0002ULL);
+            agent_peer_.Start(cfg_.agent_server_host, cfg_.agent_server_port);
+        }
+        if (cfg_.npc_server_port > 0) {
+            wire_peer(npc_peer_, server_type::kNpc, cfg_.npc_server_port, 0xFFFF'0000'0000'0003ULL);
+            npc_peer_.Start(cfg_.npc_server_host, cfg_.npc_server_port);
+        }
     }
 
     stop_.store(false);

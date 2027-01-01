@@ -83,6 +83,11 @@ add_executable(nage64_shadow_proxy
 )
 target_link_libraries(nage64_shadow_proxy PRIVATE nage64_core)
 
+add_executable(nage64_peer_hub
+    src/peer_hub_main.cpp
+)
+target_link_libraries(nage64_peer_hub PRIVATE nage64_core)
+
 option(NAGE64_BUILD_TESTS "Build nage64_tests executable" ON)
 if(NAGE64_BUILD_TESTS)
     enable_testing()

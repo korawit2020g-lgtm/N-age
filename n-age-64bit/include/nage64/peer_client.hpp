@@ -20,6 +20,7 @@ namespace nage64 {
 class TcpPeerClient {
 public:
     using PacketCallback = std::function<void(std::span<const uint8_t> payload)>;
+    using ConnectCallback = std::function<void()>;
 
     TcpPeerClient(std::string role_name, Logger& logger);
     ~TcpPeerClient();
@@ -28,6 +29,7 @@ public:
     TcpPeerClient& operator=(const TcpPeerClient&) = delete;
 
     void SetPacketCallback(PacketCallback cb);
+    void SetConnectCallback(ConnectCallback cb);
     bool Start(const std::string& host, uint16_t port);
     void Stop();
 
@@ -43,6 +45,7 @@ private:
     std::string host_;
     uint16_t port_ = 0;
     PacketCallback on_packet_;
+    ConnectCallback on_connect_;
 
     std::mutex send_mutex_;
     uintptr_t sock_ = static_cast<uintptr_t>(~0ULL);

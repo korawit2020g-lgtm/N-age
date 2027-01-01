@@ -36,6 +36,10 @@ void TcpPeerClient::SetPacketCallback(PacketCallback cb) {
     on_packet_ = std::move(cb);
 }
 
+void TcpPeerClient::SetConnectCallback(ConnectCallback cb) {
+    on_connect_ = std::move(cb);
+}
+
 bool TcpPeerClient::Start(const std::string& host, uint16_t port) {
     if (running_.load() || host.empty() || port == 0) {
         return false;
@@ -127,6 +131,9 @@ void TcpPeerClient::IoLoop() {
         connected_.store(true);
         rx_buf.clear();
         logger_.Info("peer:" + role_name_, "Connected to " + host_ + ":" + std::to_string(port_));
+        if (on_connect_) {
+            on_connect_();
+        }
 
         while (!stop_.load()) {
             const int n = ::recv(s, reinterpret_cast<char*>(chunk.data()), static_cast<int>(chunk.size()), 0);
