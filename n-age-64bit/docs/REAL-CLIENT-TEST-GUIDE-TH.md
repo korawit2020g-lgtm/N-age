@@ -53,14 +53,24 @@ Start-TestZone.cmd
 nage64_login_server.exe --probe-legacy 127.0.0.1 16300 test64 test64
 ```
 
-## 4. โปรไฟล์ Launcher แยก (`Nage9-Launcher.test64.json`)
+## 4. เตรียมตัวเกมแยก (`Prepare-Test64Client.ps1`) และโปรไฟล์ Launcher
 
-- `Nage9-Launcher.exe` (โปรดักชัน) ใช้ `LauncherConfig.LoadEmbedded()` เพื่อป้องกันการสลับ host ในตัวจริง จึง **ไม่แก้ไข** `C:\Nage9-TH\Nage9-Launcher.json`
-- ใช้ไฟล์ [`Nage9-Launcher.test64.json`](../dist/Nage9-Launcher.test64.json) เป็นโปรไฟล์อ้างอิงสำหรับชี้ทดสอบไปที่ `127.0.0.1:16300` (login) และ `17200` (agent)
+- `Nage9-Launcher.exe` (โปรดักชัน) ใช้ `LauncherConfig.LoadEmbedded()` เพื่อป้องกันการสลับ host ในตัวจริง จึง **ไม่แก้ไข** `C:\Nage9-TH\Nage9-Launcher.json` และไม่แก้ไขไฟล์ใดๆ ใน `C:\Nage9-TH`
+- สคริปต์ [`Prepare-Test64Client.ps1`](../tools/Prepare-Test64Client.ps1) จะคัดลอก `N-Age-Play.exe` ออกมาเป็นไฟล์แยก และแพตช์เฉพาะ **7 ช่อง IPv4 ขนาด 16 ไบต์** ที่ `0x2CF514, 0x2CF524, 0x2CF534, 0x2CF544, 0x2CF554, 0x2CF564, 0x2CF574` (`140.99.98.179` -> `127.0.0.1`, ขนาดไฟล์เท่าเดิมทุกไบต์) พร้อม safety guard ปฏิเสธการเขียนลง `C:\Nage9-TH`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File n-age-64bit\tools\Prepare-Test64Client.ps1 -OutputExe C:\Nage9-Test64\N-Age-Play.test64.exe
+```
+
+- รันโซนทดสอบบนพอร์ต default ของตัวเกม (`127.0.0.1:300` login, `127.0.0.1:100` agent — bind เฉพาะ loopback ไม่เปิดออก LAN/WAN):
+
+```cmd
+Start-TestZone-LocalPorts.cmd
+```
+
+- ใช้ไฟล์ [`Nage9-Launcher.test64.json`](../dist/Nage9-Launcher.test64.json) เป็นโปรไฟล์อ้างอิงสำหรับโซนแยก `127.0.0.1:16300 -> 17200`
 
 ## 5. ข้อจำกัดที่ยังไม่ทดสอบ (ซื่อสัตย์)
 
-- การทดสอบอัตโนมัติในรอบนี้จำลองสายส่งจริงระดับไบต์ (encrypted TCP wire protocol `0x292B -> 0x2711 -> 0x2712/0x0009 -> 0x000A -> 0x2717 -> 0x0BBD -> 0x0BBF -> peer_hub`) **ยังไม่ได้เปิด `N-Age-Play.218.exe` GUI เชื่อมเข้าเล่นจริง**
-- ก่อนเปิด `N-Age-Play.218.exe` ชี้เข้าโซนทดสอบ จะต้องตรวจสอบเพิ่มเติมเรื่อง:
-  1. อัลกอริทึมเข้ารหัสฝั่ง `agent_server` (หาก client เข้ารหัสขาเข้ากับ `agent_server` แบบเดียวกับ `login_server`)
-  2. รูปแบบแพ็กเก็ต `enter-world` (`0x0CB2` / snapshot ตัวละครแรกเข้า) และโครงสร้าง 44 ไบต์ของ `0x2712` เมื่อมีตัวละครจริงหลายตัวใน `NAGE_TEST`
+- พิสูจน์ครบระดับ **encrypted TCP wire protocol 3 โปรเซส** รวมถึงโหลด `NAGE_TEST` `cid=400016` (`from_db=1`, `Lv=300`, `eq=1`, `bag=17`, `wh=4`) และสร้าง `N-Age-Play.test64.exe` ชี้ `127.0.0.1` สำเร็จแล้ว
+- **ยังไม่ได้เปิดหน้าต่าง GUI ของ `N-Age-Play.test64.exe` ทดสอบล็อกอินด้วยตาจริง** — ขั้นต่อไปคือรัน `Start-TestZone-LocalPorts.cmd` แล้วเปิด `N-Age-Play.test64.exe 1 0` เพื่อจับ/ยืนยันโครงสร้างไบต์ของ `0x2C` (รายการตัวละครหน้าเลือกตัว) และแพ็กเก็ต enter-world ฝั่ง client จริงครับ
