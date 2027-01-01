@@ -29,15 +29,16 @@ inline constexpr uint16_t kOpEnterWorldSnapV1   = 0xFE20u; // Native verified en
 inline constexpr uint32_t kEnterWorldMagic      = 0x3157454Eu; // "NEW1" LE
 
 // Exact 0x2D (45-byte) slot layout verified directly from N-Age-Play.exe VA 0x0055212E..0x00552495:
-//   [+0x00] u8  char_no
-//   [+0x01] u8  gender_or_type
+//   [+0x00] u8  base_map
+//   [+0x01] u8  char_no (body model)
 //   [+0x02] u8  head
 //   [+0x03] u8  chest
 //   [+0x04] u8  leg
 //   [+0x05] u8  foot
 //   [+0x06] u8  slot_index (1-based: 1..5! client computes slot = byte - 1)
+//   [+0x07] u16 * 9 worn item ids
 //   [+0x19] u16 level (LE)
-//   [+0x1B] u8  map_id
+//   [+0x1B] u8  trade level
 //   [+0x1C] u8  name_len (<= 16)
 //   [+0x1D] char[16] char_name
 struct CharSummary45 {
@@ -57,14 +58,14 @@ struct EnterWorldBuffSummary {
 struct EnterWorldSnapshot {
     bool from_database = false;
     uint32_t char_id = 0;
-    std::string char_name;
+    std::string char_name;             // client bytes (cp874)
     uint8_t char_no = 0;
     uint16_t level = 1;
     uint8_t map_id = kLegacyMapBorbon; // 1-based CharInfo.cmap
     uint8_t direction = 0;             // 0..31 (0 = +z, 8 = +x)
     // head, chest, leg, foot. Defaults are the values in a live 0x0C32 of a new character.
     std::array<uint8_t, 4> appearance{0x10, 0x20, 0x20, 0x20};
-    float x = 0.0f;
+    float x = 0.0f; // world units; CharInfo stores them times 20
     float y = 0.0f;
     float z = 0.0f;
     int32_t hp = 0;
@@ -85,6 +86,32 @@ struct EnterWorldSnapshot {
     std::array<EnterWorldBuffSummary, kMaxBuffSlots> buffs{};
     std::array<uint8_t, 9 * 60> equipment{}; // CharInfo.eitem_ as stored; the client reads it unchanged
     std::array<uint8_t, 18 * 60> bag{};
+    std::array<uint8_t, 60> hand{};          // CharInfo.hitem_, on the mouse cursor
+    std::array<uint8_t, 12 * 60> storage{};  // CharInfo.titem_
+
+    // Sent to the client as stored; the server does not use them yet.
+    uint8_t base_map = 1;
+    uint8_t base_skill = 0;
+    uint8_t ec_level = 1; // trade level
+    uint32_t ec_exp = 0;
+    uint8_t free_level = 0;
+    uint8_t license = 0;
+    uint32_t trade_str = 0;
+    uint8_t omap = 0, otype = 0;
+    uint8_t pk = 0;
+    uint8_t hero = 0;
+    uint8_t layer = 0;
+    uint16_t struct_id = 0;
+    uint16_t lv_points = 0;
+    uint16_t sk_points = 0;
+    uint8_t mission_gage = 0;
+    std::array<uint8_t, 5> flags{}; // chat, exchange, hide, private, friend
+    std::array<int32_t, 13> skill_exp{}; // CharInfo.cskill; 1,000,000 per level
+    std::array<uint8_t, 29> passive_skills{};
+    std::array<uint8_t, 10> skill_keys{};
+    std::array<uint8_t, 16> quick_items{};
+    std::array<uint8_t, 9> restricted{};
+    std::array<uint8_t, 96> item_effect{};
 };
 
 // The client refuses to attack with nothing in this equipment slot.
@@ -112,10 +139,6 @@ EnterWorldSnapshot BuildEnterWorldSnapshot(const CharacterRecord& rec, bool from
 
 // Builds synthetic fallback snapshot for offline test64 mode (never touches SQL).
 EnterWorldSnapshot BuildSyntheticEnterWorldSnapshot(uint32_t char_id);
-
-// Loads real read-only NAGE_TEST.dbo.CharInfo if conn_str is non-empty and targets NAGE_TEST;
-// otherwise falls back cleanly to synthetic offline snapshot.
-EnterWorldSnapshot LoadEnterWorldSnapshot(const std::string& conn_str, uint32_t char_id);
 
 // Builds the 20B system_server -> map_server 0x0BD1 registration payload:
 // [0x0BD1 u16][char_id u32][lv u16][x f32][y f32][z f32]

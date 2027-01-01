@@ -4,6 +4,7 @@ internal sealed class EditorForm : Form
 {
     readonly string file;
     readonly List<Spawn> rows;
+    readonly List<Spawn> otherMaps; // kept as they are; only Borbon is drawn here
     readonly HashSet<int> models;
     readonly Stack<List<Spawn>> undo = new();
     readonly MapCanvas canvas;
@@ -29,6 +30,8 @@ internal sealed class EditorForm : Form
         (this.file, this.hidden) = (file, hidden);
         savedText = File.Exists(file) ? File.ReadAllText(file) : "";
         rows = savedText.Length > 0 ? SpawnTable.Parse(savedText) : [];
+        otherMaps = rows.FindAll(s => s.Map != 1);
+        rows.RemoveAll(s => s.Map != 1);
         List<Model> available = ClientData.LoadModels(client);
         models = available.Select(m => m.Id).ToHashSet();
         canvas = new MapCanvas(ClientData.RenderMap(client), rows) { Dock = DockStyle.Fill };
@@ -262,7 +265,7 @@ internal sealed class EditorForm : Form
             if ((File.Exists(file) ? File.ReadAllText(file) : "") != savedText &&
                 (hidden || MessageBox.Show(this, "ไฟล์ถูกแก้จากโปรแกรมอื่นหลังเปิดขึ้นมา\nบันทึกทับเลยไหม (ของเดิมจะถูกสำรองไว้)", "N-Age World Editor",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)) return false;
-            string text = SpawnTable.Format(rows);
+            string text = SpawnTable.Format(rows.Concat(otherMaps));
             SpawnTable.Save(file, text);
             savedText = text;
         }

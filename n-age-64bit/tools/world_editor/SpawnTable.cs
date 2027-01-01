@@ -78,7 +78,7 @@ internal static class SpawnTable
                 ?? (s.Speed is >= 0.1 and <= 20 ? null : "ความเร็วต้องอยู่ระหว่าง 0.1-20");
             if (e != null) return (i, e);
         }
-        return rows.Sum(s => s.Count) > 500 ? (-1, "รวมทั้งแมพได้ไม่เกิน 500 ตัว") : null;
+        return rows.Sum(s => s.Count) > 5000 ? (-1, "รวมทั้งแมพได้ไม่เกิน 5000 ตัว") : null;
     }
 
     public static string Format(IEnumerable<Spawn> rows)

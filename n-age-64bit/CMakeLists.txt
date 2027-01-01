@@ -45,6 +45,7 @@ add_library(nage64_core STATIC
     src/legacy_client_crypto.cpp
     src/legacy_enter_world.cpp
     src/database_odbc.cpp
+    src/game_store.cpp
     src/world_grid.cpp
     src/buff_manager.cpp
     src/inventory.cpp

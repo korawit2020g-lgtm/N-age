@@ -1,6 +1,5 @@
 #include "nage64/legacy_enter_world.hpp"
 
-#include "nage64/database_odbc.hpp"
 #include "nage64/legacy_char_codec.hpp"
 #include "nage64/packet_framing.hpp"
 
@@ -31,8 +30,8 @@ CharSummary45 BuildCharSummary45(const CharacterRecord& rec, uint8_t slot_1based
     CharSummary45 entry{};
     entry.char_id = rec.char_id;
     entry.map_number = rec.cmap;
-    entry.raw[0] = rec.char_no;
-    entry.raw[1] = 0; // gender/type (matches N-Age-Play VA 0x0055215E)
+    entry.raw[0] = kLegacyMapBorbon; // base map; every character has 1
+    entry.raw[1] = rec.char_no;
     entry.raw[6] = slot_1based; // 1-based slot (1..5), verified at N-Age-Play.exe VA 0x00552139
     const uint16_t lv = rec.level;
     std::memcpy(entry.raw.data() + 0x19, &lv, 2);
@@ -81,9 +80,9 @@ EnterWorldSnapshot BuildEnterWorldSnapshot(const CharacterRecord& rec, bool from
     snap.char_no = rec.char_no;
     snap.level = rec.level;
     snap.map_id = rec.cmap;
-    snap.x = static_cast<float>(rec.x);
+    snap.x = static_cast<float>(rec.x) / 20.0f;
     snap.y = static_cast<float>(rec.y);
-    snap.z = static_cast<float>(rec.z);
+    snap.z = static_cast<float>(rec.z) / 20.0f;
     snap.hp = rec.hp;
     snap.sp = rec.sp;
     snap.stm = rec.stm;
@@ -159,23 +158,6 @@ uint16_t EquippedWeaponId(const EnterWorldSnapshot& snap) noexcept {
 uint16_t EquippedWeaponDurability(const EnterWorldSnapshot& snap) noexcept {
     const auto* p = snap.equipment.data() + kLegacyWeaponSlot * kLegacyItemSlotBytes;
     return static_cast<uint16_t>(p[8] | (static_cast<unsigned>(p[9]) << 8u));
-}
-
-EnterWorldSnapshot LoadEnterWorldSnapshot(const std::string& conn_str, uint32_t char_id) {
-    if (!conn_str.empty() && IsSafeNageTestConnStr(conn_str)) {
-        Logger logger;
-        DatabaseOdbc db(logger);
-        if (db.Start(conn_str, 1)) {
-            CharacterRecord rec{};
-            std::string err;
-            const bool ok = db.LoadCharacter(char_id, rec, err);
-            db.Stop();
-            if (ok && rec.char_id != 0) {
-                return BuildEnterWorldSnapshot(rec, true);
-            }
-        }
-    }
-    return BuildSyntheticEnterWorldSnapshot(char_id);
 }
 
 std::vector<uint8_t> EncodeMapRegister0BD1(const EnterWorldSnapshot& snap) {
@@ -278,7 +260,6 @@ std::vector<uint8_t> EncodeLegacyEnterWorld0C32(const EnterWorldSnapshot& snap) 
     const uint16_t sx = static_cast<uint16_t>(std::clamp<int>(static_cast<int>(snap.x * 20.0f), 0, 65535));
     const uint16_t sz = static_cast<uint16_t>(std::clamp<int>(static_cast<int>(snap.z * 20.0f), 0, 65535));
     const uint32_t money32 = static_cast<uint32_t>(std::min<uint64_t>(snap.money, 0xFFFFFFFFULL));
-    const uint32_t exp32   = static_cast<uint32_t>(std::min<uint64_t>(snap.exp, 0xFFFFFFFFULL));
 
     put_u16(0x00, kOpLegacyEnterWorld);
     put_u32(0x02, snap.char_id);
@@ -286,13 +267,14 @@ std::vector<uint8_t> EncodeLegacyEnterWorld0C32(const EnterWorldSnapshot& snap) 
     put_u16(0x07, sx);
     put_u16(0x09, sz);
     put_u16(0x0B, static_cast<uint16_t>(static_cast<int16_t>(snap.y)));
-    put_u8(0x0E,  1u);               // basemap
+    put_u8(0x0D,  snap.map_id);
+    put_u8(0x0E,  snap.base_map);
     put_u8(0x0F,  snap.char_no);     // char_no
     std::memcpy(buf.data() + 0x10, snap.appearance.data(), snap.appearance.size());
     put_u32(0x16, money32);
     put_u16(0x1A, snap.level);
-    put_u32(0x1C, exp32);
-    put_u8(0x84, 1u);                // trade level: 0 makes the client divide by zero when its trade EXP bar is hovered
+    std::memcpy(buf.data() + 0x1C, &snap.exp, 8);
+    put_u8(0x84, std::max<uint8_t>(snap.ec_level, 1)); // 0 makes the client divide by zero when its trade EXP bar is hovered
     put_u16(0x24, static_cast<uint16_t>(std::clamp(snap.stat_str, 0, 65535)));
     put_u16(0x26, static_cast<uint16_t>(std::clamp(snap.stat_dex, 0, 65535)));
     put_u16(0x28, static_cast<uint16_t>(std::clamp(snap.stat_int, 0, 65535)));
@@ -306,6 +288,34 @@ std::vector<uint8_t> EncodeLegacyEnterWorld0C32(const EnterWorldSnapshot& snap) 
     if (nlen > 0u) std::memcpy(buf.data() + 0x70, snap.char_name.data(), nlen);
     std::memcpy(buf.data() + 0xBB, snap.equipment.data(), snap.equipment.size()); // 9 slots of 60B
     std::memcpy(buf.data() + 0x2E7, snap.bag.data(), snap.bag.size());             // 18 slots of 60B
+
+    // The rest follows system_server.exe VA 0x0045EA50 and map_server.exe FUN_00457b00.
+    const auto put = [&](size_t off, const auto& bytes) { std::memcpy(buf.data() + off, bytes.data(), bytes.size()); };
+    put_u8(0x14, snap.pk);
+    for (size_t i = 0; i < 8; ++i) put_u8(0x36 + i, static_cast<uint8_t>(std::clamp(snap.skill_exp[i] / 1'000'000, 0, 255)));
+    put_u16(0x3E, snap.lv_points);
+    put_u16(0x40, snap.struct_id);
+    put_u8(0x42, snap.layer);
+    put_u8(0x80, snap.free_level);
+    put_u8(0x83, snap.license);
+    put_u32(0x85, snap.ec_exp);
+    put_u32(0x89, snap.trade_str);
+    put_u8(0x8D, snap.omap);
+    put_u8(0x8E, snap.otype);
+    put_u8(0x8F, snap.base_skill);
+    put_u16(0x90, snap.sk_points);
+    put(0x92, snap.passive_skills);
+    put(0xAF, snap.skill_keys);
+    put_u8(0xBA, snap.hero);
+    put(0x2D7, snap.quick_items);
+    put(0x71F, snap.storage);
+    put(0x9EF, snap.hand);
+    for (size_t i = 0; i < 3; ++i) put_u8(0xA2B + i, snap.flags[i]);
+    put(0xA2E, snap.restricted);
+    put(0xA38, snap.item_effect);
+    put_u8(0xA98, snap.flags[3]);
+    put_u8(0xA99, snap.flags[4]);
+    put_u8(0xAAF, snap.mission_gage);
     return buf;
 }
 

@@ -35,12 +35,12 @@ inline constexpr int64_t  kRespawnMs       = 10000;
 inline constexpr size_t   kEntityAppearSize = 135u;
 inline constexpr uint32_t kTownNpcIdBase   = 0x77359401u;
 inline constexpr uint32_t kRoamerIdBase    = 0x80000001u;
-inline constexpr size_t   kMaxSpawnEntities = 500u;
+inline constexpr size_t   kMaxSpawnEntities = 20000u;
 inline constexpr size_t   kMaxVisibleEntities = 48u;
 inline constexpr float    kViewRange = 60.0f;
 
 // The client preloads models per map (CharacterInfobyMap.tbl). Any other model row is a null
-// pointer in the client, so rows outside this list are rejected. Empty = map not supported yet.
+// pointer in the client, so rows outside this list are rejected.
 std::span<const uint8_t> AllowedNpcModels(uint8_t map_id) noexcept;
 
 // UTF-8 -> cp874, at most 16 bytes. Characters cp874 cannot hold become '?'.

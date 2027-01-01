@@ -1,86 +1,315 @@
 npc	role	item	name	price	stack	slot	durability
-ร้านขายยา	8	12010	สมุนไพรไม่ทราบชื่อ	140	255	0	0
-ร้านขายยา	8	12011	ยารักษาบาดแผล	350	255	0	0
-ร้านขายยา	8	12012	ยาบำรุงชั้นดี	670	255	0	0
-ร้านขายยา	8	12013	ยาบำรุงสิบประการ	1270	255	0	0
-ร้านขายยา	8	12014	ยาบำรุงหัวใจ	750000	255	0	0
-ร้านขายยา	8	12015	ยากระตุ้นความตื่นตัว	200	255	0	0
-ร้านขายยา	8	12016	ยาบำรุงสมอง	300	255	0	0
-ร้านขายยา	8	12017	ยาเรียกสติ	400	255	0	0
-ร้านขายยา	8	12018	น้ำมันสะระแหน่	500	255	0	0
-ร้านขายยา	8	12019	ยาหม่องร้อยบุปผา	600	255	0	0
-ร้านขายยา	8	12020	ยาฟื้นสติ	700	255	0	0
-ร้านสะดวกซื้อ	1	11001	แซนวิช	340	255	0	0
-ร้านสะดวกซื้อ	1	11002	โดนัท	175	255	0	0
-ร้านสะดวกซื้อ	1	11003	ขนมปังฝรั่งเศส	205	255	0	0
-ร้านสะดวกซื้อ	1	11004	แฮมเบอร์เกอร์	800	255	0	0
-ร้านสะดวกซื้อ	1	11005	พิซซ่า	1500	255	0	0
-ร้านสะดวกซื้อ	1	11006	ซูชิ	130	255	0	0
-ร้านสะดวกซื้อ	1	11007	เฟรนช์ฟรายส์	130	255	0	0
-ร้านสะดวกซื้อ	1	11008	โอเด้ง	130	255	0	0
-ร้านสะดวกซื้อ	1	11009	สปาเกตตี	130	255	0	0
-ร้านสะดวกซื้อ	1	11010	แฮม	700	255	0	0
-ร้านสะดวกซื้อ	1	11011	ผลไม้รวม	600	255	0	0
-ร้านสะดวกซื้อ	1	11012	แฮมเบอร์เกอร์สองชั้น	1050	255	0	0
-ร้านสะดวกซื้อ	1	11013	ไก่ทอด	1500	255	0	0
-ร้านสะดวกซื้อ	1	11014	สเต๊ก	2030	255	0	0
-ร้านสะดวกซื้อ	1	11015	สาเก	140	255	0	0
-ร้านสะดวกซื้อ	1	11016	เบียร์	140	255	0	0
-ร้านสะดวกซื้อ	1	11017	น้ำส้ม	100	255	0	0
-ร้านสะดวกซื้อ	1	11018	กาแฟ	200	255	0	0
-ร้านสะดวกซื้อ	1	11019	โคล่า	140	255	0	0
-ร้านสะดวกซื้อ	1	11020	สุราต่างประเทศ	140	255	0	0
-ร้านสะดวกซื้อ	1	11021	แอปเปิล	220	255	0	0
-ร้านสะดวกซื้อ	1	11022	สับปะรด	40	255	0	0
-ร้านสะดวกซื้อ	1	11023	ขนมไหว้พระจันทร์	600	255	0	0
-ร้านสะดวกซื้อ	1	11024	เกี๊ยว	40	255	0	0
-ร้านอาวุธ	10	21001	กระบองไม้	200	1	3	7770
-ร้านอาวุธ	10	21002	ไม้เบสบอลธรรมดา	1300	1	3	7760
-ร้านอาวุธ	10	21003	ไม้เบสบอลไม้เนื้อแข็ง	3500	1	3	7710
-ร้านอาวุธ	10	21004	ไม้เบสบอลโลหะ	5915	1	3	7690
-ร้านอาวุธ	10	21005	ไม้คิว	8960	1	3	7650
-ร้านอาวุธ	10	21006	ไม้กอล์ฟ	11340	1	3	7610
-ร้านอาวุธ	10	21007	กระบองตำรวจ	14000	1	3	7580
-ร้านอาวุธ	10	21008	กระบองเหล็กกล้า	16940	1	3	7570
-ร้านอาวุธ	10	21009	ประแจ	20160	1	3	7530
-ร้านอาวุธ	10	21010	ฉาบตะปู	25515	1	3	7510
-ร้านอาวุธ	10	21502	ถุงมือเก่า	10	1	3	9780
-ร้านอาวุธ	10	21503	ถุงมือเส้นใย	1200	1	3	9750
-ร้านอาวุธ	10	21504	ถุงมือสำริด	4000	1	3	9720
-ร้านอาวุธ	10	21505	ถุงมือสีแดง	5760	1	3	9680
-ร้านอาวุธ	10	21506	ถุงมือหนังแกะ	7840	1	3	9640
-ร้านอาวุธ	10	21507	ถุงมือในตำนาน	10240	1	3	9620
-ร้านอาวุธ	10	21508	ถุงมือราชามาร	12960	1	3	9580
-ร้านอาวุธ	10	21509	กระหายเลือด	16000	1	3	9570
-ร้านอาวุธ	10	21510	โจมตีวิญญาณ	19360	1	3	9520
-ร้านอาวุธ	10	21511	อพอลโล	25000	1	3	9510
-ร้านอาวุธ	10	22001	ไม้เท้า	10	1	3	10000
-ร้านอาวุธ	10	22002	ไม้เท้าไม้แดง	10000	1	3	10000
-ร้านอาวุธ	10	22003	ไม้เท้าแสงเงิน	30000	1	3	10000
-ร้านอาวุธ	10	22501	ปืนพก	10	1	3	10000
-ร้านอาวุธ	10	22502	ปืนพกธรรมดา	10000	1	3	10000
-ร้านอาวุธ	10	22503	ปืนพกตำรวจ	30000	1	3	10000
-ร้านเสื้อผ้า	3	31001	เสื้อจิตวิญญาณนักสู้	30000	1	2	7500
-ร้านเสื้อผ้า	3	31002	เสื้อคลุมแฮกเกอร์	60000	1	2	7500
-ร้านเสื้อผ้า	3	31003	เสื้อคลุมสายลมสีน้ำเงิน	90000	1	2	7500
-ร้านเสื้อผ้า	3	31004	เสื้อคลุมกาแล็กซี	120000	1	2	7500
-ร้านเสื้อผ้า	3	31005	เสื้อคลุมราชัน	150000	1	2	7500
-ร้านเสื้อผ้า	3	31006	เสื้อคลุมมิโร่	180000	1	2	7500
-ร้านเสื้อผ้า	3	31021	ชุดท่อนล่างจิตวิญญาณนักสู้	30000	1	5	7500
-ร้านเสื้อผ้า	3	31022	ชุดท่อนล่างแฮกเกอร์	60000	1	5	7500
-ร้านเสื้อผ้า	3	31023	ชุดท่อนล่างสายลมสีน้ำเงิน	90000	1	5	7500
-ร้านเสื้อผ้า	3	31024	ชุดท่อนล่างกาแล็กซี	120000	1	5	7500
-ร้านเสื้อผ้า	3	31025	ชุดท่อนล่างราชัน	150000	1	5	7500
-ร้านเสื้อผ้า	3	31026	ชุดท่อนล่างมิโร่	180000	1	5	7500
-ร้านเสื้อผ้า	3	35501	รองเท้าหนัง	50000	1	8	10000
-ร้านเสื้อผ้า	3	35502	รองเท้าผ้าใบ	30000	1	8	10000
-ร้านเสื้อผ้า	3	35503	รองเท้าปีนเขา	30000	1	8	10000
-ร้านเสื้อผ้า	3	35504	รองเท้าวิ่งเหยาะ	10000	1	8	10000
-ร้านเสื้อผ้า	3	35511	รองเท้าบูทหนังสีดำ	20000	1	8	10000
-ร้านเสื้อผ้า	3	36051	หมวกแดงน้อยน่ารัก	10000	1	9	5000
-ร้านเสื้อผ้า	3	36052	หมวกพนักงานส่งอาหาร	10000	1	9	5000
-ร้านเสื้อผ้า	3	36054	หมวกลำลอง	10000	1	9	5000
-ร้านเสื้อผ้า	3	36055	หมวกสุภาพบุรุษ	10000	1	9	5000
-ร้านเสื้อผ้า	3	36057	หมวกคาวบอย	10000	1	9	5000
-ร้านเสื้อผ้า	3	36001	ภารกิจแฮกเกอร์	100000	1	1	5000
-ร้านเสื้อผ้า	3	36002	พายุทะเลทราย	100000	1	1	5000
+Anna	3	36086	DevilBlessing	2500000	1	4	5000
+Anna	3	36087	AngelBles	2500000	1	4	5000
+Anna	3	36088	GodBlessing	2500000	1	4	5000
+Anna	3	36073	Wristwatch1	100000	1	4	5000
+Anna	3	36074	Wristwatch2	100000	1	4	5000
+Anna	3	32512	OrangeShirt	5000	1	2	10000
+Anna	3	32513	KhakiShirt	5000	1	2	10000
+Anna	3	32514	103 T-Shirt	5000	1	2	10000
+Anna	3	32515	Hooded T	5000	1	2	10000
+Anna	3	32516	Blue One	5000	1	5	10000
+Anna	3	32517	Blue Jean	5000	1	5	10000
+Anna	3	32518	Shorts	5000	1	5	10000
+Anna	3	32519	MilitaryLook	5000	1	5	10000
+Anna	3	32520	WaterBlue	5000	1	5	10000
+Anna	3	35005	Round T	5000	1	2	10000
+Anna	3	35006	BaseballJacket	5000	1	2	10000
+Anna	3	35007	SexyTop	5000	1	2	10000
+Anna	3	35008	JungleTop	5000	1	2	10000
+Anna	3	35009	VintageBlueJean	5000	1	5	10000
+Anna	3	35010	TigerBlue	5000	1	5	10000
+Anna	3	35011	SexyPants	5000	1	5	10000
+Anna	3	35012	HotPants	5000	1	5	10000
+Anna	3	35013	Semi-HipHop	5000	1	5	10000
+Anna	3	35502	BlackShoes	30000	1	8	10000
+Anna	3	35503	Landwood	30000	1	8	10000
+Anna	3	35504	SpeedUp	10000	1	8	10000
+Anna	3	35511	BattleShoes	20000	1	8	10000
+Anna	3	36009	Mask	10000	1	1	5000
+Anna	3	36051	Red Cap	10000	1	9	5000
+Anna	3	36052	Patty Cap	10000	1	9	5000
+Anna	3	31001	ChaosTop(M)	30000	1	2	7500
+Anna	3	31002	Plas Top(M)	60000	1	2	7500
+Anna	3	31011	ChaosTop(W)	30000	1	2	7500
+Anna	3	31012	PlasTop(W)	60000	1	2	7500
+Anna	3	31021	ChaosPants(M)	30000	1	5	7500
+Anna	3	31022	PlasPants(M)	60000	1	5	7500
+Anna	3	31031	ChaosPants(W)	30000	1	5	7500
+Anna	3	31032	PlasPants(W)	60000	1	5	7500
+Anna	3	35531	ChaosShoes(M)	20000	1	8	5000
+Anna	3	35532	PlasShoes(M)	30000	1	8	5000
+Anna	3	35541	ChaosShoes(W)	20000	1	8	5000
+Anna	3	35542	PlasShoes(W)	30000	1	8	5000
+Anna	3	31041	StunJacket(M)	20000	1	2	10000
+Anna	3	31042	StunJacket(W)	20000	1	2	10000
+BlackMkt Dealer	5	12021	Vit-05	5215	255	0	0
+BlackMkt Dealer	5	12022	Vit-06	12390	255	0	0
+BlackMkt Dealer	5	12023	Vit-07	23750	255	0	0
+BlackMkt Dealer	5	12024	Att-01	6500	255	0	0
+BlackMkt Dealer	5	12027	Ssu-01 Energy	30000	255	0	0
+BlackMkt Dealer	5	12028	Xtr-01 Energy	30000	255	0	0
+BlackMkt Dealer	5	12014	Recovery Med.	750000	255	0	0
+BlackMkt Dealer	5	43545	Borbon	500000	1	0	0
+BlackMkt Dealer	5	43546	Liberty	500000	1	0	0
+BlackMkt Dealer	5	43552	CV City CP	500000	1	0	0
+BlackMkt Dealer@18	5	12021	Vit-05	5215	255	0	0
+BlackMkt Dealer@18	5	12022	Vit-06	12390	255	0	0
+BlackMkt Dealer@18	5	12023	Vit-07	23750	255	0	0
+BlackMkt Dealer@18	5	12024	Att-01	6500	255	0	0
+BlackMkt Dealer@18	5	12027	Ssu-01 Energy	30000	255	0	0
+BlackMkt Dealer@18	5	12028	Xtr-01 Energy	30000	255	0	0
+BlackMkt Dealer@18	5	12014	Recovery Med.	750000	255	0	0
+BlackMkt Dealer@15	5	43524	DoctorCapsule	50000000	1	0	0
+BlackMkt Dealer@15	5	43527	HubCapsule	5000000	1	0	0
+BlackMkt Dealer@15	5	12027	Ssu-01 Energy	30000	255	0	0
+BlackMkt Dealer@15	5	12028	Xtr-01 Energy	30000	255	0	0
+BlackMkt Dealer@15	5	12014	Recovery Med.	750000	255	0	0
+BlackMkt Dealer@15	5	43545	Borbon	500000	1	0	0
+BlackMkt Dealer@15	5	43546	Liberty	500000	1	0	0
+BlackMkt Dealer@15	5	43552	CV City CP	500000	1	0	0
+BlackMkt Dealer@15	5	11028	Oblivion Liquor	50000000	1	0	0
+Chef YoungAe	1	11001	Sandwich	340	255	0	0
+Chef YoungAe	1	11002	Donut	175	255	0	0
+Chef YoungAe	1	11003	Bread	205	255	0	0
+Chef YoungAe	1	11004	Hamburger	800	255	0	0
+Chef YoungAe	1	11005	Pizza	1500	255	0	0
+Chef YoungAe	1	11029	Chocolate of lov	30000	255	0	0
+Cour Jim	7	21031	Wooden Sword	256000	1	3	6790
+Cour Jim	7	21032	Ebony Sword	268960	1	3	6770
+Cour Jim	7	21033	Imitation Sword	282240	1	3	6730
+Cour Jim	7	21034	Nippon Sword	295840	1	3	6680
+Cour Jim	7	21035	Chinese Sword	309760	1	3	6670
+Cour Jim	7	21036	Mental Sword	324000	1	3	6650
+Cour Jim	7	21037	Death Sword	338560	1	3	6610
+Cour Jim	7	21038	Horn Sword	353440	1	3	6590
+Cour Jim	7	21039	Balhae Sword	368640	1	3	6550
+Cour Jim	7	21040	Chosun Sword	384160	1	3	6530
+Cour Jim	7	21042	DrgnSlayr	500000	1	3	6170
+Cour Jim	7	21043	JustSavor	570000	1	3	5970
+Cour Jim	7	21044	DrgnBlade	650000	1	3	5750
+Cour Jim	7	21535	Emerald Fist	231040	1	3	8720
+Cour Jim	7	21536	Lizard Fist	243360	1	3	8680
+Cour Jim	7	21537	SpaceMan	256000	1	3	8660
+Cour Jim	7	21538	Holy Shadow	268960	1	3	8620
+Cour Jim	7	21539	Cyclops	282240	1	3	8600
+Cour Jim	7	21540	Kings Fist	295840	1	3	8560
+Cour Jim	7	21541	PainKilr	400000	1	3	8530
+Cour Jim	7	21542	Maya	500000	1	3	8170
+Cour Jim	7	21544	DestroFst	600000	1	3	7750
+Cour Jim	7	22509	Power Gun	690000	1	3	10000
+Cour Jim	7	22510	Eagle Gun	870000	1	3	10000
+Cour Jim	7	22511	BlkhwkGun	970000	1	3	10000
+Cour Jim	7	22512	MagSteelG	1170000	1	3	10000
+Cour Jim	7	22513	AstraGun	1200000	1	3	10000
+Cour Jim	7	22514	SoulGun	1300000	1	3	10000
+Cour Jim	7	22515	SnipeShot	1400000	1	3	10000
+Cour Jim	7	22516	Bloody Gun	1500000	1	3	10000
+Cour Jim	7	22007	MythrilWand	390000	1	3	10000
+Cour Jim	7	22008	OrihaWand	530000	1	3	10000
+Cour Jim	7	22009	SoulWand	690000	1	3	10000
+Cour Jim	7	22010	BurningWand	870000	1	3	10000
+Cour Jim	7	22011	PsychicWand	970000	1	3	10000
+Cour Jim	7	22012	BloodWand	1170000	1	3	10000
+Cour Jim	7	22013	StlBldWnd	1200000	1	3	10000
+Cour Jim	7	45515	NanoGem O	100000	255	0	0
+Cour Jim	7	60003	PhantoCrush	1000000	1	3	7900
+Cour Jim	7	60012	HadesFang	1000000	1	3	9900
+Cour MiAe	6	11001	Sandwich	340	255	0	0
+Cour MiAe	6	11002	Donut	175	255	0	0
+Cour MiAe	6	11003	Bread	205	255	0	0
+Cour MiAe	6	11004	Hamburger	800	255	0	0
+Cour MiAe	6	11005	Pizza	1500	255	0	0
+Cour MiAe	6	11029	Chocolate of lov	30000	255	0	0
+Cour Ria	9	36086	DevilBlessing	2500000	1	4	5000
+Cour Ria	9	36087	AngelBles	2500000	1	4	5000
+Cour Ria	9	36088	GodBlessing	2500000	1	4	5000
+Cour Ria	9	36073	Wristwatch1	100000	1	4	5000
+Cour Ria	9	36074	Wristwatch2	100000	1	4	5000
+Cour Ria	9	32512	OrangeShirt	5000	1	2	10000
+Cour Ria	9	32513	KhakiShirt	5000	1	2	10000
+Cour Ria	9	32514	103 T-Shirt	5000	1	2	10000
+Cour Ria	9	32515	Hooded T	5000	1	2	10000
+Cour Ria	9	32516	Blue One	5000	1	5	10000
+Cour Ria	9	32517	Blue Jean	5000	1	5	10000
+Cour Ria	9	32518	Shorts	5000	1	5	10000
+Cour Ria	9	32519	MilitaryLook	5000	1	5	10000
+Cour Ria	9	32520	WaterBlue	5000	1	5	10000
+Cour Ria	9	35005	Round T	5000	1	2	10000
+Cour Ria	9	35006	BaseballJacket	5000	1	2	10000
+Cour Ria	9	35007	SexyTop	5000	1	2	10000
+Cour Ria	9	35008	JungleTop	5000	1	2	10000
+Cour Ria	9	35009	VintageBlueJean	5000	1	5	10000
+Cour Ria	9	35010	TigerBlue	5000	1	5	10000
+Cour Ria	9	35011	SexyPants	5000	1	5	10000
+Cour Ria	9	35012	HotPants	5000	1	5	10000
+Cour Ria	9	35013	Semi-HipHop	5000	1	5	10000
+Cour Ria	9	35502	BlackShoes	30000	1	8	10000
+Cour Ria	9	35503	Landwood	30000	1	8	10000
+Cour Ria	9	35504	SpeedUp	10000	1	8	10000
+Cour Ria	9	35511	BattleShoes	20000	1	8	10000
+Cour Ria	9	36009	Mask	10000	1	1	5000
+Cour Ria	9	36051	Red Cap	10000	1	9	5000
+Cour Ria	9	36052	Patty Cap	10000	1	9	5000
+Cour Ria	9	31001	ChaosTop(M)	30000	1	2	7500
+Cour Ria	9	31002	Plas Top(M)	60000	1	2	7500
+Cour Ria	9	31011	ChaosTop(W)	30000	1	2	7500
+Cour Ria	9	31012	PlasTop(W)	60000	1	2	7500
+Cour Ria	9	31021	ChaosPants(M)	30000	1	5	7500
+Cour Ria	9	31022	PlasPants(M)	60000	1	5	7500
+Cour Ria	9	31031	ChaosPants(W)	30000	1	5	7500
+Cour Ria	9	31032	PlasPants(W)	60000	1	5	7500
+Cour Ria	9	35531	ChaosShoes(M)	20000	1	8	5000
+Cour Ria	9	35532	PlasShoes(M)	30000	1	8	5000
+Cour Ria	9	35541	ChaosShoes(W)	20000	1	8	5000
+Cour Ria	9	35542	PlasShoes(W)	30000	1	8	5000
+Cour Ria	9	31041	StunJacket(M)	20000	1	2	10000
+Cour Ria	9	31042	StunJacket(W)	20000	1	2	10000
+Doc YoungSoon	8	12010	Vit-01	140	255	0	0
+Doc YoungSoon	8	12011	Vit-02	350	255	0	0
+Doc YoungSoon	8	12014	Recovery Med.	750000	255	0	0
+Doc YoungSoon	8	12015	SP-01	200	255	0	0
+Doc YoungSoon	8	12016	SP-02	300	255	0	0
+Doc YoungSoon	8	12028	Xtr-01 Energy	30000	255	0	0
+hospital II	8	12010	Vit-01	140	255	0	0
+hospital II	8	12011	Vit-02	350	255	0	0
+hospital II	8	12014	Recovery Med.	750000	255	0	0
+hospital II	8	12015	SP-01	200	255	0	0
+hospital II	8	12016	SP-02	300	255	0	0
+hospital II	8	12028	Xtr-01 Energy	30000	255	0	0
+Med MinSoon	8	12010	Vit-01	140	255	0	0
+Med MinSoon	8	12011	Vit-02	350	255	0	0
+Med MinSoon	8	12014	Recovery Med.	750000	255	0	0
+Med MinSoon	8	12015	SP-01	200	255	0	0
+Med MinSoon	8	12016	SP-02	300	255	0	0
+Med MinSoon	8	12028	Xtr-01 Energy	30000	255	0	0
+Smith Anderson	10	21031	Wooden Sword	256000	1	3	6790
+Smith Anderson	10	21032	Ebony Sword	268960	1	3	6770
+Smith Anderson	10	21033	Imitation Sword	282240	1	3	6730
+Smith Anderson	10	21034	Nippon Sword	295840	1	3	6680
+Smith Anderson	10	21035	Chinese Sword	309760	1	3	6670
+Smith Anderson	10	21036	Mental Sword	324000	1	3	6650
+Smith Anderson	10	21037	Death Sword	338560	1	3	6610
+Smith Anderson	10	21038	Horn Sword	353440	1	3	6590
+Smith Anderson	10	21039	Balhae Sword	368640	1	3	6550
+Smith Anderson	10	21040	Chosun Sword	384160	1	3	6530
+Smith Anderson	10	21042	DrgnSlayr	500000	1	3	6170
+Smith Anderson	10	21043	JustSavor	570000	1	3	5970
+Smith Anderson	10	21044	DrgnBlade	650000	1	3	5750
+Smith Anderson	10	21535	Emerald Fist	231040	1	3	8720
+Smith Anderson	10	21536	Lizard Fist	243360	1	3	8680
+Smith Anderson	10	21537	SpaceMan	256000	1	3	8660
+Smith Anderson	10	21538	Holy Shadow	268960	1	3	8620
+Smith Anderson	10	21539	Cyclops	282240	1	3	8600
+Smith Anderson	10	21540	Kings Fist	295840	1	3	8560
+Smith Anderson	10	21541	PainKilr	400000	1	3	8530
+Smith Anderson	10	21542	Maya	500000	1	3	8170
+Smith Anderson	10	21544	DestroFst	600000	1	3	7750
+Smith Anderson	10	22509	Power Gun	690000	1	3	10000
+Smith Anderson	10	22510	Eagle Gun	870000	1	3	10000
+Smith Anderson	10	22511	BlkhwkGun	970000	1	3	10000
+Smith Anderson	10	22512	MagSteelG	1170000	1	3	10000
+Smith Anderson	10	22513	AstraGun	1200000	1	3	10000
+Smith Anderson	10	22514	SoulGun	1300000	1	3	10000
+Smith Anderson	10	22515	SnipeShot	1400000	1	3	10000
+Smith Anderson	10	22516	Bloody Gun	1500000	1	3	10000
+Smith Anderson	10	22007	MythrilWand	390000	1	3	10000
+Smith Anderson	10	22008	OrihaWand	530000	1	3	10000
+Smith Anderson	10	22009	SoulWand	690000	1	3	10000
+Smith Anderson	10	22010	BurningWand	870000	1	3	10000
+Smith Anderson	10	22011	PsychicWand	970000	1	3	10000
+Smith Anderson	10	22012	BloodWand	1170000	1	3	10000
+Smith Anderson	10	22013	StlBldWnd	1200000	1	3	10000
+Smith Anderson	10	45515	NanoGem O	100000	255	0	0
+Smith Anderson	10	60003	PhantoCrush	1000000	1	3	7900
+Smith Anderson	10	60012	HadesFang	1000000	1	3	9900
+Tailor Anna	3	36086	DevilBlessing	2500000	1	4	5000
+Tailor Anna	3	36087	AngelBles	2500000	1	4	5000
+Tailor Anna	3	36088	GodBlessing	2500000	1	4	5000
+Tailor Anna	3	36073	Wristwatch1	100000	1	4	5000
+Tailor Anna	3	36074	Wristwatch2	100000	1	4	5000
+Tailor Anna	3	32512	OrangeShirt	5000	1	2	10000
+Tailor Anna	3	32513	KhakiShirt	5000	1	2	10000
+Tailor Anna	3	32514	103 T-Shirt	5000	1	2	10000
+Tailor Anna	3	32515	Hooded T	5000	1	2	10000
+Tailor Anna	3	32516	Blue One	5000	1	5	10000
+Tailor Anna	3	32517	Blue Jean	5000	1	5	10000
+Tailor Anna	3	32518	Shorts	5000	1	5	10000
+Tailor Anna	3	32519	MilitaryLook	5000	1	5	10000
+Tailor Anna	3	32520	WaterBlue	5000	1	5	10000
+Tailor Anna	3	35005	Round T	5000	1	2	10000
+Tailor Anna	3	35006	BaseballJacket	5000	1	2	10000
+Tailor Anna	3	35007	SexyTop	5000	1	2	10000
+Tailor Anna	3	35008	JungleTop	5000	1	2	10000
+Tailor Anna	3	35009	VintageBlueJean	5000	1	5	10000
+Tailor Anna	3	35010	TigerBlue	5000	1	5	10000
+Tailor Anna	3	35011	SexyPants	5000	1	5	10000
+Tailor Anna	3	35012	HotPants	5000	1	5	10000
+Tailor Anna	3	35013	Semi-HipHop	5000	1	5	10000
+Tailor Anna	3	35502	BlackShoes	30000	1	8	10000
+Tailor Anna	3	35503	Landwood	30000	1	8	10000
+Tailor Anna	3	35504	SpeedUp	10000	1	8	10000
+Tailor Anna	3	35511	BattleShoes	20000	1	8	10000
+Tailor Anna	3	36009	Mask	10000	1	1	5000
+Tailor Anna	3	36051	Red Cap	10000	1	9	5000
+Tailor Anna	3	36052	Patty Cap	10000	1	9	5000
+Tailor Anna	3	31001	ChaosTop(M)	30000	1	2	7500
+Tailor Anna	3	31002	Plas Top(M)	60000	1	2	7500
+Tailor Anna	3	31011	ChaosTop(W)	30000	1	2	7500
+Tailor Anna	3	31012	PlasTop(W)	60000	1	2	7500
+Tailor Anna	3	31021	ChaosPants(M)	30000	1	5	7500
+Tailor Anna	3	31022	PlasPants(M)	60000	1	5	7500
+Tailor Anna	3	31031	ChaosPants(W)	30000	1	5	7500
+Tailor Anna	3	31032	PlasPants(W)	60000	1	5	7500
+Tailor Anna	3	35531	ChaosShoes(M)	20000	1	8	5000
+Tailor Anna	3	35532	PlasShoes(M)	30000	1	8	5000
+Tailor Anna	3	35541	ChaosShoes(W)	20000	1	8	5000
+Tailor Anna	3	35542	PlasShoes(W)	30000	1	8	5000
+Tailor Anna	3	31041	StunJacket(M)	20000	1	2	10000
+Tailor Anna	3	31042	StunJacket(W)	20000	1	2	10000
+weapon	10	21031	Wooden Sword	256000	1	3	6790
+weapon	10	21032	Ebony Sword	268960	1	3	6770
+weapon	10	21033	Imitation Sword	282240	1	3	6730
+weapon	10	21034	Nippon Sword	295840	1	3	6680
+weapon	10	21035	Chinese Sword	309760	1	3	6670
+weapon	10	21036	Mental Sword	324000	1	3	6650
+weapon	10	21037	Death Sword	338560	1	3	6610
+weapon	10	21038	Horn Sword	353440	1	3	6590
+weapon	10	21039	Balhae Sword	368640	1	3	6550
+weapon	10	21040	Chosun Sword	384160	1	3	6530
+weapon	10	21042	DrgnSlayr	500000	1	3	6170
+weapon	10	21043	JustSavor	570000	1	3	5970
+weapon	10	21044	DrgnBlade	650000	1	3	5750
+weapon	10	21535	Emerald Fist	231040	1	3	8720
+weapon	10	21536	Lizard Fist	243360	1	3	8680
+weapon	10	21537	SpaceMan	256000	1	3	8660
+weapon	10	21538	Holy Shadow	268960	1	3	8620
+weapon	10	21539	Cyclops	282240	1	3	8600
+weapon	10	21540	Kings Fist	295840	1	3	8560
+weapon	10	21541	PainKilr	400000	1	3	8530
+weapon	10	21542	Maya	500000	1	3	8170
+weapon	10	21544	DestroFst	600000	1	3	7750
+weapon	10	22509	Power Gun	690000	1	3	10000
+weapon	10	22510	Eagle Gun	870000	1	3	10000
+weapon	10	22511	BlkhwkGun	970000	1	3	10000
+weapon	10	22512	MagSteelG	1170000	1	3	10000
+weapon	10	22513	AstraGun	1200000	1	3	10000
+weapon	10	22514	SoulGun	1300000	1	3	10000
+weapon	10	22515	SnipeShot	1400000	1	3	10000
+weapon	10	22516	Bloody Gun	1500000	1	3	10000
+weapon	10	22007	MythrilWand	390000	1	3	10000
+weapon	10	22008	OrihaWand	530000	1	3	10000
+weapon	10	22009	SoulWand	690000	1	3	10000
+weapon	10	22010	BurningWand	870000	1	3	10000
+weapon	10	22011	PsychicWand	970000	1	3	10000
+weapon	10	22012	BloodWand	1170000	1	3	10000
+weapon	10	22013	StlBldWnd	1200000	1	3	10000
+weapon	10	45515	NanoGem O	100000	255	0	0
+weapon	10	60003	PhantoCrush	1000000	1	3	7900
+weapon	10	60012	HadesFang	1000000	1	3	9900
+Young-ae	1	11001	Sandwich	340	255	0	0
+Young-ae	1	11002	Donut	175	255	0	0
+Young-ae	1	11003	Bread	205	255	0	0
+Young-ae	1	11004	Hamburger	800	255	0	0
+Young-ae	1	11005	Pizza	1500	255	0	0
+Young-ae	1	11029	Chocolate of lov	30000	255	0	0

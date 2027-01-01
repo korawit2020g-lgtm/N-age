@@ -77,67 +77,98 @@ std::vector<uint8_t> StorePage(const Shop& shop, size_t start) {
     return b;
 }
 
-} // namespace
-
-bool ShopTable::Parse(std::string_view text, std::string& error) {
+// Calls row(fields) for each data line; row returns nullptr or what is wrong.
+template <class Row>
+bool ReadTable(std::string_view text, std::string_view header, size_t columns, std::string& error, Row row) {
     if (text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);
-    std::vector<Shop> shops;
-    std::unordered_map<uint16_t, ShopItem> items;
     size_t line_no = 0;
+    std::vector<std::string_view> f;
     while (!text.empty()) {
         const size_t nl = text.find('\n');
         std::string_view line = text.substr(0, nl);
         text.remove_prefix(nl == std::string_view::npos ? text.size() : nl + 1);
         if (line.ends_with('\r')) line.remove_suffix(1);
         ++line_no;
-        const auto fail = [&](const char* why) {
+        const char* why = nullptr;
+        if (line_no == 1) {
+            if (line != header) why = "unexpected header";
+        } else if (!line.empty() && line.front() != '#') {
+            f.clear();
+            for (size_t at = 0;;) {
+                const size_t tab = line.find('\t', at);
+                f.push_back(line.substr(at, tab == std::string_view::npos ? tab : tab - at));
+                if (tab == std::string_view::npos) break;
+                at = tab + 1;
+            }
+            why = f.size() != columns ? "wrong number of columns" : row(f);
+        }
+        if (why != nullptr) {
             error = "line " + std::to_string(line_no) + ": " + why;
             return false;
-        };
-        if (line_no == 1) {
-            if (line != "npc\trole\titem\tname\tprice\tstack\tslot\tdurability") return fail("unexpected header");
-            continue;
         }
-        if (line.empty() || line.front() == '#') continue;
-        std::vector<std::string_view> f;
-        for (size_t at = 0;;) {
-            const size_t tab = line.find('\t', at);
-            f.push_back(line.substr(at, tab == std::string_view::npos ? tab : tab - at));
-            if (tab == std::string_view::npos) break;
-            at = tab + 1;
-        }
-        if (f.size() != 8) return fail("needs 8 columns");
+    }
+    if (line_no == 0) error = "empty file";
+    return line_no != 0;
+}
+
+// item .. price stack slot durability
+const char* ReadItem(std::string_view id, std::string_view price, std::string_view stack, std::string_view slot,
+                     std::string_view durability, ShopItem& it) {
+    if (!Number(id, 1, 65535, it.id)) return "bad item";
+    if (!Number(price, 0, 2'000'000'000, it.price)) return "bad price";
+    if (!Number(stack, 1, 255, it.stack)) return "bad stack";
+    if (!Number(slot, 0, 9, it.body_slot)) return "bad slot";
+    if (!Number(durability, 0, 65535, it.durability)) return "bad durability";
+    return nullptr;
+}
+
+} // namespace
+
+bool ShopTable::Parse(std::string_view text, std::string& error) {
+    std::vector<Shop> shops;
+    std::unordered_map<uint16_t, ShopItem> items;
+    const auto row = [&](const std::vector<std::string_view>& f) -> const char* {
         uint8_t role = 0;
         ShopItem it{};
-        if (f[0].empty()) return fail("npc is empty");
-        if (!Number(f[1], 1, 255, role) || !IsShopRole(role)) return fail("role is not a shop");
-        if (!Number(f[2], 1, 65535, it.id)) return fail("bad item");
-        if (!Number(f[4], 0, 2'000'000'000, it.price)) return fail("bad price");
-        if (!Number(f[5], 1, 255, it.stack)) return fail("bad stack");
-        if (!Number(f[6], 0, 9, it.body_slot)) return fail("bad slot");
-        if (!Number(f[7], 0, 65535, it.durability)) return fail("bad durability");
+        if (f[0].empty()) return "npc is empty";
+        if (!Number(f[1], 1, 255, role) || !IsShopRole(role)) return "role is not a shop";
+        if (const char* why = ReadItem(f[2], f[4], f[5], f[6], f[7], it)) return why;
+        it.usable = it.body_slot == 0;
         auto shop = std::find_if(shops.begin(), shops.end(), [&](const Shop& s) { return s.npc == f[0]; });
         if (shop == shops.end()) {
             shops.push_back({std::string(f[0]), role, {}});
             shop = shops.end() - 1;
         }
-        if (shop->role != role) return fail("one npc has two roles");
+        if (shop->role != role) return "one npc has two roles";
         // The client has room for 96 items, and finds an item in the list by its id.
-        if (shop->items.size() >= 90) return fail("more than 90 items in one shop");
+        if (shop->items.size() >= 90) return "more than 90 items in one shop";
         if (std::any_of(shop->items.begin(), shop->items.end(), [&](const ShopItem& x) { return x.id == it.id; }))
-            return fail("item listed twice in one shop");
+            return "item listed twice in one shop";
         const auto [known, fresh] = items.emplace(it.id, it);
         if (!fresh && (known->second.price != it.price || known->second.stack != it.stack ||
                        known->second.body_slot != it.body_slot || known->second.durability != it.durability))
-            return fail("item differs from its other shop");
+            return "item differs from its other shop";
         shop->items.push_back(it);
-    }
-    if (line_no == 0) {
-        error = "empty file";
-        return false;
-    }
+        return nullptr;
+    };
+    if (!ReadTable(text, "npc\trole\titem\tname\tprice\tstack\tslot\tdurability", 8, error, row)) return false;
     shops_ = std::move(shops);
     items_ = std::move(items);
+    return true;
+}
+
+bool ShopTable::ParseItems(std::string_view text, std::string& error) {
+    std::unordered_map<uint16_t, ShopItem> items;
+    const auto row = [&](const std::vector<std::string_view>& f) -> const char* {
+        ShopItem it{};
+        if (const char* why = ReadItem(f[0], f[2], f[3], f[4], f[5], it)) return why;
+        uint8_t usable = 0;
+        if (!Number(f[6], 0, 1, usable)) return "usable must be 0 or 1";
+        it.usable = usable != 0;
+        return items.emplace(it.id, it).second ? nullptr : "item listed twice";
+    };
+    if (!ReadTable(text, "item\tname\tprice\tstack\tslot\tdurability\tusable", 7, error, row)) return false;
+    catalog_ = std::move(items);
     return true;
 }
 
@@ -149,8 +180,14 @@ const Shop* ShopTable::FindByNpc(std::string_view npc) const noexcept {
 }
 
 const ShopItem* ShopTable::FindItem(uint16_t id) const noexcept {
-    const auto it = items_.find(id);
-    return it == items_.end() ? nullptr : &it->second;
+    if (const auto it = items_.find(id); it != items_.end()) return &it->second;
+    const auto it = catalog_.find(id);
+    return it == catalog_.end() ? nullptr : &it->second;
+}
+
+const Shop* ShopTable::FindForSpawn(std::string_view npc, uint8_t map_id) const noexcept {
+    const Shop* own = FindByNpc(std::string(npc) + "@" + std::to_string(map_id));
+    return own != nullptr ? own : FindByNpc(npc);
 }
 
 PlayerInventory PlayerInventory::From(const EnterWorldSnapshot& snap) {
@@ -158,6 +195,7 @@ PlayerInventory PlayerInventory::From(const EnterWorldSnapshot& snap) {
     static_assert(sizeof(inv.equipment) == sizeof(snap.equipment) && sizeof(inv.bag) == sizeof(snap.bag));
     std::memcpy(inv.equipment.data(), snap.equipment.data(), sizeof(inv.equipment));
     std::memcpy(inv.bag.data(), snap.bag.data(), sizeof(inv.bag));
+    inv.hand = snap.hand;
     inv.money = static_cast<uint32_t>(std::min<uint64_t>(snap.money, 0xFFFFFFFFu));
     return inv;
 }
@@ -177,6 +215,7 @@ void PlayerInventory::ApplyTo(EnterWorldSnapshot& snap) {
 void PlayerInventory::ApplyFull(EnterWorldSnapshot& snap) const {
     std::memcpy(snap.equipment.data(), equipment.data(), sizeof(equipment));
     std::memcpy(snap.bag.data(), bag.data(), sizeof(bag));
+    snap.hand = hand;
     snap.money = money;
 }
 
@@ -258,7 +297,7 @@ std::optional<BagReply> HandleShopPacket(PlayerInventory& inv, const ShopTable& 
     case kOpUseBagItem: {
         const ShopItem* item = nullptr;
         if (p.size() >= 4 && p[2] < inv.bag.size()) item = table.FindItem(Id(inv.bag[p[2]]));
-        if (item == nullptr || item->body_slot != 0) return reply(Reject(op + kBagRejectOffset));
+        if (item == nullptr || !item->usable) return reply(Reject(op + kBagRejectOffset));
         SetCount(inv.bag[p[2]], static_cast<uint16_t>(Count(inv.bag[p[2]]) - 1));
         return reply(Plain(op + kBagAcceptOffset)); // the client adds the HP, SP and stamina itself
     }

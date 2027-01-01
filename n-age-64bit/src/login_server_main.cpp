@@ -1,3 +1,4 @@
+#include "nage64/game_store.hpp"
 #include "nage64/legacy_client_crypto.hpp"
 #include "nage64/legacy_enter_world.hpp"
 #include "nage64/packet_framing.hpp"
@@ -19,6 +20,7 @@
 #include <mutex>
 #include <random>
 #include <map>
+#include <memory>
 #include <array>
 #include <initializer_list>
 #include <utility>
@@ -31,6 +33,13 @@ namespace {
 
 bool g_probe_combat = false;
 bool g_probe_shop = false;
+bool g_probe_state = false;       // --state: print what the character owns after entering
+bool g_probe_delete = false;      // --delete: delete the character in the slot instead of playing
+std::string g_probe_create;       // --create NAME: make the character first
+uint8_t g_probe_slot = 1;         // --slot N
+bool g_probe_keep = false;        // --keep: with --shop, buy one more in every shop and hold one on the cursor
+std::array<float, 2> g_probe_walk{-1.0f, -1.0f}; // --walk X Z: go there first, and again at the end
+int g_probe_hold_sec = 0;         // --hold N: stay connected that long at the end
 
 constexpr uint16_t kOpAuthRequest = 0xFE10u;
 constexpr uint16_t kOpAuthReply   = 0xFE11u;
@@ -52,10 +61,12 @@ constexpr uint16_t kLegacyNewCharErr   = 0x2716u;
 constexpr uint16_t kLegacySelCharReq   = 0x2717u;
 constexpr uint16_t kLegacySelCharErr   = 0x2719u;
 constexpr uint16_t kLegacyDelCharReq   = 0x271Bu;
+constexpr uint16_t kLegacyDelCharOk    = 0x271Du;
 constexpr uint16_t kLegacyDelCharErr   = 0x271Cu;
 constexpr uint32_t kLegacyServerVer    = 0x04082401u; // FUN_00405330
 
 std::atomic<bool> g_stop{false};
+std::unique_ptr<nage64::GameStore> g_store; // null = offline, one synthetic character per account
 std::atomic<uint64_t> g_auth_ok{0};
 std::atomic<uint64_t> g_auth_fail{0};
 std::atomic<uint64_t> g_legacy_ok{0};
@@ -98,89 +109,21 @@ struct LoginConfig {
     uint16_t agent_port = 17200;
     uint16_t hub_agent_port = 0; // Optional peer_hub agent port for 0x0BBF handoff notice
     std::string odbc_conn;       // Empty = offline test-account mode (NageMember read-only)
-    std::string game_odbc_conn;  // Optional NAGE_TEST read-only CharInfo char-list query
+    std::string game_odbc_conn;  // Optional NAGE_TEST: characters are listed, made and deleted there
     bool allow_test_accounts = true;
 };
 
-std::vector<nage64::CharSummary45> BuildCharList(const LoginConfig& cfg, uint32_t prop_id) {
-    std::vector<nage64::CharSummary45> out;
-    if (!cfg.game_odbc_conn.empty() && nage64::IsSafeNageTestConnStr(cfg.game_odbc_conn)) {
-        SQLHENV env = SQL_NULL_HENV;
-        SQLHDBC dbc = SQL_NULL_HDBC;
-        SQLHSTMT stmt = SQL_NULL_HSTMT;
-        auto cleanup = [&]() {
-            if (stmt != SQL_NULL_HSTMT) ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
-            if (dbc != SQL_NULL_HDBC) {
-                ::SQLDisconnect(dbc);
-                ::SQLFreeHandle(SQL_HANDLE_DBC, dbc);
-            }
-            if (env != SQL_NULL_HENV) ::SQLFreeHandle(SQL_HANDLE_ENV, env);
-        };
-        if (SQL_SUCCEEDED(::SQLAllocHandle(SQL_HANDLE_ENV, SQL_NULL_HANDLE, &env))) {
-            ::SQLSetEnvAttr(env, SQL_ATTR_ODBC_VERSION, reinterpret_cast<SQLPOINTER>(SQL_OV_ODBC3), 0);
-            SQLCHAR out_buf[512]{};
-            SQLSMALLINT out_len = 0;
-            if (SQL_SUCCEEDED(::SQLAllocHandle(SQL_HANDLE_DBC, env, &dbc)) &&
-                SQL_SUCCEEDED(::SQLDriverConnectA(dbc, nullptr,
-                    reinterpret_cast<SQLCHAR*>(const_cast<char*>(cfg.game_odbc_conn.c_str())), SQL_NTS,
-                    out_buf, sizeof(out_buf), &out_len, SQL_DRIVER_NOPROMPT)) &&
-                SQL_SUCCEEDED(::SQLAllocHandle(SQL_HANDLE_STMT, dbc, &stmt))) {
-                const char* sql =
-                    "SELECT TOP 4 charPropID, charName, charno, head, chest, leg, foot, basemap, baseskill, lv, cmap "
-                    "FROM dbo.CharInfo WITH (NOLOCK) WHERE charPropID = ? AND used = 1";
-                SQLLEN ind_id = 0;
-                SQLINTEGER cid = static_cast<SQLINTEGER>(prop_id);
-                if (SQL_SUCCEEDED(::SQLPrepareA(stmt, reinterpret_cast<SQLCHAR*>(const_cast<char*>(sql)), SQL_NTS)) &&
-                    SQL_SUCCEEDED(::SQLBindParameter(stmt, 1, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0,
-                        &cid, 0, &ind_id)) &&
-                    SQL_SUCCEEDED(::SQLExecute(stmt))) {
-                    while (SQL_SUCCEEDED(::SQLFetch(stmt)) && out.size() < 4) {
-                        nage64::CharSummary45 entry{};
-                        SQLINTEGER q_cid = 0, q_lv = 1;
-                        char q_name[32]{};
-                        SQLINTEGER q_charno = 0, q_head = 0, q_chest = 0, q_leg = 0, q_foot = 0, q_map = 0, q_skill = 0;
-                        SQLLEN ni = 0, ind = 0;
-                        ::SQLGetData(stmt, 1, SQL_C_SLONG, &q_cid, 0, &ind);
-                        ::SQLGetData(stmt, 2, SQL_C_CHAR, q_name, sizeof(q_name), &ni);
-                        ::SQLGetData(stmt, 3, SQL_C_SLONG, &q_charno, 0, &ind);
-                        ::SQLGetData(stmt, 4, SQL_C_SLONG, &q_head, 0, &ind);
-                        ::SQLGetData(stmt, 5, SQL_C_SLONG, &q_chest, 0, &ind);
-                        ::SQLGetData(stmt, 6, SQL_C_SLONG, &q_leg, 0, &ind);
-                        ::SQLGetData(stmt, 7, SQL_C_SLONG, &q_foot, 0, &ind);
-                        ::SQLGetData(stmt, 8, SQL_C_SLONG, &q_map, 0, &ind);
-                        ::SQLGetData(stmt, 9, SQL_C_SLONG, &q_skill, 0, &ind);
-                        ::SQLGetData(stmt, 10, SQL_C_SLONG, &q_lv, 0, &ind);
-                        SQLINTEGER q_cmap = 0;
-                        ::SQLGetData(stmt, 11, SQL_C_SLONG, &q_cmap, 0, &ind);
-                        entry.map_number = static_cast<uint8_t>(std::clamp<SQLINTEGER>(q_cmap, 0, 255));
-                        const std::string name = TrimRight(q_name, ni);
-                        entry.char_id = static_cast<uint32_t>(q_cid);
-                        entry.raw[0] = static_cast<uint8_t>(q_charno & 0xFF);
-                        entry.raw[1] = static_cast<uint8_t>(q_skill & 0xFF);
-                        entry.raw[2] = static_cast<uint8_t>(q_head & 0xFF);
-                        entry.raw[3] = static_cast<uint8_t>(q_chest & 0xFF);
-                        entry.raw[4] = static_cast<uint8_t>(q_leg & 0xFF);
-                        entry.raw[5] = static_cast<uint8_t>(q_foot & 0xFF);
-                        entry.raw[6] = static_cast<uint8_t>(out.size() + 1u); // 1-based slot!
-                        const uint16_t lv16 = static_cast<uint16_t>(q_lv);
-                        std::memcpy(entry.raw.data() + 0x19, &lv16, 2);
-                        entry.raw[0x1B] = static_cast<uint8_t>(q_map & 0xFF);
-                        const size_t nlen = std::min<size_t>(name.size(), 16);
-                        entry.raw[0x1C] = static_cast<uint8_t>(nlen);
-                        std::memcpy(entry.raw.data() + 0x1D, name.data(), nlen);
-                        out.push_back(entry);
-                    }
-                }
-            }
-        }
-        cleanup();
+// false = the database did not answer. An account without characters is an empty list.
+bool BuildCharList(uint32_t prop_id, std::vector<nage64::CharSummary45>& out) {
+    if (g_store) {
+        std::string error;
+        if (g_store->List(prop_id, out, error)) return true;
+        std::printf("[login-64:legacy] character list FAILED: %s\n", error.c_str());
+        std::fflush(stdout);
+        return false;
     }
-    if (out.empty()) {
-        // Offline / fallback synthetic summary matching N-Age-Play.exe 0x2D slot layout
-        out.push_back(nage64::BuildCharSummary45Synthetic(
-            prop_id, prop_id == 400017 ? "Test64Hero2" : "Test64Hero", nage64::kLegacyMapBorbon, 300, 1));
-    }
-    return out;
+    out = {nage64::BuildCharSummary45Synthetic(prop_id, prop_id == 400017 ? "Test64Hero2" : "Test64Hero", nage64::kLegacyMapBorbon, 300, 1)};
+    return true;
 }
 
 void NotifyHubHandoff(const LoginConfig& cfg, uint32_t prop_id, uint32_t char_id,
@@ -287,12 +230,12 @@ AuthResult VerifyCredentials(const LoginConfig& cfg, const std::string& user, co
     AuthResult res{};
     if (cfg.allow_test_accounts && user == "test64" && ConstantTimeEqual(pass, "test64")) {
         res.ok = true;
-        res.prop_id = 400016;
+        res.prop_id = g_store ? 199001 : 400016; // with a database, accounts nobody else has
         res.session_token = NextSessionToken();
     } else if (cfg.allow_test_accounts && user == "test64b" && ConstantTimeEqual(pass, "test64b")) {
         // Second offline player, to see two players on screen
         res.ok = true;
-        res.prop_id = 400017;
+        res.prop_id = g_store ? 199002 : 400017;
         res.session_token = NextSessionToken();
     }
     return res;
@@ -454,12 +397,15 @@ void HandleLegacyClient(SOCKET s, const LoginConfig& cfg) {
                         send_u16_code(kLegacyLoginErr, 1000);
                         continue;
                     }
+                    selected = nullptr;
+                    if (!BuildCharList(res.prop_id, chars)) {
+                        send_u16_code(kLegacyLoginErr, 1001);
+                        continue;
+                    }
                     g_auth_ok.fetch_add(1);
                     g_legacy_ok.fetch_add(1);
                     logged_in = true;
                     prop_id = res.prop_id;
-                    selected = nullptr;
-                    chars = BuildCharList(cfg, prop_id);
 
                     // 0x2712 (N-Age-Play.exe VA 0x0055204A..0x00552495): [op u16][status u8=1][prop_id u32][count u8][45B * count]
                     nage64::PacketWriter ok(8 + chars.size() * 45);
@@ -486,18 +432,21 @@ void HandleLegacyClient(SOCKET s, const LoginConfig& cfg) {
                         send_u16_code(kLegacyNewCharErr, logged_in ? 4 : 1000);
                         continue;
                     }
-                    // Stat rule verified from FUN_00402be0
-                    const bool is_alt = (plain[14] == 6 || plain[14] == 7);
-                    const uint8_t s0 = is_alt ? plain[11] : plain[9];
-                    const uint8_t s1 = is_alt ? plain[12] : plain[10];
-                    const uint8_t s2 = is_alt ? plain[13] : plain[11];
-                    if (s0 < 10 || s1 < 10 || s2 < 10 || (static_cast<uint32_t>(s0) + s1 + s2) > 55u) {
-                        send_u16_code(kLegacyNewCharErr, 1000);
-                    } else {
-                        nage64::PacketWriter w(2);
-                        w.WriteU16(kLegacyNewCharOk);
-                        SendFrame(s, w.payload());
+                    nage64::NewCharRequest req{};
+                    uint16_t code = nage64::ParseNewChar(plain, req) ? nage64::CheckNewChar(req) : nage64::kCharBadRequest;
+                    std::string error;
+                    if (code == nage64::kCharOk && !g_store) code = nage64::kCharBadRequest; // nowhere to keep it
+                    if (code == nage64::kCharOk) code = g_store->Create(prop_id, req, error);
+                    std::printf("[login-64:legacy] new character account=%u slot=%u code=%u %s\n", prop_id, req.slot, code, error.c_str());
+                    if (code != nage64::kCharOk) {
+                        send_u16_code(kLegacyNewCharErr, code);
+                        continue;
                     }
+                    selected = nullptr;
+                    BuildCharList(prop_id, chars);
+                    nage64::PacketWriter w(2);
+                    w.WriteU16(kLegacyNewCharOk);
+                    SendFrame(s, w.payload());
                 } else if (op == kLegacySelCharReq) {
                     if (!logged_in || !version_ok || plain.size() < 3) {
                         send_u16_code(kLegacySelCharErr, 1001);
@@ -540,8 +489,22 @@ void HandleLegacyClient(SOCKET s, const LoginConfig& cfg) {
                     sel.WriteFixedString(cfg.agent_host, 15);
                     SendFrame(s, sel.payload());
                 } else if (op == kLegacyDelCharReq) {
-                    // Safety guard: never delete characters via test login adapter
-                    send_u16_code(kLegacyDelCharErr, 1000);
+                    if (!logged_in || !version_ok || plain.size() < 3 || !g_store) {
+                        send_u16_code(kLegacyDelCharErr, 1000);
+                        continue;
+                    }
+                    std::string error;
+                    const uint16_t code = g_store->Delete(prop_id, plain[2], error);
+                    std::printf("[login-64:legacy] delete character account=%u slot=%u code=%u %s\n", prop_id, plain[2], code, error.c_str());
+                    if (code != nage64::kCharOk) {
+                        send_u16_code(kLegacyDelCharErr, code);
+                        continue;
+                    }
+                    selected = nullptr;
+                    BuildCharList(prop_id, chars);
+                    nage64::PacketWriter w(2);
+                    w.WriteU16(kLegacyDelCharOk);
+                    SendFrame(s, w.payload());
                 }
             }
             rx.erase(rx.begin(), rx.begin() + static_cast<std::ptrdiff_t>(ex.consumed_bytes));
@@ -657,8 +620,27 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
 
     // Send encrypted 0x000A (version OK) + encrypted 0x2717 (SEL_CHAR slot 0)
     const uint8_t ver_ok[2] = {0x0A, 0x00};
-    const uint8_t sel_req[3] = {0x17, 0x27, 0x01}; // 1-based slot
-    if (!cli.SealEnvelope(ver_ok, env) || !SendFrame(s, env) ||
+    const uint8_t sel_req[3] = {0x17, 0x27, g_probe_slot}; // 1-based slot
+    bool ver_sent = cli.SealEnvelope(ver_ok, env) && SendFrame(s, env);
+    if (ver_sent && (!g_probe_create.empty() || g_probe_delete)) {
+        std::vector<uint8_t> ask, ans;
+        if (g_probe_delete) {
+            ask = {0x1B, 0x27, g_probe_slot};
+        } else { // the values of a fist fighter with 20/20/15
+            ask = {0x14, 0x27, g_probe_slot, 1, 0, 0x10, 0x20, 0x20, 0x20, 20, 20, 15, 0, 0, 2, static_cast<uint8_t>(g_probe_create.size())};
+            ask.insert(ask.end(), g_probe_create.begin(), g_probe_create.end());
+            ask.resize(std::max<size_t>(ask.size(), 32), 0);
+        }
+        ver_sent = cli.SealEnvelope(ask, env) && SendFrame(s, env) && RecvOneFrame(s, rx, ans) && ans.size() >= 2;
+        const bool good = ver_sent && ans[1] == 0x27 && ans[0] == (g_probe_delete ? 0x1D : 0x15);
+        std::printf("[LEGACY-PROBE-%s] %s chars_before=%u slot=%u code=%d\n", g_probe_delete ? "DELETE" : "CREATE", good ? "PASS" : "FAIL",
+                    char_count, g_probe_slot, ver_sent && ans.size() >= 4 ? ans[2] | (ans[3] << 8) : 0);
+        if (!good || g_probe_delete) {
+            ::closesocket(s);
+            return good ? 0 : 18;
+        }
+    }
+    if (!ver_sent ||
         !cli.SealEnvelope(sel_req, env) || !SendFrame(s, env)) {
         std::fprintf(stderr, "[LEGACY-PROBE] FAIL send 0x000A/0x2717\n");
         ::closesocket(s);
@@ -750,6 +732,36 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
     uint8_t ew_nlen = std::min<uint8_t>(ew_c32[0x6F], 16);
     std::string ew_name(reinterpret_cast<const char*>(ew_c32.data() + 0x70), ew_nlen);
 
+    if (g_probe_state) {
+        const auto n16 = [&](size_t o) { return static_cast<unsigned>(ew_c32[o] | (ew_c32[o + 1] << 8)); };
+        const auto n32 = [&](size_t o) { return n16(o) | (n16(o + 2) << 16); };
+        std::string items;
+        for (size_t i = 0; i < 9 + 18 + 1; ++i) {
+            const size_t o = i < 9 ? 0xBB + i * 60 : i < 27 ? 0x2E7 + (i - 9) * 60 : 0x9EF;
+            if (n16(o) == 0) continue;
+            items += (i < 9 ? " worn" : i < 27 ? " bag" : " hand") + std::to_string(i < 9 ? i + 1 : i < 27 ? i - 9 : 0) + "=" +
+                     std::to_string(n16(o)) + "x" + std::to_string(n16(o + 56)) + "#" + std::to_string(n32(o + 2));
+        }
+        std::printf("[LEGACY-PROBE-STATE] money=%u lv=%u exp=%u map=%u x=%.2f z=%.2f hp=%u str=%u%s\n", n32(0x16), n16(0x1A), n32(0x1C),
+                    ew_c32[0x0D], n16(7) / 20.0, n16(9) / 20.0, n32(0x2E), n16(0x24), items.c_str());
+    }
+
+    const auto go = [&]() {
+        if (g_probe_walk[0] < 0.0f) return true;
+        nage64::PacketWriter walk(14);
+        walk.WriteU16(nage64::kOpClientWalk);
+        walk.WriteU16(0);
+        for (int i = 0; i < 2; ++i) {
+            for (const float v : g_probe_walk) walk.WriteU16(static_cast<uint16_t>(v * 20.0f));
+        }
+        walk.WriteU16(0);
+        std::vector<uint8_t> wenv;
+        const bool sent = acli.SealEnvelope(walk.payload(), wenv) && SendFrame(as, wenv);
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        return sent;
+    };
+    go();
+
     // Send encrypted 0x0C20 (direct ack op in map_server) through agent -> map_server
     nage64::PacketWriter ping(6);
     ping.WriteU16(0x0C20u);
@@ -816,7 +828,7 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         };
         const auto u16 = [](const std::vector<uint8_t>& b, size_t o) { return static_cast<uint32_t>(b[o] | (b[o + 1] << 8)); };
         const auto u32 = [&](const std::vector<uint8_t>& b, size_t o) { return u16(b, o) | (u16(b, o + 2) << 16); };
-        int shops = 0;
+        uint32_t shops = 0;
         bool ok = true;
         for (const auto& [role, n] : shop_npcs) {
             if (role == 0x0B) continue;
@@ -834,18 +846,26 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
             }
             good = good && ask({{2, nage64::kOpTalkNpc}, {4, n[0]}}, nage64::kOpTalkNpcOk, f);
             uint32_t serial = 0, money = 0, sold = 0;
-            good = good && ask({{2, nage64::kOpBuyItem}, {4, n[0]}, {2, item}, {1, 1}, {1, 0}, {1, 0}}, nage64::kOpBuyItemOk, f) && f.size() == 10;
+            good = good && ask({{2, nage64::kOpBuyItem}, {4, n[0]}, {2, item}, {1, 1}, {1, 0}, {1, 10}}, nage64::kOpBuyItemOk, f) && f.size() == 10;
             if (good) { serial = u32(f, 2); money = u32(f, 6); }
-            good = good && ask({{2, nage64::kOpDetachBag}, {1, 0}}, nage64::kOpDetachBag + nage64::kBagAcceptOffset, f) &&
-                   (role != 10 || (ask({{2, nage64::kOpSwapHand}, {1, 0}, {1, 3}}, nage64::kOpSwapHandOk, f) &&
+            good = good && ask({{2, nage64::kOpDetachBag}, {1, 10}}, nage64::kOpDetachBag + nage64::kBagAcceptOffset, f) &&
+                   (role != 10 || ew_c32[0xBB + 2 * 60] + ew_c32[0xBC + 2 * 60] == 0 || (ask({{2, nage64::kOpSwapHand}, {1, 0}, {1, 3}}, nage64::kOpSwapHandOk, f) &&
                                    ask({{2, nage64::kOpSwapHand}, {1, 0}, {1, 3}}, nage64::kOpSwapHandOk, f))) &&
                    ask({{2, nage64::kOpAttachBag}, {1, 5}}, nage64::kOpAttachBag + nage64::kBagAcceptOffset, f) &&
                    ask({{2, nage64::kOpSellItem}, {4, n[0]}, {2, item}, {4, serial}, {1, 1}, {1, 0}, {1, 5}}, nage64::kOpSellItemOk, f) && f.size() == 6;
             if (good) sold = u32(f, 2);
+            if (good && g_probe_keep) {
+                good = ask({{2, nage64::kOpBuyItem}, {4, n[0]}, {2, item}, {1, 1}, {1, 0}, {1, 10u + shops}}, nage64::kOpBuyItemOk, f);
+                if (good) std::printf("[LEGACY-PROBE-KEEP] bag%u=%ux1#%u money=%u\n", 10u + shops, item, u32(f, 2), u32(f, 6));
+            }
             good = good && sold >= money && ask({{2, nage64::kOpExitStore}, {4, n[0]}}, 0, f);
             std::printf("[LEGACY-PROBE-SHOP] %s role=%u items=%u/%u bought=%u money=%u->%u\n", good ? "PASS" : "FAIL",
                         role, seen, total, item, money, sold);
             ok = ok && good;
+        }
+        if (g_probe_keep && ok && shops > 0) { // one item stays on the cursor
+            std::vector<uint8_t> f;
+            ok = ask({{2, nage64::kOpDetachBag}, {1, 11}}, nage64::kOpDetachBag + nage64::kBagAcceptOffset, f);
         }
         got_rep = got_rep && ok && shops > 0;
     }
@@ -895,6 +915,16 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         std::printf("[LEGACY-PROBE-COMBAT] %s monster=0x%08X hits=%d hp=%u removed=%d\n", removed && hp == 0 ? "PASS" : "FAIL",
                     monster_id, hits, hp, removed ? 1 : 0);
     }
+    got_rep = got_rep && go();
+    if (g_probe_hold_sec > 0) {
+        std::printf("[LEGACY-PROBE-HOLD] staying connected\n");
+        std::fflush(stdout);
+        const auto stop = std::chrono::steady_clock::now() + std::chrono::seconds(g_probe_hold_sec);
+        std::vector<uint8_t> f;
+        bool open = true;
+        while (open && std::chrono::steady_clock::now() < stop) open = RecvOneFrame(as, arx, f);
+        std::printf("[LEGACY-PROBE-HOLD] %s\n", open ? "still connected" : "connection closed");
+    }
     ::closesocket(as);
     std::printf("[LEGACY-PROBE-FULL] %s login_var=0x%02X agent_var=0x%02X prop_id=%u char_id=%u name=%s lv=%u map=%u c32_bytes=%zu agent=%s:%u map_reply_bytes=%zu npcs=%d monsters=%d players=%d moves=%d\n",
                 got_rep ? "PASS" : "FAIL",
@@ -923,6 +953,16 @@ int main(int argc, char* argv[]) {
         if (arg == "--selftest") selftest = true;
         else if (arg == "--combat") g_probe_combat = true; // with --probe-full
         else if (arg == "--shop") g_probe_shop = true;     // with --probe-full
+        else if (arg == "--state") g_probe_state = true;
+        else if (arg == "--keep") g_probe_keep = true;
+        else if (arg == "--delete") g_probe_delete = true;
+        else if (arg == "--create" && i + 1 < argc) g_probe_create = std::string(argv[++i]).substr(0, 16);
+        else if (arg == "--slot" && i + 1 < argc) g_probe_slot = static_cast<uint8_t>(std::stoul(argv[++i]));
+        else if (arg == "--hold" && i + 1 < argc) g_probe_hold_sec = std::stoi(argv[++i]);
+        else if (arg == "--walk" && i + 2 < argc) {
+            g_probe_walk[0] = std::stof(argv[++i]);
+            g_probe_walk[1] = std::stof(argv[++i]);
+        }
         else if (arg == "--probe-legacy" && i + 4 < argc) {
             probe_legacy = true;
             probe_host = argv[++i];
@@ -959,6 +999,16 @@ int main(int argc, char* argv[]) {
         SecureZeroMemory(probe_pass.data(), probe_pass.size());
         ::WSACleanup();
         return rc;
+    }
+
+    if (!cfg.game_odbc_conn.empty()) { // never fall back to made-up characters when a database was asked for
+        g_store = std::make_unique<nage64::GameStore>(cfg.game_odbc_conn);
+        std::string error;
+        if (!g_store->Prepare(error)) {
+            std::fprintf(stderr, "[login-64] FAIL database: %s\n", error.c_str());
+            ::WSACleanup();
+            return 4;
+        }
     }
 
     SOCKET ls = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
@@ -1000,7 +1050,7 @@ int main(int argc, char* argv[]) {
                 cfg.host.c_str(), cfg.port, cfg.legacy_port,
                 cfg.agent_host.c_str(), cfg.agent_port,
                 cfg.odbc_conn.empty() ? "offline_test" : "odbc_nagemember",
-                (!cfg.game_odbc_conn.empty() && nage64::IsSafeNageTestConnStr(cfg.game_odbc_conn)) ? "nage_test_ro" : "synthetic");
+                g_store ? "nage_test" : "synthetic");
     std::fflush(stdout);
 
     const auto start = std::chrono::steady_clock::now();

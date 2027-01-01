@@ -52,6 +52,7 @@ struct ShopItem {
     uint8_t stack = 1;       // most in one bag slot
     uint8_t body_slot = 0;   // 1..9 when it can be worn, 0 otherwise
     uint16_t durability = 0;
+    bool usable = false;     // food and medicine
 };
 
 struct Shop {
@@ -65,12 +66,19 @@ public:
     // Tab separated UTF-8 with a header line: npc role item name price stack slot durability
     // All or nothing, like ParseSpawnTable.
     bool Parse(std::string_view text, std::string& error);
+    // Every item of the game, for handling things no shop here sells. Same rules; header:
+    // item name price stack slot durability usable
+    bool ParseItems(std::string_view text, std::string& error);
+    size_t item_count() const noexcept { return catalog_.size(); }
     const std::vector<Shop>& shops() const noexcept { return shops_; }
     const Shop* FindByNpc(std::string_view npc) const noexcept;
-    const ShopItem* FindItem(uint16_t id) const noexcept; // in any shop
+    const ShopItem* FindItem(uint16_t id) const noexcept; // in any shop or the item list
+    // A shop listed as "name@map" wins over plain "name" on that map.
+    const Shop* FindForSpawn(std::string_view npc, uint8_t map_id) const noexcept;
 private:
     std::vector<Shop> shops_;
     std::unordered_map<uint16_t, ShopItem> items_;
+    std::unordered_map<uint16_t, ShopItem> catalog_;
 };
 
 // What one player wears and carries, as raw 60-byte slots so unknown fields survive.
@@ -81,6 +89,7 @@ struct PlayerInventory {
     Slot hand{};              // on the mouse cursor
     uint8_t hand_from = 0;    // equipment slot (1..9) the hand item was taken from
     uint32_t money = 0;
+    bool operator==(const PlayerInventory&) const = default;
 
     static PlayerInventory From(const EnterWorldSnapshot& snap);
     // Puts the hand item back first when there is room, because a fresh login shows an empty cursor.

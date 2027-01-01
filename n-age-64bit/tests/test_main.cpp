@@ -1,3 +1,4 @@
+#include "nage64/game_store.hpp"
 #include "nage64/buff_manager.hpp"
 #include "nage64/character_store.hpp"
 #include "nage64/combat_boss.hpp"
@@ -1449,12 +1450,13 @@ void TestLegacyEnterWorldSnapshot() {
     const auto sum = nage64::BuildCharSummary45(rec, 1);
     uint16_t sum_lv = 0;
     std::memcpy(&sum_lv, sum.raw.data() + 0x19, 2);
-    Check(sum.raw.size() == 45 && sum.raw[0] == 2 && sum.raw[6] == 1 &&
+    Check(sum.raw.size() == 45 && sum.raw[0] == 1 && sum.raw[1] == 2 && sum.raw[6] == 1 &&
           sum_lv == 300 && sum.raw[0x1B] == 0 && sum.raw[0x1C] == 10 &&
           std::memcmp(sum.raw.data() + 0x1D, "Test64Hero", 10) == 0,
           "BuildCharSummary45 matched N-Age-Play.exe VA 0x0055212E..0x00552495 45B slot fields");
 
     const auto snap = nage64::BuildEnterWorldSnapshot(rec, true);
+    Check(snap.x == 206 / 20.0f && snap.z == 161 / 20.0f, "CharInfo positions are world units times 20");
     const auto c32 = nage64::EncodeLegacyEnterWorld0C32(snap);
     uint16_t c32_lv = 0;
     std::memcpy(&c32_lv, c32.data() + 0x1A, 2);
@@ -1653,6 +1655,62 @@ void TestNpcShop() {
 
 } // namespace
 
+void TestGameStore() {
+    Check(nage64::CharIdFor(100004, 1) == 400016 && nage64::CharIdFor(20, 2) == 101 && nage64::CharIdFor(199001, 4) == 796007 &&
+          nage64::CharIdFor(90000, 1) == 0 && nage64::CharIdFor(100004, 0) == 0 && nage64::CharIdFor(100004, 5) == 0,
+          "character ids follow the original account rule");
+
+    std::vector<uint8_t> p = {0x14, 0x27, 2, 1, 3, 0x10, 0x20, 0x40, 0x60, 20, 20, 15, 0, 0, 2, 4, 'N', 'e', 'w', '1'};
+    nage64::NewCharRequest r{};
+    Check(nage64::ParseNewChar(p, r) && r.slot == 2 && r.char_no == 3 && r.appearance[3] == 0x60 && r.name == "New1" &&
+          nage64::CheckNewChar(r) == nage64::kCharOk, "0x2714 is read and accepted");
+    Check(!nage64::ParseNewChar(std::span(p).first(18), r), "a name longer than the packet is refused");
+    const auto refused = [&](auto change) {
+        auto bad = r;
+        change(bad);
+        return nage64::CheckNewChar(bad);
+    };
+    nage64::ParseNewChar(p, r);
+    Check(refused([](auto& b) { b.slot = 5; }) == nage64::kCharBadSlot && refused([](auto& b) { b.str = 21; }) == nage64::kCharBadStats &&
+          refused([](auto& b) { b.dex = 9; }) == nage64::kCharBadStats && refused([](auto& b) { b.char_no = 9; }) == nage64::kCharBadRequest &&
+          refused([](auto& b) { b.name = "a b"; }) == nage64::kCharBadRequest && refused([](auto& b) { b.name = "x'y"; }) == nage64::kCharBadRequest &&
+          refused([](auto& b) { b.name = "\xA1\xD2"; }) == nage64::kCharOk && refused([](auto& b) { b.base_skill = 7; }) == nage64::kCharBadStats,
+          "bad slot, stats, body model and name are refused, Thai names pass");
+
+    const auto fighter = nage64::BuildNewCharacter(796005, r, 0x80000001u);
+    const auto inv = nage64::PlayerInventory::From(fighter);
+    Check(fighter.x == 278.0f && fighter.z == 500.0f && fighter.hp == 40 && fighter.sp == 30 && fighter.stm == 47 && fighter.sk_points == 1 &&
+          fighter.skill_exp[2] == 20'000'000 && fighter.skill_exp[3] == 10'000'000 && inv.bag[0][0] == 0x09 && inv.bag[0][1] == 0x52 &&
+          inv.bag[0][5] == 0x80 && inv.money == 0, "a new fighter starts with the original values and a stick");
+    r.base_skill = 4;
+    const auto shooter = nage64::BuildNewCharacter(1, r, 1);
+    Check(shooter.base_skill == 0 && shooter.sk_points == 0 && shooter.skill_exp[4] == 20'000'000, "base skill 4 is stored as 0");
+
+    auto held = fighter;
+    std::copy_n(held.bag.begin(), 60, held.hand.begin());
+    for (size_t i = 0; i < 18; ++i) std::copy_n(held.hand.begin(), 60, held.bag.begin() + static_cast<std::ptrdiff_t>(i * 60));
+    auto full = nage64::PlayerInventory::From(held);
+    full.ApplyTo(held);
+    const auto c32 = nage64::EncodeLegacyEnterWorld0C32(held);
+    Check(c32[0x9EF] == 0x09 && c32[0x9F0] == 0x52 && c32[0x38] == 20 && c32[0x39] == 10 && c32[0x8F] == 2 && c32[0x85] == 32,
+          "with a full bag the held item stays on the cursor, and skills reach the client");
+
+    nage64::GameStore live("Driver={SQL Server};Server=.;Database=NAGE;Trusted_Connection=Yes");
+    std::string err;
+    nage64::EnterWorldSnapshot out{};
+    Check(!live.Prepare(err) && live.Load(1, out, err) == nage64::StoreResult::Error && live.ReserveSerials(1, err) == 0 &&
+          live.Create(199001, nage64::NewCharRequest{}, err) != nage64::kCharOk && live.Delete(199001, 1, err) == nage64::kCharDbError,
+          "the store refuses any database but NAGE_TEST");
+
+    nage64::ShopTable table;
+    Check(table.Parse("npc\trole\titem\tname\tprice\tstack\tslot\tdurability\nAndy\t1\t11001\tX\t5\t9\t0\t0\nAndy@3\t1\t11002\tX\t5\t9\t0\t0\n", err) &&
+          table.ParseItems("item\tname\tprice\tstack\tslot\tdurability\tusable\n30000\tOre\t7\t9\t0\t0\t0\n30001\tPill\t7\t9\t0\t0\t1\n", err) &&
+          table.FindForSpawn("Andy", 3)->items[0].id == 11002 && table.FindForSpawn("Andy", 1)->items[0].id == 11001 &&
+          table.FindForSpawn("Bob", 1) == nullptr && !table.FindItem(30000)->usable && table.FindItem(30001)->usable &&
+          !table.ParseItems("item\tname\tprice\tstack\tslot\tdurability\tusable\n1\tA\t1\t1\t0\t0\t2\n", err) && table.item_count() == 2,
+          "the item list covers things no shop sells, and a map can have its own stock");
+}
+
 int main() {
     TestArchitectureAndWireLayouts();
     TestGeneratedOpcodeRegistry();
@@ -1677,6 +1735,7 @@ int main() {
     TestLegacyEnterWorldSnapshot();
     TestSpawnWorld();
     TestNpcShop();
+    TestGameStore();
 
     std::printf("[RESULT] checks=%d fails=%d\n", g_checks, g_fails);
     return g_fails == 0 ? 0 : 1;

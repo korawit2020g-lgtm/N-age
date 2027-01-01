@@ -1,3 +1,4 @@
+#include "nage64/game_store.hpp"
 #include "nage64/legacy_client_crypto.hpp"
 #include "nage64/legacy_enter_world.hpp"
 #include "nage64/packet_framing.hpp"
@@ -23,6 +24,7 @@
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -52,13 +54,25 @@ std::mutex g_cli_mu;
 std::unordered_map<uint32_t, PendingHandoff> g_handoffs;
 std::unordered_map<uint32_t, std::shared_ptr<ActiveClient>> g_active_clients;
 std::unordered_map<uint32_t, nage64::EnterWorldSnapshot> g_pending_snapshots;
-std::string g_game_connstr;
 std::mutex g_world_mu; // lock order: g_cli_mu, g_world_mu, ActiveClient::send_mu
 nage64::SpawnWorld g_world{static_cast<uint32_t>(::GetTickCount64())};
 std::string g_spawn_path;
 nage64::ShopTable g_shops;                                             // g_world_mu
-std::unordered_map<uint32_t, nage64::PlayerInventory> g_inventories;   // g_world_mu; by character, lost on restart
-uint32_t g_next_serial = 0x10000000u;                                  // g_world_mu
+
+// A character in play. With a database it lives here until its last change is saved and the player has left;
+// without one it stays until the server stops.
+struct LiveChar {
+    bool stored = false; // comes from the database
+    bool dirty = false;  // has changes the database does not have yet
+    nage64::CharSave data{};
+    std::shared_ptr<ActiveClient> owner; // the session playing it now
+    std::shared_ptr<std::mutex> save_mu = std::make_shared<std::mutex>(); // lock before g_world_mu
+};
+std::unordered_map<uint32_t, LiveChar> g_chars; // g_world_mu
+std::unique_ptr<nage64::GameStore> g_store;     // null = offline, synthetic characters
+uint32_t g_next_serial = 0x10000000u;           // g_world_mu
+uint32_t g_serial_end = 0xFFFFFFFFu;            // g_world_mu; first serial not reserved for us
+constexpr uint32_t kSerialBlock = 1000u;
 SOCKET g_agent_sock = INVALID_SOCKET;
 std::string g_map_host = "127.0.0.1";
 std::atomic<uint16_t> g_map_port{0};
@@ -95,6 +109,86 @@ void LogClientOp(uint32_t char_id, std::span<const uint8_t> plain) {
     std::fflush(stdout);
 }
 
+// Writes one character as it is right now. Never call with g_world_mu held.
+// A failed save stays dirty and SaveLoop tries again.
+bool SaveChar(uint32_t char_id) {
+    std::shared_ptr<std::mutex> save_mu;
+    {
+        std::lock_guard<std::mutex> lock(g_world_mu);
+        const auto it = g_chars.find(char_id);
+        if (it == g_chars.end() || !it->second.stored) return true;
+        save_mu = it->second.save_mu;
+    }
+    std::lock_guard<std::mutex> one_at_a_time(*save_mu); // so an older copy can never overwrite a newer one
+    nage64::CharSave copy;
+    {
+        std::lock_guard<std::mutex> lock(g_world_mu);
+        const auto it = g_chars.find(char_id);
+        if (it == g_chars.end()) return true;
+        auto& c = it->second;
+        if (c.owner && c.owner->self.id != 0) {
+            c.data.map_id = c.owner->self.map_id;
+            c.data.x = c.owner->self.x;
+            c.data.z = c.owner->self.z;
+        }
+        copy = c.data;
+        c.dirty = false;
+    }
+    std::string error;
+    const auto r = g_store->Save(copy, error);
+    if (r == nage64::StoreResult::Ok) return true;
+    std::shared_ptr<ActiveClient> owner;
+    {
+        std::lock_guard<std::mutex> lock(g_world_mu);
+        const auto it = g_chars.find(char_id);
+        if (it == g_chars.end()) return true;
+        if (r == nage64::StoreResult::Error) it->second.dirty = true;
+        else owner = it->second.owner;
+    }
+    if (r == nage64::StoreResult::Error) {
+        std::printf("[peer-hub:save] FAILED char_id=%u, will try again: %s\n", char_id, error.c_str());
+        std::fflush(stdout);
+        return false;
+    }
+    std::printf("[peer-hub:save] char_id=%u was deleted from the database, ending its session\n", char_id);
+    std::fflush(stdout);
+    if (owner) {
+        std::lock_guard<std::mutex> lock(owner->send_mu);
+        if (owner->sock != INVALID_SOCKET) ::shutdown(owner->sock, SD_BOTH);
+    }
+    return true;
+}
+
+// Forgets a stored character once nobody plays it and everything is saved.
+void ReleaseChar(uint32_t char_id) {
+    std::scoped_lock lock(g_cli_mu, g_world_mu);
+    const auto it = g_chars.find(char_id);
+    if (it == g_chars.end() || !it->second.stored) return;
+    if (!g_active_clients.contains(char_id) && !it->second.dirty) g_chars.erase(it);
+}
+
+// Positions every 30 s, and once a second whatever could not be saved before.
+void SaveLoop() {
+    int64_t last_full = static_cast<int64_t>(::GetTickCount64());
+    while (!g_stop.load()) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1000));
+        const int64_t now = static_cast<int64_t>(::GetTickCount64());
+        const bool full = now - last_full >= 30'000;
+        if (full) last_full = now;
+        std::vector<uint32_t> due;
+        {
+            std::lock_guard<std::mutex> lock(g_world_mu);
+            for (const auto& [id, c] : g_chars) {
+                if (c.stored && (c.dirty || (full && c.owner))) due.push_back(id);
+            }
+        }
+        for (const uint32_t id : due) {
+            if (!SaveChar(id)) break; // the database is away; the rest would only wait for it too
+            ReleaseChar(id);
+        }
+    }
+}
+
 // Keeps the server-side copy of a player's position in step with what that client reports.
 void TrackPlayerMove(ActiveClient& ac, std::span<const uint8_t> plain) {
     if (plain.size() < 2) return;
@@ -125,6 +219,15 @@ void TrackPlayerMove(ActiveClient& ac, std::span<const uint8_t> plain) {
 
 void OnSignal(int) {
     g_stop.store(true);
+}
+
+std::atomic<bool> g_finished{false};
+
+// Closing the console window would otherwise end the process before the last save.
+BOOL WINAPI OnConsole(DWORD) {
+    g_stop.store(true);
+    for (int i = 0; i < 90 && !g_finished.load(); ++i) ::Sleep(50);
+    return TRUE;
 }
 
 bool SendAllRaw(SOCKET s, const uint8_t* data, size_t len) {
@@ -193,10 +296,14 @@ bool ReloadSpawnsIfChanged(std::filesystem::file_time_type& last, std::filesyste
         last_shops = st;
         nage64::ShopTable shops;
         std::string serror;
-        if (shops.Parse(stext, serror)) {
+        std::string items;
+        if (std::ifstream f(std::filesystem::path(g_spawn_path).replace_filename("items.tsv"), std::ios::binary); f) {
+            items.assign((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        }
+        if (shops.Parse(stext, serror) && (items.empty() || shops.ParseItems(items, serror))) {
             std::lock_guard<std::mutex> lock(g_world_mu);
             g_shops = std::move(shops);
-            std::printf("[peer-hub:world] loaded %zu npc shops\n", g_shops.shops().size());
+            std::printf("[peer-hub:world] loaded %zu npc shops, %zu items\n", g_shops.shops().size(), g_shops.item_count());
         } else {
             std::printf("[peer-hub:world] npc shops NOT loaded, keeping the old ones: %s\n", serror.c_str());
         }
@@ -374,12 +481,34 @@ bool HandleShop(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t
     std::optional<nage64::BagReply> r;
     std::vector<std::shared_ptr<ActiveClient>> watchers;
     uint32_t me_id = 0;
+    bool changed = false;
+    const uint16_t op = plain.size() < 2 ? uint16_t{0} : static_cast<uint16_t>(plain[0] | (plain[1] << 8));
+    if (op == nage64::kOpBuyItem && g_store) { // new items need serials the database has set aside
+        bool empty = false;
+        {
+            std::lock_guard<std::mutex> lock(g_world_mu);
+            empty = g_next_serial >= g_serial_end;
+        }
+        std::string error;
+        const uint32_t first = empty ? g_store->ReserveSerials(kSerialBlock, error) : 0;
+        if (first != 0) {
+            std::lock_guard<std::mutex> lock(g_world_mu);
+            g_next_serial = first;
+            g_serial_end = first + kSerialBlock;
+        } else if (empty) {
+            std::printf("[peer-hub:save] no item serials: %s\n", error.c_str());
+            std::fflush(stdout);
+        }
+    }
     {
         std::lock_guard<std::mutex> lock(g_world_mu);
         auto& me = ac->self;
-        const auto inv = g_inventories.find(me.id);
-        if (me.id == 0 || inv == g_inventories.end()) return false;
+        const auto live = g_chars.find(me.id);
+        if (me.id == 0 || live == g_chars.end()) return false;
+        if (live->second.owner != ac) return true; // a newer login of this character took over
         me_id = me.id;
+        auto& inv = live->second.data.inventory;
+        const auto before = inv;
         const auto shop_near = [&](uint32_t npc) -> const nage64::Shop* {
             for (const auto& e : g_world.entities()) {
                 if (e.id != npc) continue;
@@ -388,15 +517,20 @@ bool HandleShop(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t
             }
             return nullptr;
         };
-        r = nage64::HandleShopPacket(inv->second, g_shops, shop_near, g_next_serial, plain);
+        if (op == nage64::kOpBuyItem && g_next_serial >= g_serial_end) {
+            r = nage64::BagReply{{static_cast<uint8_t>(nage64::kOpBuyItemReject & 0xFFu), static_cast<uint8_t>(nage64::kOpBuyItemReject >> 8u), 0, 0}, false};
+        } else {
+            r = nage64::HandleShopPacket(inv, g_shops, shop_near, g_next_serial, plain);
+        }
         if (!r) return false;
-        const uint16_t op = static_cast<uint16_t>(plain[0] | (plain[1] << 8));
+        changed = !(inv == before);
+        if (changed && live->second.stored) live->second.dirty = true;
         const uint16_t answer = r->packet.size() < 2 ? uint16_t{0} : static_cast<uint16_t>(r->packet[0] | (r->packet[1] << 8));
-        std::printf("[peer-hub:shop] char_id=%u op=0x%04X -> 0x%04X money=%u\n", me_id, op, answer, inv->second.money);
+        std::printf("[peer-hub:shop] char_id=%u op=0x%04X -> 0x%04X money=%u\n", me_id, op, answer, inv.money);
         std::fflush(stdout);
         if (r->equipment_changed) {
             nage64::EnterWorldSnapshot worn{};
-            std::memcpy(worn.equipment.data(), inv->second.equipment.data(), worn.equipment.size());
+            std::memcpy(worn.equipment.data(), inv.equipment.data(), worn.equipment.size());
             me.weapon = nage64::EquippedWeaponId(worn);
             ac->weapon_durability = nage64::EquippedWeaponDurability(worn);
             // Others learn the new look when the player appears again, which WorldLoop does next.
@@ -405,6 +539,7 @@ bool HandleShop(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t
             }
         }
     }
+    if (changed) SaveChar(me_id); // before the player hears about it
     const auto send = [](const std::shared_ptr<ActiveClient>& c, const std::vector<uint8_t>& packet) {
         std::lock_guard<std::mutex> lock(c->send_mu);
         if (c->sock != INVALID_SOCKET) SendFrame(c->sock, packet);
@@ -482,11 +617,30 @@ void HandleSystemClient(SOCKET s, bool trigger_probe) {
                     }
                 } else if (op == 0x0005 && views[i].payload_size >= 7) {
                     // map_server forwarded 0x0005 [op u16][status u8][char_id u32] from agent_server!
-                    // Act as system_server: load CharInfo (NAGE_TEST read-only or synthetic),
+                    // Act as system_server: load CharInfo (or a synthetic character when offline),
                     // register player on map_server via 0x0BD1, then trigger 0x0CB2 -> 0x0BE0!
                     uint32_t char_id = 0;
                     std::memcpy(&char_id, views[i].payload + 3, 4);
-                    const auto snap = nage64::LoadEnterWorldSnapshot(g_game_connstr, char_id);
+                    nage64::EnterWorldSnapshot snap{};
+                    std::string error;
+                    if (!g_store) {
+                        snap = nage64::BuildSyntheticEnterWorldSnapshot(char_id);
+                    } else if (g_store->Load(char_id, snap, error) != nage64::StoreResult::Ok) {
+                        std::printf("[peer-hub:sys] char_id=%u NOT loaded, closing its connection: %s\n", char_id,
+                                    error.empty() ? "no such character" : error.c_str());
+                        std::fflush(stdout);
+                        std::shared_ptr<ActiveClient> ac;
+                        {
+                            std::lock_guard<std::mutex> lock(g_cli_mu);
+                            const auto it = g_active_clients.find(char_id);
+                            if (it != g_active_clients.end()) ac = it->second;
+                        }
+                        if (ac) {
+                            std::lock_guard<std::mutex> lock(ac->send_mu);
+                            if (ac->sock != INVALID_SOCKET) ::shutdown(ac->sock, SD_BOTH);
+                        }
+                        continue;
+                    }
                     {
                         std::lock_guard<std::mutex> lock(g_cli_mu);
                         g_pending_snapshots[char_id] = snap;
@@ -570,11 +724,26 @@ void HandleAgentClient(SOCKET s) {
                             has_snap = true;
                         }
                     }
-                    if (ac && has_snap) { // what this character bought, sold or put on since the server started
+                    if (ac && has_snap) { // what is in memory is newer than what was loaded
                         std::lock_guard<std::mutex> wlock(g_world_mu);
-                        const auto [inv, fresh] = g_inventories.try_emplace(char_id);
-                        if (fresh) inv->second = nage64::PlayerInventory::From(snap);
-                        else inv->second.ApplyTo(snap);
+                        const auto [it, fresh] = g_chars.try_emplace(char_id);
+                        auto& c = it->second;
+                        if (fresh) {
+                            c.stored = snap.from_database;
+                            c.data = {char_id, snap.char_name, snap.level, snap.exp, snap.map_id, snap.x, snap.z,
+                                      nage64::PlayerInventory::From(snap)};
+                        } else if (c.stored) {
+                            if (c.owner && c.owner->self.id != 0) {
+                                c.data.x = c.owner->self.x;
+                                c.data.z = c.owner->self.z;
+                            }
+                            snap.level = c.data.level;
+                            snap.exp = c.data.exp;
+                            snap.x = c.data.x;
+                            snap.z = c.data.z;
+                        }
+                        c.data.inventory.ApplyTo(snap);
+                        c.owner = ac;
                     }
                     if (ac) {
                         {
@@ -595,7 +764,7 @@ void HandleAgentClient(SOCKET s) {
                             e.weapon = nage64::EquippedWeaponId(snap);
                             ac->weapon_durability = nage64::EquippedWeaponDurability(snap);
                             e.body = snap.char_no;
-                            e.client_name = nage64::ToClientName(snap.char_name);
+                            e.client_name = snap.char_name;
                             e.hp = e.max_hp = static_cast<uint32_t>(std::max(snap.hp, 1));
                             ac->sp = static_cast<uint16_t>(std::clamp(snap.sp, 0, 32767));
                             e.x = snap.x;
@@ -716,9 +885,15 @@ void HandlePlayerClient(SOCKET cli) {
         // Register active client socket BEFORE sending 0x0005 so 0x0BE0 push cannot race!
         auto ac = std::make_shared<ActiveClient>();
         ac->sock = cli;
+        std::shared_ptr<ActiveClient> older;
         {
             std::lock_guard<std::mutex> lock(g_cli_mu);
-            g_active_clients[char_id] = ac;
+            auto& slot = g_active_clients[char_id];
+            older = std::exchange(slot, ac);
+        }
+        if (older) {
+            std::lock_guard<std::mutex> lock(older->send_mu);
+            if (older->sock != INVALID_SOCKET) ::shutdown(older->sock, SD_BOTH);
         }
 
         // Notify map_server via 0x0005 [op u16][status u8=1][char_id u32] (7B exact live wire format)
@@ -829,6 +1004,13 @@ void HandlePlayerClient(SOCKET cli) {
             std::lock_guard<std::mutex> slock(ac->send_mu);
             ac->sock = INVALID_SOCKET; // WorldLoop may still hold ac
         }
+        SaveChar(char_id);
+        {
+            std::lock_guard<std::mutex> wlock(g_world_mu);
+            const auto it = g_chars.find(char_id);
+            if (it != g_chars.end() && it->second.owner == ac) it->second.owner = nullptr;
+        }
+        ReleaseChar(char_id);
         ::closesocket(up);
         ::closesocket(cli);
         return;
@@ -902,6 +1084,7 @@ int main(int argc, char* argv[]) {
     bool selftest = false;
     bool probe = false;
     int run_sec = 0;
+    std::string game_connstr;
 
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
@@ -913,7 +1096,7 @@ int main(int argc, char* argv[]) {
         else if (arg == "--sys-port" && i + 1 < argc) sys_port = static_cast<uint16_t>(std::stoul(argv[++i]));
         else if (arg == "--agent-port" && i + 1 < argc) agt_port = static_cast<uint16_t>(std::stoul(argv[++i]));
         else if (arg == "--client-port" && i + 1 < argc) cli_port = static_cast<uint16_t>(std::stoul(argv[++i]));
-        else if (arg == "--game-connstr" && i + 1 < argc) g_game_connstr = argv[++i];
+        else if (arg == "--game-connstr" && i + 1 < argc) game_connstr = argv[++i];
         else if (arg == "--duration-sec" && i + 1 < argc) run_sec = std::stoi(argv[++i]);
     }
     g_map_host = host;
@@ -941,8 +1124,22 @@ int main(int argc, char* argv[]) {
         return 0;
     }
 
+    if (!game_connstr.empty()) { // a database that was asked for but does not answer must not look like a working server
+        g_store = std::make_unique<nage64::GameStore>(game_connstr);
+        std::string error;
+        if (!g_store->Prepare(error)) {
+            std::fprintf(stderr, "[peer-hub] FAIL database: %s\n", error.c_str());
+            g_store.reset();
+            ::WSACleanup();
+            return 3;
+        }
+        g_next_serial = g_serial_end = 0; // reserve on the first purchase
+        std::printf("[peer-hub] characters are loaded from and saved to NAGE_TEST\n");
+    }
+
     std::signal(SIGINT, OnSignal);
     std::signal(SIGTERM, OnSignal);
+    ::SetConsoleCtrlHandler(OnConsole, TRUE);
     std::printf("[peer-hub] READY sys=%s:%u agent=%s:%u client=%s:%u probe=%d\n",
                 host.c_str(), bound_sys, host.c_str(), bound_agt, host.c_str(), bound_cli, probe ? 1 : 0);
     std::fflush(stdout);
@@ -951,6 +1148,7 @@ int main(int argc, char* argv[]) {
     std::thread t_agt([&]() { AcceptLoop(ls_agt, 1, false); });
     std::thread t_cli([&]() { AcceptLoop(ls_cli, 2, false); });
     std::thread t_world(WorldLoop);
+    std::thread t_save([]() { if (g_store) SaveLoop(); });
 
     const auto start = std::chrono::steady_clock::now();
     while (!g_stop.load()) {
@@ -965,6 +1163,17 @@ int main(int argc, char* argv[]) {
     t_agt.join();
     t_cli.join();
     t_world.join();
+    t_save.join();
+    if (g_store) { // positions and anything still unsaved
+        std::vector<uint32_t> ids;
+        {
+            std::lock_guard<std::mutex> lock(g_world_mu);
+            for (const auto& [id, c] : g_chars) ids.push_back(id);
+        }
+        size_t saved = 0;
+        for (const uint32_t id : ids) saved += SaveChar(id) ? 1u : 0u;
+        std::printf("[peer-hub:save] saved %zu of %zu characters on shutdown\n", saved, ids.size());
+    }
     ::closesocket(ls_sys);
     ::closesocket(ls_agt);
     ::closesocket(ls_cli);
@@ -973,6 +1182,8 @@ int main(int argc, char* argv[]) {
                 g_be0_rx_count.load(), g_bfb_rx_count.load(), g_handoff_count.load(),
                 g_agent_auth_ok.load(), g_agent_auth_fail.load(), g_legacy_fwd_pkts.load(),
                 g_enter_world_ok.load());
+    std::fflush(stdout);
+    g_finished.store(true);
     ::WSACleanup();
     return 0;
 }

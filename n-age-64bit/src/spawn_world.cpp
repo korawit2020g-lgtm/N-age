@@ -11,7 +11,40 @@
 namespace nage64 {
 namespace {
 
-constexpr uint8_t kBorbonModels[] = {5, 6, 7, 10, 11, 12, 13, 14, 15, 22, 30, 32, 40, 41, 43, 44, 45, 48, 177, 211};
+// Rows of the client's CharacterInfobyMap.tbl, maps 1..31.
+const std::vector<uint8_t> kMapModels[] = {
+    {5, 6, 7, 10, 11, 12, 13, 14, 15, 22, 30, 32, 40, 41, 43, 44, 45, 48, 177, 211},
+    {8, 9, 23, 24, 25, 29, 35, 42, 55, 179},
+    {5, 6, 7, 10, 11, 12, 13, 14, 15, 21, 22, 30, 32, 40, 41, 43, 44, 45, 48, 177, 211},
+    {6, 13, 20, 21, 31, 33, 34, 38, 42, 47, 178, 194, 195},
+    {19, 26, 27, 28, 36, 37, 42, 180},
+    {39, 42, 46, 181},
+    {11, 41},
+    {13, 14, 15, 20, 21, 22, 30, 31, 33, 34, 38, 40, 41, 43, 44, 45, 87, 178, 211},
+    {9, 20, 21, 31, 33, 34, 38, 42, 49, 50, 178},
+    {51, 52, 53, 71, 179},
+    {53, 54, 70, 71, 179},
+    {56, 57, 59, 60, 182},
+    {57, 60, 61, 62, 182},
+    {58, 63, 64, 65, 72, 183},
+    {42, 73, 74, 184},
+    {75, 76, 184},
+    {77, 79, 81, 185},
+    {42},
+    {78, 80, 82, 186},
+    {81, 83},
+    {84, 85, 86, 187},
+    {152, 153, 154, 188},
+    {174, 175, 176, 189, 190},
+    {42, 88, 93, 94, 95, 104, 105, 106, 107, 108, 109, 110, 111, 150, 151},
+    {42, 89, 93, 96, 97, 112, 113, 114, 115, 116, 117, 118, 119, 120, 150, 151},
+    {42, 90, 93, 98, 99, 121, 122, 123, 124, 125, 126, 127, 128, 129, 150, 151},
+    {42, 91, 93, 100, 101, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 150, 151},
+    {42, 92, 93, 102, 103, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 196},
+    {22, 165, 166, 167, 168, 169, 170, 171, 211},
+    {155, 156, 157, 158, 173, 178},
+    {159, 160, 161, 162, 163, 164, 184, 185, 196},
+};
 constexpr float kPi = 3.14159265358979f;
 
 uint16_t Coord(float v) noexcept {
@@ -41,8 +74,8 @@ bool ParseNumber(std::string_view s, T lo, T hi, T& out) {
 } // namespace
 
 std::span<const uint8_t> AllowedNpcModels(uint8_t map_id) noexcept {
-    if (map_id == 1) return kBorbonModels;
-    return {};
+    if (map_id < 1 || map_id > std::size(kMapModels)) return {};
+    return kMapModels[map_id - 1u];
 }
 
 std::string ToClientName(std::string_view utf8) {
@@ -112,7 +145,7 @@ bool ParseSpawnTable(std::string_view text, std::vector<SpawnDef>& out, std::str
         if (!ParseNumber<float>(f[9], 0.0f, 50.0f, d.radius)) return fail("radius must be 0..50");
         if (!ParseNumber<float>(f[10], 0.1f, 20.0f, d.speed)) return fail("speed must be 0.1..20");
         total += d.count;
-        if (total > kMaxSpawnEntities) return fail("more than 500 entities in total");
+        if (total > kMaxSpawnEntities) return fail("too many entities in total");
         defs.push_back(std::move(d));
     }
     if (!header_seen) {
@@ -281,7 +314,7 @@ void SpawnWorld::Reset(const std::vector<SpawnDef>& defs, int64_t now_ms, const 
     std::uniform_real_distribution<float> unit(0.0f, 1.0f);
     for (const SpawnDef& d : defs) {
         const std::string name = ToClientName(d.name);
-        const Shop* shop = (shops && !d.monster) ? shops->FindByNpc(d.name) : nullptr;
+        const Shop* shop = (shops && !d.monster) ? shops->FindForSpawn(d.name, d.map_id) : nullptr;
         for (uint32_t i = 0; i < d.count; ++i) {
             WorldEntity e{};
             e.id = (d.monster || d.radius > 0.0f) ? roamer_id++ : npc_id++;
