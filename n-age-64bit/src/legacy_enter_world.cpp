@@ -292,6 +292,7 @@ std::vector<uint8_t> EncodeLegacyEnterWorld0C32(const EnterWorldSnapshot& snap) 
     put_u32(0x16, money32);
     put_u16(0x1A, snap.level);
     put_u32(0x1C, exp32);
+    put_u8(0x84, 1u);                // trade level: 0 makes the client divide by zero when its trade EXP bar is hovered
     put_u16(0x24, static_cast<uint16_t>(std::clamp(snap.stat_str, 0, 65535)));
     put_u16(0x26, static_cast<uint16_t>(std::clamp(snap.stat_dex, 0, 65535)));
     put_u16(0x28, static_cast<uint16_t>(std::clamp(snap.stat_int, 0, 65535)));

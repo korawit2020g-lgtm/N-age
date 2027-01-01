@@ -1458,6 +1458,7 @@ void TestLegacyEnterWorldSnapshot() {
     const auto c32 = nage64::EncodeLegacyEnterWorld0C32(snap);
     uint16_t c32_lv = 0;
     std::memcpy(&c32_lv, c32.data() + 0x1A, 2);
+    Check(c32[0x84] == 1, "0x0C32 trade level is never 0");
     Check(c32.size() == nage64::kLegacyEnterWorldSize && c32[0] == 0x32 && c32[1] == 0x0C &&
           c32_lv == 300 && c32[0x6F] == 10 && std::memcmp(c32.data() + 0x70, "Test64Hero", 10) == 0,
           "EncodeLegacyEnterWorld0C32 built 0x0C32 enter-world packet with level and name");
@@ -1627,6 +1628,16 @@ void TestNpcShop() {
           op(run({0x26, 0x27, 4})) == 0x273A && inv.bag[4][56] == 2 && op(run({0x26, 0x27, 4})) == 0x2730, "one piece moves to the cursor and back");
     Check(op(run({0x29, 0x27, 3})) == 0x273D && inv.equipment[2][0] == 0 && op(run({0x28, 0x27, 2})) == 0x2732 &&
           op(run({0x28, 0x27, 3})) == 0x273C && inv.equipment[2][0] == 0x09 && inv.equipment[2][8] == 0x5A, "the weapon comes off and goes on, only in its slot");
+    // Swap the cursor item with a worn or carried one.
+    const auto before = inv;
+    Check(op(run({0x14, 0x29, 0, 3})) == 0x2916, "an empty cursor swaps nothing");
+    Check(op(run({0x4D, 0x27, 2, 0, 0, 0, 0x09, 0x52, 1, 0, 6})) == 0x274F && op(run({0x27, 0x27, 6})) == 0x273B &&
+          op(run({0x14, 0x29, 0, 2})) == 0x2916 && op(run({0x14, 0x29, 1, 3})) == 0x2916 && op(run({0x14, 0x29, 2, 4})) == 0x2916,
+          "no swap into the wrong body slot, an unsupported place or a stack");
+    Check(op(run({0x14, 0x29, 0, 3})) == 0x2915 && inv.equipment[2][2] == 0xF5 && inv.hand[2] == 77, "the cursor weapon replaces the worn one");
+    Check(op(run({0x26, 0x27, 6})) == 0x273A && op(run({0x29, 0x27, 3})) == 0x273D && op(run({0x14, 0x29, 2, 6})) == 0x2915 &&
+          inv.bag[6][2] == 0xF5 && inv.hand[2] == 77, "the cursor weapon replaces one in the bag");
+    inv = before;
     Check(op(run({0x4E, 0x27, 2, 0, 0, 0, 0xF9, 0x2A, 0xF5, 1, 0, 0, 1, 0, 4})) == 0x2752, "selling with a wrong serial is refused");
     r = run({0x4E, 0x27, 2, 0, 0, 0, 0xF9, 0x2A, 0xF4, 1, 0, 0, 2, 0, 4});
     Check(op(r) == 0x2751 && r.size() == 6 && money(r, 2) == 980 + 340 && inv.bag[4][0] == 0, "sold two at half price");

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cstring>
+#include <utility>
 
 namespace nage64 {
 namespace {
@@ -305,6 +306,25 @@ std::optional<BagReply> HandleShopPacket(PlayerInventory& inv, const ShopTable& 
         SetCount(inv.hand, 1);
         s.fill(0);
         return reply(Plain(op + kBagAcceptOffset), true);
+    }
+
+    case kOpSwapHand: { // the cursor item trades places with the one it was dropped on
+        if (p.size() < 4 || Id(inv.hand) == 0) return reply(Reject(kOpSwapHandReject));
+        const uint8_t slot = p[3];
+        if (p[2] == 0) {
+            const ShopItem* item = table.FindItem(Id(inv.hand));
+            const uint8_t fits = item ? item->body_slot : inv.hand_from;
+            if (slot < 1 || slot > inv.equipment.size() || fits != slot || Id(inv.equipment[slot - 1u]) == 0)
+                return reply(Reject(kOpSwapHandReject));
+            std::swap(inv.hand, inv.equipment[slot - 1u]);
+            inv.hand_from = slot;
+            return reply(Plain(kOpSwapHandOk), true);
+        }
+        // Only a single piece fits on the cursor.
+        if (p[2] != 2 || slot >= inv.bag.size() || Count(inv.bag[slot]) != 1) return reply(Reject(kOpSwapHandReject));
+        std::swap(inv.hand, inv.bag[slot]);
+        inv.hand_from = 0;
+        return reply(Plain(kOpSwapHandOk));
     }
 
     // Not supported yet. An unanswered request would block the client's other windows.

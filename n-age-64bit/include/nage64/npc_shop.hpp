@@ -36,6 +36,9 @@ inline constexpr uint16_t kOpAttachBag        = 0x2726u; // hand -> bag, 3B
 inline constexpr uint16_t kOpDetachBag        = 0x2727u; // bag -> hand, 3B
 inline constexpr uint16_t kOpAttachBody       = 0x2728u; // hand -> equipment, 3B
 inline constexpr uint16_t kOpDetachBody       = 0x2729u; // equipment -> hand, 3B
+inline constexpr uint16_t kOpSwapHand         = 0x2914u; // client -> server, 4B: place (0 worn, 2 bag), slot
+inline constexpr uint16_t kOpSwapHandOk       = 0x2915u;
+inline constexpr uint16_t kOpSwapHandReject   = 0x2916u;
 // Requests 0x2722..0x272B are refused with op + 10 and accepted with op + 20.
 inline constexpr uint16_t kBagRejectOffset    = 10u;
 inline constexpr uint16_t kBagAcceptOffset    = 20u;

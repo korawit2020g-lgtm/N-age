@@ -837,6 +837,8 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
             good = good && ask({{2, nage64::kOpBuyItem}, {4, n[0]}, {2, item}, {1, 1}, {1, 0}, {1, 0}}, nage64::kOpBuyItemOk, f) && f.size() == 10;
             if (good) { serial = u32(f, 2); money = u32(f, 6); }
             good = good && ask({{2, nage64::kOpDetachBag}, {1, 0}}, nage64::kOpDetachBag + nage64::kBagAcceptOffset, f) &&
+                   (role != 10 || (ask({{2, nage64::kOpSwapHand}, {1, 0}, {1, 3}}, nage64::kOpSwapHandOk, f) &&
+                                   ask({{2, nage64::kOpSwapHand}, {1, 0}, {1, 3}}, nage64::kOpSwapHandOk, f))) &&
                    ask({{2, nage64::kOpAttachBag}, {1, 5}}, nage64::kOpAttachBag + nage64::kBagAcceptOffset, f) &&
                    ask({{2, nage64::kOpSellItem}, {4, n[0]}, {2, item}, {4, serial}, {1, 1}, {1, 0}, {1, 5}}, nage64::kOpSellItemOk, f) && f.size() == 6;
             if (good) sold = u32(f, 2);
