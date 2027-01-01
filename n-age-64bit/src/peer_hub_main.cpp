@@ -39,6 +39,8 @@ struct ActiveClient {
     nage64::WorldEntity self{};
     nage64::EntityView view{};
     std::vector<uint8_t> move_packet; // latest walk/stop, not yet relayed to others
+    uint16_t sp = 0;
+    int64_t last_hit_ms = 0;
 };
 
 std::atomic<bool> g_stop{false};
@@ -251,6 +253,92 @@ void WorldLoop() {
     }
 }
 
+// Attacks and animations. Returns true when the packet is dealt with here and must not go to the map server.
+bool HandleCombat(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t> plain) {
+    if (plain.size() < 2) return false;
+    const auto u16 = [&](size_t off) {
+        return static_cast<uint16_t>(plain[off] | (static_cast<unsigned>(plain[off + 1]) << 8u));
+    };
+    const auto u32 = [&](size_t off) { return u16(off) | (static_cast<uint32_t>(u16(off + 2)) << 16u); };
+    const uint16_t op = u16(0);
+    const bool single = op == nage64::kOpClientHit && plain.size() >= 19;
+    const bool area = op == nage64::kOpClientAreaHit && plain.size() >= 16;
+    const bool anim = op == nage64::kOpEntityAnim && plain.size() >= 9;
+    if (!single && !area && !anim) return false;
+
+    std::vector<std::shared_ptr<ActiveClient>> clients;
+    {
+        std::lock_guard<std::mutex> lock(g_cli_mu);
+        for (const auto& [id, c] : g_active_clients) clients.push_back(c);
+    }
+    std::vector<std::pair<std::shared_ptr<ActiveClient>, std::vector<std::vector<uint8_t>>>> outbox;
+    {
+        std::lock_guard<std::mutex> lock(g_world_mu);
+        const auto& me = ac->self;
+        if (me.id == 0) return !anim;
+        std::vector<uint8_t> mine, seen;
+        std::vector<nage64::SpawnWorld::Update> stops;
+        if (anim) {
+            seen = nage64::EncodeEntityAnim(me.id, u16(6), plain[8]);
+        } else {
+            const int64_t now = static_cast<int64_t>(::GetTickCount64());
+            if (now - ac->last_hit_ms < 100) return true;
+            ac->last_hit_ms = now;
+            const uint16_t skill = u16(single ? 6 : 2);
+            std::vector<uint32_t> ids;
+            if (single) {
+                ids.push_back(u32(2));
+            } else {
+                const size_t n = std::min({static_cast<size_t>(plain[4]), (plain.size() - 16) / 4, nage64::kMaxAreaTargets});
+                for (size_t i = 0; i < n; ++i) {
+                    const uint32_t id = u32(16 + 4 * i);
+                    if (std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
+                }
+            }
+            std::vector<nage64::HitTarget> hits;
+            for (const uint32_t id : ids) {
+                nage64::HitTarget h{};
+                const auto r = g_world.Hit(id, me.map_id, me.x, me.z, now, h, stops);
+                if (r == nage64::SpawnWorld::HitOutcome::Hit) hits.push_back(h);
+                else if (single && r == nage64::SpawnWorld::HitOutcome::OutOfRange) mine = nage64::EncodeMissResult(id, skill, ac->sp);
+            }
+            if (single && !hits.empty()) {
+                mine = nage64::EncodeHitResult(hits[0], skill, ac->sp);
+                seen = nage64::EncodeHitSeen(me.id, hits[0], skill);
+            } else if (area && !hits.empty()) {
+                mine = nage64::EncodeAreaResult(hits, skill, ac->sp);
+                seen = nage64::EncodeAreaSeen(me.id, hits, skill);
+            }
+            for (const auto& h : hits) {
+                std::printf("[peer-hub:hit] char_id=%u target=0x%08X skill=%u hp=%u%s%s\n", me.id, h.id, skill, h.hp,
+                            h.critical ? " CRIT" : "", h.hp == 0 ? " DEAD" : "");
+            }
+            std::fflush(stdout);
+        }
+        for (const auto& c : clients) {
+            if (c->self.id == 0) continue;
+            std::vector<std::vector<uint8_t>> out;
+            for (const auto& s : stops) {
+                if (c->view.known.contains(s.id)) out.push_back(s.packet);
+            }
+            if (c == ac) {
+                if (!mine.empty()) out.push_back(mine);
+            } else if (!seen.empty() && c->view.known.contains(me.id)) {
+                out.push_back(seen);
+            }
+            if (!out.empty()) outbox.emplace_back(c, std::move(out));
+        }
+    }
+    for (auto& [c, packets] : outbox) {
+        std::lock_guard<std::mutex> lock(c->send_mu);
+        if (c->sock == INVALID_SOCKET) continue;
+        for (const auto& p : packets) {
+            if (!SendFrame(c->sock, p)) break;
+        }
+    }
+    return true;
+}
+
 SOCKET BindListen(const std::string& host, uint16_t port, uint16_t& out_port) {
     SOCKET ls = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     int yes = 1;
@@ -425,7 +513,8 @@ void HandleAgentClient(SOCKET s) {
                             e.appearance = snap.appearance;
                             e.body = snap.char_no;
                             e.client_name = nage64::ToClientName(snap.char_name);
-                            e.hp = static_cast<uint32_t>(std::max(snap.hp, 1));
+                            e.hp = e.max_hp = static_cast<uint32_t>(std::max(snap.hp, 1));
+                            ac->sp = static_cast<uint16_t>(std::clamp(snap.sp, 0, 32767));
                             e.x = snap.x;
                             e.z = snap.z;
                             e.direction = snap.direction;
@@ -606,6 +695,7 @@ void HandlePlayerClient(SOCKET cli) {
                         }
                         if (g_log_client_ops.load()) LogClientOp(char_id, plain);
                         TrackPlayerMove(*ac, plain);
+                        if (HandleCombat(ac, plain)) continue;
                         if (!SendFrame(up, plain)) {
                             ::shutdown(up, SD_SEND);
                             return;

@@ -142,7 +142,7 @@ std::vector<uint8_t> EncodeEntityAppear(const WorldEntity& e) {
     Put16(b, 22, Coord(e.moving ? e.tx : e.x));
     Put16(b, 24, Coord(e.moving ? e.tz : e.z));
     Put32(b, 26, e.hp);
-    Put32(b, 30, e.hp);
+    Put32(b, 30, std::max(e.hp, e.max_hp));
     if (e.player) {
         b[0x22] = 1;
         b[0x23] = e.body;
@@ -186,6 +186,74 @@ std::vector<uint8_t> EncodeEntityStop(const WorldEntity& e) {
     return b;
 }
 
+std::vector<uint8_t> EncodeEntityAnim(uint32_t id, uint16_t anim, uint8_t direction) {
+    std::vector<uint8_t> b(13, 0);
+    Put16(b, 0, kOpEntityAnim);
+    Put32(b, 2, id);
+    Put16(b, 10, anim);
+    b[12] = static_cast<uint8_t>(direction & 31u);
+    return b;
+}
+
+// EXP (+9, 8 bytes) and weapon durability (+21) stay 0 until the server tracks them.
+std::vector<uint8_t> EncodeHitResult(const HitTarget& t, uint16_t skill, uint16_t sp) {
+    std::vector<uint8_t> b(26, 0);
+    Put16(b, 0, kOpHitResult);
+    Put32(b, 2, t.id);
+    Put16(b, 6, skill);
+    Put32(b, 17, t.hp);
+    Put16(b, 23, sp);
+    b[25] = t.critical ? 1 : 0;
+    return b;
+}
+
+std::vector<uint8_t> EncodeMissResult(uint32_t target, uint16_t skill, uint16_t sp) {
+    std::vector<uint8_t> b(11, 0);
+    Put16(b, 0, kOpMissResult);
+    Put32(b, 2, target);
+    Put16(b, 6, sp);
+    Put16(b, 9, skill);
+    return b;
+}
+
+std::vector<uint8_t> EncodeHitSeen(uint32_t attacker, const HitTarget& t, uint16_t skill) {
+    std::vector<uint8_t> b(18, 0);
+    Put16(b, 0, kOpHitSeen);
+    Put32(b, 2, attacker);
+    Put32(b, 6, t.id);
+    Put16(b, 10, skill);
+    Put32(b, 13, t.hp);
+    return b;
+}
+
+std::vector<uint8_t> EncodeAreaResult(std::span<const HitTarget> targets, uint16_t skill, uint16_t sp) {
+    const size_t n = std::min(targets.size(), kMaxAreaTargets);
+    std::vector<uint8_t> b(17 + 12 * n, 0);
+    Put16(b, 0, kOpAreaResult);
+    Put16(b, 2, skill);
+    b[4] = static_cast<uint8_t>(n);
+    Put16(b, 15, sp);
+    for (size_t i = 0; i < n; ++i) {
+        Put32(b, 17 + 12 * i, targets[i].id);
+        Put32(b, 21 + 12 * i, targets[i].hp);
+    }
+    return b;
+}
+
+std::vector<uint8_t> EncodeAreaSeen(uint32_t attacker, std::span<const HitTarget> targets, uint16_t skill) {
+    const size_t n = std::min(targets.size(), kMaxAreaTargets);
+    std::vector<uint8_t> b(10 + 12 * n, 0);
+    Put16(b, 0, kOpAreaSeen);
+    Put32(b, 2, attacker);
+    Put16(b, 6, skill);
+    b[9] = static_cast<uint8_t>(n);
+    for (size_t i = 0; i < n; ++i) {
+        Put32(b, 10 + 12 * i, targets[i].id);
+        Put32(b, 14 + 12 * i, targets[i].hp);
+    }
+    return b;
+}
+
 bool AdvanceEntity(WorldEntity& e, float dt_sec) noexcept {
     if (!e.moving) return false;
     const float dx = e.tx - e.x, dz = e.tz - e.z;
@@ -216,7 +284,8 @@ void SpawnWorld::Reset(const std::vector<SpawnDef>& defs, int64_t now_ms) {
             e.type = static_cast<uint16_t>((d.monster ? 0x1200u : 0x1F00u) | d.model);
             e.role = d.monster ? uint8_t{0} : uint8_t{0x0B};
             e.client_name = name;
-            e.hp = d.hp;
+            e.hp = e.max_hp = d.hp;
+            e.monster = d.monster;
             e.x = d.x;
             e.z = d.z;
             if (d.count > 1) { // spread a group over its area
@@ -242,6 +311,18 @@ std::vector<SpawnWorld::Update> SpawnWorld::Tick(int64_t now_ms) {
     last_ms_ = now_ms;
     std::uniform_real_distribution<float> unit(0.0f, 1.0f);
     for (WorldEntity& e : entities_) {
+        if (e.hp == 0) {
+            if (now_ms - e.died_ms >= kCorpseMs) e.gone = true;
+            if (now_ms - e.died_ms < kRespawnMs) continue;
+            const float r = e.radius * std::sqrt(unit(rng_));
+            const float a = unit(rng_) * 2.0f * kPi;
+            e.x = std::max(0.0f, e.home_x + r * std::sin(a));
+            e.z = std::max(0.0f, e.home_z + r * std::cos(a));
+            e.hp = e.max_hp;
+            e.gone = false;
+            e.next_move_ms = now_ms + 3000;
+            continue;
+        }
         if (e.radius <= 0.0f) continue;
         if (e.moving) {
             if (AdvanceEntity(e, dt)) {
@@ -261,11 +342,34 @@ std::vector<SpawnWorld::Update> SpawnWorld::Tick(int64_t now_ms) {
     return out;
 }
 
+SpawnWorld::HitOutcome SpawnWorld::Hit(uint32_t target, uint8_t map_id, float x, float z, int64_t now_ms,
+                                       HitTarget& result, std::vector<Update>& updates) {
+    const auto it = std::find_if(entities_.begin(), entities_.end(), [&](const WorldEntity& e) { return e.id == target; });
+    if (it == entities_.end() || !it->monster || it->hp == 0 || it->map_id != map_id) return HitOutcome::Ignored;
+    WorldEntity& e = *it;
+    if (!(std::hypot(e.x - x, e.z - z) <= kMaxHitRange)) return HitOutcome::OutOfRange;
+    if (e.moving) {
+        e.moving = false;
+        updates.push_back({e.id, EncodeEntityStop(e)});
+    }
+    e.direction = DirectionTo(x - e.x, z - e.z);
+    e.next_move_ms = now_ms + 5000;
+    // Placeholder damage until character stats and weapons are read from the game data.
+    uint32_t damage = std::uniform_int_distribution<uint32_t>(40, 80)(rng_);
+    const bool critical = std::uniform_int_distribution<int>(1, 10)(rng_) == 1;
+    if (critical) damage *= 2;
+    e.hp -= std::min(e.hp, damage);
+    if (e.hp == 0) e.died_ms = now_ms;
+    result = {e.id, e.hp, critical};
+    return HitOutcome::Hit;
+}
+
 std::vector<std::vector<uint8_t>> RefreshView(EntityView& view, uint32_t self_id, uint8_t map_id, float x, float z,
                                               std::span<const WorldEntity* const> all) {
     std::vector<std::pair<float, const WorldEntity*>> near_by;
     for (const WorldEntity* e : all) {
-        if (e->id == self_id || e->map_id != map_id) continue;
+        if (e->id == self_id || e->map_id != map_id || e->gone) continue;
+        if (e->hp == 0 && !view.known.contains(e->id)) continue; // never show a new corpse
         const float d = std::hypot(e->x - x, e->z - z);
         // Hysteresis: something already on screen stays a little longer, so the edge does not flicker.
         if (d <= (view.known.contains(e->id) ? kViewRange * 1.15f : kViewRange)) near_by.emplace_back(d, e);

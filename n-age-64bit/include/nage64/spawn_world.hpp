@@ -18,6 +18,18 @@ inline constexpr uint16_t kOpEntityRemove  = 0x0BE6u; // 6B
 inline constexpr uint16_t kOpEntityWalk    = 0x0D7Eu; // 18B
 inline constexpr uint16_t kOpEntityStop    = 0x0BF5u; // 11B
 inline constexpr uint16_t kOpClientWalk    = 0x28C2u; // client -> server, 14B
+inline constexpr uint16_t kOpEntityAnim    = 0x0BF7u; // 13B; client -> server 9B
+inline constexpr uint16_t kOpClientHit     = 0x291Bu; // client -> server, 19B
+inline constexpr uint16_t kOpHitResult     = 0x291Cu; // 26B, to the attacker
+inline constexpr uint16_t kOpMissResult    = 0x291Du; // 11B, to the attacker
+inline constexpr uint16_t kOpHitSeen       = 0x291Eu; // 18B, to everyone else
+inline constexpr uint16_t kOpClientAreaHit = 0x288Cu; // client -> server, 16B + 4 per target
+inline constexpr uint16_t kOpAreaResult    = 0x288Du; // 17B + 12 per target, to the attacker
+inline constexpr uint16_t kOpAreaSeen      = 0x288Fu; // 10B + 12 per target, to everyone else
+inline constexpr size_t   kMaxAreaTargets  = 30u;
+inline constexpr float    kMaxHitRange     = 45.0f;
+inline constexpr int64_t  kCorpseMs        = 4000;
+inline constexpr int64_t  kRespawnMs       = 10000;
 inline constexpr size_t   kEntityAppearSize = 135u;
 inline constexpr uint32_t kTownNpcIdBase   = 0x77359401u;
 inline constexpr uint32_t kRoamerIdBase    = 0x80000001u;
@@ -60,7 +72,7 @@ struct WorldEntity {
     std::array<uint8_t, 4> appearance{}; // players only
     uint8_t body = 0;                    // players only
     std::string client_name; // cp874
-    uint32_t hp = 1;
+    uint32_t hp = 1, max_hp = 1;
     float x = 0.0f, z = 0.0f;
     float tx = 0.0f, tz = 0.0f;
     float speed = 0.0f;
@@ -69,6 +81,10 @@ struct WorldEntity {
     // roaming
     float home_x = 0.0f, home_z = 0.0f, radius = 0.0f;
     int64_t next_move_ms = 0;
+    // combat
+    bool monster = false;
+    bool gone = false; // dead and already taken off the screen
+    int64_t died_ms = 0;
 };
 
 uint8_t DirectionTo(float dx, float dz) noexcept;
@@ -85,6 +101,19 @@ struct EntityView {
     std::unordered_set<uint32_t> known;
 };
 
+struct HitTarget {
+    uint32_t id = 0;
+    uint32_t hp = 0; // left after the hit
+    bool critical = false;
+};
+
+std::vector<uint8_t> EncodeEntityAnim(uint32_t id, uint16_t anim, uint8_t direction);
+std::vector<uint8_t> EncodeHitResult(const HitTarget& t, uint16_t skill, uint16_t sp);
+std::vector<uint8_t> EncodeMissResult(uint32_t target, uint16_t skill, uint16_t sp);
+std::vector<uint8_t> EncodeHitSeen(uint32_t attacker, const HitTarget& t, uint16_t skill);
+std::vector<uint8_t> EncodeAreaResult(std::span<const HitTarget> targets, uint16_t skill, uint16_t sp);
+std::vector<uint8_t> EncodeAreaSeen(uint32_t attacker, std::span<const HitTarget> targets, uint16_t skill);
+
 // Not thread safe; the owner holds a lock.
 class SpawnWorld {
 public:
@@ -93,6 +122,10 @@ public:
     // Appends the walk/stop packets caused by this step.
     struct Update { uint32_t id; std::vector<uint8_t> packet; };
     std::vector<Update> Tick(int64_t now_ms);
+    // One hit from a player standing at (x, z). Ignored: NPCs, unknown ids and the dead.
+    enum class HitOutcome { Ignored, OutOfRange, Hit };
+    HitOutcome Hit(uint32_t target, uint8_t map_id, float x, float z, int64_t now_ms, HitTarget& result,
+                   std::vector<Update>& updates);
     const std::vector<WorldEntity>& entities() const noexcept { return entities_; }
 
 private:

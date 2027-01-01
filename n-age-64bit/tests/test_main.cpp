@@ -1525,6 +1525,39 @@ void TestSpawnWorld() {
     }
     Check(moves > 20 && inside, "monsters roam and stay inside their area");
 
+    // Combat: NPCs cannot be hit, distance counts, a monster dies, disappears and comes back.
+    const int64_t t0 = 200'000;
+    std::vector<nage64::SpawnWorld::Update> stops;
+    nage64::HitTarget hit{};
+    const uint32_t mob = world.entities()[1].id;
+    const auto pos = [&] { return std::pair{world.entities()[1].x, world.entities()[1].z}; };
+    using Out = nage64::SpawnWorld::HitOutcome;
+    Check(world.Hit(world.entities()[0].id, 1, 272, 502, t0, hit, stops) == Out::Ignored &&
+          world.Hit(mob, 1, 100, 100, t0, hit, stops) == Out::OutOfRange &&
+          world.Hit(mob, 2, pos().first, pos().second, t0, hit, stops) == Out::Ignored, "invalid hits do nothing");
+    uint32_t last = 300;
+    int count = 0;
+    bool falls = true;
+    while (last > 0 && count < 20) {
+        falls = falls && world.Hit(mob, 1, pos().first, pos().second, t0, hit, stops) == Out::Hit && hit.hp < last;
+        last = hit.hp;
+        ++count;
+    }
+    Check(falls && last == 0 && count >= 2 && world.Hit(mob, 1, pos().first, pos().second, t0, hit, stops) == Out::Ignored,
+          "a monster loses HP, dies and cannot be hit again");
+    world.Tick(t0 + 1000);
+    const bool corpse = !world.entities()[1].gone;
+    world.Tick(t0 + nage64::kCorpseMs);
+    const bool gone_now = world.entities()[1].gone && world.entities()[1].hp == 0;
+    world.Tick(t0 + nage64::kRespawnMs);
+    Check(corpse && gone_now && !world.entities()[1].gone && world.entities()[1].hp == 300, "the body goes, then the monster respawns");
+    const nage64::HitTarget two[] = {{0x11223344u, 7, false}, {0x55667788u, 0, false}};
+    const auto hr = nage64::EncodeHitResult(two[0], 36, 2000);
+    const auto ar = nage64::EncodeAreaResult(two, 36, 2000);
+    Check(hr.size() == 26 && hr[17] == 7 && hr[23] == 0xD0 && nage64::EncodeHitSeen(1, two[0], 36).size() == 18 &&
+          nage64::EncodeMissResult(1, 36, 0).size() == 11 && ar.size() == 41 && ar[4] == 2 && ar[29] == 0x88 &&
+          nage64::EncodeAreaSeen(1, two, 36).size() == 34, "combat packets have the client's layout");
+
     std::vector<const nage64::WorldEntity*> all;
     for (const auto& e : world.entities()) all.push_back(&e);
     nage64::EntityView view;

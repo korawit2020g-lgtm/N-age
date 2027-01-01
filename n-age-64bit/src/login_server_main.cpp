@@ -25,6 +25,8 @@
 
 namespace {
 
+bool g_probe_combat = false;
+
 constexpr uint16_t kOpAuthRequest = 0xFE10u;
 constexpr uint16_t kOpAuthReply   = 0xFE11u;
 
@@ -755,8 +757,10 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
     // Presence packets arrive on the same stream; count them while waiting for the reply.
     bool got_rep = false;
     int npcs = 0, monsters = 0, players = 0, moves = 0;
+    uint32_t monster_id = 0;
+    uint16_t monster_x = 0, monster_z = 0;
     const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(6);
-    while (std::chrono::steady_clock::now() < until && !(got_rep && npcs + monsters > 0 && moves > 0)) {
+    while (std::chrono::steady_clock::now() < until && !(got_rep && npcs + monsters > 0 && moves > 0 && (!g_probe_combat || monster_id != 0))) {
         std::vector<uint8_t> f;
         if (!RecvOneFrame(as, arx, f) || f.size() < 2) break;
         const uint16_t op = static_cast<uint16_t>(f[0] | (f[1] << 8));
@@ -766,10 +770,61 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         } else if (op == nage64::kOpEntityAppear && f.size() == nage64::kEntityAppearSize) {
             if ((f[13] & 0xF0) == 0) ++players;
             else if (f[13] == 0x1F) ++npcs;
-            else ++monsters;
+            else {
+                ++monsters;
+                std::memcpy(&monster_id, f.data() + 4, 4);
+                std::memcpy(&monster_x, f.data() + 18, 2);
+                std::memcpy(&monster_z, f.data() + 20, 2);
+            }
         } else if (op == nage64::kOpEntityWalk || op == nage64::kOpEntityStop) {
             ++moves;
         }
+    }
+    if (g_probe_combat) {
+        // Walk up to the first monster shown, hit it until it dies, then wait for its body to go.
+        const auto send = [&](const nage64::PacketWriter& w) {
+            std::vector<uint8_t> env;
+            return acli.SealEnvelope(w.payload(), env) && SendFrame(as, env);
+        };
+        int hits = 0;
+        uint32_t hp = 1;
+        bool removed = false;
+        nage64::PacketWriter walk(14);
+        walk.WriteU16(nage64::kOpClientWalk);
+        walk.WriteU16(0);
+        for (const uint16_t v : {monster_x, monster_z, monster_x, monster_z}) walk.WriteU16(v);
+        walk.WriteU16(0);
+        bool ok = monster_id != 0 && send(walk);
+        const auto stop = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        bool waiting = false;
+        while (ok && !removed && std::chrono::steady_clock::now() < stop) {
+            if (hp > 0 && !waiting) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(120));
+                nage64::PacketWriter hit(19);
+                hit.WriteU16(nage64::kOpClientHit);
+                hit.WriteU32(monster_id);
+                hit.WriteU16(36);
+                for (int i = 0; i < 11; ++i) hit.WriteU8(0);
+                ok = send(hit);
+                waiting = true;
+            }
+            std::vector<uint8_t> f;
+            if (!RecvOneFrame(as, arx, f) || f.size() < 6) break;
+            const uint16_t op = static_cast<uint16_t>(f[0] | (f[1] << 8));
+            uint32_t id = 0;
+            std::memcpy(&id, f.data() + 2, 4);
+            if (id != monster_id) continue;
+            if (op == nage64::kOpHitResult && f.size() == 26) {
+                std::memcpy(&hp, f.data() + 17, 4);
+                ++hits;
+                waiting = false;
+            } else if (op == nage64::kOpEntityRemove) {
+                removed = true;
+            }
+        }
+        got_rep = got_rep && removed && hp == 0;
+        std::printf("[LEGACY-PROBE-COMBAT] %s monster=0x%08X hits=%d hp=%u removed=%d\n", removed && hp == 0 ? "PASS" : "FAIL",
+                    monster_id, hits, hp, removed ? 1 : 0);
     }
     ::closesocket(as);
     std::printf("[LEGACY-PROBE-FULL] %s login_var=0x%02X agent_var=0x%02X prop_id=%u char_id=%u name=%s lv=%u map=%u c32_bytes=%zu agent=%s:%u map_reply_bytes=%zu npcs=%d monsters=%d players=%d moves=%d\n",
@@ -797,6 +852,7 @@ int main(int argc, char* argv[]) {
     for (int i = 1; i < argc; ++i) {
         const std::string arg = argv[i];
         if (arg == "--selftest") selftest = true;
+        else if (arg == "--combat") g_probe_combat = true; // with --probe-full
         else if (arg == "--probe-legacy" && i + 4 < argc) {
             probe_legacy = true;
             probe_host = argv[++i];

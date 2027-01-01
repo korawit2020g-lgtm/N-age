@@ -82,4 +82,5 @@ Start-TestZone-LocalPorts.cmd
 - แก้ไขบนแผนที่ด้วย `dist\N-Age-WorldEditor.exe` (สร้างด้วย `dotnet publish tools/world_editor/WorldEditor.csproj -c Release -o dist`) ทุกครั้งที่บันทึกจะสำรองไฟล์เดิมไว้ใน `dist/data/backups`
 - ใช้ได้เฉพาะโมเดลที่ Client โหลดในแมพนั้น (`CharacterInfobyMap.tbl`) ตอนนี้รองรับแมพ Borbon
 - ผู้เล่นทดสอบคนที่สองใช้บัญชีออฟไลน์ `test64b`
-- ยังไม่มีการโจมตี ดรอป และหน้าต่างคุยกับ NPC
+- ตีมอนสเตอร์ได้ (`0x291B`, `0x288C`): เลือดลด ตาย ศพหายใน 4 วินาที เกิดใหม่ใน 10 วินาที ความเสียหายยังเป็นค่าชั่วคราว 40-80 (คริติคอล x2) ทดสอบด้วย `nage64_login_server --combat --probe-full ...`
+- ยังไม่มี EXP ดรอป มอนสเตอร์ตีกลับ และหน้าต่างคุยกับ NPC
