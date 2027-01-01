@@ -44,6 +44,7 @@ void MapServerApp::RegisterHandlers() {
     RegisterInventoryExtHandlers(dispatcher_, services_);
     RegisterDirectReplyHandlers(dispatcher_, services_);
     RegisterGameplayCoreHandlers(dispatcher_, services_);
+    RegisterBootTableHandlers(dispatcher_, services_);
 
     // Disconnect cleanup hook (removes player & peer registry entries)
     net_.SetDisconnectCallback([this](uint64_t session_id) {

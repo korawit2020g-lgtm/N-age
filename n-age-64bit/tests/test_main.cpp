@@ -930,6 +930,74 @@ void TestVerifiedProtocolHandlersEndToEnd() {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
 
+    // c13) Live system_server boot-table stream replay (exact captured headers + 758 x 0x0D5B)
+    {
+        SOCKET bsys = connect_cli();
+        Check(bsys != INVALID_SOCKET, "Connected mock system_server for boot-table replay");
+
+        // Register as system_server (type inferred kSystem -> rate-limit exempt for 758-frame boot burst!)
+        nage64::PacketWriter bhs; bhs.WriteU16(0x0004); bhs.WriteU16(5001);
+        Check(send_pkt(bsys, bhs), "Registered mock system_server via 4B 0x0004(5001)");
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+
+        // 0x0EF0 (758) + 758 x 0x0D5B (10B) + 0x0EF1 (2B)
+        nage64::PacketWriter ef0; ef0.WriteBytes(std::array<uint8_t, 4>{0xF0, 0x0E, 0xF6, 0x02});
+        Check(send_pkt(bsys, ef0), "Sent live 0x0EF0 (expected=758)");
+        const uint8_t raw_d5b[] = {0x5B, 0x0D, 0x01, 0x00, 0x00, 0x00, 0x00, 0x64, 0x00, 0x00};
+        for (int i = 0; i < 758; ++i) {
+            nage64::PacketWriter d5b; d5b.WriteBytes(raw_d5b);
+            if (!send_pkt(bsys, d5b)) break;
+        }
+        nage64::PacketWriter ef1; ef1.WriteU16(0x0EF1);
+        Check(send_pkt(bsys, ef1), "Sent live 0x0EF1 end marker");
+
+        // Exact captured scalar headers
+        nage64::PacketWriter e1a; e1a.WriteBytes(std::array<uint8_t, 4>{0x1A, 0x0E, 0x16, 0x49}); // 18710
+        nage64::PacketWriter e85; e85.WriteBytes(std::array<uint8_t, 5>{0x85, 0x0E, 0x1F, 0x10, 0x49}); // 31, 18704
+        nage64::PacketWriter d83; d83.WriteBytes(std::array<uint8_t, 3>{0x83, 0x0D, 0x11}); // 17 drop groups
+        nage64::PacketWriter d85; d85.WriteU16(0x0D85);
+        nage64::PacketWriter ed6; ed6.WriteBytes(std::array<uint8_t, 3>{0xD6, 0x0E, 0x06}); // 6 special drops
+        nage64::PacketWriter ed8; ed8.WriteU16(0x0ED8);
+        nage64::PacketWriter dfd; dfd.WriteBytes(std::array<uint8_t, 18>{
+            0xFD, 0x0D, 0x40, 0x42, 0x0F, 0x00, 0x80, 0x84, 0x1E, 0x00, 0x40, 0x42, 0x0F, 0x00, 0xCC, 0xCC, 0xCC, 0xCC
+        });
+        nage64::PacketWriter d3c; d3c.WriteU16(0x0D3C); d3c.WriteU16(20);
+        nage64::PacketWriter db5; db5.WriteU16(0x0DB5); db5.WriteU16(6);
+        nage64::PacketWriter f96; f96.WriteU16(0x0F96); f96.WriteU16(200);
+        nage64::PacketWriter d5c; d5c.WriteU16(0x0D5C); d5c.WriteU16(3);
+        d5c.WriteU32(0); d5c.WriteU32(1'000'000); d5c.WriteU32(2'000'000);
+
+        Check(send_pkt(bsys, e1a) && send_pkt(bsys, e85) && send_pkt(bsys, d83) && send_pkt(bsys, d85) &&
+              send_pkt(bsys, ed6) && send_pkt(bsys, ed8) && send_pkt(bsys, dfd) && send_pkt(bsys, d3c) &&
+              send_pkt(bsys, db5) && send_pkt(bsys, f96) && send_pkt(bsys, d5c),
+              "Sent live boot-table headers");
+
+        // Wait briefly for IOCP workers to process all 758 streaming chunks
+        for (int wait = 0; wait < 40; ++wait) {
+            std::lock_guard<std::mutex> lock(app.services().inv_mutex);
+            if (app.services().boot_tables.d5b_complete && app.services().boot_tables.d5c_thresholds.size() == 3) break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+
+        {
+            std::lock_guard<std::mutex> lock(app.services().inv_mutex);
+            const auto& bt = app.services().boot_tables;
+            Check(bt.expected_d5b_entries == 758 && bt.received_d5b_entries == 758 && bt.d5b_complete,
+                  "Boot replay parsed all 758/758 0x0D5B chunks + 0x0EF1");
+            Check(bt.expected_item_count == 18710 && bt.map_count == 31 && bt.prod_item_count == 18704,
+                  "Boot replay matched SQL iteminfo=18710 and maps=31");
+            Check(bt.drop_group_count == 17 && bt.drop_table_complete && bt.special_drop_count == 6 && bt.special_drop_complete,
+                  "Boot replay matched drop_groups=17 and special_drops=6");
+            Check(bt.crime_table_count == 20 && bt.license_table_count == 6 && bt.round_exp_count == 200,
+                  "Boot replay parsed crime=20, license=6, round_exp=200");
+            Check(bt.shout_costs[0] == 1'000'000 && bt.shout_costs[1] == 2'000'000 && bt.shout_costs[2] == 1'000'000,
+                  "Boot replay parsed exact 0x0DFD shout costs (1M/2M/1M)");
+            Check(bt.d5c_thresholds.size() == 3 && bt.d5c_thresholds[0] == 0 && bt.d5c_thresholds[2] == 2'000'000,
+                  "Boot replay parsed exact 0x0D5C thresholds");
+        }
+        ::closesocket(bsys);
+    }
+
     //  d) CleanupPlayerState releases all per-character volatile maps
     app.services().CleanupPlayerState(4001);
     {

@@ -63,6 +63,7 @@ struct NetServer::Impl {
         std::mutex recv_mutex; // Serializes rx_buf + rate-limiter per session
         std::atomic<bool> closed{false};
         std::atomic<bool> pending_recv{false};
+        std::atomic<bool> rate_exempt{false};
         std::atomic<uint64_t> last_activity_ms{0};
         uint64_t rate_window_start_ms = 0;
         uint32_t rate_window_count = 0;
@@ -70,7 +71,7 @@ struct NetServer::Impl {
         bool AllowPacket(uint32_t max_per_sec) noexcept {
             const uint64_t now = ::GetTickCount64();
             last_activity_ms.store(now);
-            if (max_per_sec == 0) return true;
+            if (rate_exempt.load() || max_per_sec == 0) return true;
             if (now - rate_window_start_ms >= 1000) {
                 rate_window_start_ms = now;
                 rate_window_count = 1;
@@ -312,6 +313,14 @@ void NetServer::SetDisconnectCallback(std::function<void(uint64_t session_id)> c
 
 void NetServer::SetRateLimit(uint32_t max_packets_per_sec) noexcept {
     max_packets_per_sec_.store(max_packets_per_sec);
+}
+
+bool NetServer::SetSessionRateExempt(uint64_t session_id, bool exempt) {
+    std::lock_guard<std::mutex> lock(impl_->sessions_mutex);
+    const auto it = impl_->sessions.find(session_id);
+    if (it == impl_->sessions.end()) return false;
+    it->second->rate_exempt.store(exempt);
+    return true;
 }
 
 size_t NetServer::SweepIdleSessions(uint64_t idle_timeout_ms) {

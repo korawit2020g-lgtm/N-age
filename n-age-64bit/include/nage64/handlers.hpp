@@ -17,6 +17,25 @@
 
 namespace nage64 {
 
+// Live-verified metadata parsed from system_server startup table stream (map30/map31 captures).
+struct BootTableSyncState {
+    uint16_t expected_item_count   = 0; // 0x0E1A (live: 18710 == SQL iteminfo)
+    uint8_t  map_count             = 0; // 0x0E85 (live: 31 == SQL mapPortal)
+    uint16_t prod_item_count       = 0; // 0x0E85 (live: 18704)
+    uint8_t  drop_group_count      = 0; // 0x0D83 (live: 17 == SQL NpcDrop groups)
+    uint8_t  special_drop_count    = 0; // 0x0ED6 (live: 6)
+    uint16_t expected_d5b_entries  = 0; // 0x0EF0 (live: 758)
+    uint32_t received_d5b_entries  = 0; // 0x0D5B frames received (live: 758)
+    bool     d5b_complete          = false; // 0x0EF1 received
+    bool     drop_table_complete   = false; // 0x0D85 received
+    bool     special_drop_complete = false; // 0x0ED8 received
+    uint16_t crime_table_count     = 0; // 0x0D3C (live: 20)
+    uint16_t license_table_count   = 0; // 0x0DB5 (live: 6)
+    uint16_t round_exp_count       = 0; // 0x0F96 (live: 200)
+    uint32_t shout_costs[3]{};          // 0x0DFD (live: 1000000, 2000000, 1000000)
+    std::vector<uint32_t> d5c_thresholds; // 0x0D5C (live: count=150, step=1,000,000)
+};
+
 struct HandlerServices {
     const MapServerConfig& cfg;
     Logger& logger;
@@ -39,6 +58,7 @@ struct HandlerServices {
     std::unordered_map<uint32_t, uint32_t> buildings; // char_id -> current building id
     std::unordered_map<uint32_t, uint64_t> money_balances; // char_id -> 64-bit money (no 32-bit overflow!)
     std::unordered_map<uint32_t, uint8_t> player_mode_flags; // char_id -> flag 0x1A1 (0x0D58/0x0D59)
+    BootTableSyncState boot_tables{}; // Protected by inv_mutex
 
     InventoryContainer& GetOrCreateBag(uint32_t char_id);
     InventoryContainer& GetOrCreateStorage(uint32_t char_id);
@@ -93,5 +113,8 @@ void RegisterDirectReplyHandlers(PacketDispatcher& dispatcher, HandlerServices& 
 
 // Assembly-verified handlers promoted from direct_reply (23 opcodes: 0x0D2E, 0x0C51, 0x0D24, 0x0D28/2B/2D, 0x0C73..7D, 0x0CE1..CF5).
 void RegisterGameplayCoreHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
+
+// Live-verified system_server boot-table parsers (from map30/map31 real wire capture).
+void RegisterBootTableHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
 
 } // namespace nage64

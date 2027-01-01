@@ -33,6 +33,9 @@ public:
 
     void SetDisconnectCallback(std::function<void(uint64_t session_id)> cb);
     void SetRateLimit(uint32_t max_packets_per_sec) noexcept;
+    // Exempts authenticated peer server links (system/agent/npc) from per-player anti-flood
+    // so startup table bursts (e.g. 758 x 0x0D5B in <2 ms) are never dropped.
+    bool SetSessionRateExempt(uint64_t session_id, bool exempt);
     size_t SweepIdleSessions(uint64_t idle_timeout_ms);
     bool SendToSession(uint64_t session_id, std::span<const uint8_t> payload);
     void DisconnectSession(uint64_t session_id);

@@ -59,6 +59,7 @@ add_library(nage64_core STATIC
     src/handlers_inventory_ext.cpp
     src/handlers_direct_reply.cpp
     src/handlers_gameplay_core.cpp
+    src/handlers_boot_tables.cpp
     src/map_server_app.cpp
 )
 target_include_directories(nage64_core PUBLIC

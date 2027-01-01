@@ -107,6 +107,9 @@ void RegisterSystemHandlers(PacketDispatcher& dispatcher, HandlerServices& svc) 
         info.session_id = ctx.session_id;
         info.send_payload = ctx.send_payload;
         svc.peers.Register(std::move(info));
+        if (type == server_type::kSystem || type == server_type::kAgent || type == server_type::kNpc) {
+            svc.net.SetSessionRateExempt(ctx.session_id, true);
+        }
         svc.logger.Info("peer", "SERVER_STARTUP registered id=" + std::to_string(server_id) +
             " type=" + std::to_string(type) + " session=" + std::to_string(ctx.session_id));
     });
