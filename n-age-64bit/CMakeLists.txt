@@ -88,6 +88,11 @@ add_executable(nage64_peer_hub
 )
 target_link_libraries(nage64_peer_hub PRIVATE nage64_core)
 
+add_executable(nage64_login_server
+    src/login_server_main.cpp
+)
+target_link_libraries(nage64_login_server PRIVATE nage64_core)
+
 option(NAGE64_BUILD_TESTS "Build nage64_tests executable" ON)
 if(NAGE64_BUILD_TESTS)
     enable_testing()

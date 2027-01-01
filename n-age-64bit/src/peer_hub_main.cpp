@@ -18,13 +18,26 @@ namespace {
 std::atomic<bool> g_stop{false};
 std::mutex g_agent_mu;
 SOCKET g_agent_sock = INVALID_SOCKET;
+std::string g_map_host = "127.0.0.1";
+std::atomic<uint16_t> g_map_port{0};
 std::atomic<int> g_sys_rx_count{0};
 std::atomic<int> g_agent_rx_count{0};
+std::atomic<int> g_client_conns{0};
 std::atomic<int> g_be0_rx_count{0};
 std::atomic<int> g_bfb_rx_count{0};
 
 void OnSignal(int) {
     g_stop.store(true);
+}
+
+bool SendAllRaw(SOCKET s, const uint8_t* data, size_t len) {
+    size_t sent = 0;
+    while (sent < len) {
+        const int n = ::send(s, reinterpret_cast<const char*>(data + sent), static_cast<int>(len - sent), 0);
+        if (n <= 0) return false;
+        sent += static_cast<size_t>(n);
+    }
+    return true;
 }
 
 bool SendFrame(SOCKET s, std::span<const uint8_t> payload) {
@@ -35,13 +48,7 @@ bool SendFrame(SOCKET s, std::span<const uint8_t> payload) {
     f.push_back(static_cast<uint8_t>(len & 0xFFu));
     f.push_back(static_cast<uint8_t>((len >> 8) & 0xFFu));
     f.insert(f.end(), payload.begin(), payload.end());
-    size_t sent = 0;
-    while (sent < f.size()) {
-        const int n = ::send(s, reinterpret_cast<const char*>(f.data() + sent), static_cast<int>(f.size() - sent), 0);
-        if (n <= 0) return false;
-        sent += static_cast<size_t>(n);
-    }
-    return true;
+    return SendAllRaw(s, f.data(), f.size());
 }
 
 bool SendBootTableBurst(SOCKET s) {
@@ -82,7 +89,7 @@ SOCKET BindListen(const std::string& host, uint16_t port, uint16_t& out_port) {
     addr.sin_port = htons(port);
     if (::inet_pton(AF_INET, host.c_str(), &addr.sin_addr) != 1 ||
         ::bind(ls, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0 ||
-        ::listen(ls, 16) != 0) {
+        ::listen(ls, 64) != 0) {
         ::closesocket(ls);
         return INVALID_SOCKET;
     }
@@ -90,6 +97,20 @@ SOCKET BindListen(const std::string& host, uint16_t port, uint16_t& out_port) {
     ::getsockname(ls, reinterpret_cast<sockaddr*>(&addr), &len);
     out_port = ntohs(addr.sin_port);
     return ls;
+}
+
+SOCKET ConnectUpstream(const std::string& host, uint16_t port) {
+    SOCKET s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (s == INVALID_SOCKET) return INVALID_SOCKET;
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    if (::inet_pton(AF_INET, host.c_str(), &addr.sin_addr) != 1 ||
+        ::connect(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+        ::closesocket(s);
+        return INVALID_SOCKET;
+    }
+    return s;
 }
 
 void HandleSystemClient(SOCKET s, bool trigger_probe) {
@@ -114,12 +135,12 @@ void HandleSystemClient(SOCKET s, bool trigger_probe) {
                     uint16_t map_port = 0;
                     if (views[i].payload_size >= 4) {
                         std::memcpy(&map_port, views[i].payload + 2, 2);
+                        g_map_port.store(map_port);
                     }
                     std::printf("[peer-hub:sys] 0x0004 map startup port=%u -> sending 771 boot frames\n", map_port);
                     std::fflush(stdout);
                     SendBootTableBurst(s);
                     if (trigger_probe) {
-                        // Also send live 0x0CB2 (char 400020) and 0x0BFB broadcast relay probe
                         const uint8_t cb2[] = {0xB2, 0x0C, 0x94, 0x1A, 0x06, 0x00};
                         const uint8_t bfb[] = {0xFB, 0x0B, 0x03, 0x00};
                         SendFrame(s, cb2);
@@ -155,7 +176,10 @@ void HandleAgentClient(SOCKET s) {
                 g_agent_rx_count.fetch_add(1);
                 if (op == 0x0004) {
                     uint16_t map_port = 0;
-                    if (views[i].payload_size >= 4) std::memcpy(&map_port, views[i].payload + 2, 2);
+                    if (views[i].payload_size >= 4) {
+                        std::memcpy(&map_port, views[i].payload + 2, 2);
+                        g_map_port.store(map_port);
+                    }
                     std::printf("[peer-hub:agt] 0x0004 map startup port=%u\n", map_port);
                     std::fflush(stdout);
                 } else if (op == 0x0BE0) {
@@ -174,7 +198,42 @@ void HandleAgentClient(SOCKET s) {
     ::closesocket(s);
 }
 
-void AcceptLoop(SOCKET ls, bool is_sys, bool trigger_probe) {
+// Client-facing gateway bridge: forwards framed client TCP traffic straight to the registered
+// nage64_map_server.exe listen port so players never connect directly to internal map ports.
+void HandlePlayerClient(SOCKET cli) {
+    const uint16_t mport = g_map_port.load();
+    if (mport == 0) {
+        std::fprintf(stderr, "[peer-hub:cli] No map_server registered yet; closing client\n");
+        ::closesocket(cli);
+        return;
+    }
+    SOCKET up = ConnectUpstream(g_map_host, mport);
+    if (up == INVALID_SOCKET) {
+        std::fprintf(stderr, "[peer-hub:cli] Failed to connect map_server %s:%u\n", g_map_host.c_str(), mport);
+        ::closesocket(cli);
+        return;
+    }
+    g_client_conns.fetch_add(1);
+    std::printf("[peer-hub:cli] player connected -> bridged to map_server %s:%u\n", g_map_host.c_str(), mport);
+    std::fflush(stdout);
+
+    auto pipe_fn = [](SOCKET src, SOCKET dst) {
+        uint8_t buf[4096]{};
+        while (!g_stop.load()) {
+            const int n = ::recv(src, reinterpret_cast<char*>(buf), sizeof(buf), 0);
+            if (n <= 0) break;
+            if (!SendAllRaw(dst, buf, static_cast<size_t>(n))) break;
+        }
+        ::shutdown(dst, SD_SEND);
+    };
+    std::thread t_up([&]() { pipe_fn(cli, up); });
+    pipe_fn(up, cli);
+    t_up.join();
+    ::closesocket(up);
+    ::closesocket(cli);
+}
+
+void AcceptLoop(SOCKET ls, int role, bool trigger_probe) {
     while (!g_stop.load()) {
         fd_set fds{};
         FD_ZERO(&fds);
@@ -183,9 +242,10 @@ void AcceptLoop(SOCKET ls, bool is_sys, bool trigger_probe) {
         if (::select(0, &fds, nullptr, nullptr, &tv) <= 0) continue;
         SOCKET c = ::accept(ls, nullptr, nullptr);
         if (c == INVALID_SOCKET) continue;
-        std::thread([c, is_sys, trigger_probe]() {
-            if (is_sys) HandleSystemClient(c, trigger_probe);
-            else HandleAgentClient(c);
+        std::thread([c, role, trigger_probe]() {
+            if (role == 0) HandleSystemClient(c, trigger_probe);
+            else if (role == 1) HandleAgentClient(c);
+            else HandlePlayerClient(c);
         }).detach();
     }
 }
@@ -199,6 +259,7 @@ int main(int argc, char* argv[]) {
     std::string host = "127.0.0.1";
     uint16_t sys_port = 15001;
     uint16_t agt_port = 17001;
+    uint16_t cli_port = 17200;
     bool selftest = false;
     bool probe = false;
     int run_sec = 0;
@@ -210,36 +271,43 @@ int main(int argc, char* argv[]) {
         else if (arg == "--host" && i + 1 < argc) host = argv[++i];
         else if (arg == "--sys-port" && i + 1 < argc) sys_port = static_cast<uint16_t>(std::stoul(argv[++i]));
         else if (arg == "--agent-port" && i + 1 < argc) agt_port = static_cast<uint16_t>(std::stoul(argv[++i]));
+        else if (arg == "--client-port" && i + 1 < argc) cli_port = static_cast<uint16_t>(std::stoul(argv[++i]));
         else if (arg == "--duration-sec" && i + 1 < argc) run_sec = std::stoi(argv[++i]);
     }
+    g_map_host = host;
 
-    uint16_t bound_sys = 0, bound_agt = 0;
+    uint16_t bound_sys = 0, bound_agt = 0, bound_cli = 0;
     SOCKET ls_sys = BindListen(host, selftest ? 0 : sys_port, bound_sys);
     SOCKET ls_agt = BindListen(host, selftest ? 0 : agt_port, bound_agt);
-    if (ls_sys == INVALID_SOCKET || ls_agt == INVALID_SOCKET) {
+    SOCKET ls_cli = BindListen(host, selftest ? 0 : cli_port, bound_cli);
+    if (ls_sys == INVALID_SOCKET || ls_agt == INVALID_SOCKET || ls_cli == INVALID_SOCKET) {
         std::fprintf(stderr, "[peer-hub] FAIL bind listeners\n");
         if (ls_sys != INVALID_SOCKET) ::closesocket(ls_sys);
         if (ls_agt != INVALID_SOCKET) ::closesocket(ls_agt);
+        if (ls_cli != INVALID_SOCKET) ::closesocket(ls_cli);
         ::WSACleanup();
         return 2;
     }
 
     if (selftest) {
-        std::printf("[PEER-HUB SELFTEST] PASS sys_port=%u agent_port=%u\n", bound_sys, bound_agt);
+        std::printf("[PEER-HUB SELFTEST] PASS sys_port=%u agent_port=%u client_port=%u\n",
+                    bound_sys, bound_agt, bound_cli);
         ::closesocket(ls_sys);
         ::closesocket(ls_agt);
+        ::closesocket(ls_cli);
         ::WSACleanup();
         return 0;
     }
 
     std::signal(SIGINT, OnSignal);
     std::signal(SIGTERM, OnSignal);
-    std::printf("[peer-hub] READY sys=%s:%u agent=%s:%u probe=%d\n",
-                host.c_str(), bound_sys, host.c_str(), bound_agt, probe ? 1 : 0);
+    std::printf("[peer-hub] READY sys=%s:%u agent=%s:%u client=%s:%u probe=%d\n",
+                host.c_str(), bound_sys, host.c_str(), bound_agt, host.c_str(), bound_cli, probe ? 1 : 0);
     std::fflush(stdout);
 
-    std::thread t_sys([&]() { AcceptLoop(ls_sys, true, probe); });
-    std::thread t_agt([&]() { AcceptLoop(ls_agt, false, false); });
+    std::thread t_sys([&]() { AcceptLoop(ls_sys, 0, probe); });
+    std::thread t_agt([&]() { AcceptLoop(ls_agt, 1, false); });
+    std::thread t_cli([&]() { AcceptLoop(ls_cli, 2, false); });
 
     const auto start = std::chrono::steady_clock::now();
     while (!g_stop.load()) {
@@ -252,10 +320,13 @@ int main(int argc, char* argv[]) {
     g_stop.store(true);
     t_sys.join();
     t_agt.join();
+    t_cli.join();
     ::closesocket(ls_sys);
     ::closesocket(ls_agt);
-    std::printf("[peer-hub] SUMMARY sys_rx=%d agent_rx=%d be0=%d bfb=%d\n",
-                g_sys_rx_count.load(), g_agent_rx_count.load(), g_be0_rx_count.load(), g_bfb_rx_count.load());
+    ::closesocket(ls_cli);
+    std::printf("[peer-hub] SUMMARY sys_rx=%d agent_rx=%d client_conns=%d be0=%d bfb=%d\n",
+                g_sys_rx_count.load(), g_agent_rx_count.load(), g_client_conns.load(),
+                g_be0_rx_count.load(), g_bfb_rx_count.load());
     ::WSACleanup();
     return 0;
 }
