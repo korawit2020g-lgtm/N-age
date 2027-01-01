@@ -147,6 +147,7 @@ EnterWorldSnapshot BuildSyntheticEnterWorldSnapshot(uint32_t char_id) {
     stick.durability = stick.max_durability = 7770;
     EncodeLegacyItemSlot(stick, std::span(snap.equipment).subspan(kLegacyWeaponSlot * kLegacyItemSlotBytes, kLegacyItemSlotBytes));
     snap.equip_count = 1;
+    snap.money = 1'000'000;
     return snap;
 }
 
@@ -303,6 +304,7 @@ std::vector<uint8_t> EncodeLegacyEnterWorld0C32(const EnterWorldSnapshot& snap) 
     put_u8(0x6F, static_cast<uint8_t>(nlen));
     if (nlen > 0u) std::memcpy(buf.data() + 0x70, snap.char_name.data(), nlen);
     std::memcpy(buf.data() + 0xBB, snap.equipment.data(), snap.equipment.size()); // 9 slots of 60B
+    std::memcpy(buf.data() + 0x2E7, snap.bag.data(), snap.bag.size());             // 18 slots of 60B
     return buf;
 }
 

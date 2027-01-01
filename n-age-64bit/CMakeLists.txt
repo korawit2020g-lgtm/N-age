@@ -31,6 +31,7 @@ endif()
 add_library(nage64_core STATIC
     src/packet_framing.cpp
     src/spawn_world.cpp
+    src/npc_shop.cpp
     src/drop_engine.cpp
     src/config.cpp
     src/logger.cpp

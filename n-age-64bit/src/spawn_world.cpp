@@ -274,19 +274,21 @@ bool AdvanceEntity(WorldEntity& e, float dt_sec) noexcept {
     return false;
 }
 
-void SpawnWorld::Reset(const std::vector<SpawnDef>& defs, int64_t now_ms) {
+void SpawnWorld::Reset(const std::vector<SpawnDef>& defs, int64_t now_ms, const ShopTable* shops) {
     entities_.clear();
     last_ms_ = now_ms;
     uint32_t npc_id = kTownNpcIdBase, roamer_id = kRoamerIdBase;
     std::uniform_real_distribution<float> unit(0.0f, 1.0f);
     for (const SpawnDef& d : defs) {
         const std::string name = ToClientName(d.name);
+        const Shop* shop = (shops && !d.monster) ? shops->FindByNpc(d.name) : nullptr;
         for (uint32_t i = 0; i < d.count; ++i) {
             WorldEntity e{};
             e.id = (d.monster || d.radius > 0.0f) ? roamer_id++ : npc_id++;
             e.map_id = d.map_id;
             e.type = static_cast<uint16_t>((d.monster ? 0x1200u : 0x1F00u) | d.model);
-            e.role = d.monster ? uint8_t{0} : uint8_t{0x0B};
+            e.role = d.monster ? uint8_t{0} : shop ? shop->role : uint8_t{0x0B};
+            if (shop) e.shop = shop->npc;
             e.client_name = name;
             e.hp = e.max_hp = d.hp;
             e.monster = d.monster;

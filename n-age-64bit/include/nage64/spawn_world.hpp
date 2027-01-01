@@ -9,6 +9,8 @@
 #include <unordered_set>
 #include <vector>
 
+#include "nage64/npc_shop.hpp"
+
 namespace nage64 {
 
 // Presence packets, server -> client. Layouts checked against a live Borbon capture
@@ -69,6 +71,7 @@ struct WorldEntity {
     uint8_t map_id = 1;
     uint16_t type = 0;      // 0x1Fxx NPC, 0x12xx monster, 0 player; low byte = model row
     uint8_t role = 0;
+    std::string shop;       // npc name in the shop table, empty = no shop
     std::array<uint8_t, 4> appearance{}; // players only
     uint16_t weapon = 0;                 // item id, players only
     uint8_t body = 0;                    // players only
@@ -120,7 +123,7 @@ std::vector<uint8_t> EncodeAreaSeen(uint32_t attacker, std::span<const HitTarget
 class SpawnWorld {
 public:
     explicit SpawnWorld(uint32_t seed = 1) : rng_(seed) {}
-    void Reset(const std::vector<SpawnDef>& defs, int64_t now_ms);
+    void Reset(const std::vector<SpawnDef>& defs, int64_t now_ms, const ShopTable* shops = nullptr);
     // Appends the walk/stop packets caused by this step.
     struct Update { uint32_t id; std::vector<uint8_t> packet; };
     std::vector<Update> Tick(int64_t now_ms);

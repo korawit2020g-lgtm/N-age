@@ -18,6 +18,10 @@
 #include <cstring>
 #include <mutex>
 #include <random>
+#include <map>
+#include <array>
+#include <initializer_list>
+#include <utility>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -26,6 +30,7 @@
 namespace {
 
 bool g_probe_combat = false;
+bool g_probe_shop = false;
 
 constexpr uint16_t kOpAuthRequest = 0xFE10u;
 constexpr uint16_t kOpAuthReply   = 0xFE11u;
@@ -758,6 +763,7 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
     bool got_rep = false;
     int npcs = 0, monsters = 0, players = 0, moves = 0;
     uint32_t monster_id = 0;
+    std::map<uint8_t, std::array<uint32_t, 3>> shop_npcs; // role -> id, x, z
     uint16_t monster_x = 0, monster_z = 0;
     const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(6);
     while (std::chrono::steady_clock::now() < until && !(got_rep && npcs + monsters > 0 && moves > 0 && (!g_probe_combat || monster_id != 0))) {
@@ -769,7 +775,14 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
             got_rep = f.size() == 4 && f[2] == 0x01 && f[3] == 0x00;
         } else if (op == nage64::kOpEntityAppear && f.size() == nage64::kEntityAppearSize) {
             if ((f[13] & 0xF0) == 0) ++players;
-            else if (f[13] == 0x1F) ++npcs;
+            else if (f[13] == 0x1F) {
+                ++npcs;
+                std::array<uint32_t, 3> n{};
+                std::memcpy(&n[0], f.data() + 4, 4);
+                std::memcpy(&n[1], f.data() + 18, 2);
+                std::memcpy(&n[2], f.data() + 20, 2);
+                shop_npcs.emplace(f[0x41], n);
+            }
             else {
                 ++monsters;
                 std::memcpy(&monster_id, f.data() + 4, 4);
@@ -779,6 +792,60 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         } else if (op == nage64::kOpEntityWalk || op == nage64::kOpEntityStop) {
             ++moves;
         }
+    }
+    if (g_probe_shop) {
+        // Visit every shop, read its whole list, buy the first item, then wear or eat it and sell another.
+        const auto ask = [&](std::initializer_list<std::pair<int, uint32_t>> fields, uint16_t want_op, std::vector<uint8_t>& out) {
+            nage64::PacketWriter w(16);
+            for (const auto& [size, v] : fields) {
+                if (size == 1) w.WriteU8(static_cast<uint8_t>(v));
+                else if (size == 2) w.WriteU16(static_cast<uint16_t>(v));
+                else w.WriteU32(v);
+            }
+            std::vector<uint8_t> env;
+            if (!acli.SealEnvelope(w.payload(), env) || !SendFrame(as, env)) return false;
+            if (want_op == 0) return true;
+            const auto stop = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+            while (std::chrono::steady_clock::now() < stop) {
+                if (!RecvOneFrame(as, arx, out) || out.size() < 2) return false;
+                const uint16_t op = static_cast<uint16_t>(out[0] | (out[1] << 8));
+                if (op == want_op) return true;
+                if (op == want_op + 1) return false; // the matching refusal
+            }
+            return false;
+        };
+        const auto u16 = [](const std::vector<uint8_t>& b, size_t o) { return static_cast<uint32_t>(b[o] | (b[o + 1] << 8)); };
+        const auto u32 = [&](const std::vector<uint8_t>& b, size_t o) { return u16(b, o) | (u16(b, o + 2) << 16); };
+        int shops = 0;
+        bool ok = true;
+        for (const auto& [role, n] : shop_npcs) {
+            if (role == 0x0B) continue;
+            ++shops;
+            std::vector<uint8_t> f;
+            bool good = ask({{2, nage64::kOpClientWalk}, {2, 0}, {2, n[1]}, {2, n[2]}, {2, n[1]}, {2, n[2]}, {2, 0}}, 0, f) &&
+                        ask({{2, nage64::kOpEnterStore}, {4, n[0]}}, nage64::kOpEnterStoreOk, f) && f.size() == 11;
+            const uint32_t total = good ? u16(f, 2) : 0;
+            uint32_t seen = 0, item = 0;
+            while (good && seen < total) {
+                good = ask({{2, nage64::kOpStoreList}, {4, n[0]}, {2, seen}}, nage64::kOpStoreListOk, f) &&
+                       f[2] > 0 && f.size() == 3u + 9u * f[2];
+                if (good && seen == 0) item = u16(f, 3);
+                if (good) seen += f[2];
+            }
+            good = good && ask({{2, nage64::kOpTalkNpc}, {4, n[0]}}, nage64::kOpTalkNpcOk, f);
+            uint32_t serial = 0, money = 0, sold = 0;
+            good = good && ask({{2, nage64::kOpBuyItem}, {4, n[0]}, {2, item}, {1, 1}, {1, 0}, {1, 0}}, nage64::kOpBuyItemOk, f) && f.size() == 10;
+            if (good) { serial = u32(f, 2); money = u32(f, 6); }
+            good = good && ask({{2, nage64::kOpDetachBag}, {1, 0}}, nage64::kOpDetachBag + nage64::kBagAcceptOffset, f) &&
+                   ask({{2, nage64::kOpAttachBag}, {1, 5}}, nage64::kOpAttachBag + nage64::kBagAcceptOffset, f) &&
+                   ask({{2, nage64::kOpSellItem}, {4, n[0]}, {2, item}, {4, serial}, {1, 1}, {1, 0}, {1, 5}}, nage64::kOpSellItemOk, f) && f.size() == 6;
+            if (good) sold = u32(f, 2);
+            good = good && sold >= money && ask({{2, nage64::kOpExitStore}, {4, n[0]}}, 0, f);
+            std::printf("[LEGACY-PROBE-SHOP] %s role=%u items=%u/%u bought=%u money=%u->%u\n", good ? "PASS" : "FAIL",
+                        role, seen, total, item, money, sold);
+            ok = ok && good;
+        }
+        got_rep = got_rep && ok && shops > 0;
     }
     if (g_probe_combat) {
         // Walk up to the first monster shown, hit it until it dies, then wait for its body to go.
@@ -853,6 +920,7 @@ int main(int argc, char* argv[]) {
         const std::string arg = argv[i];
         if (arg == "--selftest") selftest = true;
         else if (arg == "--combat") g_probe_combat = true; // with --probe-full
+        else if (arg == "--shop") g_probe_shop = true;     // with --probe-full
         else if (arg == "--probe-legacy" && i + 4 < argc) {
             probe_legacy = true;
             probe_host = argv[++i];

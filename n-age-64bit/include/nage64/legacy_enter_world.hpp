@@ -84,6 +84,7 @@ struct EnterWorldSnapshot {
     uint8_t warehouse_count = 0;
     std::array<EnterWorldBuffSummary, kMaxBuffSlots> buffs{};
     std::array<uint8_t, 9 * 60> equipment{}; // CharInfo.eitem_ as stored; the client reads it unchanged
+    std::array<uint8_t, 18 * 60> bag{};
 };
 
 // The client refuses to attack with nothing in this equipment slot.

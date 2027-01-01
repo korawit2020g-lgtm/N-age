@@ -17,6 +17,7 @@
 #include "nage64/packet_dispatcher.hpp"
 #include "nage64/packet_framing.hpp"
 #include "nage64/peer_client.hpp"
+#include "nage64/npc_shop.hpp"
 #include "nage64/spawn_world.hpp"
 #include "nage64/upgrade_engine.hpp"
 #include "nage64/world_grid.hpp"
@@ -1572,6 +1573,73 @@ void TestSpawnWorld() {
     Check(gone.size() == 4 && gone[0].size() == 6 && gone[0][0] == 0xE6 && view.known.empty(), "far entities are removed");
 }
 
+void TestNpcShop() {
+    const std::string head = "npc\trole\titem\tname\tprice\tstack\tslot\tdurability\n";
+    std::string rows = head + "Food\t1\t11001\tSandwich\t340\t50\t0\t0\nArms\t10\t21001\tStick\t200\t1\t3\t7770\r\n";
+    for (int i = 0; i < 13; ++i) rows += "Food\t1\t" + std::to_string(11002 + i) + "\tX\t10\t50\t0\t0\n";
+    nage64::ShopTable table;
+    std::string err;
+    Check(table.Parse(rows, err) && table.shops().size() == 2 && table.shops()[0].items.size() == 14 &&
+          table.FindItem(21001)->body_slot == 3, "ShopTable read two shops");
+    for (const char* bad : {"A\t2\t1\tX\t1\t1\t0\t0\n", "A\t1\t0\tX\t1\t1\t0\t0\n", "A\t1\t1\tX\t1\t0\t0\t0\n",
+                            "A\t1\t1\tX\t1\t1\t10\t0\n", "A\t1\t1\tX\t1\t1\t0\n",
+                            "A\t1\t1\tX\t1\t1\t0\t0\nA\t1\t1\tX\t1\t1\t0\t0\n",
+                            "A\t1\t1\tX\t1\t1\t0\t0\nB\t1\t1\tX\t2\t1\t0\t0\n"}) {
+        Check(!table.Parse(head + bad, err) && !err.empty() && table.shops().size() == 2, "ShopTable rejected a bad row and kept the old table");
+    }
+
+    nage64::EnterWorldSnapshot snap{};
+    snap.money = 2000;
+    nage64::ItemInstance stick{};
+    stick.item_id = 21001;
+    stick.serial = 77;
+    stick.durability = 7770;
+    nage64::EncodeLegacyItemSlot(stick, std::span(snap.equipment).subspan(2 * 60, 60));
+    auto inv = nage64::PlayerInventory::From(snap);
+    uint32_t serial = 500;
+    const auto near_by = [&](uint32_t npc) { return npc == 1 ? &table.shops()[0] : npc == 2 ? &table.shops()[1] : nullptr; };
+    const auto run = [&](std::vector<uint8_t> p) {
+        const auto r = nage64::HandleShopPacket(inv, table, near_by, serial, p);
+        return r ? r->packet : std::vector<uint8_t>{0xFF};
+    };
+    const auto op = [](const std::vector<uint8_t>& p) { return p.size() < 2 ? 0 : p[0] | (p[1] << 8); };
+    const auto money = [&](const std::vector<uint8_t>& p, size_t o) { return p[o] | (p[o + 1] << 8) | (p[o + 2] << 16); };
+
+    auto r = run({0xDD, 0x27, 1, 0, 0, 0});
+    Check(op(r) == 0x27DE && r.size() == 11 && r[2] == 14, "0x27DD opens a shop with its item count");
+    Check(op(run({0xDD, 0x27, 9, 0, 0, 0})) == 0x27DF && run({0xE0, 0x27, 1, 0, 0, 0}).empty() &&
+          op(run({0xDD, 0x29, 1, 0, 0, 0})) == 0x29DE, "unknown NPC refused, leaving needs no answer, talking is answered");
+    r = run({0xEB, 0x28, 1, 0, 0, 0, 0, 0});
+    const auto r2 = run({0xEB, 0x28, 1, 0, 0, 0, 7, 0});
+    const auto r3 = run({0xEB, 0x28, 1, 0, 0, 0, 14, 0});
+    Check(op(r) == 0x28EC && r.size() == 66 && r[2] == 7 && r[3] == 0xF9 && r[4] == 0x2A && r[5] == 50 && r[6] == 100 && r[7] == 9 &&
+          op(r2) == 0x28EC && r2[2] == 7 && op(r3) == 0x28ED && r3[2] == 10, "0x28EB pages of seven, then the end marker");
+
+    r = run({0x4D, 0x27, 1, 0, 0, 0, 0xF9, 0x2A, 3, 0, 4});
+    Check(op(r) == 0x274F && r.size() == 10 && money(r, 2) == 500 && money(r, 6) == 2000 - 3 * 340 && inv.bag[4][56] == 3, "bought three");
+    Check(op(run({0x4D, 0x27, 1, 0, 0, 0, 0xF9, 0x2A, 9, 0, 4})) == 0x2750 && op(run({0x4D, 0x27, 2, 0, 0, 0, 0xF9, 0x2A, 1, 0, 5})) == 0x2750 &&
+          op(run({0x4D, 0x27, 2, 0, 0, 0, 0x09, 0x52, 1, 0, 4})) == 0x2750 && op(run({0x4D, 0x27, 2, 0, 0, 0, 0x09, 0x52, 2, 0, 5})) == 0x2750 &&
+          op(run({0x4D, 0x27, 1, 0, 0, 0, 0xF9, 0x2A, 1, 0, 18})) == 0x2750 && inv.money == 980,
+          "no money, wrong shop, occupied slot, too many or a bad slot buys nothing");
+    Check(op(run({0x22, 0x27, 4, 0})) == 0x2736 && inv.bag[4][56] == 2 && op(run({0x22, 0x27, 5, 0})) == 0x272C, "eating takes one from the stack");
+
+    Check(op(run({0x27, 0x27, 4})) == 0x273B && inv.bag[4][56] == 1 && op(run({0x27, 0x27, 4})) == 0x2731 &&
+          op(run({0x26, 0x27, 4})) == 0x273A && inv.bag[4][56] == 2 && op(run({0x26, 0x27, 4})) == 0x2730, "one piece moves to the cursor and back");
+    Check(op(run({0x29, 0x27, 3})) == 0x273D && inv.equipment[2][0] == 0 && op(run({0x28, 0x27, 2})) == 0x2732 &&
+          op(run({0x28, 0x27, 3})) == 0x273C && inv.equipment[2][0] == 0x09 && inv.equipment[2][8] == 0x5A, "the weapon comes off and goes on, only in its slot");
+    Check(op(run({0x4E, 0x27, 2, 0, 0, 0, 0xF9, 0x2A, 0xF5, 1, 0, 0, 1, 0, 4})) == 0x2752, "selling with a wrong serial is refused");
+    r = run({0x4E, 0x27, 2, 0, 0, 0, 0xF9, 0x2A, 0xF4, 1, 0, 0, 2, 0, 4});
+    Check(op(r) == 0x2751 && r.size() == 6 && money(r, 2) == 980 + 340 && inv.bag[4][0] == 0, "sold two at half price");
+    Check(op(run({0x53, 0x27})) == 0x2755 && op(run({0x25, 0x27})) == 0x272F && op(run({0xD7, 0x27})) == 0x27D9 && op(run({0x4D, 0x27})) == 0x2750 &&
+          op(run({0x7B, 0x28})) == 0x287D && run({0x1B, 0x29}) == std::vector<uint8_t>{0xFF}, "unsupported and short requests are refused, others passed on");
+
+    run({0x29, 0x27, 3}); // leave with the weapon on the cursor
+    nage64::EnterWorldSnapshot back{};
+    inv.ApplyTo(back);
+    const auto c32 = nage64::EncodeLegacyEnterWorld0C32(back);
+    Check(c32[0x2E7] == 0x09 && c32[0x2E7 + 8] == 0x5A && money(c32, 0x16) == 1320 && c32[0x133] == 0, "the next login shows the same bag and money");
+}
+
 } // namespace
 
 int main() {
@@ -1597,6 +1665,7 @@ int main() {
     TestLegacyClientCryptoParity();
     TestLegacyEnterWorldSnapshot();
     TestSpawnWorld();
+    TestNpcShop();
 
     std::printf("[RESULT] checks=%d fails=%d\n", g_checks, g_fails);
     return g_fails == 0 ? 0 : 1;

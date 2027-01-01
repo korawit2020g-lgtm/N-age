@@ -19,6 +19,7 @@
 #include <iterator>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -55,6 +56,9 @@ std::string g_game_connstr;
 std::mutex g_world_mu; // lock order: g_cli_mu, g_world_mu, ActiveClient::send_mu
 nage64::SpawnWorld g_world{static_cast<uint32_t>(::GetTickCount64())};
 std::string g_spawn_path;
+nage64::ShopTable g_shops;                                             // g_world_mu
+std::unordered_map<uint32_t, nage64::PlayerInventory> g_inventories;   // g_world_mu; by character, lost on restart
+uint32_t g_next_serial = 0x10000000u;                                  // g_world_mu
 SOCKET g_agent_sock = INVALID_SOCKET;
 std::string g_map_host = "127.0.0.1";
 std::atomic<uint16_t> g_map_port{0};
@@ -173,11 +177,31 @@ bool SendBootTableBurst(SOCKET s) {
            SendFrame(s, f96.payload()) && SendFrame(s, d5c.payload());
 }
 
-// Reloads the spawn table when its time stamp changes. A bad file keeps the old entities.
-bool ReloadSpawnsIfChanged(std::filesystem::file_time_type& last, int64_t now_ms) {
+// Reloads the spawn table and npc_shops.tsv beside it when a time stamp changes. A bad file keeps the old data.
+bool ReloadSpawnsIfChanged(std::filesystem::file_time_type& last, std::filesystem::file_time_type& last_shops, int64_t now_ms) {
     std::error_code ec;
     const auto t = std::filesystem::last_write_time(std::filesystem::path(g_spawn_path), ec);
-    if (ec || t == last) return false;
+    if (ec) return false;
+    const auto shop_path = std::filesystem::path(g_spawn_path).replace_filename("npc_shops.tsv");
+    const auto st = std::filesystem::last_write_time(shop_path, ec);
+    const bool shops_changed = !ec && st != last_shops;
+    if (t == last && !shops_changed) return false;
+    if (shops_changed) {
+        std::ifstream sf(shop_path, std::ios::binary);
+        if (!sf) return false;
+        const std::string stext((std::istreambuf_iterator<char>(sf)), std::istreambuf_iterator<char>());
+        last_shops = st;
+        nage64::ShopTable shops;
+        std::string serror;
+        if (shops.Parse(stext, serror)) {
+            std::lock_guard<std::mutex> lock(g_world_mu);
+            g_shops = std::move(shops);
+            std::printf("[peer-hub:world] loaded %zu npc shops\n", g_shops.shops().size());
+        } else {
+            std::printf("[peer-hub:world] npc shops NOT loaded, keeping the old ones: %s\n", serror.c_str());
+        }
+        std::fflush(stdout);
+    }
     std::ifstream f(std::filesystem::path(g_spawn_path), std::ios::binary);
     if (!f) return false;
     const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
@@ -190,14 +214,14 @@ bool ReloadSpawnsIfChanged(std::filesystem::file_time_type& last, int64_t now_ms
         return false;
     }
     std::lock_guard<std::mutex> lock(g_world_mu);
-    g_world.Reset(defs, now_ms);
+    g_world.Reset(defs, now_ms, &g_shops);
     std::printf("[peer-hub:world] loaded %zu spawn rows -> %zu entities\n", defs.size(), g_world.entities().size());
     std::fflush(stdout);
     return true;
 }
 
 void WorldLoop() {
-    std::filesystem::file_time_type last{};
+    std::filesystem::file_time_type last{}, last_shops{};
     int64_t last_check = 0, last_ms = static_cast<int64_t>(::GetTickCount64());
     while (!g_stop.load()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
@@ -205,7 +229,7 @@ void WorldLoop() {
         bool reloaded = false;
         if (!g_spawn_path.empty() && now - last_check >= 1000) {
             last_check = now;
-            reloaded = ReloadSpawnsIfChanged(last, now);
+            reloaded = ReloadSpawnsIfChanged(last, last_shops, now);
         }
         std::vector<std::shared_ptr<ActiveClient>> clients;
         {
@@ -337,6 +361,56 @@ bool HandleCombat(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8
             if (!SendFrame(c->sock, p)) break;
         }
     }
+    return true;
+}
+
+// Shops, the bag and worn items. Returns true when the packet must not go to the map server.
+bool HandleShop(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t> plain) {
+    std::vector<std::shared_ptr<ActiveClient>> clients;
+    {
+        std::lock_guard<std::mutex> lock(g_cli_mu);
+        for (const auto& [id, c] : g_active_clients) clients.push_back(c);
+    }
+    std::optional<nage64::BagReply> r;
+    std::vector<std::shared_ptr<ActiveClient>> watchers;
+    uint32_t me_id = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_world_mu);
+        auto& me = ac->self;
+        const auto inv = g_inventories.find(me.id);
+        if (me.id == 0 || inv == g_inventories.end()) return false;
+        me_id = me.id;
+        const auto shop_near = [&](uint32_t npc) -> const nage64::Shop* {
+            for (const auto& e : g_world.entities()) {
+                if (e.id != npc) continue;
+                const bool near_by = e.map_id == me.map_id && std::hypot(e.x - me.x, e.z - me.z) <= nage64::kShopRange;
+                return near_by ? g_shops.FindByNpc(e.shop) : nullptr;
+            }
+            return nullptr;
+        };
+        r = nage64::HandleShopPacket(inv->second, g_shops, shop_near, g_next_serial, plain);
+        if (!r) return false;
+        const uint16_t op = static_cast<uint16_t>(plain[0] | (plain[1] << 8));
+        const uint16_t answer = r->packet.size() < 2 ? uint16_t{0} : static_cast<uint16_t>(r->packet[0] | (r->packet[1] << 8));
+        std::printf("[peer-hub:shop] char_id=%u op=0x%04X -> 0x%04X money=%u\n", me_id, op, answer, inv->second.money);
+        std::fflush(stdout);
+        if (r->equipment_changed) {
+            nage64::EnterWorldSnapshot worn{};
+            std::memcpy(worn.equipment.data(), inv->second.equipment.data(), worn.equipment.size());
+            me.weapon = nage64::EquippedWeaponId(worn);
+            ac->weapon_durability = nage64::EquippedWeaponDurability(worn);
+            // Others learn the new look when the player appears again, which WorldLoop does next.
+            for (const auto& c : clients) {
+                if (c != ac && c->view.known.erase(me_id) != 0) watchers.push_back(c);
+            }
+        }
+    }
+    const auto send = [](const std::shared_ptr<ActiveClient>& c, const std::vector<uint8_t>& packet) {
+        std::lock_guard<std::mutex> lock(c->send_mu);
+        if (c->sock != INVALID_SOCKET) SendFrame(c->sock, packet);
+    };
+    if (!r->packet.empty()) send(ac, r->packet);
+    for (const auto& c : watchers) send(c, nage64::EncodeEntityRemove(me_id));
     return true;
 }
 
@@ -495,6 +569,12 @@ void HandleAgentClient(SOCKET s) {
                             snap = sit->second;
                             has_snap = true;
                         }
+                    }
+                    if (ac && has_snap) { // what this character bought, sold or put on since the server started
+                        std::lock_guard<std::mutex> wlock(g_world_mu);
+                        const auto [inv, fresh] = g_inventories.try_emplace(char_id);
+                        if (fresh) inv->second = nage64::PlayerInventory::From(snap);
+                        else inv->second.ApplyTo(snap);
                     }
                     if (ac) {
                         {
@@ -698,7 +778,7 @@ void HandlePlayerClient(SOCKET cli) {
                         }
                         if (g_log_client_ops.load()) LogClientOp(char_id, plain);
                         TrackPlayerMove(*ac, plain);
-                        if (HandleCombat(ac, plain)) continue;
+                        if (HandleCombat(ac, plain) || HandleShop(ac, plain)) continue;
                         if (!SendFrame(up, plain)) {
                             ::shutdown(up, SD_SEND);
                             return;
