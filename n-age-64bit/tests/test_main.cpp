@@ -6,6 +6,7 @@
 #include "nage64/drop_engine.hpp"
 #include "nage64/game_data.hpp"
 #include "nage64/inventory.hpp"
+#include "nage64/legacy_char_codec.hpp"
 #include "nage64/logger.hpp"
 #include "nage64/map_server_app.hpp"
 #include "nage64/net_server.hpp"
@@ -1300,6 +1301,51 @@ void TestGameplayV2AndSocialEndToEnd() {
     app.Stop();
 }
 
+void TestLegacyCharCodecParity() {
+    // 1. Exact 60-byte PackedCodec.cs slot round-trip preserving unknown bytes [6..7],[10..55]
+    std::array<uint8_t, 60> slot{};
+    slot.fill(0xAA); // Sentinel unknown bytes that must survive untouched
+    nage64::ItemInstance it{};
+    it.item_id = 22501;
+    it.serial = 0x12345678ULL;
+    it.durability = 500;
+    it.count = 150;
+    it.max_durability = 255;
+    nage64::EncodeLegacyItemSlot(it, slot);
+    Check(slot[6] == 0xAA && slot[10] == 0xAA && slot[55] == 0xAA,
+          "EncodeLegacyItemSlot preserved unknown bytes [6..7],[10..55]");
+    const auto decoded = nage64::DecodeLegacyItemArray(slot, 1);
+    Check(decoded.size() == 1 && decoded[0].item.item_id == 22501 &&
+          decoded[0].item.serial == 0x12345678ULL && decoded[0].item.durability == 500 &&
+          decoded[0].item.count == 150 && decoded[0].item.max_durability == 255,
+          "DecodeLegacyItemArray matched PackedCodec.cs 60B offsets exactly");
+
+    // 2. Exact live NAGE_TEST cid=400016 buff bytes:
+    //    b_att=[2,1], b_effect=[10,11], b_value=[10.0f,10.0f], b_spd=[714000,717156]
+    nage64::LegacyCharBlobs blobs{};
+    blobs.b_att[0] = 2; blobs.b_att[1] = 1;
+    blobs.b_effect[0] = 10; blobs.b_effect[1] = 11;
+    const uint8_t v0[] = {0x00, 0x00, 0x20, 0x41};
+    const uint8_t s0[] = {0x10, 0xE5, 0x0A, 0x00};
+    const uint8_t s1[] = {0x64, 0xF1, 0x0A, 0x00};
+    std::memcpy(blobs.b_value.data() + 0, v0, 4);
+    std::memcpy(blobs.b_value.data() + 4, v0, 4);
+    std::memcpy(blobs.b_spd.data() + 0, s0, 4);
+    std::memcpy(blobs.b_spd.data() + 4, s1, 4);
+
+    std::array<nage64::ActiveBuff, nage64::kMaxBuffSlots> buffs{};
+    nage64::DecodeLegacyBuffs(blobs, buffs);
+    Check(buffs[0].skill_type == 2 && buffs[0].effect == 10 && std::fabs(buffs[0].value - 10.0f) < 0.001f &&
+          buffs[0].remain_ms == 714000 && buffs[1].effect == 11 && buffs[1].remain_ms == 717156,
+          "DecodeLegacyBuffs decoded live NAGE_TEST cid=400016 buffs exactly");
+
+    nage64::LegacyCharBlobs reencoded{};
+    nage64::EncodeLegacyBuffs(buffs, reencoded);
+    Check(reencoded.b_att == blobs.b_att && reencoded.b_effect == blobs.b_effect &&
+          reencoded.b_value == blobs.b_value && reencoded.b_spd == blobs.b_spd,
+          "EncodeLegacyBuffs round-tripped live NAGE_TEST buff blobs byte-for-byte");
+}
+
 } // namespace
 
 int main() {
@@ -1321,6 +1367,7 @@ int main() {
     TestFullMapServerAppBulkProbe();
     TestVerifiedProtocolHandlersEndToEnd();
     TestGameplayV2AndSocialEndToEnd();
+    TestLegacyCharCodecParity();
 
     std::printf("[RESULT] checks=%d fails=%d\n", g_checks, g_fails);
     return g_fails == 0 ? 0 : 1;
