@@ -850,7 +850,9 @@ void HandlePlayerClient(SOCKET cli) {
         rx.erase(rx.begin(), rx.begin() + static_cast<std::ptrdiff_t>(ex0.consumed_bytes));
 
         bool key_ok = false;
-        {
+        // The login server tells us about the key on another connection, so a fast client can get here first.
+        for (int tries = 0; tries < 100 && !key_ok && !g_stop.load(); ++tries) {
+            if (tries > 0) std::this_thread::sleep_for(std::chrono::milliseconds(20));
             std::lock_guard<std::mutex> lock(g_handoff_mu);
             auto it = g_handoffs.find(char_id);
             if (it != g_handoffs.end() && it->second.keys == cli_keys) {
