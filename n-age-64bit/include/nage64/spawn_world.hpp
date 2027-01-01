@@ -70,6 +70,7 @@ struct WorldEntity {
     uint16_t type = 0;      // 0x1Fxx NPC, 0x12xx monster, 0 player; low byte = model row
     uint8_t role = 0;
     std::array<uint8_t, 4> appearance{}; // players only
+    uint16_t weapon = 0;                 // item id, players only
     uint8_t body = 0;                    // players only
     std::string client_name; // cp874
     uint32_t hp = 1, max_hp = 1;
@@ -108,10 +109,11 @@ struct HitTarget {
 };
 
 std::vector<uint8_t> EncodeEntityAnim(uint32_t id, uint16_t anim, uint8_t direction);
-std::vector<uint8_t> EncodeHitResult(const HitTarget& t, uint16_t skill, uint16_t sp);
+std::vector<uint8_t> EncodeHitResult(const HitTarget& t, uint16_t skill, uint16_t sp, uint16_t durability);
 std::vector<uint8_t> EncodeMissResult(uint32_t target, uint16_t skill, uint16_t sp);
 std::vector<uint8_t> EncodeHitSeen(uint32_t attacker, const HitTarget& t, uint16_t skill);
-std::vector<uint8_t> EncodeAreaResult(std::span<const HitTarget> targets, uint16_t skill, uint16_t sp);
+std::vector<uint8_t> EncodeAreaResult(std::span<const HitTarget> targets, uint16_t skill, uint16_t sp,
+                                      uint16_t durability);
 std::vector<uint8_t> EncodeAreaSeen(uint32_t attacker, std::span<const HitTarget> targets, uint16_t skill);
 
 // Not thread safe; the owner holds a lock.

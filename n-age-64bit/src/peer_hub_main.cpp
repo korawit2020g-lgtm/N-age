@@ -40,6 +40,7 @@ struct ActiveClient {
     nage64::EntityView view{};
     std::vector<uint8_t> move_packet; // latest walk/stop, not yet relayed to others
     uint16_t sp = 0;
+    uint16_t weapon_durability = 0;
     int64_t last_hit_ms = 0;
 };
 
@@ -303,10 +304,10 @@ bool HandleCombat(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8
                 else if (single && r == nage64::SpawnWorld::HitOutcome::OutOfRange) mine = nage64::EncodeMissResult(id, skill, ac->sp);
             }
             if (single && !hits.empty()) {
-                mine = nage64::EncodeHitResult(hits[0], skill, ac->sp);
+                mine = nage64::EncodeHitResult(hits[0], skill, ac->sp, ac->weapon_durability);
                 seen = nage64::EncodeHitSeen(me.id, hits[0], skill);
             } else if (area && !hits.empty()) {
-                mine = nage64::EncodeAreaResult(hits, skill, ac->sp);
+                mine = nage64::EncodeAreaResult(hits, skill, ac->sp, ac->weapon_durability);
                 seen = nage64::EncodeAreaSeen(me.id, hits, skill);
             }
             for (const auto& h : hits) {
@@ -511,6 +512,8 @@ void HandleAgentClient(SOCKET s) {
                             e.player = true;
                             e.map_id = snap.map_id;
                             e.appearance = snap.appearance;
+                            e.weapon = nage64::EquippedWeaponId(snap);
+                            ac->weapon_durability = nage64::EquippedWeaponDurability(snap);
                             e.body = snap.char_no;
                             e.client_name = nage64::ToClientName(snap.char_name);
                             e.hp = e.max_hp = static_cast<uint32_t>(std::max(snap.hp, 1));

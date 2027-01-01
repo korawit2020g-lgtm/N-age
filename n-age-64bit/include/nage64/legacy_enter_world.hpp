@@ -83,7 +83,13 @@ struct EnterWorldSnapshot {
     uint8_t bag_count = 0;
     uint8_t warehouse_count = 0;
     std::array<EnterWorldBuffSummary, kMaxBuffSlots> buffs{};
+    std::array<uint8_t, 9 * 60> equipment{}; // CharInfo.eitem_ as stored; the client reads it unchanged
 };
+
+// The client refuses to attack with nothing in this equipment slot.
+inline constexpr size_t kLegacyWeaponSlot = 2;
+uint16_t EquippedWeaponId(const EnterWorldSnapshot& snap) noexcept;
+uint16_t EquippedWeaponDurability(const EnterWorldSnapshot& snap) noexcept;
 
 // Hard safety guard: only allows read-only ODBC queries against isolated NAGE_TEST.
 bool IsSafeNageTestConnStr(std::string_view conn_str) noexcept;

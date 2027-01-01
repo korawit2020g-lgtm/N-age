@@ -147,6 +147,7 @@ std::vector<uint8_t> EncodeEntityAppear(const WorldEntity& e) {
         b[0x22] = 1;
         b[0x23] = e.body;
         std::copy(e.appearance.begin(), e.appearance.end(), b.begin() + 0x24);
+        Put16(b, 0x2E, e.weapon);
     } else {
         b[0x23] = static_cast<uint8_t>(e.type & 0xFFu); // same as the live server
     }
@@ -195,13 +196,14 @@ std::vector<uint8_t> EncodeEntityAnim(uint32_t id, uint16_t anim, uint8_t direct
     return b;
 }
 
-// EXP (+9, 8 bytes) and weapon durability (+21) stay 0 until the server tracks them.
-std::vector<uint8_t> EncodeHitResult(const HitTarget& t, uint16_t skill, uint16_t sp) {
+// EXP (+9, 8 bytes) stays 0 until the server tracks it. The client stores the durability as sent.
+std::vector<uint8_t> EncodeHitResult(const HitTarget& t, uint16_t skill, uint16_t sp, uint16_t durability) {
     std::vector<uint8_t> b(26, 0);
     Put16(b, 0, kOpHitResult);
     Put32(b, 2, t.id);
     Put16(b, 6, skill);
     Put32(b, 17, t.hp);
+    Put16(b, 21, durability);
     Put16(b, 23, sp);
     b[25] = t.critical ? 1 : 0;
     return b;
@@ -226,12 +228,14 @@ std::vector<uint8_t> EncodeHitSeen(uint32_t attacker, const HitTarget& t, uint16
     return b;
 }
 
-std::vector<uint8_t> EncodeAreaResult(std::span<const HitTarget> targets, uint16_t skill, uint16_t sp) {
+std::vector<uint8_t> EncodeAreaResult(std::span<const HitTarget> targets, uint16_t skill, uint16_t sp,
+                                      uint16_t durability) {
     const size_t n = std::min(targets.size(), kMaxAreaTargets);
     std::vector<uint8_t> b(17 + 12 * n, 0);
     Put16(b, 0, kOpAreaResult);
     Put16(b, 2, skill);
     b[4] = static_cast<uint8_t>(n);
+    Put16(b, 13, durability);
     Put16(b, 15, sp);
     for (size_t i = 0; i < n; ++i) {
         Put32(b, 17 + 12 * i, targets[i].id);

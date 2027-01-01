@@ -1466,6 +1466,11 @@ void TestLegacyEnterWorldSnapshot() {
     Check(c32[0x06] == 0, "0x0C32 +0x06 is the facing direction, not map 30");
     Check(c32[0x10] == 0x10 && c32[0x11] == 0x20 && c32[0x12] == 0x20 && c32[0x13] == 0x20,
           "0x0C32 appearance uses the live new-character values");
+    const auto armed = nage64::BuildSyntheticEnterWorldSnapshot(400016);
+    const auto armed_c32 = nage64::EncodeLegacyEnterWorld0C32(armed);
+    Check(nage64::EquippedWeaponId(armed) == 21001 && nage64::EquippedWeaponDurability(armed) == 7770 &&
+          armed_c32[0x133] == 0x09 && armed_c32[0x134] == 0x52 && armed_c32[0x13B] == 0x5A && armed_c32[0x13C] == 0x1E &&
+          armed_c32[0xBB] == 0 && armed_c32[0xF7] == 0, "the offline character holds a weapon in equipment slot 2");
     Check(nage64::EncodeSelCharMap271A(8) == std::vector<uint8_t>({0x1A, 0x27, 0x08}),
           "EncodeSelCharMap271A built [0x271A][map number]");
     Check(nage64::EncodeSelCharMap271A(0).empty() && nage64::EncodeSelCharMap271A(31).size() == 3 &&
@@ -1552,9 +1557,9 @@ void TestSpawnWorld() {
     world.Tick(t0 + nage64::kRespawnMs);
     Check(corpse && gone_now && !world.entities()[1].gone && world.entities()[1].hp == 300, "the body goes, then the monster respawns");
     const nage64::HitTarget two[] = {{0x11223344u, 7, false}, {0x55667788u, 0, false}};
-    const auto hr = nage64::EncodeHitResult(two[0], 36, 2000);
-    const auto ar = nage64::EncodeAreaResult(two, 36, 2000);
-    Check(hr.size() == 26 && hr[17] == 7 && hr[23] == 0xD0 && nage64::EncodeHitSeen(1, two[0], 36).size() == 18 &&
+    const auto hr = nage64::EncodeHitResult(two[0], 36, 2000, 7770);
+    const auto ar = nage64::EncodeAreaResult(two, 36, 2000, 7770);
+    Check(hr.size() == 26 && hr[17] == 7 && hr[21] == 0x5A && hr[22] == 0x1E && ar[13] == 0x5A && ar[14] == 0x1E && hr[23] == 0xD0 && nage64::EncodeHitSeen(1, two[0], 36).size() == 18 &&
           nage64::EncodeMissResult(1, 36, 0).size() == 11 && ar.size() == 41 && ar[4] == 2 && ar[29] == 0x88 &&
           nage64::EncodeAreaSeen(1, two, 36).size() == 34, "combat packets have the client's layout");
 

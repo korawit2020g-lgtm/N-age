@@ -101,6 +101,8 @@ EnterWorldSnapshot BuildEnterWorldSnapshot(const CharacterRecord& rec, bool from
             DecodeLegacyItemArray(rec.blobs.hitem, kLegacyHandSlots).size(), 255u));
         snap.equip_count = static_cast<uint8_t>(std::min<size_t>(
             DecodeLegacyItemArray(rec.blobs.eitem, kLegacyEquipSlots).size(), 255u));
+        static_assert(sizeof(rec.blobs.eitem) >= sizeof(snap.equipment));
+        std::memcpy(snap.equipment.data(), rec.blobs.eitem.data(), snap.equipment.size());
         snap.bag_count = static_cast<uint8_t>(std::min<size_t>(
             DecodeLegacyItemArray(rec.blobs.iitem, kLegacyInventorySlots).size(), 255u));
         snap.warehouse_count = static_cast<uint8_t>(std::min<size_t>(
@@ -138,7 +140,24 @@ EnterWorldSnapshot BuildSyntheticEnterWorldSnapshot(uint32_t char_id) {
     snap.stat_int = 100;
     snap.stat_esp = 100;
     snap.stat_spt = 100;
+
+    ItemInstance stick{}; // wooden stick: needs STR 23 / DEX 21 and no skill
+    stick.item_id = 21001;
+    stick.serial = char_id;
+    stick.durability = stick.max_durability = 7770;
+    EncodeLegacyItemSlot(stick, std::span(snap.equipment).subspan(kLegacyWeaponSlot * kLegacyItemSlotBytes, kLegacyItemSlotBytes));
+    snap.equip_count = 1;
     return snap;
+}
+
+uint16_t EquippedWeaponId(const EnterWorldSnapshot& snap) noexcept {
+    const auto* p = snap.equipment.data() + kLegacyWeaponSlot * kLegacyItemSlotBytes;
+    return static_cast<uint16_t>(p[0] | (static_cast<unsigned>(p[1]) << 8u));
+}
+
+uint16_t EquippedWeaponDurability(const EnterWorldSnapshot& snap) noexcept {
+    const auto* p = snap.equipment.data() + kLegacyWeaponSlot * kLegacyItemSlotBytes;
+    return static_cast<uint16_t>(p[8] | (static_cast<unsigned>(p[9]) << 8u));
 }
 
 EnterWorldSnapshot LoadEnterWorldSnapshot(const std::string& conn_str, uint32_t char_id) {
@@ -283,6 +302,7 @@ std::vector<uint8_t> EncodeLegacyEnterWorld0C32(const EnterWorldSnapshot& snap) 
     const size_t nlen = std::min<size_t>(snap.char_name.size(), 16u);
     put_u8(0x6F, static_cast<uint8_t>(nlen));
     if (nlen > 0u) std::memcpy(buf.data() + 0x70, snap.char_name.data(), nlen);
+    std::memcpy(buf.data() + 0xBB, snap.equipment.data(), snap.equipment.size()); // 9 slots of 60B
     return buf;
 }
 
