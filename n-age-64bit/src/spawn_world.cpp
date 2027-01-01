@@ -1,0 +1,289 @@
+#include "nage64/spawn_world.hpp"
+
+#include <winsock2.h>
+#include <windows.h>
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <cstring>
+
+namespace nage64 {
+namespace {
+
+constexpr uint8_t kBorbonModels[] = {5, 6, 7, 10, 11, 12, 13, 14, 15, 22, 30, 32, 40, 41, 43, 44, 45, 48, 177, 211};
+constexpr float kPi = 3.14159265358979f;
+
+uint16_t Coord(float v) noexcept {
+    return static_cast<uint16_t>(std::clamp(std::lround(v * 20.0f), 0L, 65535L));
+}
+
+void Put16(std::vector<uint8_t>& b, size_t off, uint16_t v) {
+    b[off] = static_cast<uint8_t>(v & 0xFFu);
+    b[off + 1] = static_cast<uint8_t>(v >> 8u);
+}
+
+void Put32(std::vector<uint8_t>& b, size_t off, uint32_t v) {
+    Put16(b, off, static_cast<uint16_t>(v & 0xFFFFu));
+    Put16(b, off + 2, static_cast<uint16_t>(v >> 16u));
+}
+
+template <typename T>
+bool ParseNumber(std::string_view s, T lo, T hi, T& out) {
+    T v{};
+    const auto r = std::from_chars(s.data(), s.data() + s.size(), v);
+    if (r.ec != std::errc{} || r.ptr != s.data() + s.size()) return false;
+    if (!(v >= lo && v <= hi)) return false; // also rejects NaN
+    out = v;
+    return true;
+}
+
+} // namespace
+
+std::span<const uint8_t> AllowedNpcModels(uint8_t map_id) noexcept {
+    if (map_id == 1) return kBorbonModels;
+    return {};
+}
+
+std::string ToClientName(std::string_view utf8) {
+    if (utf8.empty()) return {};
+    const int wn = ::MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0);
+    if (wn <= 0) return {};
+    std::wstring w(static_cast<size_t>(wn), L'\0');
+    ::MultiByteToWideChar(CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), w.data(), wn);
+    const int n = ::WideCharToMultiByte(874, 0, w.data(), wn, nullptr, 0, "?", nullptr);
+    if (n <= 0) return {};
+    std::string out(static_cast<size_t>(n), '\0');
+    ::WideCharToMultiByte(874, 0, w.data(), wn, out.data(), n, "?", nullptr);
+    if (out.size() > 16) out.resize(16);
+    return out;
+}
+
+bool ParseSpawnTable(std::string_view text, std::vector<SpawnDef>& out, std::string& error) {
+    constexpr std::string_view kHeader = "kind\tmap\tmodel\tname\thp\tx\tz\tdir\tcount\tradius\tspeed";
+    if (text.starts_with("\xEF\xBB\xBF")) text.remove_prefix(3);
+    std::vector<SpawnDef> defs;
+    size_t total = 0;
+    size_t line_no = 0;
+    bool header_seen = false;
+    while (!text.empty()) {
+        ++line_no;
+        const size_t nl = text.find('\n');
+        std::string_view line = text.substr(0, nl);
+        text.remove_prefix(nl == std::string_view::npos ? text.size() : nl + 1);
+        if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
+        if (line.empty() || line.front() == '#') continue;
+        auto fail = [&](const char* why) {
+            error = "line " + std::to_string(line_no) + ": " + why;
+            return false;
+        };
+        if (!header_seen) {
+            if (line != kHeader) return fail("unexpected header");
+            header_seen = true;
+            continue;
+        }
+        std::array<std::string_view, 11> f{};
+        size_t n = 0;
+        for (std::string_view rest = line;;) {
+            const size_t tab = rest.find('\t');
+            if (n == f.size()) return fail("too many columns");
+            f[n++] = rest.substr(0, tab);
+            if (tab == std::string_view::npos) break;
+            rest.remove_prefix(tab + 1);
+        }
+        if (n != f.size()) return fail("expected 11 columns");
+
+        SpawnDef d{};
+        if (f[0] == "monster") d.monster = true;
+        else if (f[0] != "npc") return fail("kind must be npc or monster");
+        if (!ParseNumber<uint8_t>(f[1], 1, 31, d.map_id)) return fail("bad map");
+        if (!ParseNumber<uint8_t>(f[2], 0, 255, d.model)) return fail("bad model");
+        const auto allowed = AllowedNpcModels(d.map_id);
+        if (std::find(allowed.begin(), allowed.end(), d.model) == allowed.end()) {
+            return fail("this map's client data does not load that model");
+        }
+        d.name = std::string(f[3]);
+        if (d.name.empty() || d.name.size() > 64) return fail("bad name");
+        if (!ParseNumber<uint32_t>(f[4], 1u, 2'000'000'000u, d.hp)) return fail("bad hp");
+        if (!ParseNumber<float>(f[5], 0.0f, 3276.0f, d.x)) return fail("bad x");
+        if (!ParseNumber<float>(f[6], 0.0f, 3276.0f, d.z)) return fail("bad z");
+        if (!ParseNumber<uint8_t>(f[7], 0, 31, d.direction)) return fail("bad dir");
+        if (!ParseNumber<uint8_t>(f[8], 1, 50, d.count)) return fail("count must be 1..50");
+        if (!ParseNumber<float>(f[9], 0.0f, 50.0f, d.radius)) return fail("radius must be 0..50");
+        if (!ParseNumber<float>(f[10], 0.1f, 20.0f, d.speed)) return fail("speed must be 0.1..20");
+        total += d.count;
+        if (total > kMaxSpawnEntities) return fail("more than 500 entities in total");
+        defs.push_back(std::move(d));
+    }
+    if (!header_seen) {
+        error = "missing header line";
+        return false;
+    }
+    out = std::move(defs);
+    error.clear();
+    return true;
+}
+
+uint8_t DirectionTo(float dx, float dz) noexcept {
+    const long d = std::lround(std::atan2(dx, dz) / (2.0f * kPi) * 32.0f);
+    return static_cast<uint8_t>(d & 31);
+}
+
+std::vector<uint8_t> EncodeEntityAppear(const WorldEntity& e) {
+    std::vector<uint8_t> b(kEntityAppearSize, 0);
+    Put16(b, 0, kOpEntityAppear);
+    Put16(b, 2, e.moving ? kOpEntityWalk : kOpEntityStop);
+    Put32(b, 4, e.id);
+    Put16(b, 12, e.type);
+    b[14] = static_cast<uint8_t>(e.direction & 31u);
+    Put16(b, 16, e.moving ? static_cast<uint16_t>(std::lround(e.speed * 10.0f)) : uint16_t{0});
+    Put16(b, 18, Coord(e.x));
+    Put16(b, 20, Coord(e.z));
+    Put16(b, 22, Coord(e.moving ? e.tx : e.x));
+    Put16(b, 24, Coord(e.moving ? e.tz : e.z));
+    Put32(b, 26, e.hp);
+    Put32(b, 30, e.hp);
+    if (e.player) {
+        b[0x22] = 1;
+        b[0x23] = e.body;
+        std::copy(e.appearance.begin(), e.appearance.end(), b.begin() + 0x24);
+    } else {
+        b[0x23] = static_cast<uint8_t>(e.type & 0xFFu); // same as the live server
+    }
+    b[0x41] = e.role;
+    const size_t n = std::min<size_t>(e.client_name.size(), 16);
+    b[0x42] = static_cast<uint8_t>(n);
+    std::memcpy(b.data() + 0x43, e.client_name.data(), n);
+    return b;
+}
+
+std::vector<uint8_t> EncodeEntityRemove(uint32_t id) {
+    std::vector<uint8_t> b(6, 0);
+    Put16(b, 0, kOpEntityRemove);
+    Put32(b, 2, id);
+    return b;
+}
+
+std::vector<uint8_t> EncodeEntityWalk(const WorldEntity& e) {
+    std::vector<uint8_t> b(18, 0);
+    Put16(b, 0, kOpEntityWalk);
+    Put32(b, 2, e.id);
+    Put16(b, 6, static_cast<uint16_t>(std::lround(e.speed * 10.0f)));
+    Put16(b, 8, Coord(e.x));
+    Put16(b, 10, Coord(e.z));
+    Put16(b, 12, Coord(e.tx));
+    Put16(b, 14, Coord(e.tz));
+    return b;
+}
+
+std::vector<uint8_t> EncodeEntityStop(const WorldEntity& e) {
+    std::vector<uint8_t> b(11, 0);
+    Put16(b, 0, kOpEntityStop);
+    Put32(b, 2, e.id);
+    b[6] = static_cast<uint8_t>(e.direction & 31u);
+    Put16(b, 7, Coord(e.x));
+    Put16(b, 9, Coord(e.z));
+    return b;
+}
+
+bool AdvanceEntity(WorldEntity& e, float dt_sec) noexcept {
+    if (!e.moving) return false;
+    const float dx = e.tx - e.x, dz = e.tz - e.z;
+    const float dist = std::hypot(dx, dz);
+    const float step = e.speed * dt_sec;
+    if (dist <= step || dist < 0.01f) {
+        e.x = e.tx;
+        e.z = e.tz;
+        e.moving = false;
+        return true;
+    }
+    e.x += dx / dist * step;
+    e.z += dz / dist * step;
+    return false;
+}
+
+void SpawnWorld::Reset(const std::vector<SpawnDef>& defs, int64_t now_ms) {
+    entities_.clear();
+    last_ms_ = now_ms;
+    uint32_t npc_id = kTownNpcIdBase, roamer_id = kRoamerIdBase;
+    std::uniform_real_distribution<float> unit(0.0f, 1.0f);
+    for (const SpawnDef& d : defs) {
+        const std::string name = ToClientName(d.name);
+        for (uint32_t i = 0; i < d.count; ++i) {
+            WorldEntity e{};
+            e.id = (d.monster || d.radius > 0.0f) ? roamer_id++ : npc_id++;
+            e.map_id = d.map_id;
+            e.type = static_cast<uint16_t>((d.monster ? 0x1200u : 0x1F00u) | d.model);
+            e.role = d.monster ? uint8_t{0} : uint8_t{0x0B};
+            e.client_name = name;
+            e.hp = d.hp;
+            e.x = d.x;
+            e.z = d.z;
+            if (d.count > 1) { // spread a group over its area
+                const float r = std::max(d.radius, 2.0f) * std::sqrt(unit(rng_));
+                const float a = unit(rng_) * 2.0f * kPi;
+                e.x = std::max(0.0f, d.x + r * std::sin(a));
+                e.z = std::max(0.0f, d.z + r * std::cos(a));
+            }
+            e.home_x = d.x;
+            e.home_z = d.z;
+            e.radius = d.radius;
+            e.speed = d.speed;
+            e.direction = d.direction;
+            e.next_move_ms = now_ms + 1000 + static_cast<int64_t>(unit(rng_) * 5000.0f);
+            entities_.push_back(std::move(e));
+        }
+    }
+}
+
+std::vector<SpawnWorld::Update> SpawnWorld::Tick(int64_t now_ms) {
+    std::vector<Update> out;
+    const float dt = static_cast<float>(std::clamp<int64_t>(now_ms - last_ms_, 0, 1000)) / 1000.0f;
+    last_ms_ = now_ms;
+    std::uniform_real_distribution<float> unit(0.0f, 1.0f);
+    for (WorldEntity& e : entities_) {
+        if (e.radius <= 0.0f) continue;
+        if (e.moving) {
+            if (AdvanceEntity(e, dt)) {
+                e.next_move_ms = now_ms + 2000 + static_cast<int64_t>(unit(rng_) * 5000.0f);
+                out.push_back({e.id, EncodeEntityStop(e)});
+            }
+        } else if (now_ms >= e.next_move_ms) {
+            const float r = e.radius * std::sqrt(unit(rng_));
+            const float a = unit(rng_) * 2.0f * kPi;
+            e.tx = std::max(0.0f, e.home_x + r * std::sin(a));
+            e.tz = std::max(0.0f, e.home_z + r * std::cos(a));
+            e.direction = DirectionTo(e.tx - e.x, e.tz - e.z);
+            e.moving = true;
+            out.push_back({e.id, EncodeEntityWalk(e)});
+        }
+    }
+    return out;
+}
+
+std::vector<std::vector<uint8_t>> RefreshView(EntityView& view, uint32_t self_id, uint8_t map_id, float x, float z,
+                                              std::span<const WorldEntity* const> all) {
+    std::vector<std::pair<float, const WorldEntity*>> near_by;
+    for (const WorldEntity* e : all) {
+        if (e->id == self_id || e->map_id != map_id) continue;
+        const float d = std::hypot(e->x - x, e->z - z);
+        // Hysteresis: something already on screen stays a little longer, so the edge does not flicker.
+        if (d <= (view.known.contains(e->id) ? kViewRange * 1.15f : kViewRange)) near_by.emplace_back(d, e);
+    }
+    std::sort(near_by.begin(), near_by.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    if (near_by.size() > kMaxVisibleEntities) near_by.resize(kMaxVisibleEntities);
+
+    std::unordered_set<uint32_t> now;
+    for (const auto& [d, e] : near_by) now.insert(e->id);
+    std::vector<std::vector<uint8_t>> out;
+    for (const uint32_t id : view.known) {
+        if (!now.contains(id)) out.push_back(EncodeEntityRemove(id));
+    }
+    for (const auto& [d, e] : near_by) {
+        if (!view.known.contains(e->id)) out.push_back(EncodeEntityAppear(*e));
+    }
+    view.known = std::move(now);
+    return out;
+}
+
+} // namespace nage64

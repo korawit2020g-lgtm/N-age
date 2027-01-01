@@ -1,6 +1,7 @@
 #include "nage64/legacy_client_crypto.hpp"
 #include "nage64/legacy_enter_world.hpp"
 #include "nage64/packet_framing.hpp"
+#include "nage64/spawn_world.hpp"
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -9,9 +10,13 @@
 #include <atomic>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <csignal>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -30,6 +35,10 @@ struct PendingHandoff {
 struct ActiveClient {
     SOCKET sock = INVALID_SOCKET;
     std::mutex send_mu;
+    // Guarded by g_world_mu. self.id stays 0 until 0x0C32 has been sent.
+    nage64::WorldEntity self{};
+    nage64::EntityView view{};
+    std::vector<uint8_t> move_packet; // latest walk/stop, not yet relayed to others
 };
 
 std::atomic<bool> g_stop{false};
@@ -40,6 +49,9 @@ std::unordered_map<uint32_t, PendingHandoff> g_handoffs;
 std::unordered_map<uint32_t, std::shared_ptr<ActiveClient>> g_active_clients;
 std::unordered_map<uint32_t, nage64::EnterWorldSnapshot> g_pending_snapshots;
 std::string g_game_connstr;
+std::mutex g_world_mu; // lock order: g_cli_mu, g_world_mu, ActiveClient::send_mu
+nage64::SpawnWorld g_world{static_cast<uint32_t>(::GetTickCount64())};
+std::string g_spawn_path;
 SOCKET g_agent_sock = INVALID_SOCKET;
 std::string g_map_host = "127.0.0.1";
 std::atomic<uint16_t> g_map_port{0};
@@ -74,6 +86,34 @@ void LogClientOp(uint32_t char_id, std::span<const uint8_t> plain) {
                 static_cast<unsigned long long>(::GetTickCount64()), char_id, op, plain.size(), hex.c_str(),
                 plain.size() > kMaxDump ? "..." : "");
     std::fflush(stdout);
+}
+
+// Keeps the server-side copy of a player's position in step with what that client reports.
+void TrackPlayerMove(ActiveClient& ac, std::span<const uint8_t> plain) {
+    if (plain.size() < 2) return;
+    const auto u16 = [&](size_t off) {
+        return static_cast<uint16_t>(plain[off] | (static_cast<unsigned>(plain[off + 1]) << 8u));
+    };
+    const uint16_t op = u16(0);
+    std::lock_guard<std::mutex> lock(g_world_mu);
+    auto& e = ac.self;
+    if (e.id == 0) return;
+    if (op == nage64::kOpClientWalk && plain.size() >= 12) {
+        e.speed = static_cast<float>(u16(2)) * 0.1f;
+        e.x = static_cast<float>(u16(4)) * 0.05f;
+        e.z = static_cast<float>(u16(6)) * 0.05f;
+        e.tx = static_cast<float>(u16(8)) * 0.05f;
+        e.tz = static_cast<float>(u16(10)) * 0.05f;
+        e.direction = nage64::DirectionTo(e.tx - e.x, e.tz - e.z);
+        e.moving = true;
+        ac.move_packet = nage64::EncodeEntityWalk(e);
+    } else if (op == nage64::kOpEntityStop && plain.size() >= 7) {
+        e.direction = static_cast<uint8_t>(plain[2] & 31u);
+        e.x = static_cast<float>(u16(3)) * 0.05f;
+        e.z = static_cast<float>(u16(5)) * 0.05f;
+        e.moving = false;
+        ac.move_packet = nage64::EncodeEntityStop(e);
+    }
 }
 
 void OnSignal(int) {
@@ -128,6 +168,87 @@ bool SendBootTableBurst(SOCKET s) {
            SendFrame(s, ed8) && SendFrame(s, dfd) &&
            SendFrame(s, d3c.payload()) && SendFrame(s, db5.payload()) &&
            SendFrame(s, f96.payload()) && SendFrame(s, d5c.payload());
+}
+
+// Reloads the spawn table when its time stamp changes. A bad file keeps the old entities.
+bool ReloadSpawnsIfChanged(std::filesystem::file_time_type& last, int64_t now_ms) {
+    std::error_code ec;
+    const auto t = std::filesystem::last_write_time(std::filesystem::path(g_spawn_path), ec);
+    if (ec || t == last) return false;
+    std::ifstream f(std::filesystem::path(g_spawn_path), std::ios::binary);
+    if (!f) return false;
+    const std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    last = t;
+    std::vector<nage64::SpawnDef> defs;
+    std::string error;
+    if (!nage64::ParseSpawnTable(text, defs, error)) {
+        std::printf("[peer-hub:world] spawn table NOT loaded, keeping the old one: %s\n", error.c_str());
+        std::fflush(stdout);
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(g_world_mu);
+    g_world.Reset(defs, now_ms);
+    std::printf("[peer-hub:world] loaded %zu spawn rows -> %zu entities\n", defs.size(), g_world.entities().size());
+    std::fflush(stdout);
+    return true;
+}
+
+void WorldLoop() {
+    std::filesystem::file_time_type last{};
+    int64_t last_check = 0, last_ms = static_cast<int64_t>(::GetTickCount64());
+    while (!g_stop.load()) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        const int64_t now = static_cast<int64_t>(::GetTickCount64());
+        bool reloaded = false;
+        if (!g_spawn_path.empty() && now - last_check >= 1000) {
+            last_check = now;
+            reloaded = ReloadSpawnsIfChanged(last, now);
+        }
+        std::vector<std::shared_ptr<ActiveClient>> clients;
+        {
+            std::lock_guard<std::mutex> lock(g_cli_mu);
+            for (const auto& [id, ac] : g_active_clients) clients.push_back(ac);
+        }
+        std::vector<std::pair<std::shared_ptr<ActiveClient>, std::vector<std::vector<uint8_t>>>> outbox;
+        {
+            std::lock_guard<std::mutex> lock(g_world_mu);
+            auto updates = g_world.Tick(now);
+            const float dt = static_cast<float>(now - last_ms) / 1000.0f;
+            last_ms = now;
+            std::vector<const nage64::WorldEntity*> all;
+            for (const auto& e : g_world.entities()) all.push_back(&e);
+            for (const auto& ac : clients) {
+                if (ac->self.id == 0) continue;
+                nage64::AdvanceEntity(ac->self, dt);
+                all.push_back(&ac->self);
+                if (!ac->move_packet.empty()) updates.push_back({ac->self.id, std::move(ac->move_packet)});
+                ac->move_packet.clear();
+            }
+            for (const auto& ac : clients) {
+                if (ac->self.id == 0) continue;
+                std::vector<std::vector<uint8_t>> out;
+                if (reloaded) { // ids are reused by the new table, so clear the old ones first
+                    for (const uint32_t id : ac->view.known) out.push_back(nage64::EncodeEntityRemove(id));
+                    ac->view.known.clear();
+                }
+                const auto before = ac->view.known;
+                auto view = nage64::RefreshView(ac->view, ac->self.id, ac->self.map_id, ac->self.x, ac->self.z, all);
+                out.insert(out.end(), std::make_move_iterator(view.begin()), std::make_move_iterator(view.end()));
+                // Newly shown entities already carry their current movement in 0x0BE5.
+                for (const auto& u : updates) {
+                    if (before.contains(u.id) && ac->view.known.contains(u.id)) out.push_back(u.packet);
+                }
+                if (!out.empty()) outbox.emplace_back(ac, std::move(out));
+            }
+        }
+        for (auto& [ac, packets] : outbox) {
+            std::lock_guard<std::mutex> lock(ac->send_mu);
+            if (ac->sock == INVALID_SOCKET) continue; // the client left meanwhile
+            for (const auto& p : packets) {
+                if (!SendFrame(ac->sock, p)) break;
+            }
+        }
+    }
 }
 
 SOCKET BindListen(const std::string& host, uint16_t port, uint16_t& out_port) {
@@ -287,12 +408,28 @@ void HandleAgentClient(SOCKET s) {
                         }
                     }
                     if (ac) {
+                        {
                         std::lock_guard<std::mutex> slock(ac->send_mu);
                         if (has_snap) {
                             // Send legacy N-Age 9.0 S2C 0x0C32 (2760B) enter-world packet!
                             // Triggers N-Age-Play.exe VA 0x00574408 -> g_GameState = 0x101D (3D world)!
                             const auto c32 = nage64::EncodeLegacyEnterWorld0C32(snap);
                             SendFrame(ac->sock, c32);
+                        }
+                        }
+                        if (has_snap) { // from here on WorldLoop shows this player the world, and others this player
+                            std::lock_guard<std::mutex> wlock(g_world_mu);
+                            auto& e = ac->self;
+                            e.player = true;
+                            e.map_id = snap.map_id;
+                            e.appearance = snap.appearance;
+                            e.body = snap.char_no;
+                            e.client_name = nage64::ToClientName(snap.char_name);
+                            e.hp = static_cast<uint32_t>(std::max(snap.hp, 1));
+                            e.x = snap.x;
+                            e.z = snap.z;
+                            e.direction = snap.direction;
+                            e.id = char_id;
                         }
                         g_enter_world_ok.fetch_add(1);
                         std::printf("[peer-hub:agt] 0x0C32 (%zuB) enter-world sent char_id=%u map=%u x=%.0f z=%.0f from_db=%d\n",
@@ -468,6 +605,7 @@ void HandlePlayerClient(SOCKET cli) {
                             return;
                         }
                         if (g_log_client_ops.load()) LogClientOp(char_id, plain);
+                        TrackPlayerMove(*ac, plain);
                         if (!SendFrame(up, plain)) {
                             ::shutdown(up, SD_SEND);
                             return;
@@ -484,19 +622,39 @@ void HandlePlayerClient(SOCKET cli) {
         });
 
         // Map -> Client (unencrypted, matching legacy agent_server)
+        // Only whole [u16 size][payload] frames go out: WorldLoop writes to the same socket.
         uint8_t dbuf[4096]{};
+        std::vector<uint8_t> down;
         while (!g_stop.load()) {
             const int n = ::recv(up, reinterpret_cast<char*>(dbuf), sizeof(dbuf), 0);
             if (n <= 0) break;
-            std::lock_guard<std::mutex> slock(ac->send_mu);
-            if (!SendAllRaw(cli, dbuf, static_cast<size_t>(n))) break;
+            down.insert(down.end(), dbuf, dbuf + n);
+            size_t whole = 0;
+            while (down.size() - whole >= 2) {
+                const size_t frame = 2u + down[whole] + (static_cast<size_t>(down[whole + 1]) << 8u);
+                if (down.size() - whole < frame) break;
+                whole += frame;
+            }
+            if (whole == 0) continue;
+            {
+                std::lock_guard<std::mutex> slock(ac->send_mu);
+                if (!SendAllRaw(cli, down.data(), whole)) break;
+            }
+            down.erase(down.begin(), down.begin() + static_cast<std::ptrdiff_t>(whole));
         }
         ::shutdown(cli, SD_SEND);
         t_up.join();
         {
             std::lock_guard<std::mutex> lock(g_cli_mu);
-            g_active_clients.erase(char_id);
-            g_pending_snapshots.erase(char_id);
+            auto it = g_active_clients.find(char_id);
+            if (it != g_active_clients.end() && it->second == ac) { // not a newer login of the same character
+                g_active_clients.erase(it);
+                g_pending_snapshots.erase(char_id);
+            }
+        }
+        {
+            std::lock_guard<std::mutex> slock(ac->send_mu);
+            ac->sock = INVALID_SOCKET; // WorldLoop may still hold ac
         }
         ::closesocket(up);
         ::closesocket(cli);
@@ -577,6 +735,7 @@ int main(int argc, char* argv[]) {
         if (arg == "--selftest") selftest = true;
         else if (arg == "--probe") probe = true;
         else if (arg == "--log-client-ops") g_log_client_ops.store(true);
+        else if (arg == "--spawns" && i + 1 < argc) g_spawn_path = argv[++i];
         else if (arg == "--host" && i + 1 < argc) host = argv[++i];
         else if (arg == "--sys-port" && i + 1 < argc) sys_port = static_cast<uint16_t>(std::stoul(argv[++i]));
         else if (arg == "--agent-port" && i + 1 < argc) agt_port = static_cast<uint16_t>(std::stoul(argv[++i]));
@@ -618,6 +777,7 @@ int main(int argc, char* argv[]) {
     std::thread t_sys([&]() { AcceptLoop(ls_sys, 0, probe); });
     std::thread t_agt([&]() { AcceptLoop(ls_agt, 1, false); });
     std::thread t_cli([&]() { AcceptLoop(ls_cli, 2, false); });
+    std::thread t_world(WorldLoop);
 
     const auto start = std::chrono::steady_clock::now();
     while (!g_stop.load()) {
@@ -631,6 +791,7 @@ int main(int argc, char* argv[]) {
     t_sys.join();
     t_agt.join();
     t_cli.join();
+    t_world.join();
     ::closesocket(ls_sys);
     ::closesocket(ls_agt);
     ::closesocket(ls_cli);

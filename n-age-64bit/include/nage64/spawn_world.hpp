@@ -1,0 +1,108 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <random>
+#include <span>
+#include <string>
+#include <string_view>
+#include <unordered_set>
+#include <vector>
+
+namespace nage64 {
+
+// Presence packets, server -> client. Layouts checked against a live Borbon capture
+// and the client's 0x0BE5 handler.
+inline constexpr uint16_t kOpEntityAppear  = 0x0BE5u; // 135B
+inline constexpr uint16_t kOpEntityRemove  = 0x0BE6u; // 6B
+inline constexpr uint16_t kOpEntityWalk    = 0x0D7Eu; // 18B
+inline constexpr uint16_t kOpEntityStop    = 0x0BF5u; // 11B
+inline constexpr uint16_t kOpClientWalk    = 0x28C2u; // client -> server, 14B
+inline constexpr size_t   kEntityAppearSize = 135u;
+inline constexpr uint32_t kTownNpcIdBase   = 0x77359401u;
+inline constexpr uint32_t kRoamerIdBase    = 0x80000001u;
+inline constexpr size_t   kMaxSpawnEntities = 500u;
+inline constexpr size_t   kMaxVisibleEntities = 48u;
+inline constexpr float    kViewRange = 60.0f;
+
+// The client preloads models per map (CharacterInfobyMap.tbl). Any other model row is a null
+// pointer in the client, so rows outside this list are rejected. Empty = map not supported yet.
+std::span<const uint8_t> AllowedNpcModels(uint8_t map_id) noexcept;
+
+// UTF-8 -> cp874, at most 16 bytes. Characters cp874 cannot hold become '?'.
+std::string ToClientName(std::string_view utf8);
+
+struct SpawnDef {
+    bool monster = false;
+    uint8_t map_id = 1;
+    uint8_t model = 0;
+    std::string name; // UTF-8
+    uint32_t hp = 100;
+    float x = 0.0f;
+    float z = 0.0f;
+    uint8_t direction = 0;  // 0..31 (0 = +z, 8 = +x)
+    uint8_t count = 1;
+    float radius = 0.0f;    // 0 = stands still
+    float speed = 2.0f;     // units per second
+};
+
+// Tab separated UTF-8 with a header line:
+// kind map model name hp x z dir count radius speed
+// All or nothing: one bad line leaves `out` untouched and explains itself in `error`.
+bool ParseSpawnTable(std::string_view text, std::vector<SpawnDef>& out, std::string& error);
+
+struct WorldEntity {
+    uint32_t id = 0;
+    bool player = false;
+    uint8_t map_id = 1;
+    uint16_t type = 0;      // 0x1Fxx NPC, 0x12xx monster, 0 player; low byte = model row
+    uint8_t role = 0;
+    std::array<uint8_t, 4> appearance{}; // players only
+    uint8_t body = 0;                    // players only
+    std::string client_name; // cp874
+    uint32_t hp = 1;
+    float x = 0.0f, z = 0.0f;
+    float tx = 0.0f, tz = 0.0f;
+    float speed = 0.0f;
+    uint8_t direction = 0;
+    bool moving = false;
+    // roaming
+    float home_x = 0.0f, home_z = 0.0f, radius = 0.0f;
+    int64_t next_move_ms = 0;
+};
+
+uint8_t DirectionTo(float dx, float dz) noexcept;
+std::vector<uint8_t> EncodeEntityAppear(const WorldEntity& e);
+std::vector<uint8_t> EncodeEntityRemove(uint32_t id);
+std::vector<uint8_t> EncodeEntityWalk(const WorldEntity& e);
+std::vector<uint8_t> EncodeEntityStop(const WorldEntity& e);
+
+// Moves e toward its target. Returns true when it arrives.
+bool AdvanceEntity(WorldEntity& e, float dt_sec) noexcept;
+
+// Entities one client currently has on screen.
+struct EntityView {
+    std::unordered_set<uint32_t> known;
+};
+
+// Not thread safe; the owner holds a lock.
+class SpawnWorld {
+public:
+    explicit SpawnWorld(uint32_t seed = 1) : rng_(seed) {}
+    void Reset(const std::vector<SpawnDef>& defs, int64_t now_ms);
+    // Appends the walk/stop packets caused by this step.
+    struct Update { uint32_t id; std::vector<uint8_t> packet; };
+    std::vector<Update> Tick(int64_t now_ms);
+    const std::vector<WorldEntity>& entities() const noexcept { return entities_; }
+
+private:
+    std::vector<WorldEntity> entities_;
+    std::mt19937 rng_;
+    int64_t last_ms_ = 0;
+};
+
+// Appear/remove packets that bring `view` up to date for a viewer standing at (x, z).
+std::vector<std::vector<uint8_t>> RefreshView(EntityView& view, uint32_t self_id, uint8_t map_id, float x, float z,
+                                              std::span<const WorldEntity* const> all);
+
+} // namespace nage64

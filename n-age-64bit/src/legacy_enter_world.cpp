@@ -123,7 +123,7 @@ EnterWorldSnapshot BuildSyntheticEnterWorldSnapshot(uint32_t char_id) {
     EnterWorldSnapshot snap{};
     snap.from_database = false;
     snap.char_id = char_id;
-    snap.char_name = "Test64Hero";
+    snap.char_name = char_id == 400017 ? "Test64Hero2" : "Test64Hero";
     snap.char_no = 0; // Valid male model in client
     snap.level = 300;
     snap.map_id = kLegacyMapBorbon; // must match the 0x271A the login server sends

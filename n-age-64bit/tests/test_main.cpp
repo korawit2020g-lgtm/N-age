@@ -17,6 +17,7 @@
 #include "nage64/packet_dispatcher.hpp"
 #include "nage64/packet_framing.hpp"
 #include "nage64/peer_client.hpp"
+#include "nage64/spawn_world.hpp"
 #include "nage64/upgrade_engine.hpp"
 #include "nage64/world_grid.hpp"
 #include "nage64/world_types.hpp"
@@ -1487,6 +1488,52 @@ void TestLegacyEnterWorldSnapshot() {
           "EnterWorldSnapshot 0xFE20 round-tripped 64-bit stats, item counts, and buffs");
 }
 
+void TestSpawnWorld() {
+    const std::string head = "kind\tmap\tmodel\tname\thp\tx\tz\tdir\tcount\tradius\tspeed\n";
+    std::vector<nage64::SpawnDef> defs;
+    std::string err;
+    Check(nage64::ParseSpawnTable(head + "npc\t1\t48\tKane\t57\t272\t502\t8\t1\t0\t2\n"
+                                         "monster\t1\t11\tKelly\t300\t280\t480\t0\t3\t8\t2\r\n", defs, err) &&
+          defs.size() == 2 && !defs[0].monster && defs[1].count == 3, "ParseSpawnTable read npc and monster rows");
+    for (const char* bad : {"npc\t1\t35\tX\t57\t1\t1\t0\t1\t0\t2\n", "npc\t2\t48\tX\t57\t1\t1\t0\t1\t0\t2\n",
+                            "npc\t1\t48\tX\t0\t1\t1\t0\t1\t0\t2\n", "npc\t1\t48\tX\t57\tnan\t1\t0\t1\t0\t2\n",
+                            "npc\t1\t48\tX\t57\t1\t1\t0\t1\t0\n"}) {
+        Check(!nage64::ParseSpawnTable(head + bad, defs, err) && !err.empty() && defs.size() == 2,
+              "ParseSpawnTable rejected a bad row and kept the old table");
+    }
+    nage64::SpawnWorld world(7);
+    world.Reset(defs, 0);
+    Check(world.entities().size() == 4 && world.entities()[0].id == nage64::kTownNpcIdBase &&
+          world.entities()[1].id == nage64::kRoamerIdBase, "SpawnWorld created one NPC and three monsters");
+
+    // First 42 bytes of the live 0x0BE5 for this NPC, apart from stale bytes at +0x10 and +0x22
+    const auto pkt = nage64::EncodeEntityAppear(world.entities()[0]);
+    const uint8_t live[] = {0xE5, 0x0B, 0xF5, 0x0B, 0x01, 0x94, 0x35, 0x77, 0, 0, 0, 0, 0x30, 0x1F, 0x08, 0, 0, 0,
+                            0x40, 0x15, 0x38, 0x27, 0x40, 0x15, 0x38, 0x27, 0x39, 0, 0, 0, 0x39, 0, 0, 0, 0, 0x30};
+    Check(pkt.size() == 135 && std::equal(std::begin(live), std::end(live), pkt.begin()) &&
+          pkt[0x42] == 4 && std::memcmp(pkt.data() + 0x43, "Kane", 4) == 0, "0x0BE5 matches the live NPC layout");
+    Check(nage64::ToClientName("\xE0\xB8\x81") == "\xA1" && nage64::ToClientName("12345678901234567890").size() == 16,
+          "names become cp874, 16 bytes at most");
+
+    bool inside = true;
+    size_t moves = 0;
+    for (int64_t t = 200; t < 120'000; t += 200) {
+        moves += world.Tick(t).size();
+        for (const auto& e : world.entities()) {
+            inside = inside && std::hypot(e.x - e.home_x, e.z - e.home_z) <= e.radius + 2.1f;
+        }
+    }
+    Check(moves > 20 && inside, "monsters roam and stay inside their area");
+
+    std::vector<const nage64::WorldEntity*> all;
+    for (const auto& e : world.entities()) all.push_back(&e);
+    nage64::EntityView view;
+    Check(nage64::RefreshView(view, 1, 1, 278, 500, all).size() == 4 &&
+          nage64::RefreshView(view, 1, 1, 278, 500, all).empty(), "nearby entities appear once");
+    const auto gone = nage64::RefreshView(view, 1, 1, 100, 100, all);
+    Check(gone.size() == 4 && gone[0].size() == 6 && gone[0][0] == 0xE6 && view.known.empty(), "far entities are removed");
+}
+
 } // namespace
 
 int main() {
@@ -1511,6 +1558,7 @@ int main() {
     TestLegacyCharCodecParity();
     TestLegacyClientCryptoParity();
     TestLegacyEnterWorldSnapshot();
+    TestSpawnWorld();
 
     std::printf("[RESULT] checks=%d fails=%d\n", g_checks, g_fails);
     return g_fails == 0 ? 0 : 1;

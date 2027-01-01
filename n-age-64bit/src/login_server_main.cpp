@@ -1,6 +1,7 @@
 #include "nage64/legacy_client_crypto.hpp"
 #include "nage64/legacy_enter_world.hpp"
 #include "nage64/packet_framing.hpp"
+#include "nage64/spawn_world.hpp"
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -170,7 +171,7 @@ std::vector<nage64::CharSummary45> BuildCharList(const LoginConfig& cfg, uint32_
     if (out.empty()) {
         // Offline / fallback synthetic summary matching N-Age-Play.exe 0x2D slot layout
         out.push_back(nage64::BuildCharSummary45Synthetic(
-            prop_id, "Test64Hero", nage64::kLegacyMapBorbon, 300, 1));
+            prop_id, prop_id == 400017 ? "Test64Hero2" : "Test64Hero", nage64::kLegacyMapBorbon, 300, 1));
     }
     return out;
 }
@@ -280,6 +281,11 @@ AuthResult VerifyCredentials(const LoginConfig& cfg, const std::string& user, co
     if (cfg.allow_test_accounts && user == "test64" && ConstantTimeEqual(pass, "test64")) {
         res.ok = true;
         res.prop_id = 400016;
+        res.session_token = NextSessionToken();
+    } else if (cfg.allow_test_accounts && user == "test64b" && ConstantTimeEqual(pass, "test64b")) {
+        // Second offline player, to see two players on screen
+        res.ok = true;
+        res.prop_id = 400017;
         res.session_token = NextSessionToken();
     }
     return res;
@@ -746,13 +752,30 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         ::closesocket(as);
         return 14;
     }
-    const bool got_rep = RecvOneFrame(as, arx, mrep) && mrep.size() == 4 &&
-                         mrep[0] == 0x20 && mrep[1] == 0x0C && mrep[2] == 0x01 && mrep[3] == 0x00;
+    // Presence packets arrive on the same stream; count them while waiting for the reply.
+    bool got_rep = false;
+    int npcs = 0, monsters = 0, players = 0, moves = 0;
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(6);
+    while (std::chrono::steady_clock::now() < until && !(got_rep && npcs + monsters > 0 && moves > 0)) {
+        std::vector<uint8_t> f;
+        if (!RecvOneFrame(as, arx, f) || f.size() < 2) break;
+        const uint16_t op = static_cast<uint16_t>(f[0] | (f[1] << 8));
+        if (op == 0x0C20u) {
+            mrep = f;
+            got_rep = f.size() == 4 && f[2] == 0x01 && f[3] == 0x00;
+        } else if (op == nage64::kOpEntityAppear && f.size() == nage64::kEntityAppearSize) {
+            if ((f[13] & 0xF0) == 0) ++players;
+            else if (f[13] == 0x1F) ++npcs;
+            else ++monsters;
+        } else if (op == nage64::kOpEntityWalk || op == nage64::kOpEntityStop) {
+            ++moves;
+        }
+    }
     ::closesocket(as);
-    std::printf("[LEGACY-PROBE-FULL] %s login_var=0x%02X agent_var=0x%02X prop_id=%u char_id=%u name=%s lv=%u map=%u c32_bytes=%zu agent=%s:%u map_reply_bytes=%zu\n",
+    std::printf("[LEGACY-PROBE-FULL] %s login_var=0x%02X agent_var=0x%02X prop_id=%u char_id=%u name=%s lv=%u map=%u c32_bytes=%zu agent=%s:%u map_reply_bytes=%zu npcs=%d monsters=%d players=%d moves=%d\n",
                 got_rep ? "PASS" : "FAIL",
                 cli.variant(), acli.variant(), prop_id, char_id, ew_name.c_str(),
-                ew_lv, ew_map, ew_c32.size(), agent_ip.c_str(), agent_port, mrep.size());
+                ew_lv, ew_map, ew_c32.size(), agent_ip.c_str(), agent_port, mrep.size(), npcs, monsters, players, moves);
     return got_rep ? 0 : 15;
 }
 

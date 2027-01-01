@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>N-age World Editor</title>
+<style>
+:root{--bg:#14171c;--panel:#1d2128;--line:#343a45;--text:#e9ecf1;--dim:#a3acba;--npc:#4fc3f7;--mon:#ff8a65;--go:#2e7d4f}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:15px/1.45 "Leelawadee UI",Tahoma,sans-serif;display:grid;grid-template-columns:1fr 360px;overflow:hidden}
+#stage{position:relative;overflow:hidden;min-width:0}canvas{display:block;width:100%;height:100%;cursor:crosshair}
+#hint{position:absolute;left:12px;bottom:12px;background:#000b;padding:6px 10px;border-radius:6px;font-size:13px;pointer-events:none}
+aside{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+header{padding:12px 16px;border-bottom:1px solid var(--line)}h1{font-size:17px;margin:0 0 8px}
+.row{display:flex;gap:8px}.row>*{flex:1}
+button{font:inherit;color:var(--text);background:#2b313b;border:1px solid var(--line);border-radius:6px;padding:7px 10px;cursor:pointer}
+button:hover{background:#363d49}button:disabled{opacity:.45;cursor:default}button.go{background:var(--go);border-color:var(--go)}
+button.on{outline:2px solid #ffd54f}:focus-visible{outline:2px solid #ffd54f;outline-offset:1px}
+#status{font-size:13px;color:var(--dim);margin-top:8px;min-height:19px}#status.bad{color:#ff8a80}#status.ok{color:#81c784}
+#list{flex:1;overflow:auto;padding:6px;min-height:90px}
+#list button{display:flex;width:100%;gap:8px;text-align:left;background:none;border-color:transparent;padding:5px 8px;align-items:baseline}
+#list button:hover{background:#262c35}#list button[aria-current=true]{background:#323a47}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;align-self:center}.pos{margin-left:auto;color:var(--dim);font-size:12px;white-space:nowrap}
+form{border-top:1px solid var(--line);padding:12px 16px;display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+form[hidden]{display:none}.wide{grid-column:1/-1}label{font-size:13px;color:var(--dim);display:block}
+input,select{width:100%;font:inherit;color:var(--text);background:#12151a;border:1px solid var(--line);border-radius:5px;padding:5px 8px;margin-top:2px}
+</style></head><body>
+<div id="stage"><canvas id="c"></canvas><div id="hint">ลากจุดเพื่อย้าย · ลากพื้นเพื่อเลื่อน · ล้อเมาส์เพื่อซูม <span id="xy"></span></div></div>
+<aside><header><h1>Borbon: NPC และมอนสเตอร์</h1>
+<div class="row"><button id="addN" type="button">+ NPC</button><button id="addM" type="button">+ มอนสเตอร์</button><button id="save" class="go" type="button" disabled>บันทึก</button></div>
+<div id="status" role="status">กำลังโหลด...</div></header>
+<div id="list"></div>
+<form id="f" hidden autocomplete="off">
+<label>ชนิด<select name="kind"><option value="npc">NPC</option><option value="monster">มอนสเตอร์</option></select></label>
+<label>ชื่อ (ไม่เกิน 16 ตัว)<input name="name" maxlength="16"></label>
+<label class="wide">โมเดล<select name="model"></select></label>
+<label>X<input name="x" type="number" step="0.25"></label><label>Z<input name="z" type="number" step="0.25"></label>
+<label>HP<input name="hp" type="number" min="1"></label><label>จำนวนตัว<input name="count" type="number" min="1" max="50"></label>
+<label>รัศมีเดิน (0 = ยืนนิ่ง)<input name="radius" type="number" min="0" max="50" step="0.5"></label><label>ความเร็วเดิน<input name="speed" type="number" min="0.1" max="20" step="0.1"></label>
+<label>ทิศ (0-31)<input name="dir" type="number" min="0" max="31"></label>
+<div class="row" style="align-items:end"><button id="dup" type="button">ทำซ้ำ</button><button id="del" type="button">ลบ</button></div>
+</form></aside>
+<script>
+const $=i=>document.getElementById(i),cv=$('c'),g=cv.getContext('2d'),f=$('f'),img=new Image()
+let W={rows:[],models:[]},sel=-1,add=null,dirty=false,view={s:1,x:0,y:0},drag=null
+const NUM=['map','model','hp','x','z','dir','count','radius','speed'],col=r=>r.kind==='npc'?'#4fc3f7':'#ff8a65'
+function say(t,c=''){$('status').textContent=t;$('status').className=c}
+function changed(){dirty=true;$('save').disabled=false;say('มีการแก้ไขที่ยังไม่บันทึก');draw()}
+function size(){const r=cv.parentElement.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;draw()}
+function fit(){const r=cv.parentElement.getBoundingClientRect();view.s=Math.min(r.width/W.width,r.height/W.height);view.x=(r.width-W.width*view.s)/2;view.y=(r.height-W.height*view.s)/2}
+const sx=x=>x*view.s+view.x,sy=z=>z*view.s+view.y,wx=p=>(p-view.x)/view.s,wz=p=>(p-view.y)/view.s
+function draw(){const d=devicePixelRatio||1;g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,cv.width,cv.height);if(!W.width)return
+ g.imageSmoothingEnabled=view.s<2;if(img.complete&&img.naturalWidth)g.drawImage(img,view.x,view.y,W.width*view.s,W.height*view.s)
+ g.font='13px "Leelawadee UI",Tahoma,sans-serif';g.lineJoin='round'
+ const text=(t,x,y)=>{g.lineWidth=3;g.strokeStyle='#000';g.strokeText(t,x,y);g.fillStyle='#fff';g.fillText(t,x,y)}
+ g.strokeStyle='#ffd54f';g.lineWidth=3;g.strokeRect(sx(278)-7,sy(500)-7,14,14);text('จุดเข้าเกม',sx(278)+12,sy(500)+5)
+ W.rows.forEach((r,i)=>{const x=sx(r.x),y=sy(r.z),c=col(r);if(r.radius>0){g.beginPath();g.arc(x,y,r.radius*view.s,0,7);g.fillStyle=c+'33';g.fill();g.strokeStyle=c;g.lineWidth=1;g.stroke()}
+  g.beginPath();g.arc(x,y,i===sel?8:5,0,7);g.fillStyle=c;g.fill();g.strokeStyle=i===sel?'#fff':'#000';g.lineWidth=2;g.stroke()
+  if(r.radius===0){const a=r.dir/32*2*Math.PI;g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.sin(a)*14,y+Math.cos(a)*14);g.strokeStyle=c;g.stroke()}
+  if(view.s>1.8||i===sel)text(r.name+(r.count>1?' ×'+r.count:''),x+11,y+5)})}
+function list(){const L=$('list');L.replaceChildren(...W.rows.map((r,i)=>{const b=document.createElement('button');b.type='button';b.setAttribute('aria-current',i===sel)
+  const d=document.createElement('span');d.className='dot';d.style.background=col(r);const n=document.createElement('span');n.textContent=r.name+(r.count>1?' ×'+r.count:'')
+  const p=document.createElement('span');p.className='pos';p.textContent=r.x+', '+r.z;b.append(d,n,p);b.onclick=()=>{pick(i);const q=cv.parentElement.getBoundingClientRect();view.s=Math.max(view.s,3);view.x=q.width/2-r.x*view.s;view.y=q.height/2-r.z*view.s;draw()};return b}))}
+function pick(i){sel=i;f.hidden=i<0;if(i>=0)for(const k of ['kind','name',...NUM])if(f.elements[k])f.elements[k].value=W.rows[i][k];list();const c=$('list').children[i];if(c)c.scrollIntoView({block:'nearest'});draw()}
+function mode(k){add=add===k?null:k;$('addN').classList.toggle('on',add==='npc');$('addM').classList.toggle('on',add==='monster');if(add)say('คลิกบนแผนที่ตรงจุดที่ต้องการวาง')}
+$('addN').onclick=()=>mode('npc');$('addM').onclick=()=>mode('monster')
+const q=v=>Math.round(v*4)/4,clamp=(v,m)=>Math.max(0,Math.min(m,q(v)))
+const at=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]}
+cv.onpointerdown=e=>{const[x,y]=at(e);cv.setPointerCapture(e.pointerId)
+ if(add){const k=add;mode(add);const m=k==='npc';W.rows.push({kind:k,map:W.map,model:m?13:11,name:m?'NPC ใหม่':'มอนสเตอร์',hp:m?57:300,x:clamp(wx(x),W.width),z:clamp(wz(y),W.height),dir:0,count:m?1:3,radius:m?0:8,speed:2});pick(W.rows.length-1);changed();return}
+ let best=-1,bd=14;W.rows.forEach((r,i)=>{const d=Math.hypot(sx(r.x)-x,sy(r.z)-y);if(d<bd){bd=d;best=i}})
+ if(best>=0)pick(best);drag={i:best,x,y,vx:view.x,vy:view.y,moved:false}}
+cv.onpointermove=e=>{const[x,y]=at(e);$('xy').textContent='· X '+wx(x).toFixed(1)+' Z '+wz(y).toFixed(1);if(!drag)return
+ if(!drag.moved&&Math.hypot(x-drag.x,y-drag.y)<4)return;drag.moved=true
+ if(drag.i>=0){const r=W.rows[drag.i];r.x=clamp(wx(x),W.width);r.z=clamp(wz(y),W.height);f.elements.x.value=r.x;f.elements.z.value=r.z;changed()}
+ else{view.x=drag.vx+x-drag.x;view.y=drag.vy+y-drag.y;draw()}}
+cv.onpointerup=cv.onpointercancel=()=>{if(drag&&drag.moved&&drag.i>=0)list();drag=null}
+cv.addEventListener('wheel',e=>{e.preventDefault();const[x,y]=at(e),a=wx(x),b=wz(y);view.s=Math.max(.3,Math.min(14,view.s*(e.deltaY<0?1.2:1/1.2)));view.x=x-a*view.s;view.y=y-b*view.s;draw()},{passive:false})
+f.oninput=e=>{const k=e.target.name,v=e.target.value;if(sel<0||NUM.includes(k)&&(v===''||!isFinite(v)))return;W.rows[sel][k]=NUM.includes(k)?+v:v;list();changed()}
+f.onsubmit=e=>e.preventDefault()
+$('del').onclick=()=>{W.rows.splice(sel,1);pick(-1);changed()}
+$('dup').onclick=()=>{const r={...W.rows[sel]};r.x+=3;W.rows.push(r);pick(W.rows.length-1);changed()}
+$('save').onclick=async()=>{$('save').disabled=true;try{const r=await fetch('/api/world',{method:'POST',headers:{'Content-Type':'application/json','X-World-Editor':'1'},body:JSON.stringify(W.rows)}),j=await r.json();if(!r.ok)throw Error(j.error);dirty=false;say('บันทึกแล้ว '+j.saved+' แถว รวม '+j.entities+' ตัว เซิร์ฟเวอร์ที่เปิดอยู่จะโหลดเองใน 1-2 วินาที','ok')}catch(e){$('save').disabled=false;say('ยังไม่บันทึก: '+e.message,'bad')}}
+addEventListener('beforeunload',e=>{if(dirty)e.preventDefault()});addEventListener('resize',size)
+fetch('/api/world').then(async r=>{const j=await r.json();if(!r.ok)throw Error(j.error);W=j;W.rows.forEach(r=>NUM.forEach(k=>r[k]=+r[k]))
+ f.elements.model.replaceChildren(...W.models.map(m=>new Option(m.id+' · '+m.name,m.id)));img.onload=draw;img.src='/map.png';size();fit();pick(-1);say('โหลดแล้ว '+W.rows.length+' แถว')}).catch(e=>say('โหลดไม่ได้: '+e.message,'bad'))
+</script></body></html>
