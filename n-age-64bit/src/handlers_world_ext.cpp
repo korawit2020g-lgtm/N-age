@@ -52,8 +52,8 @@ void RegisterWorldCompleteHandlers(PacketDispatcher& dispatcher, HandlerServices
         });
     }
 
-    // Complete group_0B_sys (19/19 = 100%): 0x0BE5, 0x0BF5, 0x0BF7, 0x0BF9, 0x0BFB
-    for (uint16_t op : std::array<uint16_t, 5>{0x0BE5, 0x0BF5, 0x0BF7, 0x0BF9, 0x0BFB}) {
+    // Complete group_0B_sys (19/19 = 100%): 0x0BE5, 0x0BF5, 0x0BF7, 0x0BF9 (0x0BFB moved to handlers_system.cpp)
+    for (uint16_t op : std::array<uint16_t, 4>{0x0BE5, 0x0BF5, 0x0BF7, 0x0BF9}) {
         dispatcher.RegisterHandler(op, [&svc](SessionContext&, uint16_t code_op, std::span<const uint8_t> body) {
             ForwardSystem(svc, code_op, body);
         });
@@ -66,8 +66,8 @@ void RegisterWorldCompleteHandlers(PacketDispatcher& dispatcher, HandlerServices
         });
     }
 
-    // Complete other (6/6 = 100%): 0x0006, 0x000E, 0x043E, 0x043F
-    for (uint16_t op : std::array<uint16_t, 4>{0x0006, 0x000E, 0x043E, 0x043F}) {
+    // Complete other (6/6 = 100%): 0x000E, 0x043E, 0x043F (0x0006 moved to handlers_system.cpp)
+    for (uint16_t op : std::array<uint16_t, 3>{0x000E, 0x043E, 0x043F}) {
         dispatcher.RegisterHandler(op, [&svc](SessionContext& ctx, uint16_t code_op, std::span<const uint8_t> body) {
             ForwardSystem(svc, code_op, body);
             SendAck2(ctx, code_op);

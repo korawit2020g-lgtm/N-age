@@ -85,7 +85,9 @@ void RegisterSystemHandlers(PacketDispatcher& dispatcher, HandlerServices& svc) 
         if (ctx.send_payload) ctx.send_payload(w.payload());
     });
 
-    // 0x0004 — SERVER STARTUP (verified VA 0x00496F57: uint16 server_id at offset +2, optional uint8 type at +4)
+    // 0x0004 — SERVER STARTUP (verified VA 0x00496F57 + live map30/map31 captures:
+    //   Live wire: 4B [0x0004 u16][listen_port u16] (e.g. 04 00 5e 1f = 8030, 04 00 5f 1f = 8031)
+    //   Extended:  5B [0x0004 u16][server_id u16][type u8])
     dispatcher.RegisterHandler(0x0004, [&svc](SessionContext& ctx, uint16_t, std::span<const uint8_t> body) {
         PacketReader r(body);
         uint16_t server_id = 0;
@@ -93,6 +95,11 @@ void RegisterSystemHandlers(PacketDispatcher& dispatcher, HandlerServices& svc) 
         uint8_t type = server_type::kUnknown;
         if (r.remaining() >= 1) {
             r.ReadU8(type);
+        } else {
+            // Live N-Age 9.0 4B handshake infers peer type from standard topology port
+            if (server_id == 5001) type = server_type::kSystem;
+            else if (server_id == 7001) type = server_type::kAgent;
+            else if (server_id >= 9000 && server_id <= 9099) type = server_type::kNpc;
         }
         PeerServerInfo info{};
         info.server_id = server_id;
@@ -104,8 +111,28 @@ void RegisterSystemHandlers(PacketDispatcher& dispatcher, HandlerServices& svc) 
             " type=" + std::to_string(type) + " session=" + std::to_string(ctx.session_id));
     });
 
-    // 0x0005 — Agent/System link probe (verified VA 0x00497018)
+    // 0x0005 — Verified VA 0x00497018 + live map31 capture:
+    //   Live wire: 7B [0x0005 u16][status u8][char_id u32] (e.g. 05 00 01 94 1a 06 00 = status 1, char 400020)
+    //   Internal:  4B [0x0005 u16][server_id u16] link probe
     dispatcher.RegisterHandler(0x0005, [&svc](SessionContext& ctx, uint16_t op, std::span<const uint8_t> body) {
+        if (body.size() >= 5) {
+            PacketReader r(body);
+            uint8_t status = 0;
+            uint32_t char_id = 0;
+            if (!r.ReadU8(status) || !r.ReadU32(char_id) || char_id == 0) return;
+            svc.logger.Info("peer", "0x0005 char_select status=" + std::to_string(status) +
+                " char_id=" + std::to_string(char_id) + " session=" + std::to_string(ctx.session_id));
+            // Only forward/ack if caller is a registered agent/system peer or already owns the char
+            if (!svc.SessionAuthorizedForChar(ctx.session_id, char_id)) return;
+            PacketWriter w(7);
+            w.WriteU16(op);
+            w.WriteU8(status);
+            w.WriteU32(char_id);
+            if (!svc.peers.ForwardToType(server_type::kSystem, w.payload()) && ctx.send_payload) {
+                ctx.send_payload(w.payload());
+            }
+            return;
+        }
         PacketReader r(body);
         uint16_t server_id = 0;
         if (!r.ReadU16(server_id)) return;
@@ -119,6 +146,44 @@ void RegisterSystemHandlers(PacketDispatcher& dispatcher, HandlerServices& svc) 
         w.WriteU16(server_id);
         w.WriteU8(ok ? 1 : 0);
         if (ctx.send_payload) ctx.send_payload(w.payload());
+    });
+
+    // 0x0006 — Live map31 capture: 6B [0x0006 u16][char_id u32] (e.g. 06 00 94 1a 06 00)
+    // Sent by agent_server ~20s after unacknowledged 0x0005 to clear pending login/ghost state.
+    dispatcher.RegisterHandler(0x0006, [&svc](SessionContext& ctx, uint16_t op, std::span<const uint8_t> body) {
+        PacketReader r(body);
+        uint32_t char_id = 0;
+        if (r.ReadU32(char_id) && char_id != 0) {
+            if (!svc.SessionAuthorizedForChar(ctx.session_id, char_id)) return;
+            svc.world.RemovePlayer(char_id);
+            svc.CleanupPlayerState(char_id);
+            svc.logger.Info("peer", "0x0006 cleared pending login char_id=" + std::to_string(char_id));
+        }
+        PacketWriter w(2 + body.size());
+        w.WriteU16(op);
+        w.WriteBytes(body);
+        svc.peers.ForwardToType(server_type::kSystem, w.payload());
+    });
+
+    // 0x0CB2 — Live map31 capture (system_server -> map_server): 6B [0x0CB2 u16][char_id u32]
+    // Immediately relays 6B 0x0BE0 [0x0BE0 u16][char_id u32] to agent_server (e0 0b 94 1a 06 00).
+    dispatcher.RegisterHandler(0x0CB2, [&svc](SessionContext&, uint16_t, std::span<const uint8_t> body) {
+        PacketReader r(body);
+        uint32_t char_id = 0;
+        if (!r.ReadU32(char_id) || char_id == 0) return;
+        PacketWriter fwd(6);
+        fwd.WriteU16(0x0BE0);
+        fwd.WriteU32(char_id);
+        svc.peers.ForwardToType(server_type::kAgent, fwd.payload());
+    });
+
+    // 0x0BFB — Live map30/map31 capture (VA 0x00498351): 4B [0x0BFB u16][flag u16] (fb 0b 03 00)
+    // Broadcast relay from system_server -> map_server -> agent_server.
+    dispatcher.RegisterHandler(0x0BFB, [&svc](SessionContext&, uint16_t op, std::span<const uint8_t> body) {
+        PacketWriter w(2 + body.size());
+        w.WriteU16(op);
+        w.WriteBytes(body);
+        svc.peers.ForwardToType(server_type::kAgent, w.payload());
     });
 
     // 0x0401 — Server disconnect/remove (verified VA 0x004764A6)

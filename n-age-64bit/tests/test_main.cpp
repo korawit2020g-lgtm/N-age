@@ -515,7 +515,7 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     cfg.log_to_console = false;
     cfg.log_file.clear();
     nage64::MapServerApp app(cfg);
-    Check(app.registered_handlers() == 677, "Registered ALL 677 runtime handlers (676/676 legacy + 0xFF01)");
+    Check(app.registered_handlers() == 678, "Registered ALL 678 runtime handlers (676/676 legacy + 0x0CB2 + 0xFF01)");
     Check(app.Start(/*test_ephemeral_port=*/true), "Protocol test MapServerApp started");
 
     auto connect_cli = [&]() -> SOCKET {
@@ -872,6 +872,61 @@ void TestVerifiedProtocolHandlersEndToEnd() {
               "0x0C73 valid payload forwarded to system_server");
 
         ::closesocket(syssrv);
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+
+    // c12) Exact live wire replay from N-Age 9.0 map30/map31 captures
+    //      0x0004 (4B port=5001/7001), 0x0CB2 -> 0x0BE0 (6B), 0x0005 (7B), 0x0006 (6B), 0x0BFB (4B)
+    {
+        SOCKET live_sys = connect_cli();
+        SOCKET live_agt = connect_cli();
+        Check(live_sys != INVALID_SOCKET && live_agt != INVALID_SOCKET, "Connected live-replay sys & agent peers");
+
+        nage64::PacketWriter hs_sys; hs_sys.WriteU16(0x0004); hs_sys.WriteU16(5001);
+        nage64::PacketWriter hs_agt; hs_agt.WriteU16(0x0004); hs_agt.WriteU16(7001);
+        Check(send_pkt(live_sys, hs_sys) && send_pkt(live_agt, hs_agt), "Sent live 4B 0x0004 port handshakes");
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+
+        nage64::PeerServerInfo pinfo{};
+        Check(app.peers().FindById(5001, pinfo) && pinfo.type == nage64::server_type::kSystem,
+              "Live 4B 0x0004(5001) inferred kSystem");
+        Check(app.peers().FindById(7001, pinfo) && pinfo.type == nage64::server_type::kAgent,
+              "Live 4B 0x0004(7001) inferred kAgent");
+
+        // Exact captured 0x0CB2: b2 0c 94 1a 06 00 (char_id 400020) -> forwards exact 0x0BE0: e0 0b 94 1a 06 00
+        const uint8_t raw_cb2[] = {0xB2, 0x0C, 0x94, 0x1A, 0x06, 0x00};
+        const uint8_t exp_be0[] = {0xE0, 0x0B, 0x94, 0x1A, 0x06, 0x00};
+        nage64::PacketWriter cb2; cb2.WriteBytes(raw_cb2);
+        Check(send_pkt(live_sys, cb2) && recv_until_op(live_agt, 0x0BE0, reply) &&
+              reply.size() == 6 && std::memcmp(reply.data(), exp_be0, 6) == 0,
+              "Live 0x0CB2 relayed exact 6B 0x0BE0 (e00b941a0600) to agent_server");
+
+        // Exact captured 0x0BFB: fb 0b 03 00 -> relays exact 4B to agent_server
+        const uint8_t raw_bfb[] = {0xFB, 0x0B, 0x03, 0x00};
+        nage64::PacketWriter bfb; bfb.WriteBytes(raw_bfb);
+        Check(send_pkt(live_sys, bfb) && recv_until_op(live_agt, 0x0BFB, reply) &&
+              reply.size() == 4 && std::memcmp(reply.data(), raw_bfb, 4) == 0,
+              "Live 0x0BFB relayed exact 4B (fb0b0300) to agent_server");
+
+        // Exact captured 0x0005: 05 00 01 94 1a 06 00 -> forwarded to system_server
+        const uint8_t raw_005[] = {0x05, 0x00, 0x01, 0x94, 0x1A, 0x06, 0x00};
+        nage64::PacketWriter w005; w005.WriteBytes(raw_005);
+        Check(send_pkt(live_agt, w005) && recv_until_op(live_sys, 0x0005, reply) &&
+              reply.size() == 7 && std::memcmp(reply.data(), raw_005, 7) == 0,
+              "Live 0x0005 forwarded exact 7B (050001941a0600) to system_server");
+
+        // Exact captured 0x0006: 06 00 94 1a 06 00 -> clears player & forwards to system_server
+        app.world().AddOrMovePlayer({400020, 0, "oooooh", 100});
+        const uint8_t raw_006[] = {0x06, 0x00, 0x94, 0x1A, 0x06, 0x00};
+        nage64::PacketWriter w006; w006.WriteBytes(raw_006);
+        Check(send_pkt(live_agt, w006) && recv_until_op(live_sys, 0x0006, reply) &&
+              reply.size() == 6 && std::memcmp(reply.data(), raw_006, 6) == 0,
+              "Live 0x0006 forwarded exact 6B (0600941a0600) to system_server");
+        nage64::PlayerEntity gone{};
+        Check(!app.world().GetPlayerCopy(400020, gone), "Live 0x0006 removed pending player 400020");
+
+        ::closesocket(live_sys);
+        ::closesocket(live_agt);
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
 
