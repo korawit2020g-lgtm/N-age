@@ -8,6 +8,7 @@
 #include <sql.h>
 #include <sqlext.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -30,7 +31,9 @@ constexpr uint16_t kOpAuthReply   = 0xFE11u;
 constexpr uint16_t kLegacyVerCheck     = 0x0009u;
 constexpr uint16_t kLegacyVerOk        = 0x000Au;
 constexpr uint16_t kLegacyVerBad       = 0x000Bu;
+constexpr uint16_t kLegacyEnterGameReq = 0x0BBCu;
 constexpr uint16_t kLegacySelCharOk    = 0x0BBDu;
+constexpr uint16_t kLegacyEnterGameErr = 0x0BBEu;
 constexpr uint16_t kLegacyHubHandoff   = 0x0BBFu;
 constexpr uint16_t kLegacyLoginReq     = 0x2711u;
 constexpr uint16_t kLegacyLoginOk      = 0x2712u;
@@ -115,7 +118,7 @@ std::vector<nage64::CharSummary45> BuildCharList(const LoginConfig& cfg, uint32_
                     out_buf, sizeof(out_buf), &out_len, SQL_DRIVER_NOPROMPT)) &&
                 SQL_SUCCEEDED(::SQLAllocHandle(SQL_HANDLE_STMT, dbc, &stmt))) {
                 const char* sql =
-                    "SELECT TOP 4 charPropID, charName, charno, head, chest, leg, foot, basemap, baseskill, lv "
+                    "SELECT TOP 4 charPropID, charName, charno, head, chest, leg, foot, basemap, baseskill, lv, cmap "
                     "FROM dbo.CharInfo WITH (NOLOCK) WHERE charPropID = ? AND used = 1";
                 SQLLEN ind_id = 0;
                 SQLINTEGER cid = static_cast<SQLINTEGER>(prop_id);
@@ -139,6 +142,9 @@ std::vector<nage64::CharSummary45> BuildCharList(const LoginConfig& cfg, uint32_
                         ::SQLGetData(stmt, 8, SQL_C_SLONG, &q_map, 0, &ind);
                         ::SQLGetData(stmt, 9, SQL_C_SLONG, &q_skill, 0, &ind);
                         ::SQLGetData(stmt, 10, SQL_C_SLONG, &q_lv, 0, &ind);
+                        SQLINTEGER q_cmap = 0;
+                        ::SQLGetData(stmt, 11, SQL_C_SLONG, &q_cmap, 0, &ind);
+                        entry.map_number = static_cast<uint8_t>(std::clamp<SQLINTEGER>(q_cmap, 0, 255));
                         const std::string name = TrimRight(q_name, ni);
                         entry.char_id = static_cast<uint32_t>(q_cid);
                         entry.raw[0] = static_cast<uint8_t>(q_charno & 0xFF);
@@ -163,7 +169,8 @@ std::vector<nage64::CharSummary45> BuildCharList(const LoginConfig& cfg, uint32_
     }
     if (out.empty()) {
         // Offline / fallback synthetic summary matching N-Age-Play.exe 0x2D slot layout
-        out.push_back(nage64::BuildCharSummary45Synthetic(prop_id, "Test64Hero", 30, 300, 1));
+        out.push_back(nage64::BuildCharSummary45Synthetic(
+            prop_id, "Test64Hero", nage64::kLegacyMapBorbon, 300, 1));
     }
     return out;
 }
@@ -366,6 +373,7 @@ void HandleLegacyClient(SOCKET s, const LoginConfig& cfg) {
     bool version_ok = false;
     uint32_t prop_id = 0;
     std::vector<nage64::CharSummary45> chars;
+    const nage64::CharSummary45* selected = nullptr; // set by 0x2717, consumed by 0x0BBC
 
     auto send_u16_code = [&](uint16_t op, uint16_t code) {
         nage64::PacketWriter w(4);
@@ -437,6 +445,7 @@ void HandleLegacyClient(SOCKET s, const LoginConfig& cfg) {
                     g_legacy_ok.fetch_add(1);
                     logged_in = true;
                     prop_id = res.prop_id;
+                    selected = nullptr;
                     chars = BuildCharList(cfg, prop_id);
 
                     // 0x2712 (N-Age-Play.exe VA 0x0055204A..0x00552495): [op u16][status u8=1][prop_id u32][count u8][45B * count]
@@ -481,8 +490,30 @@ void HandleLegacyClient(SOCKET s, const LoginConfig& cfg) {
                         send_u16_code(kLegacySelCharErr, 1001);
                         continue;
                     }
-                    const size_t slot = plain[2];
-                    const uint32_t char_id = (slot < chars.size()) ? chars[slot].char_id : prop_id;
+                    // FUN_004032c0 -> 0x0BCB -> FUN_004044b0: answer with the map number only. The client
+                    // loads that map and then asks for the agent ticket with 0x0BBC (VA 0x0055054D).
+                    const uint8_t slot = plain[2]; // 1-based, same value as raw[6] in 0x2712
+                    selected = nullptr;
+                    for (const auto& c : chars) {
+                        if (c.raw[6] == slot) selected = &c;
+                    }
+                    const auto map_pkt = selected ? nage64::EncodeSelCharMap271A(selected->map_number)
+                                                  : std::vector<uint8_t>{};
+                    if (map_pkt.empty()) {
+                        selected = nullptr;
+                        send_u16_code(kLegacySelCharErr, 1001);
+                        continue;
+                    }
+                    std::printf("[login-64:legacy] SEND op=0x271A slot=%u map=%u\n", slot, map_pkt[2]);
+                    std::fflush(stdout);
+                    SendFrame(s, map_pkt);
+                } else if (op == kLegacyEnterGameReq) {
+                    if (!selected) {
+                        send_u16_code(kLegacyEnterGameErr, 1012); // 0x3F4: no character selected yet
+                        continue;
+                    }
+                    const uint32_t char_id = selected->char_id;
+                    selected = nullptr; // one ticket per selection
                     std::array<uint32_t, 4> keys{};
                     for (uint32_t& k : keys) k = static_cast<uint32_t>(NextSessionToken() & 0xFFFFFFFFu);
                     NotifyHubHandoff(cfg, prop_id, char_id, keys);
@@ -613,12 +644,27 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
 
     // Send encrypted 0x000A (version OK) + encrypted 0x2717 (SEL_CHAR slot 0)
     const uint8_t ver_ok[2] = {0x0A, 0x00};
-    const uint8_t sel_req[3] = {0x17, 0x27, 0x00};
+    const uint8_t sel_req[3] = {0x17, 0x27, 0x01}; // 1-based slot
     if (!cli.SealEnvelope(ver_ok, env) || !SendFrame(s, env) ||
         !cli.SealEnvelope(sel_req, env) || !SendFrame(s, env)) {
         std::fprintf(stderr, "[LEGACY-PROBE] FAIL send 0x000A/0x2717\n");
         ::closesocket(s);
         return 8;
+    }
+
+    // Same order as N-Age-Play.exe: 0x271A (map number) -> load map -> 0x0BBC -> 0x0BBD
+    std::vector<uint8_t> sel_map;
+    if (!RecvOneFrame(s, rx, sel_map) || sel_map.size() != 3 || sel_map[0] != 0x1A || sel_map[1] != 0x27 ||
+        sel_map[2] == 0 || sel_map[2] > nage64::kLegacyMapCount) {
+        std::fprintf(stderr, "[LEGACY-PROBE] FAIL expected 3B 0x271A map number (got %zu)\n", sel_map.size());
+        ::closesocket(s);
+        return 16;
+    }
+    const uint8_t enter_req[3] = {0xBC, 0x0B, 0x02};
+    if (!cli.SealEnvelope(enter_req, env) || !SendFrame(s, env)) {
+        std::fprintf(stderr, "[LEGACY-PROBE] FAIL send 0x0BBC\n");
+        ::closesocket(s);
+        return 17;
     }
 
     std::vector<uint8_t> sel_ok;
@@ -674,17 +720,18 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         ::closesocket(as);
         return 13;
     }
-    // Expect exact N-Age 9.0 0x0C32 (2736B) enter-world packet pushed by peer_hub after map_server 0x0BD1 + 0x0CB2!
+    // Expect exact N-Age 9.0 0x0C32 (2760B) enter-world packet pushed by peer_hub after map_server 0x0BD1 + 0x0CB2!
     std::vector<uint8_t> ew_c32;
     const bool got_ew = RecvOneFrame(as, arx, ew_c32) &&
                         ew_c32.size() == nage64::kLegacyEnterWorldSize &&
                         ew_c32[0] == 0x32 && ew_c32[1] == 0x0C;
     if (!got_ew) {
-        std::fprintf(stderr, "[LEGACY-PROBE-FULL] FAIL enter-world expected 2736B 0x0C32 (got %zu)\n", ew_c32.size());
+        std::fprintf(stderr, "[LEGACY-PROBE-FULL] FAIL enter-world expected %zuB 0x0C32 (got %zu)\n",
+                     nage64::kLegacyEnterWorldSize, ew_c32.size());
         ::closesocket(as);
         return 14;
     }
-    uint8_t ew_map = ew_c32[0x06];
+    const uint8_t ew_map = sel_map[2];
     uint16_t ew_lv = 0;
     std::memcpy(&ew_lv, ew_c32.data() + 0x1A, 2);
     uint8_t ew_nlen = std::min<uint8_t>(ew_c32[0x6F], 16);

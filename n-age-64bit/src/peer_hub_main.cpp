@@ -5,6 +5,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
+#include <algorithm>
 #include <atomic>
 #include <array>
 #include <chrono>
@@ -52,12 +53,28 @@ std::atomic<int> g_agent_auth_ok{0};
 std::atomic<int> g_agent_auth_fail{0};
 std::atomic<int> g_legacy_fwd_pkts{0};
 std::atomic<int> g_enter_world_ok{0};
+std::atomic<bool> g_log_client_ops{false}; // --log-client-ops: hex dump of decrypted client -> map packets
 std::atomic<uint64_t> g_crypto_seed{0x64616765ULL};
 
 constexpr uint16_t kAgentClientLoginReq = 0x0BC2u; // FUN_00410670
 constexpr uint16_t kAgentClientKeyReply = 0x0BC3u; // FUN_004114C0 (66B)
 constexpr uint16_t kAgentClientErrReply = 0x0BC4u; // FUN_00411530 (4B)
 constexpr uint16_t kMapNotifyCharLogin  = 0x0005u; // 7B: [0x05 0x00 0x01][char_id u32]
+
+void LogClientOp(uint32_t char_id, std::span<const uint8_t> plain) {
+    constexpr size_t kMaxDump = 64;
+    const unsigned op = plain.size() >= 2 ? plain[0] | (static_cast<unsigned>(plain[1]) << 8u) : 0u;
+    std::string hex;
+    char two[3]{};
+    for (size_t i = 0; i < std::min(plain.size(), kMaxDump); ++i) {
+        std::snprintf(two, sizeof(two), "%02X", plain[i]);
+        hex += two;
+    }
+    std::printf("[peer-hub:c2m] t=%llu char_id=%u op=0x%04X len=%zu hex=%s%s\n",
+                static_cast<unsigned long long>(::GetTickCount64()), char_id, op, plain.size(), hex.c_str(),
+                plain.size() > kMaxDump ? "..." : "");
+    std::fflush(stdout);
+}
 
 void OnSignal(int) {
     g_stop.store(true);
@@ -272,14 +289,14 @@ void HandleAgentClient(SOCKET s) {
                     if (ac) {
                         std::lock_guard<std::mutex> slock(ac->send_mu);
                         if (has_snap) {
-                            // Send exact legacy N-Age 9.0 S2C 0x0C32 (2736B) enter-world packet!
+                            // Send legacy N-Age 9.0 S2C 0x0C32 (2760B) enter-world packet!
                             // Triggers N-Age-Play.exe VA 0x00574408 -> g_GameState = 0x101D (3D world)!
                             const auto c32 = nage64::EncodeLegacyEnterWorld0C32(snap);
                             SendFrame(ac->sock, c32);
                         }
                         g_enter_world_ok.fetch_add(1);
-                        std::printf("[peer-hub:agt] 0x0C32 (2736B) enter-world sent char_id=%u map=%u x=%.0f z=%.0f from_db=%d\n",
-                                    char_id, snap.map_id, snap.x, snap.z, snap.from_database ? 1 : 0);
+                        std::printf("[peer-hub:agt] 0x0C32 (%zuB) enter-world sent char_id=%u map=%u x=%.0f z=%.0f from_db=%d\n",
+                                    nage64::kLegacyEnterWorldSize, char_id, snap.map_id, snap.x, snap.z, snap.from_database ? 1 : 0);
                         std::fflush(stdout);
                     } else {
                         std::printf("[peer-hub:agt] 0x0BE0 received (from 0x0CB2 relay!)\n");
@@ -450,6 +467,7 @@ void HandlePlayerClient(SOCKET cli) {
                             ::shutdown(up, SD_SEND);
                             return;
                         }
+                        if (g_log_client_ops.load()) LogClientOp(char_id, plain);
                         if (!SendFrame(up, plain)) {
                             ::shutdown(up, SD_SEND);
                             return;
@@ -558,6 +576,7 @@ int main(int argc, char* argv[]) {
         const std::string arg = argv[i];
         if (arg == "--selftest") selftest = true;
         else if (arg == "--probe") probe = true;
+        else if (arg == "--log-client-ops") g_log_client_ops.store(true);
         else if (arg == "--host" && i + 1 < argc) host = argv[++i];
         else if (arg == "--sys-port" && i + 1 < argc) sys_port = static_cast<uint16_t>(std::stoul(argv[++i]));
         else if (arg == "--agent-port" && i + 1 < argc) agt_port = static_cast<uint16_t>(std::stoul(argv[++i]));

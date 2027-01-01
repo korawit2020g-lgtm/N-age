@@ -24,6 +24,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -1457,7 +1458,20 @@ void TestLegacyEnterWorldSnapshot() {
     std::memcpy(&c32_lv, c32.data() + 0x1A, 2);
     Check(c32.size() == nage64::kLegacyEnterWorldSize && c32[0] == 0x32 && c32[1] == 0x0C &&
           c32_lv == 300 && c32[0x6F] == 10 && std::memcmp(c32.data() + 0x70, "Test64Hero", 10) == 0,
-          "EncodeLegacyEnterWorld0C32 built exact 2736B 0x0C32 enter-world packet");
+          "EncodeLegacyEnterWorld0C32 built 0x0C32 enter-world packet with level and name");
+    Check(c32.size() == 0x0AC8u &&
+          std::all_of(c32.begin() + nage64::kLegacyEnterWorldServerBytes, c32.end(), [](uint8_t b) { return b == 0; }),
+          "0x0C32 covers the client's reads up to +0x0AC7 with zeros");
+    Check(c32[0x06] == 0, "0x0C32 +0x06 is the facing direction, not map 30");
+    Check(c32[0x10] == 0x10 && c32[0x11] == 0x20 && c32[0x12] == 0x20 && c32[0x13] == 0x20,
+          "0x0C32 appearance uses the live new-character values");
+    Check(nage64::EncodeSelCharMap271A(8) == std::vector<uint8_t>({0x1A, 0x27, 0x08}),
+          "EncodeSelCharMap271A built [0x271A][map number]");
+    Check(nage64::EncodeSelCharMap271A(0).empty() && nage64::EncodeSelCharMap271A(31).size() == 3 &&
+          nage64::EncodeSelCharMap271A(32).empty(),
+          "EncodeSelCharMap271A rejected map numbers the client has no file for");
+    Check(sum.map_number == 30 && nage64::BuildSyntheticEnterWorldSnapshot(1).map_id == nage64::kLegacyMapBorbon,
+          "char summary keeps cmap and the synthetic hero starts in Borbon");
     const auto bd1 = nage64::EncodeMapRegister0BD1(snap);
     Check(bd1.size() == 20 && bd1[0] == 0xD1 && bd1[1] == 0x0B,
           "EncodeMapRegister0BD1 built exact 20B 0x0BD1 frame");

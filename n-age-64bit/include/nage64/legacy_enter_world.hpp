@@ -14,8 +14,17 @@ namespace nage64 {
 
 inline constexpr uint16_t kOpMapRegister0BD1    = 0x0BD1u;
 inline constexpr uint16_t kOpEnterWorldReady    = 0x0BE0u;
-inline constexpr uint16_t kOpLegacyEnterWorld   = 0x0C32u; // Exact N-Age 9.0 S2C enter-world packet (0x0AB0 = 2736B)
-inline constexpr size_t   kLegacyEnterWorldSize = 0x0AB0u;
+inline constexpr uint16_t kOpLegacyEnterWorld   = 0x0C32u; // Exact N-Age 9.0 S2C enter-world packet (0x0AC8 = 2760B)
+// map_server.exe fills 0x0000..0x0AAF, but N-Age-Play.exe (VA 0x00576EBF..0x00576F5B) also reads
+// 0x0AB0..0x0AC7. Send those bytes as zeros so the client never reads stale receive-buffer data.
+inline constexpr size_t   kLegacyEnterWorldSize = 0x0AC8u;
+inline constexpr size_t   kLegacyEnterWorldServerBytes = 0x0AB0u;
+// S2C on the LOGIN connection: [0x271A u16][map_number u8, 1-based]. The client stores map_number - 1
+// (VA 0x00552649), loads that map, and only then sends 0x0BBC. Without it g_World has no map file name
+// and the 0x0C32 handler crashes in strlen(NULL) at VA 0x00629460.
+inline constexpr uint16_t kOpLegacySelCharMap   = 0x271Au;
+inline constexpr uint8_t  kLegacyMapCount       = 31u; // names in the client table at VA 0x00A6929C
+inline constexpr uint8_t  kLegacyMapBorbon      = 1u;
 inline constexpr uint16_t kOpEnterWorldSnapV1   = 0xFE20u; // Native verified enter-world snapshot
 inline constexpr uint32_t kEnterWorldMagic      = 0x3157454Eu; // "NEW1" LE
 
@@ -34,6 +43,7 @@ inline constexpr uint32_t kEnterWorldMagic      = 0x3157454Eu; // "NEW1" LE
 struct CharSummary45 {
     uint32_t char_id = 0;
     std::array<uint8_t, 45> raw{};
+    uint8_t map_number = kLegacyMapBorbon; // 1-based CharInfo.cmap; not part of the 45 wire bytes
 };
 
 struct EnterWorldBuffSummary {
@@ -50,7 +60,10 @@ struct EnterWorldSnapshot {
     std::string char_name;
     uint8_t char_no = 0;
     uint16_t level = 1;
-    uint8_t map_id = 30;
+    uint8_t map_id = kLegacyMapBorbon; // 1-based CharInfo.cmap
+    uint8_t direction = 0;             // 0..31 (0 = +z, 8 = +x)
+    // head, chest, leg, foot. Defaults are the values in a live 0x0C32 of a new character.
+    std::array<uint8_t, 4> appearance{0x10, 0x20, 0x20, 0x20};
     float x = 0.0f;
     float y = 0.0f;
     float z = 0.0f;
@@ -84,6 +97,9 @@ CharSummary45 BuildCharSummary45Synthetic(
     uint8_t slot_1based = 1
 ) noexcept;
 
+// 3B 0x271A. Returns an empty vector when the client has no map with that number.
+std::vector<uint8_t> EncodeSelCharMap271A(uint8_t map_number);
+
 // Builds EnterWorldSnapshot from a loaded CharacterRecord (decodes 60B items + 8-slot buffs).
 EnterWorldSnapshot BuildEnterWorldSnapshot(const CharacterRecord& rec, bool from_database);
 
@@ -102,9 +118,9 @@ std::vector<uint8_t> EncodeMapRegister0BD1(const EnterWorldSnapshot& snap);
 std::vector<uint8_t> EncodeEnterWorldSnapshotPacket(const EnterWorldSnapshot& snap);
 bool DecodeEnterWorldSnapshotPacket(std::span<const uint8_t> payload, EnterWorldSnapshot& out);
 
-// Builds exact N-Age 9.0 S2C 0x0C32 (2736B / 0x0AB0) enter-world packet verified from
+// Builds exact N-Age 9.0 S2C 0x0C32 (2760B / 0x0AC8) enter-world packet verified from
 // map_server.exe (functions-0012.c:10471..10566) and N-Age-Play.exe (VA 0x00574408..0x0057464C).
-// Sets client g_GameState = 0x101D (load 3D map and spawn character).
+// Sets client g_GameState = 0x101D (spawn character). The map itself must already be loaded via 0x271A.
 std::vector<uint8_t> EncodeLegacyEnterWorld0C32(const EnterWorldSnapshot& snap);
 
 } // namespace nage64

@@ -17,7 +17,8 @@
      - `0x2711` (`LOGIN_REQ`) -> ตรวจรหัสผ่านแบบ constant-time + `SecureZeroMemory` -> ตอบ `0x2712` (รายการตัวละคร `0x2C` ไบต์/ตัว จาก `NAGE_TEST` read-only หรือ `Test64Hero` ในโหมด offline) + `0x0009` (`0x04082401` server version) หรือ `0x2713` (error `1000`)
      - `0x000A` / `0x000B` (version check OK / mismatch)
      - `0x2714` (`NEW_CHAR`) -> ตรวจ stat rule (`>= 10`, ผลรวม `<= 55`) -> `0x2715` / `0x2716`
-     - `0x2717` (`SEL_CHAR`) -> สร้าง 4×`u32` session key -> ส่ง `0x0BBF` (27B) แจ้ง `nage64_peer_hub.exe` + ตอบ `0x0BBD` (37B) กลับ client
+     - `0x2717` (`SEL_CHAR`, ช่องนับจาก 1) -> ตอบ `0x271A` (3B, เลขแมพนับจาก 1) ให้ client โหลดแมพก่อน
+     - `0x0BBC` (client โหลดแมพเสร็จ) -> สร้าง 4×`u32` session key -> ส่ง `0x0BBF` (27B) แจ้ง `nage64_peer_hub.exe` + ตอบ `0x0BBD` (37B) กลับ client
      - `0x271B` (`DEL_CHAR`) -> ปฏิเสธด้วย `0x271C` (`1000`) เพื่อความปลอดภัยในโหมดทดสอบ
    - มีคำสั่งในตัว `--probe-legacy <host> <port> <user> <pass>` สำหรับจำลอง client เข้ารหัสจริงยิงเข้าทดสอบบนเครื่องใดก็ได้ (ไม่ต้องพึ่ง Python)
 
