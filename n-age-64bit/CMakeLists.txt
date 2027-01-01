@@ -45,6 +45,7 @@ add_library(nage64_core STATIC
     src/inventory.cpp
     src/upgrade_engine.cpp
     src/combat_boss.cpp
+    src/social_manager.cpp
     src/handlers_system.cpp
     src/handlers_world.cpp
     src/handlers_inventory.cpp
@@ -60,6 +61,7 @@ add_library(nage64_core STATIC
     src/handlers_direct_reply.cpp
     src/handlers_gameplay_core.cpp
     src/handlers_boot_tables.cpp
+    src/handlers_gameplay_v2.cpp
     src/map_server_app.cpp
 )
 target_include_directories(nage64_core PUBLIC

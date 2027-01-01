@@ -515,7 +515,7 @@ void TestVerifiedProtocolHandlersEndToEnd() {
     cfg.log_to_console = false;
     cfg.log_file.clear();
     nage64::MapServerApp app(cfg);
-    Check(app.registered_handlers() == 678, "Registered ALL 678 runtime handlers (676/676 legacy + 0x0CB2 + 0xFF01)");
+    Check(app.registered_handlers() == 686, "Registered ALL 686 runtime handlers (676 legacy + 0x0CB2 + 0xFF01 + 8 v2)");
     Check(app.Start(/*test_ephemeral_port=*/true), "Protocol test MapServerApp started");
 
     auto connect_cli = [&]() -> SOCKET {
@@ -1143,6 +1143,163 @@ void TestCharacterStoreAndSqlGuards() {
     Check(!cfg.odbc_allow_writes, "MapServerConfig::odbc_allow_writes defaults to false");
 }
 
+void TestGameplayV2AndSocialEndToEnd() {
+    // 1. Direct SocialManager atomic trade rollback test (insufficient funds -> zero state loss)
+    {
+        nage64::SocialManager sm;
+        nage64::InventoryContainer ba(30), bb(30);
+        ba.Place(0, {111, 22501, 1, 9});
+        bb.Place(0, {222, 40100, 1, 10});
+        uint64_t ma = 5'000'000'000ULL;
+        uint64_t mb = 100ULL;
+        const uint32_t tid = sm.OpenTrade(1, 2);
+        bool both = false;
+        Check(tid != 0 && sm.AddTradeOfferSlot(tid, 1, 0) && sm.SetTradeOfferMoney(tid, 1, 2'000'000'000ULL) &&
+              sm.AddTradeOfferSlot(tid, 2, 0) && sm.SetTradeOfferMoney(tid, 2, 500ULL) &&
+              sm.SetTradeReady(tid, 1, true, both) && sm.SetTradeReady(tid, 2, true, both) && both,
+              "SocialManager trade setup & both-ready");
+        std::string err;
+        Check(!sm.CommitTradeAtomic(tid, ba, ma, bb, mb, err) && err.find("funds") != std::string::npos,
+              "CommitTradeAtomic rejected insufficient funds");
+        Check(ba.HasItem(0) && ba.Get(0)->serial == 111 && bb.HasItem(0) && bb.Get(0)->serial == 222 &&
+              ma == 5'000'000'000ULL && mb == 100ULL,
+              "CommitTradeAtomic rolled back with zero item/money loss");
+        // Fix money -> commit succeeds atomically preserving 64-bit balances & +10 upgrade
+        mb = 1000ULL;
+        Check(sm.CommitTradeAtomic(tid, ba, ma, bb, mb, err), "CommitTradeAtomic succeeded");
+        Check(ba.Get(0)->serial == 222 && ba.Get(0)->upgrade_level == 10 &&
+              bb.Get(0)->serial == 111 && bb.Get(0)->upgrade_level == 9 &&
+              ma == 3'000'000'500ULL && mb == 2'000'000'500ULL,
+              "CommitTradeAtomic swapped +9/+10 items and 64-bit money cleanly");
+    }
+
+    // 2. Full IOCP TCP multi-client E2E: Move, Party, Boss Kill -> EXP share -> Drop, Buff 0x2898, Upgrade +10, Guild, Chat
+    nage64::MapServerConfig cfg{};
+    cfg.log_to_console = false;
+    cfg.log_file.clear();
+    cfg.max_upgrade_level = 10;
+    nage64::MapServerApp app(cfg);
+    Check(app.Start(true), "Started MapServerApp for Phase 2 gameplay E2E");
+
+    auto connect_cli = [&]() -> SOCKET {
+        SOCKET s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        sockaddr_in addr{};
+        addr.sin_family = AF_INET;
+        addr.sin_port = htons(app.bound_port());
+        ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+        if (::connect(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+            ::closesocket(s);
+            return INVALID_SOCKET;
+        }
+        DWORD tv = 1500;
+        ::setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&tv), sizeof(tv));
+        return s;
+    };
+    auto send_pkt = [](SOCKET s, const nage64::PacketWriter& pw) -> bool {
+        std::vector<uint8_t> frame;
+        if (!pw.BuildFrame(frame)) return false;
+        return ::send(s, reinterpret_cast<const char*>(frame.data()), static_cast<int>(frame.size()), 0) == static_cast<int>(frame.size());
+    };
+    auto recv_until = [](SOCKET s, uint16_t want_op, std::vector<uint8_t>& out) -> bool {
+        for (int tries = 0; tries < 25; ++tries) {
+            uint8_t hdr[2]{};
+            int got = 0;
+            while (got < 2) {
+                int n = ::recv(s, reinterpret_cast<char*>(hdr + got), 2 - got, 0);
+                if (n <= 0) return false;
+                got += n;
+            }
+            const uint16_t len = static_cast<uint16_t>(hdr[0]) | (static_cast<uint16_t>(hdr[1]) << 8);
+            out.assign(len, 0);
+            got = 0;
+            while (got < len) {
+                int n = ::recv(s, reinterpret_cast<char*>(out.data() + got), len - got, 0);
+                if (n <= 0) return false;
+                got += n;
+            }
+            if (out.size() >= 2) {
+                const uint16_t op = static_cast<uint16_t>(out[0]) | (static_cast<uint16_t>(out[1]) << 8);
+                if (op == want_op) return true;
+            }
+        }
+        return false;
+    };
+
+    SOCKET c1 = connect_cli();
+    SOCKET c2 = connect_cli();
+    Check(c1 != INVALID_SOCKET && c2 != INVALID_SOCKET, "Connected 2 gameplay E2E clients");
+    std::vector<uint8_t> reply;
+
+    nage64::PacketWriter l1; l1.WriteU16(0x0BD1); l1.WriteU32(9001); l1.WriteU16(200);
+    l1.WriteFloat(100.0f); l1.WriteFloat(0.0f); l1.WriteFloat(100.0f);
+    nage64::PacketWriter l2; l2.WriteU16(0x0BD1); l2.WriteU32(9002); l2.WriteU16(200);
+    l2.WriteFloat(105.0f); l2.WriteFloat(0.0f); l2.WriteFloat(105.0f);
+    Check(send_pkt(c1, l1) && recv_until(c1, 0x0BD1, reply), "Player 9001 entered world");
+    Check(send_pkt(c2, l2) && recv_until(c2, 0x0BD1, reply), "Player 9002 entered world");
+
+    // 0xFE01 Move AOI broadcast
+    nage64::PacketWriter mv; mv.WriteU16(0xFE01); mv.WriteU32(9001);
+    mv.WriteFloat(102.0f); mv.WriteFloat(0.0f); mv.WriteFloat(102.0f);
+    Check(send_pkt(c1, mv) && recv_until(c2, 0xFE01, reply) && reply.size() == 18,
+          "0xFE01 Move broadcast reached nearby player 9002");
+
+    // 0xFE05 Party create & join
+    nage64::PacketWriter pc; pc.WriteU16(0xFE05); pc.WriteU32(9001); pc.WriteU8(0);
+    Check(send_pkt(c1, pc) && recv_until(c1, 0xFE05, reply) && reply.size() == 8 && reply[3] == 1,
+          "0xFE05 Party created");
+    uint32_t party_id = 0; std::memcpy(&party_id, reply.data() + 4, 4);
+    nage64::PacketWriter pj; pj.WriteU16(0xFE05); pj.WriteU32(9002); pj.WriteU8(1); pj.WriteU32(party_id);
+    Check(send_pkt(c2, pj) && recv_until(c2, 0xFE05, reply) && reply[3] == 1,
+          "0xFE05 Player 9002 joined party");
+
+    // 0xFE02 Boss attack -> kill -> shared EXP across 2 party members + 0x0C0A drop
+    app.data().SetDropRows({{55, 22501, 10000000, 0, 0, 0}});
+    nage64::NpcTemplate tpl{};
+    tpl.prop_id = 39502; tpl.hp = 100; tpl.dp = 0; tpl.exp = 1000; tpl.drop_group_id = 55;
+    const uint32_t boss_id = app.bosses().SpawnBoss(tpl, {102.0f, 0.0f, 102.0f});
+    nage64::PacketWriter atk; atk.WriteU16(0xFE02); atk.WriteU32(9001); atk.WriteU32(boss_id);
+    atk.WriteI32(500); atk.WriteFloat(1.0f); atk.WriteU32(0);
+    Check(send_pkt(c1, atk) && recv_until(c2, 0xFE02, reply) && reply.size() == 26 && reply[12] == 1,
+          "0xFE02 Boss kill broadcast reached party member 9002");
+    {
+        std::lock_guard<std::mutex> lock(app.services().inv_mutex);
+        Check(app.services().exp_balances[9001] == 500 && app.services().exp_balances[9002] == 500,
+              "0xFE02 split boss EXP 500/500 across party");
+    }
+
+    // 0xFE03 Buff cast -> exact 26B 0x2898 broadcast
+    nage64::PacketWriter bf; bf.WriteU16(0xFE03); bf.WriteU32(9001); bf.WriteU32(9002);
+    bf.WriteU8(12); bf.WriteU8(7); bf.WriteU8(31); bf.WriteU8(5); bf.WriteFloat(1.5f); bf.WriteI32(5000);
+    Check(send_pkt(c1, bf) && recv_until(c2, 0x2898, reply) && reply.size() == 26,
+          "0xFE03 Buff cast broadcast exact 26B 0x2898 packet");
+
+    // 0xFE04 Upgrade +0 -> +10 rule test (guaranteed success seed)
+    app.data().SetUpgradeProbs({{9, 100, 0, 100, 101, 101, 102, 102, 1000}});
+    {
+        std::lock_guard<std::mutex> lock(app.services().inv_mutex);
+        app.services().GetOrCreateBag(9001).Place(3, {777, 40100, 1, 9});
+        app.services().money_balances[9001] = 5000;
+    }
+    nage64::PacketWriter upg; upg.WriteU16(0xFE04); upg.WriteU32(9001); upg.WriteU8(3); upg.WriteU32(42);
+    Check(send_pkt(c1, upg) && recv_until(c1, 0xFE04, reply) && reply.size() == 20 && reply[7] == 0,
+          "0xFE04 Upgrade +9 -> +10 succeeded with zero +7 ceiling");
+    uint16_t new_lv = 0; std::memcpy(&new_lv, reply.data() + 10, 2);
+    Check(new_lv == 10, "0xFE04 returned new_level == 10");
+
+    // 0xFE07 Guild create & join + 0xFE08 Chat AOI
+    nage64::PacketWriter gc; gc.WriteU16(0xFE07); gc.WriteU32(9001); gc.WriteU8(0); gc.WriteU32(0);
+    gc.WriteFixedString("Nage64Guild", 16);
+    Check(send_pkt(c1, gc) && recv_until(c1, 0xFE07, reply) && reply[3] == 1, "0xFE07 Guild created");
+
+    nage64::PacketWriter ch; ch.WriteU16(0xFE08); ch.WriteU32(9001); ch.WriteU8(2);
+    ch.WriteBytes(std::array<uint8_t, 2>{'H', 'i'});
+    Check(send_pkt(c1, ch) && recv_until(c2, 0xFE08, reply) && reply.size() == 9, "0xFE08 Chat AOI reached player 9002");
+
+    ::closesocket(c1);
+    ::closesocket(c2);
+    app.Stop();
+}
+
 } // namespace
 
 int main() {
@@ -1163,6 +1320,7 @@ int main() {
     TestIocpMultiClientAndPeerClient();
     TestFullMapServerAppBulkProbe();
     TestVerifiedProtocolHandlersEndToEnd();
+    TestGameplayV2AndSocialEndToEnd();
 
     std::printf("[RESULT] checks=%d fails=%d\n", g_checks, g_fails);
     return g_fails == 0 ? 0 : 1;

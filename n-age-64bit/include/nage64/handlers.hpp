@@ -1,5 +1,6 @@
 #pragma once
 
+#include "nage64/buff_manager.hpp"
 #include "nage64/combat_boss.hpp"
 #include "nage64/config.hpp"
 #include "nage64/game_data.hpp"
@@ -8,6 +9,8 @@
 #include "nage64/net_server.hpp"
 #include "nage64/packet_dispatcher.hpp"
 #include "nage64/peer_registry.hpp"
+#include "nage64/social_manager.hpp"
+#include "nage64/upgrade_engine.hpp"
 #include "nage64/world_grid.hpp"
 
 #include <cstdint>
@@ -45,6 +48,9 @@ struct HandlerServices {
     SpatialWorld& world;
     GroundDropManager& drops;
     NetServer& net;
+    BuffManager& buffs;
+    UpgradeEngine& upgrades;
+    SocialManager& social;
 
     // Session/char-bound inventory containers for live atomic inventory/bulk operations
     mutable std::mutex inv_mutex;
@@ -57,6 +63,8 @@ struct HandlerServices {
     std::unordered_map<uint32_t, uint32_t> mounts;    // char_id -> vehicle/mount driver/id
     std::unordered_map<uint32_t, uint32_t> buildings; // char_id -> current building id
     std::unordered_map<uint32_t, uint64_t> money_balances; // char_id -> 64-bit money (no 32-bit overflow!)
+    std::unordered_map<uint32_t, uint64_t> exp_balances;   // char_id -> 64-bit exp (party-shared on kill)
+    std::unordered_map<uint32_t, std::array<ActiveBuff, kMaxBuffSlots>> player_buffs;
     std::unordered_map<uint32_t, uint8_t> player_mode_flags; // char_id -> flag 0x1A1 (0x0D58/0x0D59)
     BootTableSyncState boot_tables{}; // Protected by inv_mutex
 
@@ -116,5 +124,8 @@ void RegisterGameplayCoreHandlers(PacketDispatcher& dispatcher, HandlerServices&
 
 // Live-verified system_server boot-table parsers (from map30/map31 real wire capture).
 void RegisterBootTableHandlers(PacketDispatcher& dispatcher, HandlerServices& svc);
+
+// Native n-age 64bit gameplay handlers (0xFE01..0xFE08: move/AOI, combat/boss/EXP/drop, buff, upgrade +10, party, trade, guild, chat).
+void RegisterGameplayV2Handlers(PacketDispatcher& dispatcher, HandlerServices& svc);
 
 } // namespace nage64

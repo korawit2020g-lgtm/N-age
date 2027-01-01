@@ -4,14 +4,22 @@
 #include "nage64/logger.hpp"
 #include "nage64/map_server_app.hpp"
 #include "nage64/opcodes_generated.hpp"
+#include "nage64/packet_framing.hpp"
 
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <csignal>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <vector>
 
 namespace {
 
@@ -78,6 +86,162 @@ int RunTickBench() {
     return 0;
 }
 
+int RunSoakBench() {
+    nage64::MapServerConfig cfg{};
+    cfg.log_to_console = false;
+    cfg.log_file.clear();
+    cfg.max_packets_per_sec = 0; // Measure raw IOCP throughput in soak bench
+    nage64::MapServerApp app(cfg);
+    if (!app.Start(true)) {
+        std::fprintf(stderr, "[SOAK] FAIL could not start server\n");
+        return 1;
+    }
+
+    constexpr int kClients = 16;
+    constexpr int kPktsPerClient = 200;
+    std::atomic<int> ok_pkts{0};
+    std::atomic<int> fail_pkts{0};
+    const auto t0 = std::chrono::steady_clock::now();
+
+    std::vector<std::thread> threads;
+    threads.reserve(kClients);
+    for (int i = 0; i < kClients; ++i) {
+        threads.emplace_back([&, i]() {
+            SOCKET s = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+            sockaddr_in addr{};
+            addr.sin_family = AF_INET;
+            addr.sin_port = htons(app.bound_port());
+            ::inet_pton(AF_INET, "127.0.0.1", &addr.sin_addr);
+            if (::connect(s, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) != 0) {
+                fail_pkts.fetch_add(kPktsPerClient);
+                ::closesocket(s);
+                return;
+            }
+            DWORD tv = 2000;
+            ::setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&tv), sizeof(tv));
+            const uint32_t cid = static_cast<uint32_t>(80000 + i);
+            nage64::PacketWriter login;
+            login.WriteU16(0x0BD1); login.WriteU32(cid); login.WriteU16(100);
+            std::vector<uint8_t> frame;
+            login.BuildFrame(frame);
+            ::send(s, reinterpret_cast<const char*>(frame.data()), static_cast<int>(frame.size()), 0);
+            uint8_t buf[64]{};
+            ::recv(s, reinterpret_cast<char*>(buf), sizeof(buf), 0);
+
+            for (int p = 0; p < kPktsPerClient; ++p) {
+                nage64::PacketWriter ping;
+                ping.WriteU16(0xFF01); ping.WriteU32(cid); ping.WriteU32(static_cast<uint32_t>(p));
+                ping.BuildFrame(frame);
+                if (::send(s, reinterpret_cast<const char*>(frame.data()), static_cast<int>(frame.size()), 0) != static_cast<int>(frame.size())) {
+                    fail_pkts.fetch_add(1);
+                    continue;
+                }
+                int got = 0;
+                while (got < static_cast<int>(frame.size())) {
+                    int n = ::recv(s, reinterpret_cast<char*>(buf + got), static_cast<int>(frame.size()) - got, 0);
+                    if (n <= 0) break;
+                    got += n;
+                }
+                if (got == static_cast<int>(frame.size())) ok_pkts.fetch_add(1);
+                else fail_pkts.fetch_add(1);
+            }
+            ::closesocket(s);
+        });
+    }
+    for (auto& t : threads) t.join();
+    for (int i = 0; i < 1000; ++i) app.StepSimulation(50);
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
+    app.Stop();
+
+    const bool pass = (fail_pkts.load() == 0 && ok_pkts.load() == kClients * kPktsPerClient);
+    std::printf("[SOAK] %s clients=%d pkts=%d/%d fail=%d sim_ticks=1000 elapsed_ms=%lld\n",
+                pass ? "PASS" : "FAIL", kClients, ok_pkts.load(), kClients * kPktsPerClient,
+                fail_pkts.load(), static_cast<long long>(ms));
+    return pass ? 0 : 2;
+}
+
+int RunVerifyWriteTest(uint32_t char_id, const std::string& conn) {
+    // HARD SAFETY GUARD: refuse to run writes against any database other than NAGE_TEST!
+    std::string lower = conn;
+    std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (lower.find("database=nage_test") == std::string::npos) {
+        std::fprintf(stderr, "[VERIFY-WRITE] REFUSED: connection string MUST target DATABASE=NAGE_TEST\n");
+        return 10;
+    }
+
+    nage64::Logger log;
+    log.Init("", true, nage64::LogLevel::kInfo);
+    nage64::DatabaseOdbc db(log);
+    db.set_allow_writes(true);
+    db.Start(conn, 1);
+
+    std::string err;
+    nage64::CharacterRecord orig{};
+    if (!db.LoadCharacter(char_id, orig, err)) {
+        std::fprintf(stderr, "[VERIFY-WRITE] FAIL load orig: %s\n", err.c_str());
+        db.Stop();
+        return 3;
+    }
+
+    // 1. Modify scalar, save, reload, verify, then restore original value
+    nage64::CharacterRecord mod = orig;
+    mod.cr_pnt = orig.cr_pnt + 7;
+    if (!db.SaveCharacterScalars(mod, err) || !db.SaveCharacterBlobs(mod, err)) {
+        std::fprintf(stderr, "[VERIFY-WRITE] FAIL save mod: %s\n", err.c_str());
+        db.Stop();
+        return 4;
+    }
+    nage64::CharacterRecord check{};
+    if (!db.LoadCharacter(char_id, check, err)) {
+        std::fprintf(stderr, "[VERIFY-WRITE] FAIL reload mod: %s\n", err.c_str());
+        db.Stop();
+        return 5;
+    }
+    const bool scalar_ok = (check.cr_pnt == orig.cr_pnt + 7);
+    const bool blob_ok = (std::memcmp(check.blobs.iitem.data(), orig.blobs.iitem.data(), orig.blobs.iitem.size()) == 0) &&
+                         (std::memcmp(check.blobs.eitem.data(), orig.blobs.eitem.data(), orig.blobs.eitem.size()) == 0) &&
+                         (std::memcmp(check.blobs.titem.data(), orig.blobs.titem.data(), orig.blobs.titem.size()) == 0) &&
+                         (std::memcmp(check.blobs.hitem.data(), orig.blobs.hitem.data(), orig.blobs.hitem.size()) == 0);
+    // Restore original scalar row immediately
+    (void)db.SaveCharacterScalars(orig, err);
+
+    // 2. Sidecar dbo.Nage64CharExt CharSnapshotV1 (64-bit economy + +10 item + CRC32) round-trip
+    if (!db.EnsureCharExtTable(err)) {
+        std::fprintf(stderr, "[VERIFY-WRITE] FAIL EnsureCharExtTable: %s\n", err.c_str());
+        db.Stop();
+        return 6;
+    }
+    nage64::CharSnapshotV1 snap{};
+    snap.char_id = char_id;
+    snap.timestamp_ms = 1798776000000ULL;
+    snap.level = orig.level;
+    snap.money = 9'999'999'999ULL; // exceeds int32!
+    snap.bank_money = 12'345'678'901ULL;
+    snap.bag.push_back({5000000001ULL, 22501, 100, 10, 500, 500, 0xCAFEBABEu});
+    snap.buffs[0] = {char_id, 12, 7, 31, 5, 1.5f, 120000, 0};
+    if (!db.SaveCharExtSnapshot(snap, err)) {
+        std::fprintf(stderr, "[VERIFY-WRITE] FAIL SaveCharExtSnapshot: %s\n", err.c_str());
+        db.Stop();
+        return 7;
+    }
+    nage64::CharSnapshotV1 reloaded{};
+    if (!db.LoadCharExtSnapshot(char_id, reloaded, err)) {
+        std::fprintf(stderr, "[VERIFY-WRITE] FAIL LoadCharExtSnapshot: %s\n", err.c_str());
+        db.Stop();
+        return 8;
+    }
+    const bool ext_ok = (reloaded.money == 9'999'999'999ULL &&
+                         reloaded.bank_money == 12'345'678'901ULL &&
+                         reloaded.bag.size() == 1 && reloaded.bag[0].upgrade_level == 10 &&
+                         reloaded.buffs[0].remain_ms == 120000);
+    db.Stop();
+
+    const bool pass = scalar_ok && blob_ok && ext_ok;
+    std::printf("[VERIFY-WRITE] %s char_id=%u scalar_ok=%d blob_4356B_exact=%d ext_64bit_plus10_ok=%d\n",
+                pass ? "PASS" : "FAIL", char_id, scalar_ok ? 1 : 0, blob_ok ? 1 : 0, ext_ok ? 1 : 0);
+    return pass ? 0 : 9;
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -95,6 +259,16 @@ int main(int argc, char* argv[]) {
             return DumpOpcodes();
         } else if (arg == "--tick-bench") {
             return RunTickBench();
+        } else if (arg == "--soak-bench") {
+            return RunSoakBench();
+        } else if (arg == "--verify-write-test") {
+            if (i + 2 >= argc || std::string(argv[i + 1]).empty() || std::string(argv[i + 2]).empty()) {
+                std::fprintf(stderr, "Usage: nage64_map_server --verify-write-test <charPropID> \"<ODBC conn targeting DATABASE=NAGE_TEST>\"\n");
+                return 1;
+            }
+            const uint32_t cid = static_cast<uint32_t>(std::stoul(argv[++i]));
+            const std::string conn = argv[++i];
+            return RunVerifyWriteTest(cid, conn);
         } else if (arg == "--self-test") {
             self_test = true;
         } else if (arg == "--check-sql") {

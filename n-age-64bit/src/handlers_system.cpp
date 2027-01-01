@@ -73,7 +73,10 @@ void HandlerServices::CleanupPlayerState(uint32_t char_id) {
     mounts.erase(char_id);
     buildings.erase(char_id);
     money_balances.erase(char_id);
+    exp_balances.erase(char_id);
+    player_buffs.erase(char_id);
     player_mode_flags.erase(char_id);
+    social.OnPlayerDisconnect(char_id);
 }
 
 void RegisterSystemHandlers(PacketDispatcher& dispatcher, HandlerServices& svc) {

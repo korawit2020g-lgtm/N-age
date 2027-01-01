@@ -671,4 +671,144 @@ void DatabaseOdbc::AsyncSaveCharacterScalars(CharacterRecord rec, std::function<
     });
 }
 
+bool DatabaseOdbc::EnsureCharExtTable(std::string& out_error) {
+    if (!allow_writes_.load()) {
+        out_error = "ODBC write blocked: odbc_allow_writes is false";
+        return false;
+    }
+    if (conn_string_.empty()) {
+        out_error = "ODBC connection string is empty";
+        return false;
+    }
+    ScopedOdbcConn conn;
+    if (!conn.Connect(conn_string_, out_error)) return false;
+
+    const char* ddl =
+        "IF OBJECT_ID('dbo.Nage64CharExt','U') IS NULL "
+        "CREATE TABLE dbo.Nage64CharExt ("
+        "  charPropID INT NOT NULL PRIMARY KEY,"
+        "  version SMALLINT NOT NULL,"
+        "  snapshot VARBINARY(MAX) NOT NULL,"
+        "  updated_at DATETIME NOT NULL DEFAULT GETDATE()"
+        ")";
+    SQLHSTMT stmt = SQL_NULL_HSTMT;
+    if (!SQL_SUCCEEDED(::SQLAllocHandle(SQL_HANDLE_STMT, conn.dbc, &stmt))) {
+        out_error = "SQLAllocHandle(DDL) failed";
+        return false;
+    }
+    const bool ok = SQL_SUCCEEDED(::SQLExecDirectA(stmt, reinterpret_cast<SQLCHAR*>(const_cast<char*>(ddl)), SQL_NTS));
+    if (!ok) out_error = "EnsureCharExtTable failed: " + ReadOdbcError(SQL_HANDLE_STMT, stmt);
+    ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+    return ok;
+}
+
+bool DatabaseOdbc::SaveCharExtSnapshot(const CharSnapshotV1& snap, std::string& out_error) {
+    if (!allow_writes_.load()) {
+        out_error = "ODBC write blocked: odbc_allow_writes is false";
+        return false;
+    }
+    if (conn_string_.empty() || snap.char_id == 0) {
+        out_error = "ODBC connection string empty or invalid char_id";
+        return false;
+    }
+    const auto bytes = SerializeCharSnapshot(snap);
+    ScopedOdbcConn conn;
+    if (!conn.Connect(conn_string_, out_error)) return false;
+
+    // Upsert safely without MERGE locking quirks
+    const char* sql =
+        "IF EXISTS (SELECT 1 FROM dbo.Nage64CharExt WHERE charPropID = ?) "
+        "  UPDATE dbo.Nage64CharExt SET version = ?, snapshot = ?, updated_at = GETDATE() WHERE charPropID = ? "
+        "ELSE "
+        "  INSERT INTO dbo.Nage64CharExt (charPropID, version, snapshot, updated_at) VALUES (?, ?, ?, GETDATE())";
+    SQLHSTMT stmt = SQL_NULL_HSTMT;
+    if (!SQL_SUCCEEDED(::SQLAllocHandle(SQL_HANDLE_STMT, conn.dbc, &stmt))) {
+        out_error = "SQLAllocHandle(SaveCharExt) failed";
+        return false;
+    }
+    if (!SQL_SUCCEEDED(::SQLPrepareA(stmt, reinterpret_cast<SQLCHAR*>(const_cast<char*>(sql)), SQL_NTS))) {
+        out_error = "SQLPrepare(SaveCharExt) failed: " + ReadOdbcError(SQL_HANDLE_STMT, stmt);
+        ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        return false;
+    }
+    SQLINTEGER cid = static_cast<SQLINTEGER>(snap.char_id);
+    SQLSMALLINT ver = static_cast<SQLSMALLINT>(kCharSnapshotVersion);
+    SQLLEN ind0 = 0;
+    SQLLEN blen = static_cast<SQLLEN>(bytes.size());
+    const bool bound =
+        SQL_SUCCEEDED(::SQLBindParameter(stmt, 1, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0, &cid, 0, &ind0)) &&
+        SQL_SUCCEEDED(::SQLBindParameter(stmt, 2, SQL_PARAM_INPUT, SQL_C_SSHORT, SQL_SMALLINT, 0, 0, &ver, 0, &ind0)) &&
+        SQL_SUCCEEDED(::SQLBindParameter(stmt, 3, SQL_PARAM_INPUT, SQL_C_BINARY, SQL_LONGVARBINARY, bytes.size(), 0,
+                                         const_cast<uint8_t*>(bytes.data()), blen, &blen)) &&
+        SQL_SUCCEEDED(::SQLBindParameter(stmt, 4, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0, &cid, 0, &ind0)) &&
+        SQL_SUCCEEDED(::SQLBindParameter(stmt, 5, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0, &cid, 0, &ind0)) &&
+        SQL_SUCCEEDED(::SQLBindParameter(stmt, 6, SQL_PARAM_INPUT, SQL_C_SSHORT, SQL_SMALLINT, 0, 0, &ver, 0, &ind0)) &&
+        SQL_SUCCEEDED(::SQLBindParameter(stmt, 7, SQL_PARAM_INPUT, SQL_C_BINARY, SQL_LONGVARBINARY, bytes.size(), 0,
+                                         const_cast<uint8_t*>(bytes.data()), blen, &blen));
+    if (!bound) {
+        out_error = "SQLBindParameter(SaveCharExt) failed: " + ReadOdbcError(SQL_HANDLE_STMT, stmt);
+        ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        return false;
+    }
+    const bool ok = SQL_SUCCEEDED(::SQLExecute(stmt));
+    if (!ok) out_error = "SaveCharExtSnapshot execute failed: " + ReadOdbcError(SQL_HANDLE_STMT, stmt);
+    ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+    return ok;
+}
+
+bool DatabaseOdbc::LoadCharExtSnapshot(uint32_t char_id, CharSnapshotV1& out_snap, std::string& out_error) {
+    if (conn_string_.empty() || char_id == 0) {
+        out_error = "ODBC connection string empty or invalid char_id";
+        return false;
+    }
+    ScopedOdbcConn conn;
+    if (!conn.Connect(conn_string_, out_error)) return false;
+
+    const char* sql = "SELECT snapshot FROM dbo.Nage64CharExt WITH (NOLOCK) WHERE charPropID = ?";
+    SQLHSTMT stmt = SQL_NULL_HSTMT;
+    if (!SQL_SUCCEEDED(::SQLAllocHandle(SQL_HANDLE_STMT, conn.dbc, &stmt))) {
+        out_error = "SQLAllocHandle(LoadCharExt) failed";
+        return false;
+    }
+    if (!SQL_SUCCEEDED(::SQLPrepareA(stmt, reinterpret_cast<SQLCHAR*>(const_cast<char*>(sql)), SQL_NTS))) {
+        out_error = "SQLPrepare(LoadCharExt) failed: " + ReadOdbcError(SQL_HANDLE_STMT, stmt);
+        ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        return false;
+    }
+    SQLINTEGER cid = static_cast<SQLINTEGER>(char_id);
+    SQLLEN ind0 = 0;
+    if (!SQL_SUCCEEDED(::SQLBindParameter(stmt, 1, SQL_PARAM_INPUT, SQL_C_SLONG, SQL_INTEGER, 0, 0, &cid, 0, &ind0)) ||
+        !SQL_SUCCEEDED(::SQLExecute(stmt))) {
+        out_error = "LoadCharExtSnapshot execute failed: " + ReadOdbcError(SQL_HANDLE_STMT, stmt);
+        ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        return false;
+    }
+    const SQLRETURN frc = ::SQLFetch(stmt);
+    if (!SQL_SUCCEEDED(frc)) {
+        ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+        out_error = "CharExt snapshot not found for char_id=" + std::to_string(char_id);
+        return false;
+    }
+    std::vector<uint8_t> bytes;
+    uint8_t chunk[4096]{};
+    SQLLEN got = 0;
+    while (true) {
+        const SQLRETURN rc = ::SQLGetData(stmt, 1, SQL_C_BINARY, chunk, sizeof(chunk), &got);
+        if (rc == SQL_NO_DATA) break;
+        if (!SQL_SUCCEEDED(rc)) {
+            out_error = "LoadCharExtSnapshot SQLGetData failed: " + ReadOdbcError(SQL_HANDLE_STMT, stmt);
+            ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+            return false;
+        }
+        if (got == SQL_NULL_DATA || got == 0) break;
+        const size_t take = (rc == SQL_SUCCESS_WITH_INFO && static_cast<size_t>(got) > sizeof(chunk))
+            ? sizeof(chunk)
+            : static_cast<size_t>(got);
+        bytes.insert(bytes.end(), chunk, chunk + take);
+        if (rc == SQL_SUCCESS) break;
+    }
+    ::SQLFreeHandle(SQL_HANDLE_STMT, stmt);
+    return DeserializeCharSnapshot(bytes, out_snap, out_error);
+}
+
 } // namespace nage64

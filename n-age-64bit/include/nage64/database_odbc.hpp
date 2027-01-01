@@ -47,6 +47,11 @@ public:
     bool SaveCharacterScalars(const CharacterRecord& rec, std::string& out_error);
     bool SaveCharacterBlobs(const CharacterRecord& rec, std::string& out_error);
 
+    // Opt-in sidecar table dbo.Nage64CharExt storing versioned CharSnapshotV1 (CRC32 + 64-bit economy + +0..+10+ items).
+    bool EnsureCharExtTable(std::string& out_error);
+    bool SaveCharExtSnapshot(const CharSnapshotV1& snap, std::string& out_error);
+    bool LoadCharExtSnapshot(uint32_t char_id, CharSnapshotV1& out_snap, std::string& out_error);
+
     // Async helpers running on the dedicated DB worker pool.
     void AsyncLoadCharacter(uint32_t char_id, std::function<void(bool ok, CharacterRecord rec, std::string err)> cb);
     void AsyncSaveCharacterScalars(CharacterRecord rec, std::function<void(bool ok, std::string err)> cb);

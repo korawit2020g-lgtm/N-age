@@ -12,6 +12,7 @@
 #include "nage64/packet_dispatcher.hpp"
 #include "nage64/peer_client.hpp"
 #include "nage64/peer_registry.hpp"
+#include "nage64/social_manager.hpp"
 #include "nage64/upgrade_engine.hpp"
 #include "nage64/world_grid.hpp"
 
@@ -48,6 +49,7 @@ public:
     BossManager& bosses() noexcept { return bosses_; }
     UpgradeEngine& upgrades() noexcept { return upgrades_; }
     BuffManager& buffs() noexcept { return buffs_; }
+    SocialManager& social() noexcept { return social_; }
 
 private:
     void RegisterHandlers();
@@ -63,6 +65,7 @@ private:
     GroundDropManager drops_;
     UpgradeEngine upgrades_;
     BossManager bosses_;
+    SocialManager social_;
     PacketDispatcher dispatcher_;
     NetServer net_;
     HandlerServices services_;
