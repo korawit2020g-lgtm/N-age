@@ -271,15 +271,15 @@ void HandleAgentClient(SOCKET s) {
                     }
                     if (ac) {
                         std::lock_guard<std::mutex> slock(ac->send_mu);
-                        const std::span<const uint8_t> be0_pl(views[i].payload, views[i].payload_size);
-                        SendFrame(ac->sock, be0_pl);
                         if (has_snap) {
-                            const auto ew = nage64::EncodeEnterWorldSnapshotPacket(snap);
-                            SendFrame(ac->sock, ew);
+                            // Send exact legacy N-Age 9.0 S2C 0x0C32 (2736B) enter-world packet!
+                            // Triggers N-Age-Play.exe VA 0x00574408 -> g_GameState = 0x101D (3D world)!
+                            const auto c32 = nage64::EncodeLegacyEnterWorld0C32(snap);
+                            SendFrame(ac->sock, c32);
                         }
                         g_enter_world_ok.fetch_add(1);
-                        std::printf("[peer-hub:agt] 0x0BE0 + enter-world snapshot sent char_id=%u from_db=%d\n",
-                                    char_id, snap.from_database ? 1 : 0);
+                        std::printf("[peer-hub:agt] 0x0C32 (2736B) enter-world sent char_id=%u map=%u x=%.0f z=%.0f from_db=%d\n",
+                                    char_id, snap.map_id, snap.x, snap.z, snap.from_database ? 1 : 0);
                         std::fflush(stdout);
                     } else {
                         std::printf("[peer-hub:agt] 0x0BE0 received (from 0x0CB2 relay!)\n");

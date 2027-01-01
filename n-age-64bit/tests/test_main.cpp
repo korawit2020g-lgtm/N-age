@@ -1447,11 +1447,17 @@ void TestLegacyEnterWorldSnapshot() {
     uint16_t sum_lv = 0;
     std::memcpy(&sum_lv, sum.raw.data() + 0x19, 2);
     Check(sum.raw.size() == 45 && sum.raw[0] == 2 && sum.raw[6] == 1 &&
-          sum_lv == 300 && sum.raw[0x1B] == 30 && sum.raw[0x1C] == 10 &&
+          sum_lv == 300 && sum.raw[0x1B] == 0 && sum.raw[0x1C] == 10 &&
           std::memcmp(sum.raw.data() + 0x1D, "Test64Hero", 10) == 0,
           "BuildCharSummary45 matched N-Age-Play.exe VA 0x0055212E..0x00552495 45B slot fields");
 
     const auto snap = nage64::BuildEnterWorldSnapshot(rec, true);
+    const auto c32 = nage64::EncodeLegacyEnterWorld0C32(snap);
+    uint16_t c32_lv = 0;
+    std::memcpy(&c32_lv, c32.data() + 0x1A, 2);
+    Check(c32.size() == nage64::kLegacyEnterWorldSize && c32[0] == 0x32 && c32[1] == 0x0C &&
+          c32_lv == 300 && c32[0x6F] == 10 && std::memcmp(c32.data() + 0x70, "Test64Hero", 10) == 0,
+          "EncodeLegacyEnterWorld0C32 built exact 2736B 0x0C32 enter-world packet");
     const auto bd1 = nage64::EncodeMapRegister0BD1(snap);
     Check(bd1.size() == 20 && bd1[0] == 0xD1 && bd1[1] == 0x0B,
           "EncodeMapRegister0BD1 built exact 20B 0x0BD1 frame");

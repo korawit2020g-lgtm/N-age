@@ -31,11 +31,11 @@ CharSummary45 BuildCharSummary45(const CharacterRecord& rec, uint8_t slot_1based
     CharSummary45 entry{};
     entry.char_id = rec.char_id;
     entry.raw[0] = rec.char_no;
-    entry.raw[1] = 0;
+    entry.raw[1] = 0; // gender/type (matches N-Age-Play VA 0x0055215E)
     entry.raw[6] = slot_1based; // 1-based slot (1..5), verified at N-Age-Play.exe VA 0x00552139
     const uint16_t lv = rec.level;
     std::memcpy(entry.raw.data() + 0x19, &lv, 2);
-    entry.raw[0x1B] = rec.cmap;
+    entry.raw[0x1B] = 0; // eclv (economic level, shown as เลเวลการค้า in client)
     const size_t nlen = std::min<size_t>(rec.char_name.size(), 16u);
     entry.raw[0x1C] = static_cast<uint8_t>(nlen);
     if (nlen > 0u) std::memcpy(entry.raw.data() + 0x1D, rec.char_name.data(), nlen);
@@ -45,7 +45,7 @@ CharSummary45 BuildCharSummary45(const CharacterRecord& rec, uint8_t slot_1based
 CharSummary45 BuildCharSummary45Synthetic(
     uint32_t char_id,
     std::string_view name,
-    uint8_t map_id,
+    uint8_t /*map_id*/,
     uint16_t level,
     uint8_t slot_1based
 ) noexcept {
@@ -55,7 +55,7 @@ CharSummary45 BuildCharSummary45Synthetic(
     entry.raw[1] = 0;
     entry.raw[6] = slot_1based;
     std::memcpy(entry.raw.data() + 0x19, &level, 2);
-    entry.raw[0x1B] = map_id;
+    entry.raw[0x1B] = 0; // eclv = 0
     const size_t nlen = std::min<size_t>(name.size(), 16u);
     entry.raw[0x1C] = static_cast<uint8_t>(nlen);
     if (nlen > 0u) std::memcpy(entry.raw.data() + 0x1D, name.data(), nlen);
@@ -113,15 +113,20 @@ EnterWorldSnapshot BuildSyntheticEnterWorldSnapshot(uint32_t char_id) {
     snap.from_database = false;
     snap.char_id = char_id;
     snap.char_name = "Test64Hero";
-    snap.char_no = 1;
+    snap.char_no = 0; // Valid male model in client
     snap.level = 300;
-    snap.map_id = 30;
-    snap.x = 206.0f;
+    snap.map_id = 0;  // 0-indexed client map 0 = Borbon (safe spawn plaza)
+    snap.x = 373.0f;  // Known walkable plaza coord from live screenshot
     snap.y = 0.0f;
-    snap.z = 161.0f;
+    snap.z = 325.0f;
     snap.hp = 5000;
     snap.sp = 2000;
     snap.stm = 1000;
+    snap.stat_str = 100;
+    snap.stat_dex = 100;
+    snap.stat_int = 100;
+    snap.stat_esp = 100;
+    snap.stat_spt = 100;
     return snap;
 }
 
@@ -227,6 +232,48 @@ bool DecodeEnterWorldSnapshotPacket(std::span<const uint8_t> payload, EnterWorld
         }
     }
     return true;
+}
+
+std::vector<uint8_t> EncodeLegacyEnterWorld0C32(const EnterWorldSnapshot& snap) {
+    // Exact N-Age 9.0 S2C 0x0C32 (0x0AB0 = 2736B) packet verified from:
+    // - map_server.exe functions-0012.c:10471..10566
+    // - N-Age-Play.exe VA 0x00574408..0x0057464C (sets g_GameState = 0x101D!)
+    std::vector<uint8_t> buf(kLegacyEnterWorldSize, 0u);
+    auto put_u8  = [&](size_t off, uint8_t v)  { buf[off] = v; };
+    auto put_u16 = [&](size_t off, uint16_t v) { std::memcpy(buf.data() + off, &v, 2); };
+    auto put_i16 = [&](size_t off, int16_t v)  { std::memcpy(buf.data() + off, &v, 2); };
+    auto put_u32 = [&](size_t off, uint32_t v) { std::memcpy(buf.data() + off, &v, 4); };
+
+    const uint8_t client_map = static_cast<uint8_t>(snap.map_id & 0x1Fu);
+    // Client multiplies x and z by 0.05 (VA 0x0057445B / 0x006C71B8), so scale x*20, z*20!
+    const int16_t sx = static_cast<int16_t>(std::clamp<int>(static_cast<int>(snap.x * 20.0f), 0, 32767));
+    const int16_t sz = static_cast<int16_t>(std::clamp<int>(static_cast<int>(snap.z * 20.0f), 0, 32767));
+    const uint32_t money32 = static_cast<uint32_t>(std::min<uint64_t>(snap.money, 0xFFFFFFFFULL));
+    const uint32_t exp32   = static_cast<uint32_t>(std::min<uint64_t>(snap.exp, 0xFFFFFFFFULL));
+
+    put_u16(0x00, kOpLegacyEnterWorld);
+    put_u32(0x02, snap.char_id);
+    put_u8(0x06,  client_map);
+    put_i16(0x07, sx);
+    put_i16(0x09, sz);
+    put_u16(0x0B, static_cast<uint16_t>(static_cast<int16_t>(snap.y)));
+    put_u8(0x0E,  1u);               // basemap
+    put_u8(0x0F,  snap.char_no);     // char_no
+    put_u32(0x16, money32);
+    put_u16(0x1A, snap.level);
+    put_u32(0x1C, exp32);
+    put_u16(0x24, static_cast<uint16_t>(std::clamp(snap.stat_str, 0, 65535)));
+    put_u16(0x26, static_cast<uint16_t>(std::clamp(snap.stat_dex, 0, 65535)));
+    put_u16(0x28, static_cast<uint16_t>(std::clamp(snap.stat_int, 0, 65535)));
+    put_u16(0x2A, static_cast<uint16_t>(std::clamp(snap.stat_esp, 0, 65535)));
+    put_u16(0x2C, static_cast<uint16_t>(std::clamp(snap.stat_spt, 0, 65535)));
+    put_u32(0x2E, static_cast<uint32_t>(std::max(snap.hp, 1)));
+    put_u16(0x32, static_cast<uint16_t>(std::clamp(snap.sp, 0, 65535)));
+    put_u16(0x34, static_cast<uint16_t>(std::clamp(snap.stm, 0, 65535)));
+    const size_t nlen = std::min<size_t>(snap.char_name.size(), 16u);
+    put_u8(0x6F, static_cast<uint8_t>(nlen));
+    if (nlen > 0u) std::memcpy(buf.data() + 0x70, snap.char_name.data(), nlen);
+    return buf;
 }
 
 } // namespace nage64

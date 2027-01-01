@@ -12,10 +12,12 @@
 
 namespace nage64 {
 
-inline constexpr uint16_t kOpMapRegister0BD1  = 0x0BD1u;
-inline constexpr uint16_t kOpEnterWorldReady  = 0x0BE0u;
-inline constexpr uint16_t kOpEnterWorldSnapV1 = 0xFE20u; // Native verified enter-world snapshot
-inline constexpr uint32_t kEnterWorldMagic    = 0x3157454Eu; // "NEW1" LE
+inline constexpr uint16_t kOpMapRegister0BD1    = 0x0BD1u;
+inline constexpr uint16_t kOpEnterWorldReady    = 0x0BE0u;
+inline constexpr uint16_t kOpLegacyEnterWorld   = 0x0C32u; // Exact N-Age 9.0 S2C enter-world packet (0x0AB0 = 2736B)
+inline constexpr size_t   kLegacyEnterWorldSize = 0x0AB0u;
+inline constexpr uint16_t kOpEnterWorldSnapV1   = 0xFE20u; // Native verified enter-world snapshot
+inline constexpr uint32_t kEnterWorldMagic      = 0x3157454Eu; // "NEW1" LE
 
 // Exact 0x2D (45-byte) slot layout verified directly from N-Age-Play.exe VA 0x0055212E..0x00552495:
 //   [+0x00] u8  char_no
@@ -99,5 +101,10 @@ std::vector<uint8_t> EncodeMapRegister0BD1(const EnterWorldSnapshot& snap);
 // Serializes / parses structured enter-world snapshot (0xFE20).
 std::vector<uint8_t> EncodeEnterWorldSnapshotPacket(const EnterWorldSnapshot& snap);
 bool DecodeEnterWorldSnapshotPacket(std::span<const uint8_t> payload, EnterWorldSnapshot& out);
+
+// Builds exact N-Age 9.0 S2C 0x0C32 (2736B / 0x0AB0) enter-world packet verified from
+// map_server.exe (functions-0012.c:10471..10566) and N-Age-Play.exe (VA 0x00574408..0x0057464C).
+// Sets client g_GameState = 0x101D (load 3D map and spawn character).
+std::vector<uint8_t> EncodeLegacyEnterWorld0C32(const EnterWorldSnapshot& snap);
 
 } // namespace nage64
