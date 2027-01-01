@@ -8,6 +8,7 @@
 #include "nage64/inventory.hpp"
 #include "nage64/legacy_char_codec.hpp"
 #include "nage64/legacy_client_crypto.hpp"
+#include "nage64/legacy_enter_world.hpp"
 #include "nage64/logger.hpp"
 #include "nage64/map_server_app.hpp"
 #include "nage64/net_server.hpp"
@@ -1410,6 +1411,59 @@ void TestLegacyClientCryptoParity() {
     Check(!srv_hs.OpenEnvelope(env, dec), "OpenEnvelope rejected tampered CRC byte");
 }
 
+void TestLegacyEnterWorldSnapshot() {
+    std::printf("== LegacyEnterWorldSnapshot (0x2C + 0x0BD1 + 0xFE20) ==\n");
+    Check(nage64::IsSafeNageTestConnStr("DRIVER={SQL Server};SERVER=.\\NAGE;DATABASE=NAGE_TEST;Trusted_Connection=yes;"),
+          "IsSafeNageTestConnStr accepted NAGE_TEST");
+    Check(!nage64::IsSafeNageTestConnStr("DRIVER={SQL Server};SERVER=.\\NAGE;DATABASE=NAGE;Trusted_Connection=yes;"),
+          "IsSafeNageTestConnStr rejected live NAGE");
+
+    nage64::CharacterRecord rec{};
+    rec.char_id = 400016;
+    rec.char_name = "Test64Hero";
+    rec.char_no = 2;
+    rec.level = 300;
+    rec.cmap = 30;
+    rec.x = 206;
+    rec.y = 0;
+    rec.z = 161;
+    rec.hp = 9999;
+    rec.sp = 4444;
+    rec.exp = 1234567890123ULL;
+    rec.money = 9000000000ULL;
+    rec.bank_money = 50000000000ULL;
+    rec.has_blobs = true;
+    nage64::ItemInstance eq{};
+    eq.item_id = 22501; eq.serial = 111; eq.count = 1;
+    nage64::EncodeLegacyItemSlot(eq, std::span<uint8_t>(rec.blobs.eitem.data(), 60));
+    rec.blobs.b_att[0] = 2;
+    rec.blobs.b_effect[0] = 10;
+    const float bval = 10.0f;
+    const int32_t bspd = 714000;
+    std::memcpy(rec.blobs.b_value.data(), &bval, 4);
+    std::memcpy(rec.blobs.b_spd.data(), &bspd, 4);
+
+    const auto sum = nage64::BuildCharSummary44(rec);
+    uint32_t sum_id = 0, sum_lv = 0;
+    std::memcpy(&sum_id, sum.raw.data() + 40, 4);
+    std::memcpy(&sum_lv, sum.raw.data() + 24, 4);
+    Check(sum_id == 400016 && sum_lv == 300 && sum.raw[22] == 30 && sum.raw[17] == 2,
+          "BuildCharSummary44 encoded exact 44B slot fields");
+
+    const auto snap = nage64::BuildEnterWorldSnapshot(rec, true);
+    const auto bd1 = nage64::EncodeMapRegister0BD1(snap);
+    Check(bd1.size() == 20 && bd1[0] == 0xD1 && bd1[1] == 0x0B,
+          "EncodeMapRegister0BD1 built exact 20B 0x0BD1 frame");
+
+    const auto pkt = nage64::EncodeEnterWorldSnapshotPacket(snap);
+    nage64::EnterWorldSnapshot back{};
+    Check(nage64::DecodeEnterWorldSnapshotPacket(pkt, back) &&
+          back.from_database && back.char_id == 400016 && back.level == 300 &&
+          back.money == 9000000000ULL && back.bank_money == 50000000000ULL &&
+          back.equip_count == 1 && back.buffs[0].effect == 10 && back.buffs[0].remain_ms == 714000,
+          "EnterWorldSnapshot 0xFE20 round-tripped 64-bit stats, item counts, and buffs");
+}
+
 } // namespace
 
 int main() {
@@ -1433,6 +1487,7 @@ int main() {
     TestGameplayV2AndSocialEndToEnd();
     TestLegacyCharCodecParity();
     TestLegacyClientCryptoParity();
+    TestLegacyEnterWorldSnapshot();
 
     std::printf("[RESULT] checks=%d fails=%d\n", g_checks, g_fails);
     return g_fails == 0 ? 0 : 1;

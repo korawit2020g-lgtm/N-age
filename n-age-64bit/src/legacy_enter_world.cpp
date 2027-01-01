@@ -1,0 +1,227 @@
+#include "nage64/legacy_enter_world.hpp"
+
+#include "nage64/database_odbc.hpp"
+#include "nage64/legacy_char_codec.hpp"
+#include "nage64/packet_framing.hpp"
+
+#include <algorithm>
+#include <cstring>
+
+namespace nage64 {
+namespace {
+
+std::string ToLowerAscii(std::string_view s) {
+    std::string out(s);
+    for (char& c : out) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    return out;
+}
+
+} // namespace
+
+bool IsSafeNageTestConnStr(std::string_view conn_str) noexcept {
+    if (conn_str.empty()) return false;
+    const std::string lo = ToLowerAscii(conn_str);
+    return lo.find("database=nage_test") != std::string::npos ||
+           lo.find("initial catalog=nage_test") != std::string::npos;
+}
+
+CharSummary44 BuildCharSummary44(const CharacterRecord& rec) noexcept {
+    CharSummary44 entry{};
+    entry.char_id = rec.char_id;
+    const size_t nlen = std::min<size_t>(rec.char_name.size(), 16u);
+    if (nlen > 0u) std::memcpy(entry.raw.data(), rec.char_name.data(), nlen);
+    entry.raw[17] = rec.char_no;
+    entry.raw[22] = rec.cmap;
+    const uint32_t lv = static_cast<uint32_t>(rec.level);
+    std::memcpy(entry.raw.data() + 24, &lv, 4);
+    std::memcpy(entry.raw.data() + 40, &entry.char_id, 4);
+    return entry;
+}
+
+CharSummary44 BuildCharSummary44Synthetic(
+    uint32_t char_id,
+    std::string_view name,
+    uint8_t map_id,
+    uint16_t level
+) noexcept {
+    CharSummary44 entry{};
+    entry.char_id = char_id;
+    const size_t nlen = std::min<size_t>(name.size(), 16u);
+    if (nlen > 0u) std::memcpy(entry.raw.data(), name.data(), nlen);
+    entry.raw[22] = map_id;
+    const uint32_t lv = static_cast<uint32_t>(level);
+    std::memcpy(entry.raw.data() + 24, &lv, 4);
+    std::memcpy(entry.raw.data() + 40, &entry.char_id, 4);
+    return entry;
+}
+
+EnterWorldSnapshot BuildEnterWorldSnapshot(const CharacterRecord& rec, bool from_database) {
+    EnterWorldSnapshot snap{};
+    snap.from_database = from_database;
+    snap.char_id = rec.char_id;
+    snap.char_name = rec.char_name;
+    snap.char_no = rec.char_no;
+    snap.level = rec.level;
+    snap.map_id = rec.cmap;
+    snap.x = static_cast<float>(rec.x);
+    snap.y = static_cast<float>(rec.y);
+    snap.z = static_cast<float>(rec.z);
+    snap.hp = rec.hp;
+    snap.sp = rec.sp;
+    snap.stm = rec.stm;
+    snap.exp = rec.exp;
+    snap.money = rec.money;
+    snap.bank_money = rec.bank_money;
+    snap.stat_str = rec.str;
+    snap.stat_dex = rec.dex;
+    snap.stat_esp = rec.esp;
+    snap.stat_spt = rec.spt;
+    snap.stat_int = rec.intel;
+
+    if (rec.has_blobs) {
+        snap.hand_count = static_cast<uint8_t>(std::min<size_t>(
+            DecodeLegacyItemArray(rec.blobs.hitem, kLegacyHandSlots).size(), 255u));
+        snap.equip_count = static_cast<uint8_t>(std::min<size_t>(
+            DecodeLegacyItemArray(rec.blobs.eitem, kLegacyEquipSlots).size(), 255u));
+        snap.bag_count = static_cast<uint8_t>(std::min<size_t>(
+            DecodeLegacyItemArray(rec.blobs.iitem, kLegacyInventorySlots).size(), 255u));
+        snap.warehouse_count = static_cast<uint8_t>(std::min<size_t>(
+            DecodeLegacyItemArray(rec.blobs.titem, kLegacyWarehouseSlots).size(), 255u));
+
+        std::array<ActiveBuff, kMaxBuffSlots> buffs{};
+        DecodeLegacyBuffs(rec.blobs, buffs);
+        for (size_t i = 0; i < kMaxBuffSlots; ++i) {
+            snap.buffs[i].skill_no   = buffs[i].skill_no;
+            snap.buffs[i].skill_type = buffs[i].skill_type;
+            snap.buffs[i].effect     = buffs[i].effect;
+            snap.buffs[i].value      = buffs[i].value;
+            snap.buffs[i].remain_ms  = buffs[i].remain_ms;
+        }
+    }
+    return snap;
+}
+
+EnterWorldSnapshot BuildSyntheticEnterWorldSnapshot(uint32_t char_id) {
+    EnterWorldSnapshot snap{};
+    snap.from_database = false;
+    snap.char_id = char_id;
+    snap.char_name = "Test64Hero";
+    snap.char_no = 1;
+    snap.level = 300;
+    snap.map_id = 30;
+    snap.x = 206.0f;
+    snap.y = 0.0f;
+    snap.z = 161.0f;
+    snap.hp = 5000;
+    snap.sp = 2000;
+    snap.stm = 1000;
+    return snap;
+}
+
+EnterWorldSnapshot LoadEnterWorldSnapshot(const std::string& conn_str, uint32_t char_id) {
+    if (!conn_str.empty() && IsSafeNageTestConnStr(conn_str)) {
+        Logger logger;
+        DatabaseOdbc db(logger);
+        if (db.Start(conn_str, 1)) {
+            CharacterRecord rec{};
+            std::string err;
+            const bool ok = db.LoadCharacter(char_id, rec, err);
+            db.Stop();
+            if (ok && rec.char_id != 0) {
+                return BuildEnterWorldSnapshot(rec, true);
+            }
+        }
+    }
+    return BuildSyntheticEnterWorldSnapshot(char_id);
+}
+
+std::vector<uint8_t> EncodeMapRegister0BD1(const EnterWorldSnapshot& snap) {
+    PacketWriter w(20);
+    w.WriteU16(kOpMapRegister0BD1);
+    w.WriteU32(snap.char_id);
+    w.WriteU16(snap.level);
+    w.WriteFloat(snap.x);
+    w.WriteFloat(snap.y);
+    w.WriteFloat(snap.z);
+    const auto p = w.payload();
+    return std::vector<uint8_t>(p.begin(), p.end());
+}
+
+std::vector<uint8_t> EncodeEnterWorldSnapshotPacket(const EnterWorldSnapshot& snap) {
+    PacketWriter w(200);
+    w.WriteU16(kOpEnterWorldSnapV1);
+    w.WriteU32(kEnterWorldMagic);
+    w.WriteU8(snap.from_database ? 1u : 0u);
+    w.WriteU32(snap.char_id);
+    w.WriteFixedString(snap.char_name, 16);
+    w.WriteU8(snap.char_no);
+    w.WriteU16(snap.level);
+    w.WriteU8(snap.map_id);
+    w.WriteFloat(snap.x);
+    w.WriteFloat(snap.y);
+    w.WriteFloat(snap.z);
+    w.WriteI32(snap.hp);
+    w.WriteI32(snap.sp);
+    w.WriteI32(snap.stm);
+    w.WriteU64(snap.exp);
+    w.WriteU64(snap.money);
+    w.WriteU64(snap.bank_money);
+    w.WriteI32(snap.stat_str);
+    w.WriteI32(snap.stat_dex);
+    w.WriteI32(snap.stat_esp);
+    w.WriteI32(snap.stat_spt);
+    w.WriteI32(snap.stat_int);
+    w.WriteU8(snap.hand_count);
+    w.WriteU8(snap.equip_count);
+    w.WriteU8(snap.bag_count);
+    w.WriteU8(snap.warehouse_count);
+    for (const auto& b : snap.buffs) {
+        w.WriteU8(b.skill_no);
+        w.WriteU8(b.skill_type);
+        w.WriteU8(b.effect);
+        w.WriteFloat(b.value);
+        w.WriteI32(b.remain_ms);
+    }
+    const auto p = w.payload();
+    return std::vector<uint8_t>(p.begin(), p.end());
+}
+
+bool DecodeEnterWorldSnapshotPacket(std::span<const uint8_t> payload, EnterWorldSnapshot& out) {
+    PacketReader r(payload);
+    uint16_t op = 0;
+    uint32_t magic = 0;
+    uint8_t from_db = 0;
+    if (!r.ReadU16(op) || op != kOpEnterWorldSnapV1 ||
+        !r.ReadU32(magic) || magic != kEnterWorldMagic ||
+        !r.ReadU8(from_db) ||
+        !r.ReadU32(out.char_id)) {
+        return false;
+    }
+    out.from_database = (from_db != 0);
+    std::array<uint8_t, 16> name_buf{};
+    if (!r.ReadBytes(name_buf)) return false;
+    out.char_name.assign(reinterpret_cast<const char*>(name_buf.data()), name_buf.size());
+    while (!out.char_name.empty() && out.char_name.back() == '\0') out.char_name.pop_back();
+
+    if (!r.ReadU8(out.char_no) || !r.ReadU16(out.level) || !r.ReadU8(out.map_id) ||
+        !r.ReadFloat(out.x) || !r.ReadFloat(out.y) || !r.ReadFloat(out.z) ||
+        !r.ReadI32(out.hp) || !r.ReadI32(out.sp) || !r.ReadI32(out.stm) ||
+        !r.ReadU64(out.exp) || !r.ReadU64(out.money) || !r.ReadU64(out.bank_money) ||
+        !r.ReadI32(out.stat_str) || !r.ReadI32(out.stat_dex) || !r.ReadI32(out.stat_esp) ||
+        !r.ReadI32(out.stat_spt) || !r.ReadI32(out.stat_int) ||
+        !r.ReadU8(out.hand_count) || !r.ReadU8(out.equip_count) ||
+        !r.ReadU8(out.bag_count) || !r.ReadU8(out.warehouse_count)) {
+        return false;
+    }
+    for (auto& b : out.buffs) {
+        if (!r.ReadU8(b.skill_no) || !r.ReadU8(b.skill_type) || !r.ReadU8(b.effect) ||
+            !r.ReadFloat(b.value) || !r.ReadI32(b.remain_ms)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace nage64

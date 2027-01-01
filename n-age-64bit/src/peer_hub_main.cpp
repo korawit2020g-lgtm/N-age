@@ -1,4 +1,5 @@
 #include "nage64/legacy_client_crypto.hpp"
+#include "nage64/legacy_enter_world.hpp"
 #include "nage64/packet_framing.hpp"
 
 #include <winsock2.h>
@@ -10,6 +11,7 @@
 #include <csignal>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -24,10 +26,19 @@ struct PendingHandoff {
     std::array<uint32_t, 4> keys{};
 };
 
+struct ActiveClient {
+    SOCKET sock = INVALID_SOCKET;
+    std::mutex send_mu;
+};
+
 std::atomic<bool> g_stop{false};
 std::mutex g_agent_mu;
 std::mutex g_handoff_mu;
+std::mutex g_cli_mu;
 std::unordered_map<uint32_t, PendingHandoff> g_handoffs;
+std::unordered_map<uint32_t, std::shared_ptr<ActiveClient>> g_active_clients;
+std::unordered_map<uint32_t, nage64::EnterWorldSnapshot> g_pending_snapshots;
+std::string g_game_connstr;
 SOCKET g_agent_sock = INVALID_SOCKET;
 std::string g_map_host = "127.0.0.1";
 std::atomic<uint16_t> g_map_port{0};
@@ -40,6 +51,7 @@ std::atomic<int> g_handoff_count{0};
 std::atomic<int> g_agent_auth_ok{0};
 std::atomic<int> g_agent_auth_fail{0};
 std::atomic<int> g_legacy_fwd_pkts{0};
+std::atomic<int> g_enter_world_ok{0};
 std::atomic<uint64_t> g_crypto_seed{0x64616765ULL};
 
 constexpr uint16_t kAgentClientLoginReq = 0x0BC2u; // FUN_00410670
@@ -167,6 +179,26 @@ void HandleSystemClient(SOCKET s, bool trigger_probe) {
                         SendFrame(s, cb2);
                         SendFrame(s, bfb);
                     }
+                } else if (op == 0x0005 && views[i].payload_size >= 7) {
+                    // map_server forwarded 0x0005 [op u16][status u8][char_id u32] from agent_server!
+                    // Act as system_server: load CharInfo (NAGE_TEST read-only or synthetic),
+                    // register player on map_server via 0x0BD1, then trigger 0x0CB2 -> 0x0BE0!
+                    uint32_t char_id = 0;
+                    std::memcpy(&char_id, views[i].payload + 3, 4);
+                    const auto snap = nage64::LoadEnterWorldSnapshot(g_game_connstr, char_id);
+                    {
+                        std::lock_guard<std::mutex> lock(g_cli_mu);
+                        g_pending_snapshots[char_id] = snap;
+                    }
+                    const auto bd1 = nage64::EncodeMapRegister0BD1(snap);
+                    SendFrame(s, bd1);
+                    nage64::PacketWriter cb2(6);
+                    cb2.WriteU16(0x0CB2u);
+                    cb2.WriteU32(char_id);
+                    SendFrame(s, cb2.payload());
+                    std::printf("[peer-hub:sys] 0x0005 char_id=%u from_db=%d lv=%u -> sent 0x0BD1 + 0x0CB2\n",
+                                char_id, snap.from_database ? 1 : 0, snap.level);
+                    std::fflush(stdout);
                 }
             }
             rx.erase(rx.begin(), rx.begin() + static_cast<std::ptrdiff_t>(ex.consumed_bytes));
@@ -176,10 +208,8 @@ void HandleSystemClient(SOCKET s, bool trigger_probe) {
 }
 
 void HandleAgentClient(SOCKET s) {
-    {
-        std::lock_guard<std::mutex> lock(g_agent_mu);
-        g_agent_sock = s;
-    }
+    // Do NOT overwrite g_agent_sock on accept — short-lived 0x0BBF handoff connections
+    // from login_server also connect to agent_port! Only assign g_agent_sock on 0x0004.
     std::vector<uint8_t> rx;
     uint8_t tmp[4096]{};
     nage64::PacketView views[64]{};
@@ -196,6 +226,10 @@ void HandleAgentClient(SOCKET s) {
                                     (static_cast<uint16_t>(views[i].payload[1]) << 8);
                 g_agent_rx_count.fetch_add(1);
                 if (op == 0x0004) {
+                    {
+                        std::lock_guard<std::mutex> lock(g_agent_mu);
+                        g_agent_sock = s;
+                    }
                     uint16_t map_port = 0;
                     if (views[i].payload_size >= 4) {
                         std::memcpy(&map_port, views[i].payload + 2, 2);
@@ -218,8 +252,39 @@ void HandleAgentClient(SOCKET s) {
                     std::fflush(stdout);
                 } else if (op == 0x0BE0) {
                     g_be0_rx_count.fetch_add(1);
-                    std::printf("[peer-hub:agt] 0x0BE0 received (from 0x0CB2 relay!)\n");
-                    std::fflush(stdout);
+                    uint32_t char_id = 0;
+                    if (views[i].payload_size >= 6) {
+                        std::memcpy(&char_id, views[i].payload + 2, 4);
+                    }
+                    std::shared_ptr<ActiveClient> ac;
+                    nage64::EnterWorldSnapshot snap{};
+                    bool has_snap = false;
+                    {
+                        std::lock_guard<std::mutex> lock(g_cli_mu);
+                        auto it = g_active_clients.find(char_id);
+                        if (it != g_active_clients.end()) ac = it->second;
+                        auto sit = g_pending_snapshots.find(char_id);
+                        if (sit != g_pending_snapshots.end()) {
+                            snap = sit->second;
+                            has_snap = true;
+                        }
+                    }
+                    if (ac) {
+                        std::lock_guard<std::mutex> slock(ac->send_mu);
+                        const std::span<const uint8_t> be0_pl(views[i].payload, views[i].payload_size);
+                        SendFrame(ac->sock, be0_pl);
+                        if (has_snap) {
+                            const auto ew = nage64::EncodeEnterWorldSnapshotPacket(snap);
+                            SendFrame(ac->sock, ew);
+                        }
+                        g_enter_world_ok.fetch_add(1);
+                        std::printf("[peer-hub:agt] 0x0BE0 + enter-world snapshot sent char_id=%u from_db=%d\n",
+                                    char_id, snap.from_database ? 1 : 0);
+                        std::fflush(stdout);
+                    } else {
+                        std::printf("[peer-hub:agt] 0x0BE0 received (from 0x0CB2 relay!)\n");
+                        std::fflush(stdout);
+                    }
                 } else if (op == 0x0BFB) {
                     g_bfb_rx_count.fetch_add(1);
                     std::printf("[peer-hub:agt] 0x0BFB broadcast relay received!\n");
@@ -228,6 +293,10 @@ void HandleAgentClient(SOCKET s) {
             }
             rx.erase(rx.begin(), rx.begin() + static_cast<std::ptrdiff_t>(ex.consumed_bytes));
         }
+    }
+    {
+        std::lock_guard<std::mutex> lock(g_agent_mu);
+        if (g_agent_sock == s) g_agent_sock = INVALID_SOCKET;
     }
     ::closesocket(s);
 }
@@ -318,6 +387,14 @@ void HandlePlayerClient(SOCKET cli) {
             return;
         }
 
+        // Register active client socket BEFORE sending 0x0005 so 0x0BE0 push cannot race!
+        auto ac = std::make_shared<ActiveClient>();
+        ac->sock = cli;
+        {
+            std::lock_guard<std::mutex> lock(g_cli_mu);
+            g_active_clients[char_id] = ac;
+        }
+
         // Notify map_server via 0x0005 [op u16][status u8=1][char_id u32] (7B exact live wire format)
         {
             std::lock_guard<std::mutex> lock(g_agent_mu);
@@ -341,10 +418,15 @@ void HandlePlayerClient(SOCKET cli) {
         bc3[1] = static_cast<uint8_t>((kAgentClientKeyReply >> 8u) & 0xFFu);
         const auto desc = crypto.ExportDescriptor();
         std::memcpy(bc3.data() + 2, desc.data(), desc.size());
-        if (!SendFrame(cli, bc3)) {
-            ::closesocket(up);
-            ::closesocket(cli);
-            return;
+        {
+            std::lock_guard<std::mutex> slock(ac->send_mu);
+            if (!SendFrame(cli, bc3)) {
+                std::lock_guard<std::mutex> clock(g_cli_mu);
+                g_active_clients.erase(char_id);
+                ::closesocket(up);
+                ::closesocket(cli);
+                return;
+            }
         }
 
         g_agent_auth_ok.fetch_add(1);
@@ -388,10 +470,16 @@ void HandlePlayerClient(SOCKET cli) {
         while (!g_stop.load()) {
             const int n = ::recv(up, reinterpret_cast<char*>(dbuf), sizeof(dbuf), 0);
             if (n <= 0) break;
+            std::lock_guard<std::mutex> slock(ac->send_mu);
             if (!SendAllRaw(cli, dbuf, static_cast<size_t>(n))) break;
         }
         ::shutdown(cli, SD_SEND);
         t_up.join();
+        {
+            std::lock_guard<std::mutex> lock(g_cli_mu);
+            g_active_clients.erase(char_id);
+            g_pending_snapshots.erase(char_id);
+        }
         ::closesocket(up);
         ::closesocket(cli);
         return;
@@ -474,6 +562,7 @@ int main(int argc, char* argv[]) {
         else if (arg == "--sys-port" && i + 1 < argc) sys_port = static_cast<uint16_t>(std::stoul(argv[++i]));
         else if (arg == "--agent-port" && i + 1 < argc) agt_port = static_cast<uint16_t>(std::stoul(argv[++i]));
         else if (arg == "--client-port" && i + 1 < argc) cli_port = static_cast<uint16_t>(std::stoul(argv[++i]));
+        else if (arg == "--game-connstr" && i + 1 < argc) g_game_connstr = argv[++i];
         else if (arg == "--duration-sec" && i + 1 < argc) run_sec = std::stoi(argv[++i]);
     }
     g_map_host = host;
@@ -526,10 +615,11 @@ int main(int argc, char* argv[]) {
     ::closesocket(ls_sys);
     ::closesocket(ls_agt);
     ::closesocket(ls_cli);
-    std::printf("[peer-hub] SUMMARY sys_rx=%d agent_rx=%d client_conns=%d be0=%d bfb=%d handoffs=%d agent_auth_ok=%d agent_auth_fail=%d legacy_fwd=%d\n",
+    std::printf("[peer-hub] SUMMARY sys_rx=%d agent_rx=%d client_conns=%d be0=%d bfb=%d handoffs=%d agent_auth_ok=%d agent_auth_fail=%d legacy_fwd=%d enter_world=%d\n",
                 g_sys_rx_count.load(), g_agent_rx_count.load(), g_client_conns.load(),
                 g_be0_rx_count.load(), g_bfb_rx_count.load(), g_handoff_count.load(),
-                g_agent_auth_ok.load(), g_agent_auth_fail.load(), g_legacy_fwd_pkts.load());
+                g_agent_auth_ok.load(), g_agent_auth_fail.load(), g_legacy_fwd_pkts.load(),
+                g_enter_world_ok.load());
     ::WSACleanup();
     return 0;
 }

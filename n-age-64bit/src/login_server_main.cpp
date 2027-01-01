@@ -1,4 +1,5 @@
 #include "nage64/legacy_client_crypto.hpp"
+#include "nage64/legacy_enter_world.hpp"
 #include "nage64/packet_framing.hpp"
 
 #include <winsock2.h>
@@ -679,6 +680,20 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         ::closesocket(as);
         return 13;
     }
+    // Expect 0x0BE0 (6B) + 0xFE20 (EnterWorldSnapshot) pushed by peer_hub after map_server 0x0BD1 + 0x0CB2!
+    std::vector<uint8_t> ew_be0, ew_snap_pkt;
+    nage64::EnterWorldSnapshot ew_snap{};
+    const bool got_be0 = RecvOneFrame(as, arx, ew_be0) && ew_be0.size() == 6 &&
+                         ew_be0[0] == 0xE0 && ew_be0[1] == 0x0B;
+    const bool got_ew = got_be0 && RecvOneFrame(as, arx, ew_snap_pkt) &&
+                        nage64::DecodeEnterWorldSnapshotPacket(ew_snap_pkt, ew_snap);
+    if (!got_ew) {
+        std::fprintf(stderr, "[LEGACY-PROBE-FULL] FAIL enter-world got_be0=%d snap_bytes=%zu\n",
+                     got_be0 ? 1 : 0, ew_snap_pkt.size());
+        ::closesocket(as);
+        return 14;
+    }
+
     // Send encrypted 0x0C20 (direct ack op in map_server) through agent -> map_server
     nage64::PacketWriter ping(6);
     ping.WriteU16(0x0C20u);
@@ -691,9 +706,12 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
     const bool got_rep = RecvOneFrame(as, arx, mrep) && mrep.size() == 4 &&
                          mrep[0] == 0x20 && mrep[1] == 0x0C && mrep[2] == 0x01 && mrep[3] == 0x00;
     ::closesocket(as);
-    std::printf("[LEGACY-PROBE-FULL] %s login_var=0x%02X agent_var=0x%02X prop_id=%u char_id=%u agent=%s:%u map_reply_bytes=%zu\n",
+    std::printf("[LEGACY-PROBE-FULL] %s login_var=0x%02X agent_var=0x%02X prop_id=%u char_id=%u name=%s lv=%u from_db=%d map=%u eq=%u bag=%u wh=%u agent=%s:%u map_reply_bytes=%zu\n",
                 got_rep ? "PASS" : "FAIL",
-                cli.variant(), acli.variant(), prop_id, char_id, agent_ip.c_str(), agent_port, mrep.size());
+                cli.variant(), acli.variant(), prop_id, char_id, ew_snap.char_name.c_str(),
+                ew_snap.level, ew_snap.from_database ? 1 : 0, ew_snap.map_id,
+                ew_snap.equip_count, ew_snap.bag_count, ew_snap.warehouse_count,
+                agent_ip.c_str(), agent_port, mrep.size());
     return got_rep ? 0 : 15;
 }
 
