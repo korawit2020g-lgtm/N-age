@@ -79,7 +79,7 @@ Start-TestZone-LocalPorts.cmd
 ## NPC มอนสเตอร์ และเครื่องมือแก้ไข
 
 - ข้อมูลอยู่ที่ `dist/data/world_spawns.tsv` และ `nage64_peer_hub --spawns <ไฟล์>` โหลดใหม่เองเมื่อไฟล์เปลี่ยน ถ้าไฟล์ผิดจะใช้ชุดเดิมต่อและแจ้งใน log
-- แก้ไขบนแผนที่ด้วย `dist\Open-World-Editor.cmd` (ต้องมี Python 3 เปิดที่ `127.0.0.1:18964` เท่านั้น) ทุกครั้งที่บันทึกจะสำรองไฟล์เดิมไว้ใน `dist/data/backups`
+- แก้ไขบนแผนที่ด้วย `dist\N-Age-WorldEditor.exe` (สร้างด้วย `dotnet publish tools/world_editor/WorldEditor.csproj -c Release -o dist`) ทุกครั้งที่บันทึกจะสำรองไฟล์เดิมไว้ใน `dist/data/backups`
 - ใช้ได้เฉพาะโมเดลที่ Client โหลดในแมพนั้น (`CharacterInfobyMap.tbl`) ตอนนี้รองรับแมพ Borbon
 - ผู้เล่นทดสอบคนที่สองใช้บัญชีออฟไลน์ `test64b`
 - ยังไม่มีการโจมตี ดรอป และหน้าต่างคุยกับ NPC
