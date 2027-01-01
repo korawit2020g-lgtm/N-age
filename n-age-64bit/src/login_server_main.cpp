@@ -91,27 +91,9 @@ struct LoginConfig {
     bool allow_test_accounts = true;
 };
 
-struct CharSummary44 {
-    uint32_t char_id = 0;
-    std::array<uint8_t, 44> raw{}; // Exact 0x2C-byte slot layout expected by 0x2712
-};
-
-std::string ToLowerAscii(std::string s) {
-    for (char& c : s) {
-        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-    }
-    return s;
-}
-
-bool IsSafeTestGameConn(const std::string& conn) {
-    const std::string lo = ToLowerAscii(conn);
-    return lo.find("database=nage_test") != std::string::npos ||
-           lo.find("initial catalog=nage_test") != std::string::npos;
-}
-
-std::vector<CharSummary44> BuildCharList(const LoginConfig& cfg, uint32_t prop_id) {
-    std::vector<CharSummary44> out;
-    if (!cfg.game_odbc_conn.empty() && IsSafeTestGameConn(cfg.game_odbc_conn)) {
+std::vector<nage64::CharSummary45> BuildCharList(const LoginConfig& cfg, uint32_t prop_id) {
+    std::vector<nage64::CharSummary45> out;
+    if (!cfg.game_odbc_conn.empty() && nage64::IsSafeNageTestConnStr(cfg.game_odbc_conn)) {
         SQLHENV env = SQL_NULL_HENV;
         SQLHDBC dbc = SQL_NULL_HDBC;
         SQLHSTMT stmt = SQL_NULL_HSTMT;
@@ -142,7 +124,7 @@ std::vector<CharSummary44> BuildCharList(const LoginConfig& cfg, uint32_t prop_i
                         &cid, 0, &ind_id)) &&
                     SQL_SUCCEEDED(::SQLExecute(stmt))) {
                     while (SQL_SUCCEEDED(::SQLFetch(stmt)) && out.size() < 4) {
-                        CharSummary44 entry{};
+                        nage64::CharSummary45 entry{};
                         SQLINTEGER q_cid = 0, q_lv = 1;
                         char q_name[32]{};
                         SQLINTEGER q_charno = 0, q_head = 0, q_chest = 0, q_leg = 0, q_foot = 0, q_map = 0, q_skill = 0;
@@ -159,18 +141,19 @@ std::vector<CharSummary44> BuildCharList(const LoginConfig& cfg, uint32_t prop_i
                         ::SQLGetData(stmt, 10, SQL_C_SLONG, &q_lv, 0, &ind);
                         const std::string name = TrimRight(q_name, ni);
                         entry.char_id = static_cast<uint32_t>(q_cid);
+                        entry.raw[0] = static_cast<uint8_t>(q_charno & 0xFF);
+                        entry.raw[1] = static_cast<uint8_t>(q_skill & 0xFF);
+                        entry.raw[2] = static_cast<uint8_t>(q_head & 0xFF);
+                        entry.raw[3] = static_cast<uint8_t>(q_chest & 0xFF);
+                        entry.raw[4] = static_cast<uint8_t>(q_leg & 0xFF);
+                        entry.raw[5] = static_cast<uint8_t>(q_foot & 0xFF);
+                        entry.raw[6] = static_cast<uint8_t>(out.size() + 1u); // 1-based slot!
+                        const uint16_t lv16 = static_cast<uint16_t>(q_lv);
+                        std::memcpy(entry.raw.data() + 0x19, &lv16, 2);
+                        entry.raw[0x1B] = static_cast<uint8_t>(q_map & 0xFF);
                         const size_t nlen = std::min<size_t>(name.size(), 16);
-                        std::memcpy(entry.raw.data() + 0, name.data(), nlen);
-                        entry.raw[17] = static_cast<uint8_t>(q_charno & 0xFF);
-                        entry.raw[18] = static_cast<uint8_t>(q_head & 0xFF);
-                        entry.raw[19] = static_cast<uint8_t>(q_chest & 0xFF);
-                        entry.raw[20] = static_cast<uint8_t>(q_leg & 0xFF);
-                        entry.raw[21] = static_cast<uint8_t>(q_foot & 0xFF);
-                        entry.raw[22] = static_cast<uint8_t>(q_map & 0xFF);
-                        entry.raw[23] = static_cast<uint8_t>(q_skill & 0xFF);
-                        const uint32_t lv = static_cast<uint32_t>(q_lv);
-                        std::memcpy(entry.raw.data() + 24, &lv, 4);
-                        std::memcpy(entry.raw.data() + 40, &entry.char_id, 4);
+                        entry.raw[0x1C] = static_cast<uint8_t>(nlen);
+                        std::memcpy(entry.raw.data() + 0x1D, name.data(), nlen);
                         out.push_back(entry);
                     }
                 }
@@ -179,16 +162,8 @@ std::vector<CharSummary44> BuildCharList(const LoginConfig& cfg, uint32_t prop_i
         cleanup();
     }
     if (out.empty()) {
-        // Offline / fallback synthetic summary for test64 isolated zone verification
-        CharSummary44 entry{};
-        entry.char_id = prop_id;
-        const char* synth = "Test64Hero";
-        std::memcpy(entry.raw.data(), synth, std::strlen(synth));
-        entry.raw[22] = 30; // Central Field 1
-        const uint32_t lv = 300;
-        std::memcpy(entry.raw.data() + 24, &lv, 4);
-        std::memcpy(entry.raw.data() + 40, &entry.char_id, 4);
-        out.push_back(entry);
+        // Offline / fallback synthetic summary matching N-Age-Play.exe 0x2D slot layout
+        out.push_back(nage64::BuildCharSummary45Synthetic(prop_id, "Test64Hero", 30, 300, 1));
     }
     return out;
 }
@@ -380,6 +355,8 @@ void HandleLegacyClient(SOCKET s, const LoginConfig& cfg) {
     const uint32_t seed = static_cast<uint32_t>(NextSessionToken() & 0xFFFFFFFFu);
     crypto.InitServerRandom(seed, 0, true);
     const auto hs = crypto.BuildHandshakePacket();
+    std::printf("[login-64:legacy] ACCEPT variant=0x%02X sending 0x292B (66B+2B frame)\n", crypto.variant());
+    std::fflush(stdout);
     if (!SendFrame(s, hs)) {
         ::closesocket(s);
         return;
@@ -388,12 +365,14 @@ void HandleLegacyClient(SOCKET s, const LoginConfig& cfg) {
     bool logged_in = false;
     bool version_ok = false;
     uint32_t prop_id = 0;
-    std::vector<CharSummary44> chars;
+    std::vector<nage64::CharSummary45> chars;
 
     auto send_u16_code = [&](uint16_t op, uint16_t code) {
         nage64::PacketWriter w(4);
         w.WriteU16(op);
         w.WriteU16(code);
+        std::printf("[login-64:legacy] SEND op=0x%04X code=%u\n", op, code);
+        std::fflush(stdout);
         SendFrame(s, w.payload());
     };
 
@@ -402,7 +381,16 @@ void HandleLegacyClient(SOCKET s, const LoginConfig& cfg) {
     nage64::PacketView views[16]{};
     while (!g_stop.load()) {
         const int n = ::recv(s, reinterpret_cast<char*>(tmp), sizeof(tmp), 0);
-        if (n <= 0) break;
+        if (n <= 0) {
+            std::printf("[login-64:legacy] DISCONNECT n=%d wsa=%d rx_rem=%zu\n",
+                        n, ::WSAGetLastError(), rx.size());
+            std::fflush(stdout);
+            break;
+        }
+        std::printf("[login-64:legacy] RECV raw=%dB hex=", n);
+        for (int k = 0; k < std::min(n, 48); ++k) std::printf("%02X", tmp[k]);
+        std::printf("\n");
+        std::fflush(stdout);
         rx.insert(rx.end(), tmp, tmp + n);
         while (!rx.empty()) {
             const auto ex = nage64::ExtractFrames(rx, views, true);
@@ -411,13 +399,19 @@ void HandleLegacyClient(SOCKET s, const LoginConfig& cfg) {
                 const auto raw_env = std::span<const uint8_t>(views[i].payload, views[i].payload_size);
                 std::vector<uint8_t> plain;
                 if (!crypto.OpenEnvelope(raw_env, plain) || plain.size() < 2) {
-                    std::fprintf(stderr, "[login-64:legacy] decrypt/CRC fail -> drop client\n");
+                    std::printf("[login-64:legacy] DECRYPT/CRC FAIL env_len=%u wire_crc=0x%02X calc_crc=0x%02X\n",
+                                views[i].payload_size,
+                                raw_env.empty() ? 0 : raw_env[0],
+                                crypto.LastCrc8());
+                    std::fflush(stdout);
                     ::closesocket(s);
                     return;
                 }
                 nage64::PacketReader r(plain);
                 uint16_t op = 0;
                 if (!r.ReadU16(op)) continue;
+                std::printf("[login-64:legacy] RX op=0x%04X plain_len=%zu\n", op, plain.size());
+                std::fflush(stdout);
 
                 if (op == kLegacyLoginReq) {
                     // FUN_00402940: +2 u8 user_len, +3 u8 pass_len, +4 char[16] id, +20 char[16] pass
@@ -445,8 +439,8 @@ void HandleLegacyClient(SOCKET s, const LoginConfig& cfg) {
                     prop_id = res.prop_id;
                     chars = BuildCharList(cfg, prop_id);
 
-                    // 0x2712 (FUN_00404370 + FUN_004043D0): [op u16][status u8=1][prop_id u32][count u8][44B * count]
-                    nage64::PacketWriter ok(8 + chars.size() * 44);
+                    // 0x2712 (N-Age-Play.exe VA 0x0055204A..0x00552495): [op u16][status u8=1][prop_id u32][count u8][45B * count]
+                    nage64::PacketWriter ok(8 + chars.size() * 45);
                     ok.WriteU16(kLegacyLoginOk);
                     ok.WriteU8(1);
                     ok.WriteU32(prop_id);
@@ -810,7 +804,7 @@ int main(int argc, char* argv[]) {
                 cfg.host.c_str(), cfg.port, cfg.legacy_port,
                 cfg.agent_host.c_str(), cfg.agent_port,
                 cfg.odbc_conn.empty() ? "offline_test" : "odbc_nagemember",
-                (!cfg.game_odbc_conn.empty() && IsSafeTestGameConn(cfg.game_odbc_conn)) ? "nage_test_ro" : "synthetic");
+                (!cfg.game_odbc_conn.empty() && nage64::IsSafeNageTestConnStr(cfg.game_odbc_conn)) ? "nage_test_ro" : "synthetic");
     std::fflush(stdout);
 
     const auto start = std::chrono::steady_clock::now();

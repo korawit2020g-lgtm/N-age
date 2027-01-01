@@ -27,33 +27,38 @@ bool IsSafeNageTestConnStr(std::string_view conn_str) noexcept {
            lo.find("initial catalog=nage_test") != std::string::npos;
 }
 
-CharSummary44 BuildCharSummary44(const CharacterRecord& rec) noexcept {
-    CharSummary44 entry{};
+CharSummary45 BuildCharSummary45(const CharacterRecord& rec, uint8_t slot_1based) noexcept {
+    CharSummary45 entry{};
     entry.char_id = rec.char_id;
+    entry.raw[0] = rec.char_no;
+    entry.raw[1] = 0;
+    entry.raw[6] = slot_1based; // 1-based slot (1..5), verified at N-Age-Play.exe VA 0x00552139
+    const uint16_t lv = rec.level;
+    std::memcpy(entry.raw.data() + 0x19, &lv, 2);
+    entry.raw[0x1B] = rec.cmap;
     const size_t nlen = std::min<size_t>(rec.char_name.size(), 16u);
-    if (nlen > 0u) std::memcpy(entry.raw.data(), rec.char_name.data(), nlen);
-    entry.raw[17] = rec.char_no;
-    entry.raw[22] = rec.cmap;
-    const uint32_t lv = static_cast<uint32_t>(rec.level);
-    std::memcpy(entry.raw.data() + 24, &lv, 4);
-    std::memcpy(entry.raw.data() + 40, &entry.char_id, 4);
+    entry.raw[0x1C] = static_cast<uint8_t>(nlen);
+    if (nlen > 0u) std::memcpy(entry.raw.data() + 0x1D, rec.char_name.data(), nlen);
     return entry;
 }
 
-CharSummary44 BuildCharSummary44Synthetic(
+CharSummary45 BuildCharSummary45Synthetic(
     uint32_t char_id,
     std::string_view name,
     uint8_t map_id,
-    uint16_t level
+    uint16_t level,
+    uint8_t slot_1based
 ) noexcept {
-    CharSummary44 entry{};
+    CharSummary45 entry{};
     entry.char_id = char_id;
+    entry.raw[0] = 0;
+    entry.raw[1] = 0;
+    entry.raw[6] = slot_1based;
+    std::memcpy(entry.raw.data() + 0x19, &level, 2);
+    entry.raw[0x1B] = map_id;
     const size_t nlen = std::min<size_t>(name.size(), 16u);
-    if (nlen > 0u) std::memcpy(entry.raw.data(), name.data(), nlen);
-    entry.raw[22] = map_id;
-    const uint32_t lv = static_cast<uint32_t>(level);
-    std::memcpy(entry.raw.data() + 24, &lv, 4);
-    std::memcpy(entry.raw.data() + 40, &entry.char_id, 4);
+    entry.raw[0x1C] = static_cast<uint8_t>(nlen);
+    if (nlen > 0u) std::memcpy(entry.raw.data() + 0x1D, name.data(), nlen);
     return entry;
 }
 

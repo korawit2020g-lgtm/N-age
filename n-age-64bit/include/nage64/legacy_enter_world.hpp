@@ -17,9 +17,21 @@ inline constexpr uint16_t kOpEnterWorldReady  = 0x0BE0u;
 inline constexpr uint16_t kOpEnterWorldSnapV1 = 0xFE20u; // Native verified enter-world snapshot
 inline constexpr uint32_t kEnterWorldMagic    = 0x3157454Eu; // "NEW1" LE
 
-struct CharSummary44 {
+// Exact 0x2D (45-byte) slot layout verified directly from N-Age-Play.exe VA 0x0055212E..0x00552495:
+//   [+0x00] u8  char_no
+//   [+0x01] u8  gender_or_type
+//   [+0x02] u8  head
+//   [+0x03] u8  chest
+//   [+0x04] u8  leg
+//   [+0x05] u8  foot
+//   [+0x06] u8  slot_index (1-based: 1..5! client computes slot = byte - 1)
+//   [+0x19] u16 level (LE)
+//   [+0x1B] u8  map_id
+//   [+0x1C] u8  name_len (<= 16)
+//   [+0x1D] char[16] char_name
+struct CharSummary45 {
     uint32_t char_id = 0;
-    std::array<uint8_t, 44> raw{}; // Exact 0x2C slot layout carried inside 0x2712
+    std::array<uint8_t, 45> raw{};
 };
 
 struct EnterWorldBuffSummary {
@@ -61,12 +73,13 @@ struct EnterWorldSnapshot {
 // Hard safety guard: only allows read-only ODBC queries against isolated NAGE_TEST.
 bool IsSafeNageTestConnStr(std::string_view conn_str) noexcept;
 
-CharSummary44 BuildCharSummary44(const CharacterRecord& rec) noexcept;
-CharSummary44 BuildCharSummary44Synthetic(
+CharSummary45 BuildCharSummary45(const CharacterRecord& rec, uint8_t slot_1based = 1) noexcept;
+CharSummary45 BuildCharSummary45Synthetic(
     uint32_t char_id,
     std::string_view name,
     uint8_t map_id = 30,
-    uint16_t level = 300
+    uint16_t level = 300,
+    uint8_t slot_1based = 1
 ) noexcept;
 
 // Builds EnterWorldSnapshot from a loaded CharacterRecord (decodes 60B items + 8-slot buffs).

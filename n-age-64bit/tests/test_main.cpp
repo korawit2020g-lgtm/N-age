@@ -1443,12 +1443,13 @@ void TestLegacyEnterWorldSnapshot() {
     std::memcpy(rec.blobs.b_value.data(), &bval, 4);
     std::memcpy(rec.blobs.b_spd.data(), &bspd, 4);
 
-    const auto sum = nage64::BuildCharSummary44(rec);
-    uint32_t sum_id = 0, sum_lv = 0;
-    std::memcpy(&sum_id, sum.raw.data() + 40, 4);
-    std::memcpy(&sum_lv, sum.raw.data() + 24, 4);
-    Check(sum_id == 400016 && sum_lv == 300 && sum.raw[22] == 30 && sum.raw[17] == 2,
-          "BuildCharSummary44 encoded exact 44B slot fields");
+    const auto sum = nage64::BuildCharSummary45(rec, 1);
+    uint16_t sum_lv = 0;
+    std::memcpy(&sum_lv, sum.raw.data() + 0x19, 2);
+    Check(sum.raw.size() == 45 && sum.raw[0] == 2 && sum.raw[6] == 1 &&
+          sum_lv == 300 && sum.raw[0x1B] == 30 && sum.raw[0x1C] == 10 &&
+          std::memcmp(sum.raw.data() + 0x1D, "Test64Hero", 10) == 0,
+          "BuildCharSummary45 matched N-Age-Play.exe VA 0x0055212E..0x00552495 45B slot fields");
 
     const auto snap = nage64::BuildEnterWorldSnapshot(rec, true);
     const auto bd1 = nage64::EncodeMapRegister0BD1(snap);
