@@ -988,10 +988,16 @@ void TestVerifiedProtocolHandlersEndToEnd() {
               send_pkt(bsys, db5) && send_pkt(bsys, f96) && send_pkt(bsys, d5c),
               "Sent live boot-table headers");
 
-        // Wait briefly for IOCP workers to process all 758 streaming chunks
-        for (int wait = 0; wait < 40; ++wait) {
-            std::lock_guard<std::mutex> lock(app.services().inv_mutex);
-            if (app.services().boot_tables.d5b_complete && app.services().boot_tables.d5c_thresholds.size() == 3) break;
+        // Wait briefly for IOCP workers to process all 758 streaming chunks + trailing headers
+        for (int wait = 0; wait < 80; ++wait) {
+            bool done = false;
+            {
+                std::lock_guard<std::mutex> lock(app.services().inv_mutex);
+                const auto& bt = app.services().boot_tables;
+                done = bt.d5b_complete && bt.d5c_thresholds.size() == 3 &&
+                       bt.round_exp_count == 200 && bt.crime_table_count == 20 && bt.license_table_count == 6;
+            }
+            if (done) break;
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
 
