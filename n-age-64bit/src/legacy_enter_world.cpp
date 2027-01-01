@@ -127,9 +127,9 @@ EnterWorldSnapshot BuildSyntheticEnterWorldSnapshot(uint32_t char_id) {
     snap.char_no = 0; // Valid male model in client
     snap.level = 300;
     snap.map_id = kLegacyMapBorbon; // must match the 0x271A the login server sends
-    snap.x = 373.0f;  // Known walkable plaza coord from live screenshot
+    snap.x = 278.0f; // Borbon BASE_LOGIN_POS in the legacy mapinfo.txt
     snap.y = 0.0f;
-    snap.z = 325.0f;
+    snap.z = 500.0f;
     snap.hp = 5000;
     snap.sp = 2000;
     snap.stm = 1000;

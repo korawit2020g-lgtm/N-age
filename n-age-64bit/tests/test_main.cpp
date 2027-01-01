@@ -1470,6 +1470,8 @@ void TestLegacyEnterWorldSnapshot() {
     Check(nage64::EncodeSelCharMap271A(0).empty() && nage64::EncodeSelCharMap271A(31).size() == 3 &&
           nage64::EncodeSelCharMap271A(32).empty(),
           "EncodeSelCharMap271A rejected map numbers the client has no file for");
+    Check(nage64::BuildSyntheticEnterWorldSnapshot(1).x == 278.0f && nage64::BuildSyntheticEnterWorldSnapshot(1).z == 500.0f,
+          "synthetic hero spawns at the Borbon login position");
     Check(sum.map_number == 30 && nage64::BuildSyntheticEnterWorldSnapshot(1).map_id == nage64::kLegacyMapBorbon,
           "char summary keeps cmap and the synthetic hero starts in Borbon");
     const auto bd1 = nage64::EncodeMapRegister0BD1(snap);

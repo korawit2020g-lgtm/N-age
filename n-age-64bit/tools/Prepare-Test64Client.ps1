@@ -9,11 +9,14 @@ STRICT SAFETY GUARD:
 - Refuses to write inside C:\Nage9-TH or overwrite SourceExe.
 - Patches only the 7 verified 16-byte ASCII IP slots at 0x2CF514..0x2CF574
   (preserving exact file size and PE layout).
+- Sets the default of the "windowed" start argument (VA 0x0290A360) to 1, so the
+  copy opens in a window even when started without "1 0". -FullScreenDefault skips this.
 #>
 param(
     [string]$SourceExe = 'C:\Users\admin\Documents\ChatGPT\N-age\deliverables\Nage9-VM-192.168.1.13\Web-Registration\patches\files\N-Age-Play.exe',
     [string]$OutputExe = 'C:\Users\admin\Documents\ChatGPT\N-age\n-age-64bit\dist\test64-client\N-Age-Play.test64.exe',
-    [string]$TargetIp  = '127.0.0.1'
+    [string]$TargetIp  = '127.0.0.1',
+    [switch]$FullScreenDefault
 )
 
 $ErrorActionPreference = 'Stop'
@@ -54,6 +57,15 @@ foreach ($off in $slotOffsets) {
     [Array]::Copy($slotBuf, 0, $bytes, $off, 16)
     $patched++
     Write-Output ("PATCHED slot 0x{0:X}: {1} -> {2}" -f $off, $existing, $TargetIp)
+}
+
+if (-not $FullScreenDefault) {
+    $winOff = 0x250A360
+    if ($winOff + 4 -gt $bytes.Length) { throw "Windowed default offset out of bounds for $srcFull" }
+    $old = [BitConverter]::ToUInt32($bytes, $winOff)
+    if ($old -gt 1) { throw ("Unexpected windowed default at 0x{0:X}: {1}" -f $winOff, $old) }
+    $bytes[$winOff] = 1
+    Write-Output ("PATCHED windowed default 0x{0:X}: {1} -> 1" -f $winOff, $old)
 }
 
 $outDir = Split-Path -Parent $dstFull
