@@ -1,0 +1,9 @@
+[nage64]
+server_host=127.0.0.10
+login_port=300
+agent_port=100
+asset_dir=C:\Nage9-Test64
+last_user=
+save_id=1
+bgm_on=1
+lang=en

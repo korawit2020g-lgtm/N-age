@@ -291,9 +291,9 @@ int RunWindowPreview(const std::filesystem::path& dir) {
 } // namespace
 
 int main(int argc, char** argv) {
+    // Double-clicking nage64_client.exe (no CLI flags) launches the GUI Login / Char Manager using nage64.ini!
     if (argc < 2) {
-        PrintUsage();
-        return 2;
+        return nage64c::RunD3D11UiLauncher({});
     }
     const std::string mode = argv[1];
     if (mode == "--verify-assets" && argc >= 3) {
@@ -423,6 +423,32 @@ int main(int argc, char** argv) {
                     res.using_warp ? "WARP" : "HW", res.draw_calls, res.triangles,
                     res.textures_uploaded, out_bmp.string().c_str());
         return 0;
+    }
+    if (mode == "--char-crud-test" && argc >= 8) {
+        nage64c::ConnectConfig cfg{};
+        cfg.host = argv[2];
+        cfg.login_port = static_cast<uint16_t>(std::atoi(argv[3]));
+        cfg.agent_port = static_cast<uint16_t>(std::atoi(argv[4]));
+        cfg.user = argv[5];
+        cfg.password = argv[6];
+        const uint8_t slot = static_cast<uint8_t>(std::atoi(argv[7]));
+        if (argv[6] != nullptr) ::SecureZeroMemory(argv[6], std::strlen(argv[6]));
+        const std::string cname = "Crud64T";
+        std::string err;
+        std::vector<nage64c::CharSlotSummary> list;
+        if (!nage64c::LoginCreateChar(cfg, slot, cname, 0u, 2u, err)) {
+            std::fprintf(stderr, "[CRUD-TEST] create FAIL: %s\n", err.c_str()); return 1;
+        }
+        if (!nage64c::LoginFetchChars(cfg, list, err)) {
+            std::fprintf(stderr, "[CRUD-TEST] list FAIL: %s\n", err.c_str()); return 1;
+        }
+        bool found = false;
+        for (const auto& c : list) if (c.slot == slot && c.name == cname) found = true;
+        if (!nage64c::LoginDeleteChar(cfg, slot, err)) {
+            std::fprintf(stderr, "[CRUD-TEST] delete FAIL: %s\n", err.c_str()); return 1;
+        }
+        std::printf("[CRUD-TEST] create=1 list_found=%d total=%zu delete=1\n", found ? 1 : 0, list.size());
+        return found ? 0 : 1;
     }
     if (mode == "--two-player-test" && argc >= 9) {
         nage64c::ConnectConfig cfgA{}, cfgB{};

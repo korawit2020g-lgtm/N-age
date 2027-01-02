@@ -133,6 +133,34 @@ struct ConnectResult {
     std::string error;
 };
 
+struct CharSlotSummary {
+    uint8_t slot = 0;    // 1..4
+    uint8_t char_no = 0; // 0..4 (0=Male, 1=Female)
+    uint16_t level = 0;
+    uint8_t map_id = 1;
+    std::string name;
+};
+
+struct ClientIniConfig {
+    std::string host = "127.0.0.10";
+    uint16_t login_port = 300;
+    uint16_t agent_port = 100;
+    std::string asset_dir = "C:\\Nage9-Test64";
+    std::string last_user;
+    bool save_id = true;
+    bool bgm_on = true;
+    std::string lang = "en"; // en | th
+};
+
+bool LoadClientIni(const std::string& path, ClientIniConfig& out);
+bool SaveClientIni(const std::string& path, const ClientIniConfig& cfg);
+
+// Login server character management helpers (never persist passwords).
+bool LoginFetchChars(const ConnectConfig& cfg, std::vector<CharSlotSummary>& out_chars, std::string& out_error);
+bool LoginCreateChar(const ConnectConfig& cfg, uint8_t slot, const std::string& name,
+                     uint8_t char_no, uint8_t base_skill, std::string& out_error);
+bool LoginDeleteChar(const ConnectConfig& cfg, uint8_t slot, std::string& out_error);
+
 // Connects to login_server (0x292B -> 0x2711 -> 0x2712/0x0009 -> 0x000A -> 0x2717 -> 0x271A ->
 // 0x0BBC -> 0x0BBD) and agent_server/peer_hub (0x0BC2 -> 0x0BC3 -> 0x0C32 -> 0x0C20 ping),
 // wiping cfg.password with SecureZeroMemory immediately after building 0x2711.

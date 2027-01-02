@@ -14,6 +14,52 @@
 #include <thread>
 #include <unordered_map>
 
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+namespace nage64c {
+
+bool LoadClientIni(const std::string& path, ClientIniConfig& out) {
+    std::ifstream f(path);
+    if (!f) return false;
+    std::string line;
+    while (std::getline(f, line)) {
+        if (line.empty() || line[0] == '#' || line[0] == ';' || line[0] == '[') continue;
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        std::string k = line.substr(0, eq);
+        std::string v = line.substr(eq + 1u);
+        while (!v.empty() && (v.back() == '\r' || v.back() == ' ')) v.pop_back();
+        if (k == "server_host" && !v.empty()) out.host = v;
+        else if (k == "login_port") out.login_port = static_cast<uint16_t>(std::clamp(std::atoi(v.c_str()), 1, 65535));
+        else if (k == "agent_port") out.agent_port = static_cast<uint16_t>(std::clamp(std::atoi(v.c_str()), 1, 65535));
+        else if (k == "asset_dir" && !v.empty()) out.asset_dir = v;
+        else if (k == "last_user") out.last_user = v;
+        else if (k == "save_id") out.save_id = (v != "0");
+        else if (k == "bgm_on") out.bgm_on = (v != "0");
+        else if (k == "lang" && (v == "en" || v == "th")) out.lang = v;
+    }
+    return true;
+}
+
+bool SaveClientIni(const std::string& path, const ClientIniConfig& cfg) {
+    std::ofstream f(path, std::ios::trunc);
+    if (!f) return false;
+    f << "[nage64]\n"
+      << "server_host=" << cfg.host << "\n"
+      << "login_port=" << cfg.login_port << "\n"
+      << "agent_port=" << cfg.agent_port << "\n"
+      << "asset_dir=" << cfg.asset_dir << "\n"
+      << "last_user=" << (cfg.save_id ? cfg.last_user : std::string("")) << "\n"
+      << "save_id=" << (cfg.save_id ? 1 : 0) << "\n"
+      << "bgm_on=" << (cfg.bgm_on ? 1 : 0) << "\n"
+      << "lang=" << cfg.lang << "\n";
+    return true;
+}
+
+} // namespace nage64c
+
 namespace nage64c {
 namespace {
 
@@ -2444,6 +2490,133 @@ bool LiveWorldClient::Start(ConnectConfig cfg, std::string& error) {
         impl_->snap.status = "disconnected";
     });
     (void)error;
+    return true;
+}
+
+namespace {
+
+bool LoginSessionAuth(const ConnectConfig& cfg, SocketHandle& sock, LegacyClientCrypto& lcrypto,
+                      std::vector<uint8_t>& rx, std::vector<CharSlotSummary>& out_chars, std::string& out_error) {
+    out_chars.clear();
+    if (cfg.user.empty() || cfg.user.size() > 16u || cfg.password.empty() || cfg.password.size() > 16u) {
+        out_error = "invalid username/password length (1..16)";
+        return false;
+    }
+    if (!ConnectTcp(cfg.host, cfg.login_port, sock, out_error)) return false;
+    std::vector<uint8_t> pkt;
+    if (!RecvOneFrame(sock.get(), rx, pkt, cfg.timeout_ms) ||
+        pkt.size() != LegacyClientCrypto::kHandshakeBytes ||
+        ReadU16Le(pkt.data()) != 0x292Bu ||
+        !lcrypto.InitFromDescriptor(std::span<const uint8_t>(pkt.data() + 2u, 64u))) {
+        out_error = "login handshake failed (check server host/port)";
+        return false;
+    }
+    std::array<uint8_t, 36> req{};
+    req[0] = 0x11u; req[1] = 0x27u;
+    req[2] = static_cast<uint8_t>(cfg.user.size());
+    req[3] = static_cast<uint8_t>(cfg.password.size());
+    std::memcpy(req.data() + 4u, cfg.user.data(), cfg.user.size());
+    std::memcpy(req.data() + 20u, cfg.password.data(), cfg.password.size());
+    const bool sent = SealAndSend(sock.get(), lcrypto, req);
+    ::SecureZeroMemory(req.data(), req.size());
+    if (!sent || !RecvOneFrame(sock.get(), rx, pkt, cfg.timeout_ms) || pkt.size() < 8u) {
+        out_error = "login response failed";
+        return false;
+    }
+    if (ReadU16Le(pkt.data()) != 0x2712u) {
+        out_error = "wrong username or password";
+        return false;
+    }
+    const uint8_t cnt = std::min<uint8_t>(pkt[7u], 4u);
+    for (uint8_t i = 0; i < cnt && 8u + static_cast<size_t>(i + 1u) * 45u <= pkt.size(); ++i) {
+        const uint8_t* e = pkt.data() + 8u + static_cast<size_t>(i) * 45u;
+        CharSlotSummary cs{};
+        cs.map_id = e[0];
+        cs.char_no = e[1];
+        cs.slot = e[6];
+        cs.level = ReadU16Le(e + 0x19u);
+        const uint8_t nl = std::min<uint8_t>(e[0x1Cu], 16u);
+        cs.name.assign(reinterpret_cast<const char*>(e + 0x1Du), nl);
+        out_chars.push_back(std::move(cs));
+    }
+    if (!RecvOneFrame(sock.get(), rx, pkt, cfg.timeout_ms) || pkt.size() != 6u || ReadU16Le(pkt.data()) != 0x0009u) {
+        out_error = "version check 0x0009 failed";
+        return false;
+    }
+    const std::array<uint8_t, 2> ver_ok{0x0Au, 0x00u};
+    if (!SealAndSend(sock.get(), lcrypto, ver_ok)) {
+        out_error = "failed sending version ack";
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+bool LoginFetchChars(const ConnectConfig& cfg, std::vector<CharSlotSummary>& out_chars, std::string& out_error) {
+    WsaScope wsa;
+    if (!wsa.ok()) { out_error = "WSAStartup failed"; return false; }
+    SocketHandle sock; LegacyClientCrypto lcrypto; std::vector<uint8_t> rx;
+    return LoginSessionAuth(cfg, sock, lcrypto, rx, out_chars, out_error);
+}
+
+bool LoginCreateChar(const ConnectConfig& cfg, uint8_t slot, const std::string& name,
+                     uint8_t char_no, uint8_t base_skill, std::string& out_error) {
+    if (slot < 1u || slot > 4u || name.empty() || name.size() > 16u) {
+        out_error = "invalid slot (1-4) or name length (1-16)";
+        return false;
+    }
+    WsaScope wsa;
+    if (!wsa.ok()) { out_error = "WSAStartup failed"; return false; }
+    SocketHandle sock; LegacyClientCrypto lcrypto; std::vector<uint8_t> rx, pkt;
+    std::vector<CharSlotSummary> chars;
+    if (!LoginSessionAuth(cfg, sock, lcrypto, rx, chars, out_error)) return false;
+    const bool mind = (base_skill == 6u || base_skill == 7u);
+    PacketWriter w(16u + name.size());
+    w.WriteU16(0x2714u);
+    w.WriteU8(slot);
+    w.WriteU8(1u); // borbon base map
+    w.WriteU8(std::min<uint8_t>(char_no, 4u));
+    w.WriteU32(0u); // appearance[4]
+    w.WriteU8(mind ? 0u : 15u);
+    w.WriteU8(mind ? 0u : 15u);
+    w.WriteU8(15u);
+    w.WriteU8(mind ? 15u : 0u);
+    w.WriteU8(mind ? 15u : 0u);
+    w.WriteU8(std::min<uint8_t>(base_skill, 7u));
+    w.WriteU8(static_cast<uint8_t>(name.size()));
+    w.WriteBytes(std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(name.data()), name.size()));
+    if (!SealAndSend(sock.get(), lcrypto, w.payload()) ||
+        !RecvOneFrame(sock.get(), rx, pkt, cfg.timeout_ms) || pkt.size() < 2u) {
+        out_error = "create character response failed";
+        return false;
+    }
+    if (ReadU16Le(pkt.data()) != 0x2715u) {
+        const uint16_t code = (pkt.size() >= 4u) ? ReadU16Le(pkt.data() + 2u) : 0u;
+        out_error = "create rejected (code=" + std::to_string(code) + ")";
+        return false;
+    }
+    return true;
+}
+
+bool LoginDeleteChar(const ConnectConfig& cfg, uint8_t slot, std::string& out_error) {
+    if (slot < 1u || slot > 4u) { out_error = "invalid slot (1-4)"; return false; }
+    WsaScope wsa;
+    if (!wsa.ok()) { out_error = "WSAStartup failed"; return false; }
+    SocketHandle sock; LegacyClientCrypto lcrypto; std::vector<uint8_t> rx, pkt;
+    std::vector<CharSlotSummary> chars;
+    if (!LoginSessionAuth(cfg, sock, lcrypto, rx, chars, out_error)) return false;
+    const std::array<uint8_t, 3> req{0x1Bu, 0x27u, slot};
+    if (!SealAndSend(sock.get(), lcrypto, req) ||
+        !RecvOneFrame(sock.get(), rx, pkt, cfg.timeout_ms) || pkt.size() < 2u) {
+        out_error = "delete character response failed";
+        return false;
+    }
+    if (ReadU16Le(pkt.data()) != 0x271Du) {
+        const uint16_t code = (pkt.size() >= 4u) ? ReadU16Le(pkt.data() + 2u) : 0u;
+        out_error = "delete rejected (code=" + std::to_string(code) + ")";
+        return false;
+    }
     return true;
 }
 

@@ -2575,11 +2575,55 @@ RenderTestResult RunD3D11OffscreenTest(
 namespace {
 
 struct UiLauncherState {
-    HWND hHost = nullptr, hLPort = nullptr, hAPort = nullptr;
-    HWND hUser = nullptr, hPass = nullptr, hSlot = nullptr, hBtn = nullptr;
+    HWND hHost = nullptr, hLPort = nullptr, hAPort = nullptr, hAsset = nullptr;
+    HWND hUser = nullptr, hPass = nullptr, hList = nullptr, hStatus = nullptr;
+    HWND hNewName = nullptr, hClass = nullptr;
+    HWND hSaveId = nullptr;
     bool accepted = false;
+    std::string ini_path;
+    ClientIniConfig ini{};
     ConnectConfig cfg{};
+    std::vector<CharSlotSummary> chars;
 };
+
+static void RefreshLauncherChars(UiLauncherState* st, HWND hwnd) {
+    char buf[260]{};
+    ::GetWindowTextA(st->hHost, buf, sizeof(buf)); st->cfg.host = buf;
+    ::GetWindowTextA(st->hLPort, buf, sizeof(buf)); st->cfg.login_port = static_cast<uint16_t>(std::clamp(std::atoi(buf), 1, 65535));
+    ::GetWindowTextA(st->hAPort, buf, sizeof(buf)); st->cfg.agent_port = static_cast<uint16_t>(std::clamp(std::atoi(buf), 1, 65535));
+    ::GetWindowTextA(st->hAsset, buf, sizeof(buf)); st->ini.asset_dir = buf;
+    ::GetWindowTextA(st->hUser, buf, sizeof(buf)); st->cfg.user = buf;
+    ::GetWindowTextA(st->hPass, buf, sizeof(buf)); st->cfg.password = buf;
+    ::SecureZeroMemory(buf, sizeof(buf));
+    st->ini.host = st->cfg.host;
+    st->ini.login_port = st->cfg.login_port;
+    st->ini.agent_port = st->cfg.agent_port;
+    st->ini.save_id = (::SendMessageA(st->hSaveId, BM_GETCHECK, 0, 0) == BST_CHECKED);
+    st->ini.last_user = st->cfg.user;
+    SaveClientIni(st->ini_path, st->ini);
+
+    std::string err;
+    st->chars.clear();
+    ::SendMessageA(st->hList, LB_RESETCONTENT, 0, 0);
+    if (!LoginFetchChars(st->cfg, st->chars, err)) {
+        ::SetWindowTextA(st->hStatus, ("Error: " + err).c_str());
+        (void)hwnd;
+        return;
+    }
+    for (uint8_t s = 1; s <= 4; ++s) {
+        std::string row = "Slot " + std::to_string(s) + ": (empty)";
+        for (const auto& c : st->chars) {
+            if (c.slot == s) {
+                row = "Slot " + std::to_string(s) + ": " + c.name + "  Lv." + std::to_string(c.level) +
+                      "  (Map " + std::to_string(c.map_id) + ")";
+                break;
+            }
+        }
+        ::SendMessageA(st->hList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(row.c_str()));
+    }
+    ::SendMessageA(st->hList, LB_SETCURSEL, 0, 0);
+    ::SetWindowTextA(st->hStatus, ("Connected! Found " + std::to_string(st->chars.size()) + " character(s).").c_str());
+}
 
 LRESULT CALLBACK UiLauncherProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     auto* st = reinterpret_cast<UiLauncherState*>(::GetWindowLongPtrA(hwnd, GWLP_USERDATA));
@@ -2589,17 +2633,55 @@ LRESULT CALLBACK UiLauncherProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                             reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTA*>(lp)->lpCreateParams));
         return 0;
     case WM_COMMAND:
-        if (st && LOWORD(wp) == 1001) {
-            char buf[64]{};
+        if (!st) return 0;
+        if (LOWORD(wp) == 1002) { // Load Characters
+            RefreshLauncherChars(st, hwnd);
+        } else if (LOWORD(wp) == 1003) { // Create Character
+            char nb[32]{};
+            ::GetWindowTextA(st->hNewName, nb, sizeof(nb));
+            const int sel = static_cast<int>(::SendMessageA(st->hList, LB_GETCURSEL, 0, 0));
+            const uint8_t slot = static_cast<uint8_t>(std::clamp(sel + 1, 1, 4));
+            const int cls = static_cast<int>(::SendMessageA(st->hClass, CB_GETCURSEL, 0, 0));
+            static const uint8_t kSkills[4] = {0u, 2u, 6u, 7u};
+            std::string err;
+            char pw[64]{}; ::GetWindowTextA(st->hPass, pw, sizeof(pw)); st->cfg.password = pw; ::SecureZeroMemory(pw, sizeof(pw));
+            if (LoginCreateChar(st->cfg, slot, nb, static_cast<uint8_t>(cls % 2), kSkills[std::clamp(cls, 0, 3)], err)) {
+                ::SetWindowTextA(st->hNewName, "");
+                RefreshLauncherChars(st, hwnd);
+            } else {
+                ::SetWindowTextA(st->hStatus, ("Create fail: " + err).c_str());
+            }
+        } else if (LOWORD(wp) == 1004) { // Delete Character
+            const int sel = static_cast<int>(::SendMessageA(st->hList, LB_GETCURSEL, 0, 0));
+            const uint8_t slot = static_cast<uint8_t>(std::clamp(sel + 1, 1, 4));
+            if (::MessageBoxA(hwnd, ("Delete character in Slot " + std::to_string(slot) + "?").c_str(),
+                              "Confirm Delete", MB_YESNO | MB_ICONWARNING) == IDYES) {
+                std::string err;
+                char pw[64]{}; ::GetWindowTextA(st->hPass, pw, sizeof(pw)); st->cfg.password = pw; ::SecureZeroMemory(pw, sizeof(pw));
+                if (LoginDeleteChar(st->cfg, slot, err)) RefreshLauncherChars(st, hwnd);
+                else ::SetWindowTextA(st->hStatus, ("Delete fail: " + err).c_str());
+            }
+        } else if (LOWORD(wp) == 1001) { // Play Selected
+            char buf[260]{};
             ::GetWindowTextA(st->hHost, buf, sizeof(buf)); st->cfg.host = buf;
-            ::GetWindowTextA(st->hLPort, buf, sizeof(buf)); st->cfg.login_port = static_cast<uint16_t>(std::atoi(buf));
-            ::GetWindowTextA(st->hAPort, buf, sizeof(buf)); st->cfg.agent_port = static_cast<uint16_t>(std::atoi(buf));
+            ::GetWindowTextA(st->hLPort, buf, sizeof(buf)); st->cfg.login_port = static_cast<uint16_t>(std::clamp(std::atoi(buf), 1, 65535));
+            ::GetWindowTextA(st->hAPort, buf, sizeof(buf)); st->cfg.agent_port = static_cast<uint16_t>(std::clamp(std::atoi(buf), 1, 65535));
+            ::GetWindowTextA(st->hAsset, buf, sizeof(buf)); st->ini.asset_dir = buf;
             ::GetWindowTextA(st->hUser, buf, sizeof(buf)); st->cfg.user = buf;
             ::GetWindowTextA(st->hPass, buf, sizeof(buf)); st->cfg.password = buf;
             ::SecureZeroMemory(buf, sizeof(buf));
-            ::GetWindowTextA(st->hSlot, buf, sizeof(buf));
-            const int s = std::atoi(buf);
-            st->cfg.slot = static_cast<uint8_t>(std::clamp(s, 1, 4));
+            const int sel = static_cast<int>(::SendMessageA(st->hList, LB_GETCURSEL, 0, 0));
+            st->cfg.slot = static_cast<uint8_t>(std::clamp(sel >= 0 ? sel + 1 : 1, 1, 4));
+            if (st->cfg.user.empty() || st->cfg.password.empty()) {
+                ::SetWindowTextA(st->hStatus, "Enter Username & Password first.");
+                return 0;
+            }
+            st->ini.host = st->cfg.host;
+            st->ini.login_port = st->cfg.login_port;
+            st->ini.agent_port = st->cfg.agent_port;
+            st->ini.save_id = (::SendMessageA(st->hSaveId, BM_GETCHECK, 0, 0) == BST_CHECKED);
+            st->ini.last_user = st->cfg.user;
+            SaveClientIni(st->ini_path, st->ini);
             st->accepted = true;
             ::DestroyWindow(hwnd);
         }
@@ -2615,7 +2697,16 @@ LRESULT CALLBACK UiLauncherProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 } // namespace
 
 int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
+    char exe_buf[MAX_PATH]{};
+    ::GetModuleFileNameA(nullptr, exe_buf, MAX_PATH);
+    const std::filesystem::path ini_file = std::filesystem::path(exe_buf).parent_path() / "nage64.ini";
+
     UiLauncherState st{};
+    st.ini_path = ini_file.string();
+    st.ini.asset_dir = asset_dir.empty() ? "C:\\Nage9-Test64" : asset_dir.string();
+    LoadClientIni(st.ini_path, st.ini);
+    if (!asset_dir.empty()) st.ini.asset_dir = asset_dir.string();
+
     HINSTANCE hi = ::GetModuleHandleA(nullptr);
     WNDCLASSA wc{};
     wc.lpfnWndProc = UiLauncherProc;
@@ -2625,44 +2716,78 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
     wc.lpszClassName = "Nage64UiLauncherCls";
     ::RegisterClassA(&wc);
 
-    HWND hwnd = ::CreateWindowExA(0, wc.lpszClassName, "N-Age 64-bit Client - Login & Character Select",
-                                  WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
-                                  CW_USEDEFAULT, CW_USEDEFAULT, 380, 310,
-                                  nullptr, nullptr, hi, &st);
-    if (!hwnd) return 1;
+    while (true) {
+        st.accepted = false;
+        HWND hwnd = ::CreateWindowExA(0, wc.lpszClassName, "N-Age 64-bit Launcher (Login & Characters)",
+                                      WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
+                                      CW_USEDEFAULT, CW_USEDEFAULT, 490, 456,
+                                      nullptr, nullptr, hi, &st);
+        if (!hwnd) return 1;
 
-    auto mk_lbl = [&](const char* t, int y) {
-        ::CreateWindowExA(0, "STATIC", t, WS_CHILD | WS_VISIBLE, 24, y, 120, 22, hwnd, nullptr, hi, nullptr);
-    };
-    auto mk_edit = [&](const char* def, int y, DWORD extra = 0) -> HWND {
-        return ::CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", def, WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL | extra,
-                                 150, y, 190, 24, hwnd, nullptr, hi, nullptr);
-    };
-    mk_lbl("Server Host:", 22); st.hHost = mk_edit("127.0.0.10", 20);
-    mk_lbl("Login Port:", 56);  st.hLPort = mk_edit("300", 54);
-    mk_lbl("Agent Port:", 90);  st.hAPort = mk_edit("100", 88);
-    mk_lbl("Username:", 124);   st.hUser = mk_edit("", 122);
-    mk_lbl("Password:", 158);   st.hPass = mk_edit("", 156, ES_PASSWORD);
-    mk_lbl("Char Slot (1-4):", 192); st.hSlot = mk_edit("1", 190);
-    st.hBtn = ::CreateWindowExA(0, "BUTTON", "Enter Central City (D3D11)",
-                                WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
-                                80, 228, 220, 32, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1001)), hi, nullptr);
+        auto mk_lbl = [&](const char* t, int x, int y, int w = 110) {
+            ::CreateWindowExA(0, "STATIC", t, WS_CHILD | WS_VISIBLE, x, y, w, 20, hwnd, nullptr, hi, nullptr);
+        };
+        auto mk_edit = [&](const char* def, int x, int y, int w, DWORD extra = 0) -> HWND {
+            return ::CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", def, WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL | extra,
+                                     x, y, w, 23, hwnd, nullptr, hi, nullptr);
+        };
+        mk_lbl("Server Host:", 20, 16); st.hHost = mk_edit(st.ini.host.c_str(), 125, 14, 145);
+        mk_lbl("LPort:", 278, 16, 40); st.hLPort = mk_edit(std::to_string(st.ini.login_port).c_str(), 316, 14, 46);
+        mk_lbl("APort:", 368, 16, 40); st.hAPort = mk_edit(std::to_string(st.ini.agent_port).c_str(), 406, 14, 46);
+        mk_lbl("Asset Folder:", 20, 46); st.hAsset = mk_edit(st.ini.asset_dir.c_str(), 125, 44, 327);
+        mk_lbl("Username:", 20, 76); st.hUser = mk_edit(st.ini.last_user.c_str(), 125, 74, 155);
+        st.hSaveId = ::CreateWindowExA(0, "BUTTON", "Save ID", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
+                                       295, 75, 80, 20, hwnd, nullptr, hi, nullptr);
+        ::SendMessageA(st.hSaveId, BM_SETCHECK, st.ini.save_id ? BST_CHECKED : BST_UNCHECKED, 0);
+        mk_lbl("Password:", 20, 106); st.hPass = mk_edit("", 125, 104, 155, ES_PASSWORD);
+        ::CreateWindowExA(0, "BUTTON", "Connect / Load", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                          295, 103, 145, 25, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1002)), hi, nullptr);
 
-    MSG msg{};
-    while (::GetMessageA(&msg, nullptr, 0, 0) > 0) {
-        if (!::IsDialogMessageA(hwnd, &msg)) {
-            ::TranslateMessage(&msg);
-            ::DispatchMessageA(&msg);
+        mk_lbl("Characters (select slot 1-4):", 20, 138, 220);
+        st.hList = ::CreateWindowExA(WS_EX_CLIENTEDGE, "LISTBOX", "", WS_CHILD | WS_VISIBLE | LBS_NOTIFY | WS_VSCROLL,
+                                     20, 160, 420, 105, hwnd, nullptr, hi, nullptr);
+        for (int i = 1; i <= 4; ++i) {
+            const std::string s = "Slot " + std::to_string(i) + ": (click Connect / Load)";
+            ::SendMessageA(st.hList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(s.c_str()));
         }
-    }
-    if (!st.accepted) return 0;
+        ::SendMessageA(st.hList, LB_SETCURSEL, 0, 0);
 
-    LiveWorldClient live;
-    std::string err;
-    (void)live.Start(std::move(st.cfg), err);
-    const int rc = RunD3D11Window(asset_dir, asset_dir / "map" / "borbon.MAP", {}, &live);
-    live.Stop();
-    return rc;
+        mk_lbl("New Name:", 20, 276, 75); st.hNewName = mk_edit("", 95, 274, 130);
+        st.hClass = ::CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST,
+                                      232, 274, 110, 120, hwnd, nullptr, hi, nullptr);
+        for (const char* cn : {"Martial", "Brandish", "Chakra", "Prana"}) {
+            ::SendMessageA(st.hClass, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(cn));
+        }
+        ::SendMessageA(st.hClass, CB_SETCURSEL, 0, 0);
+        ::CreateWindowExA(0, "BUTTON", "Create", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                          348, 273, 92, 25, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1003)), hi, nullptr);
+
+        ::CreateWindowExA(0, "BUTTON", "Delete Selected", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                          20, 310, 135, 32, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1004)), hi, nullptr);
+        ::CreateWindowExA(0, "BUTTON", "PLAY (Enter Game)", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
+                          165, 310, 275, 32, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1001)), hi, nullptr);
+
+        st.hStatus = ::CreateWindowExA(0, "STATIC", "Ready. Config saved to nage64.ini (passwords never saved).",
+                                       WS_CHILD | WS_VISIBLE, 20, 356, 420, 42, hwnd, nullptr, hi, nullptr);
+
+        MSG msg{};
+        while (::GetMessageA(&msg, nullptr, 0, 0) > 0) {
+            if (!::IsDialogMessageA(hwnd, &msg)) {
+                ::TranslateMessage(&msg);
+                ::DispatchMessageA(&msg);
+            }
+        }
+        if (!st.accepted) return 0;
+
+        const std::filesystem::path chosen_assets = st.ini.asset_dir;
+        LiveWorldClient live;
+        std::string err;
+        (void)live.Start(std::move(st.cfg), err);
+        const int rc = RunD3D11Window(chosen_assets, chosen_assets / "map" / "borbon.MAP", {}, &live);
+        live.Stop();
+        if (rc != 0) return rc;
+        // Return cleanly to Launcher when game window closes so players can switch char/reconnect!
+    }
 }
 
 } // namespace nage64c
