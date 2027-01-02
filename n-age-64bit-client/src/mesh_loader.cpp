@@ -916,6 +916,25 @@ bool ParseMesMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& 
     return true;
 }
 
+bool ParseSqbFile(std::span<const uint8_t> data, std::vector<SqbRange>& out, std::string& error) {
+    out.clear();
+    if (data.size() < 4u) {
+        error = ".sqb too small";
+        return false;
+    }
+    const uint32_t count = ReadU32(data, 0u);
+    if (count == 0u || count > 2048u || data.size() < 4u + static_cast<size_t>(count) * 28u) {
+        error = ".sqb invalid header or truncated";
+        return false;
+    }
+    out.reserve(count);
+    for (uint32_t i = 0; i < count; ++i) {
+        const size_t off = 4u + static_cast<size_t>(i) * 28u;
+        out.push_back(SqbRange{ReadU32(data, off), ReadU32(data, off + 4u)});
+    }
+    return true;
+}
+
 bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
                            const std::string& phy_name,
                            const std::string& hel_name,

@@ -62,6 +62,14 @@ struct HelSkeletonData {
     std::vector<HelBoneTrack> bones;
 };
 
+struct SqbRange {
+    uint32_t start = 0;
+    uint32_t end = 0;
+};
+
+// Parses a real N-Age .sqb animation table ([u32 count][count * 28B records]).
+bool ParseSqbFile(std::span<const uint8_t> data, std::vector<SqbRange>& out, std::string& error);
+
 // Parses a real N-Age .hel skeletal hierarchy and all per-bone keyframe matrices.
 bool ParseHelSkeletonFull(std::span<const uint8_t> data, HelSkeletonData& out, std::string& error);
 

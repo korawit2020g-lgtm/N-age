@@ -189,6 +189,8 @@ struct RendererCtx {
     ActorGpuModel player_model;
     ActorGpuModel npc_model;
     ActorGpuModel mob_model;
+    std::vector<GpuMesh> weapon_models[3]; // real item\w_001/w_003/w_005.bin meshes
+    float weapon_scale = 1.85f;
     float char_model_scale = 2.0f;
     float anim_time = 0.0f;
     std::vector<uint8_t> minimap_bgra;
@@ -224,8 +226,20 @@ void UploadPhyModel(RendererCtx& r, const std::filesystem::path& asset_dir,
         return !out_parts.empty();
     };
     if (animate_poses) {
-        // Pre-bake 4 real .hel walk-stride keyframes (from n00100h.sqb walk/idle ranges).
-        for (uint32_t f : {uint32_t{0}, uint32_t{10}, uint32_t{60}, uint32_t{100}}) {
+        // Read real .sqb animation frame ranges (Idle [7], Walk [8], Attack [0], Hit [3]).
+        std::vector<uint32_t> frames = {0u, 10u, 20u, 60u, 80u};
+        const std::string sqb_name = std::filesystem::path(phy_name).stem().string() + ".sqb";
+        std::vector<uint8_t> sbytes;
+        std::vector<SqbRange> ranges;
+        std::string serr;
+        if (ReadFileBytes(asset_dir / "char" / sqb_name, sbytes, serr) && ParseSqbFile(sbytes, ranges, serr) && ranges.size() >= 9u) {
+            const auto mid = [](const SqbRange& r_) -> uint32_t { return r_.start + (r_.end > r_.start ? (r_.end - r_.start) / 2u : 0u); };
+            frames = {ranges[7].start, ranges[8].start, mid(ranges[8]), mid(ranges[0]), ranges[3].start};
+            std::printf("[CHAR-SQB] %s idle=%u walk=%u-%u atk=%u hit=%u\n",
+                        sqb_name.c_str(), frames[0], frames[1], frames[2], frames[3], frames[4]);
+            std::fflush(stdout);
+        }
+        for (uint32_t f : frames) {
             std::vector<GpuMesh> pose;
             if (load_pose(f, pose)) dst.poses.push_back(std::move(pose));
         }
@@ -329,10 +343,31 @@ void InitActorModels(RendererCtx& r, const std::filesystem::path& asset_dir) {
     }
     std::printf("[ICONS] loaded %zu/19 item icon sheets\n", loaded_item_sheets);
     std::fflush(stdout);
-    // Load full-body .hel-skinned default models (with real animated keyframes on hero/NPC/mob!).
-    UploadPhyModel(r, asset_dir, "n03300h.phy", "n00900h.hel", r.player_model, true);
-    if (r.player_model.parts.empty()) UploadPhyModel(r, asset_dir, "n04700h.phy", "n04700h.hel", r.player_model, true);
-    UploadPhyModel(r, asset_dir, "n00100h.phy", "n00100h.hel", r.npc_model, true);
+    // Load real 3D weapon meshes from item\w_001.bin / w_003.bin / w_005.bin for right-hand attachment!
+    const char* kWeaponFiles[3] = {"item\\w_001.bin", "item\\w_003.bin", "item\\w_005.bin"};
+    for (int wi = 0; wi < 3; ++wi) {
+        const auto wp = asset_dir / kWeaponFiles[wi];
+        std::vector<uint8_t> wbytes;
+        std::string werr;
+        BinMesh3D bm;
+        if (ReadFileBytes(wp, wbytes, werr) && ParseBinMesh3D(wbytes, bm, werr)) {
+            (void)LoadMeshTextures(wp, bm);
+            for (const auto& part : bm.parts) {
+                if (part.vertices.empty() || part.indices.empty()) continue;
+                const size_t before = r.meshes.size();
+                if (UploadMesh(r, part, XMMatrixIdentity()) && r.meshes.size() > before) {
+                    r.weapon_models[wi].push_back(std::move(r.meshes.back()));
+                    r.meshes.pop_back();
+                }
+            }
+            std::printf("[WEAPON-3D] loaded %s parts=%zu\n", kWeaponFiles[wi], r.weapon_models[wi].size());
+            std::fflush(stdout);
+        }
+    }
+    // Load matched full-body .hel-skinned models + real .sqb Idle/Walk/Attack/Hit frames!
+    // Hero uses matched n00100h.phy + n00100h.hel (upright skeleton, zero mismatched crouch).
+    UploadPhyModel(r, asset_dir, "n00100h.phy", "n00100h.hel", r.player_model, true);
+    UploadPhyModel(r, asset_dir, "n00300h.phy", "n00300h.hel", r.npc_model, true);
     UploadPhyModel(r, asset_dir, "n00500h.phy", "n00500h.hel", r.mob_model, true);
 }
 
@@ -870,11 +905,16 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             const float bob = is_dead ? -1.1f : (moving ? std::fabs(std::sin(phase)) * 0.28f : std::sin(phase) * 0.06f);
             const float tilt = is_dead ? 1.38f : (swing_t > 0.0f ? 0.34f : (moving ? 0.08f : 0.0f));
             if (!model.parts.empty()) {
-                const auto& pose_parts = (!model.poses.empty() && model.poses.size() > 1u)
-                                             ? model.poses[static_cast<size_t>(
-                                                   moving ? (static_cast<uint32_t>(r.anim_time * 7.0f + seed) % model.poses.size())
-                                                          : 0u)]
-                                             : model.parts;
+                size_t pose_idx = 0u;
+                if (model.poses.size() >= 5u) {
+                    if (is_dead) pose_idx = 4u;
+                    else if (swing_t > 0.0f) pose_idx = 3u;
+                    else if (moving) pose_idx = (static_cast<uint32_t>(r.anim_time * 6.5f + seed) & 1u) ? 1u : 2u;
+                    else pose_idx = 0u;
+                } else if (model.poses.size() > 1u && moving) {
+                    pose_idx = static_cast<uint32_t>(r.anim_time * 7.0f + seed) % model.poses.size();
+                }
+                const auto& pose_parts = model.poses.empty() ? model.parts : model.poses[pose_idx];
                 const float s = r.char_model_scale * scale;
                 const XMMATRIX w = XMMatrixTranslation(0.0f, -model.min_y, 0.0f) *
                                    XMMatrixRotationX(tilt) *
@@ -917,7 +957,40 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             out_tris += r.marker_idx_count / 3u;
         };
         draw_actor(live->self_x, live->self_z, live->self_dir, live->self_moving, live->self_id,
-                   r.player_model, 1.15f, 1.0f, 0.85f, 0.1f, hero_atk_swing, live->is_dead);
+                   r.player_model, 1.18f, 1.0f, 0.85f, 0.1f, hero_atk_swing, live->is_dead);
+        // Attach real 3D weapon mesh (item\w_001/003/005.bin) to hero's right hand + swing arc!
+        {
+            const uint16_t wid = live->equip[2].id;
+            const int wi = (wid == 0u) ? 0 : static_cast<int>(wid % 3u);
+            const auto& wparts = !r.weapon_models[wi].empty() ? r.weapon_models[wi] : r.weapon_models[0];
+            if (!wparts.empty() && !live->is_dead) {
+                const float yaw = static_cast<float>(live->self_dir & 31u) * (6.2831853f / 32.0f);
+                const float swing_ang = (hero_atk_swing > 0.0f) ? (-1.1f + (1.0f - hero_atk_swing / 0.35f) * 2.2f) : -0.35f;
+                const float rx = live->self_x - r.map_half_w + std::cos(yaw) * 0.65f + std::sin(yaw) * 0.45f;
+                const float rz = live->self_z - r.map_half_h - std::sin(yaw) * 0.65f + std::cos(yaw) * 0.45f;
+                const XMMATRIX ww = XMMatrixScaling(r.weapon_scale, r.weapon_scale, r.weapon_scale) *
+                                    XMMatrixRotationX(swing_ang) *
+                                    XMMatrixRotationY(yaw) *
+                                    XMMatrixTranslation(rx, 2.05f, rz);
+                for (const auto& wp : wparts) {
+                    FrameCB wcb{};
+                    XMStoreFloat4x4(&wcb.wvp, XMMatrixTranspose(ww * vp_mat));
+                    XMStoreFloat4x4(&wcb.world, XMMatrixTranspose(ww));
+                    wcb.sun_dir = XMFLOAT4(0.45f, 0.80f, -0.35f, 0.0f);
+                    wcb.use_tex = XMFLOAT4(wp.has_tex ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+                    wcb.tint = XMFLOAT4(1.0f, 1.0f, 1.0f, 1.0f);
+                    r.ctx->UpdateSubresource(r.cb.Get(), 0, nullptr, &wcb, 0, 0);
+                    ID3D11ShaderResourceView* srvs[1] = {wp.srv.Get()};
+                    r.ctx->PSSetShaderResources(0, 1, srvs);
+                    const UINT stride = sizeof(Vertex3D), offset = 0;
+                    r.ctx->IASetVertexBuffers(0, 1, wp.vb.GetAddressOf(), &stride, &offset);
+                    r.ctx->IASetIndexBuffer(wp.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+                    r.ctx->DrawIndexed(wp.index_count, 0, 0);
+                    ++out_draws;
+                    out_tris += wp.index_count / 3u;
+                }
+            }
+        }
         for (const auto& e : live->entities) {
             const auto& mdl = ResolveEntityModel(r, e);
             const bool mob_dead = (e.kind == LiveEntityKind::Monster && e.max_hp > 0u && e.hp == 0u);
@@ -951,6 +1024,18 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             if (walk_ring_t > 0.0f) {
                 const float rad = 0.8f + (1.0f - walk_ring_t / 0.8f) * 1.4f;
                 draw_ring_3d(walk_ring_x, walk_ring_z, rad, 0.35f, 0.95f, 1.0f);
+            }
+            // Hero gold footing ring (always visible so the player pops in crowded fights!)
+            draw_ring_3d(live->self_x, live->self_z, 1.15f, 1.0f, 0.84f, 0.25f);
+            // Active buff cyan aura ring around hero
+            if (!live->active_buffs.empty()) {
+                const float aura = 1.65f + std::sin(r.anim_time * 5.0f) * 0.25f;
+                draw_ring_3d(live->self_x, live->self_z, aura, 0.30f, 0.95f, 1.0f);
+            }
+            // Combat slash burst VFX ring expanding outward on swing!
+            if (hero_atk_swing > 0.0f) {
+                const float sp = 1.2f + (1.0f - hero_atk_swing / 0.35f) * 2.6f;
+                draw_ring_3d(live->self_x, live->self_z, sp, 1.0f, 0.92f, 0.30f);
             }
             if (live->target_id != 0u) {
                 for (const auto& e : live->entities) {
@@ -1039,13 +1124,17 @@ void StartMapBgm(const std::filesystem::path& asset_dir, uint8_t map_id, bool en
     }
 }
 
-void PlayHitSfx(const std::filesystem::path& asset_dir, bool enabled) {
-    if (!enabled || asset_dir.empty()) return;
-    const auto wav = asset_dir / "sound" / "1.wav";
+void PlayGameSfx(const std::filesystem::path& asset_dir, const char* wav_name, bool enabled) {
+    if (!enabled || asset_dir.empty() || !wav_name) return;
+    const auto wav = asset_dir / "sound" / wav_name;
     std::error_code ec;
     if (std::filesystem::exists(wav, ec)) {
         ::PlaySoundA(wav.string().c_str(), nullptr, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
     }
+}
+
+void PlayHitSfx(const std::filesystem::path& asset_dir, bool enabled) {
+    PlayGameSfx(asset_dir, "1.wav", enabled);
 }
 
 void DrawTextUtf8(HDC hdc, int x, int y, const std::string& s) {
@@ -2741,6 +2830,7 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 wd->live->SendHospitalHeal();
             } else if (wp == 'G') {
                 wd->live->SendPickUpNearest();
+                if (wd->r) PlayGameSfx(wd->r->asset_dir, "11.wav", wd->audio_on);
             } else if (wp == 'B') {
                 const auto snap = wd->live->Snapshot();
                 if (snap.shop_npc_id != 0u && !snap.shop_items.empty()) {
@@ -2813,7 +2903,11 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 const int sidx = static_cast<int>(wp - VK_F1);
                 if (wd->show_skills && wd->last_learned_skill != 0u)
                     wd->live->SendSetSkillKey(wd->last_learned_skill, static_cast<uint8_t>(sidx + 1));
-                else { wd->live->CastSkillSlot(sidx + 1); wd->skill_cd[static_cast<size_t>(sidx)] = 2.0f; }
+                else {
+                    wd->live->CastSkillSlot(sidx + 1);
+                    wd->skill_cd[static_cast<size_t>(sidx)] = 2.0f;
+                    if (wd->r) PlayGameSfx(wd->r->asset_dir, "10.wav", wd->audio_on);
+                }
             } else if (wp == 'F') {
                 const auto snap = wd->live->Snapshot();
                 uint32_t best = snap.target_id;
@@ -3109,7 +3203,7 @@ RenderTestResult RunD3D11OffscreenTest(
         cam.yaw = -0.58f;
         cam.pitch = -0.32f;
     }
-    RenderFrame(r, cam, res.draw_calls, res.triangles, live_snap, 0.0f,
+    RenderFrame(r, cam, res.draw_calls, res.triangles, live_snap, live_snap ? 0.22f : 0.0f,
                 live_snap ? 0.5f : 0.0f, live_snap ? (live_snap->self_x + 3.0f) : 0.0f,
                 live_snap ? (live_snap->self_z + 2.0f) : 0.0f);
     if (live_snap != nullptr && live_snap->connected) {

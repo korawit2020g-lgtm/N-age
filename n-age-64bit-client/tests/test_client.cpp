@@ -440,6 +440,16 @@ void TestTerrainAndMeshBuilder() {
     Check(cx == 4.0f && cz == 496.0f, "ResolveObstacleCollision clamps map bounds");
     Check(nage64c::SegmentHitsOccluder(80.0f, 100.0f, 120.0f, 100.0f, obs), "SegmentHitsOccluder hits center");
     Check(!nage64c::SegmentHitsOccluder(80.0f, 120.0f, 120.0f, 120.0f, obs), "SegmentHitsOccluder misses clear ray");
+
+    // Synthetic .sqb (2 entries)
+    std::vector<uint8_t> sqb(4u + 2u * 28u, 0u);
+    sqb[0] = 2u;
+    sqb[4] = 10u; sqb[8] = 20u;
+    sqb[32] = 57u; sqb[36] = 67u;
+    std::vector<nage64c::SqbRange> ranges;
+    Check(nage64c::ParseSqbFile(sqb, ranges, err) && ranges.size() == 2u &&
+          ranges[0].start == 10u && ranges[0].end == 20u &&
+          ranges[1].start == 57u && ranges[1].end == 67u, "ParseSqbFile valid");
 }
 
 int main() {
