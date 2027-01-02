@@ -57,4 +57,11 @@ RenderTestResult RunD3D11OffscreenTest(
 // live D3D11 3D viewport directly (no CLI flags or plaintext passwords in argv).
 int RunD3D11UiLauncher(const std::filesystem::path& asset_dir);
 
+// Renders offscreen DX11 full-screen Login (is_charsel=false) or 3D Character Select (is_charsel=true).
+bool RunD3D11ScreenPreview(const std::filesystem::path& asset_dir,
+                           const std::filesystem::path& out_bmp,
+                           bool is_charsel,
+                           uint32_t width = 1280,
+                           uint32_t height = 720);
+
 } // namespace nage64c

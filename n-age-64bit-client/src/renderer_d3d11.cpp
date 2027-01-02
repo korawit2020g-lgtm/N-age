@@ -1145,13 +1145,15 @@ void DrawTextUtf8(HDC hdc, int x, int y, const std::string& s) {
         cp = 874u; // Fallback to Thai Windows-874 for legacy game strings
         wlen = ::MultiByteToWideChar(cp, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
     }
-    if (wlen <= 0) {
-        ::TextOutA(hdc, x, y, s.c_str(), static_cast<int>(s.size()));
-        return;
-    }
+    if (wlen <= 0) return;
     std::wstring ws(static_cast<size_t>(wlen), L'\0');
     ::MultiByteToWideChar(cp, 0, s.data(), static_cast<int>(s.size()), ws.data(), wlen);
     ::TextOutW(hdc, x, y, ws.c_str(), wlen);
+}
+
+inline void DrawTextUtf8Len(HDC hdc, int x, int y, const char* s, int len) {
+    if (!s || len <= 0) return;
+    DrawTextUtf8(hdc, x, y, std::string(s, static_cast<size_t>(len)));
 }
 
 void BlitIconCell(HDC hdc, const TextureImage& atlas, int cell_idx, int dx, int dy, int dst_size) {
@@ -1267,9 +1269,9 @@ void DrawPanelArtBg(HDC hdc, const RECT& pr, const TextureImage* art, COLORREF b
 void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const std::string& chat_input,
                  const HudFlags& hf) {
     if (!snap.connected) return;
-    HFONT font = ::CreateFontA(15, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
-                               DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                               CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, "Segoe UI");
+    HFONT font = ::CreateFontW(15, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+                               THAI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                               CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
     HGDIOBJ old_font = ::SelectObject(hdc, font);
     ::SetBkMode(hdc, OPAQUE);
     ::SetBkColor(hdc, RGB(14, 18, 26));
@@ -1300,7 +1302,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         const int y = sy - sz.cy - 6;
         if (x < -80 || x > static_cast<int>(r.width) || y < -30 || y > static_cast<int>(r.height)) return;
         ::SetTextColor(hdc, color);
-        ::TextOutA(hdc, x, y, text.c_str(), static_cast<int>(text.size()));
+        DrawTextUtf8Len(hdc, x, y, text.c_str(), static_cast<int>(text.size()));
         if (show_hp && max_hp > 0u) {
             fill_bar(sx - 24, y + sz.cy + 1, 48, 5, static_cast<float>(hp) / static_cast<float>(max_hp), RGB(230, 52, 52));
         }
@@ -1355,7 +1357,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
 
     const std::string line1 = snap.self_name + "  Lv." + std::to_string(snap.self_lv) + "  [" + snap.status + "]";
     ::SetTextColor(hdc, RGB(255, 224, 96));
-    ::TextOutA(hdc, 22, 18, line1.c_str(), static_cast<int>(line1.size()));
+    DrawTextUtf8Len(hdc, 22, 18, line1.c_str(), static_cast<int>(line1.size()));
     const float hp_frac = snap.self_max_hp > 0 ? static_cast<float>(snap.self_hp) / static_cast<float>(snap.self_max_hp) : 1.0f;
     fill_bar(22, 39, 150, 12, hp_frac, RGB(220, 48, 48));
     fill_bar(22, 54, 150, 9, std::min(1.0f, static_cast<float>(snap.self_sp) / 300.0f), RGB(50, 130, 235));
@@ -1363,19 +1365,19 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
     const std::string hp_txt = "HP " + std::to_string(snap.self_hp);
     const std::string sp_txt = "SP " + std::to_string(snap.self_sp);
     ::SetTextColor(hdc, RGB(255, 180, 180));
-    ::TextOutA(hdc, 178, 36, hp_txt.c_str(), static_cast<int>(hp_txt.size()));
+    DrawTextUtf8Len(hdc, 178, 36, hp_txt.c_str(), static_cast<int>(hp_txt.size()));
     ::SetTextColor(hdc, RGB(150, 205, 255));
-    ::TextOutA(hdc, 178, 52, sp_txt.c_str(), static_cast<int>(sp_txt.size()));
+    DrawTextUtf8Len(hdc, 178, 52, sp_txt.c_str(), static_cast<int>(sp_txt.size()));
     const std::string line2 = "Gold: " + std::to_string(snap.self_money);
     const std::string line3 = "Map " + std::to_string(snap.self_map) + "  (" +
                               std::to_string(static_cast<int>(snap.self_x)) + ", " +
                               std::to_string(static_cast<int>(snap.self_z)) + ")  Ents: " +
                               std::to_string(snap.entities.size());
     ::SetTextColor(hdc, RGB(255, 216, 105));
-    ::TextOutA(hdc, 22, 77, line2.c_str(), static_cast<int>(line2.size()));
+    DrawTextUtf8Len(hdc, 22, 77, line2.c_str(), static_cast<int>(line2.size()));
     if (hf.show_debug) {
         ::SetTextColor(hdc, RGB(195, 210, 232));
-        ::TextOutA(hdc, 22, 96, line3.c_str(), static_cast<int>(line3.size()));
+        DrawTextUtf8Len(hdc, 22, 96, line3.c_str(), static_cast<int>(line3.size()));
     }
 
     // Top-right Live Minimap (real borbon.bmp + gold self / cyan NPC / green player / red monster dots)
@@ -1441,7 +1443,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
                 std::snprintf(cb, sizeof(cb), "%.1f", cd);
                 ::SetBkMode(hdc, TRANSPARENT);
                 ::SetTextColor(hdc, RGB(255, 220, 110));
-                ::TextOutA(hdc, sr.left + 12, sr.top + 15, cb, static_cast<int>(std::strlen(cb)));
+                DrawTextUtf8Len(hdc, sr.left + 12, sr.top + 15, cb, static_cast<int>(std::strlen(cb)));
                 ::SetBkMode(hdc, OPAQUE);
             }
             ::FrameRect(hdc, &sr, sbd);
@@ -1449,7 +1451,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             const std::string lbl = "F" + std::to_string(i + 1);
             ::SetBkMode(hdc, TRANSPARENT);
             ::SetTextColor(hdc, sk ? RGB(255, 232, 130) : RGB(145, 160, 185));
-            ::TextOutA(hdc, sr.left + 3, sr.top + 1, lbl.c_str(), static_cast<int>(lbl.size()));
+            DrawTextUtf8Len(hdc, sr.left + 3, sr.top + 1, lbl.c_str(), static_cast<int>(lbl.size()));
             ::SetBkMode(hdc, OPAQUE);
         }
     }
@@ -1475,12 +1477,12 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             const std::string tname = (tgt->name.empty() ? ("#" + std::to_string(tgt->id)) : tgt->name) +
                                       "  (" + std::to_string(dist) + "m)";
             ::SetTextColor(hdc, tgt->kind == LiveEntityKind::Monster ? RGB(255, 130, 130) : RGB(130, 235, 255));
-            ::TextOutA(hdc, tx0 + 10, ty0 + 6, tname.c_str(), static_cast<int>(tname.size()));
+            DrawTextUtf8Len(hdc, tx0 + 10, ty0 + 6, tname.c_str(), static_cast<int>(tname.size()));
             const float tgt_hp_frac = tgt->max_hp > 0 ? static_cast<float>(tgt->hp) / static_cast<float>(tgt->max_hp) : 1.0f;
             fill_bar(tx0 + 10, ty0 + 27, tw - 20, 14, tgt_hp_frac, RGB(225, 48, 48));
             const std::string htxt = std::to_string(tgt->hp) + " / " + std::to_string(tgt->max_hp);
             ::SetTextColor(hdc, RGB(255, 240, 240));
-            ::TextOutA(hdc, tx0 + tw / 2 - 22, ty0 + 26, htxt.c_str(), static_cast<int>(htxt.size()));
+            DrawTextUtf8Len(hdc, tx0 + tw / 2 - 22, ty0 + 26, htxt.c_str(), static_cast<int>(htxt.size()));
         }
     }
 
@@ -1514,13 +1516,13 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::SetBkMode(hdc, TRANSPARENT);
         ::SetTextColor(hdc, RGB(255, 224, 96));
         const std::string hdr = "Inventory [I]  $" + std::to_string(snap.self_money);
-        ::TextOutA(hdc, px0 + 12, py0 + 6, hdr.c_str(), static_cast<int>(hdr.size()));
+        DrawTextUtf8Len(hdc, px0 + 12, py0 + 6, hdr.c_str(), static_cast<int>(hdr.size()));
 
         // 3x3 Equipment Paper-Doll (44x44px icon cells)
         static const char* kEqNames[9] = {"Head", "Suit", "Weapon", "Pants", "Shoes", "Glove", "Acc1", "Acc2", "Wing"};
         static const char* kEqShort[9] = {"HD", "ST", "WP", "PT", "SH", "GL", "A1", "A2", "WG"};
         ::SetTextColor(hdc, RGB(145, 215, 255));
-        ::TextOutA(hdc, px0 + 12, py0 + 32, "Equipment (9 slots - drag or click)", 35);
+        DrawTextUtf8Len(hdc, px0 + 12, py0 + 32, "Equipment (9 slots - drag or click)", 35);
         const int eq_cell = 44, eq_gap = 6;
         const int eq_x0 = px0 + (pw - (3 * eq_cell + 2 * eq_gap)) / 2;
         const int eq_y0 = py0 + 52;
@@ -1541,7 +1543,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             ::FrameRect(hdc, &sr, sbd);
             ::DeleteObject(sb); ::DeleteObject(sbd);
             ::SetTextColor(hdc, RGB(145, 165, 195));
-            ::TextOutA(hdc, cx + 3, cy + 1, kEqShort[i], static_cast<int>(std::strlen(kEqShort[i])));
+            DrawTextUtf8Len(hdc, cx + 3, cy + 1, kEqShort[i], static_cast<int>(std::strlen(kEqShort[i])));
             if (hov) {
                 tooltip_title = std::string(kEqNames[i]) + ": " + (snap.equip[i].id ? resolve_item_name(snap.equip[i].id) : "(empty)");
                 tooltip_sub = snap.equip[i].id ? "Click / Drag to Bag to Unequip" : "Drag an item here to Equip";
@@ -1551,7 +1553,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         // 6x3 Bag Icon Grid (18 beveled 44x44px slots)
         const int bag_y0 = eq_y0 + 3 * (eq_cell + eq_gap) + 22;
         ::SetTextColor(hdc, RGB(145, 215, 255));
-        ::TextOutA(hdc, px0 + 12, bag_y0 - 18, "Bag (6x3 Grid - Drag / Click)", 29);
+        DrawTextUtf8Len(hdc, px0 + 12, bag_y0 - 18, "Bag (6x3 Grid - Drag / Click)", 29);
         const int bcell = 44, bgap = 5;
         const int bx0 = px0 + (pw - (6 * bcell + 5 * bgap)) / 2;
         for (size_t i = 0; i < 18u; ++i) {
@@ -1578,7 +1580,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
                 if (sl.count > 1) {
                     const std::string cnt = "x" + std::to_string(sl.count);
                     ::SetTextColor(hdc, RGB(255, 245, 140));
-                    ::TextOutA(hdc, cx + bcell - static_cast<int>(cnt.size()) * 7 - 2, cy + bcell - 15, cnt.c_str(), static_cast<int>(cnt.size()));
+                    DrawTextUtf8Len(hdc, cx + bcell - static_cast<int>(cnt.size()) * 7 - 2, cy + bcell - 15, cnt.c_str(), static_cast<int>(cnt.size()));
                 }
             }
             ::FrameRect(hdc, &sr, sbd);
@@ -1596,7 +1598,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         const std::string hint = (snap.shop_npc_id != 0u) ? "Hover=Info | Click=Sell | [X]=Sell"
                                                           : "Hover=Info | Click/Drag=Equip/Use";
         ::SetTextColor(hdc, RGB(150, 205, 255));
-        ::TextOutA(hdc, px0 + 12, py0 + ph - 22, hint.c_str(), static_cast<int>(hint.size()));
+        DrawTextUtf8Len(hdc, px0 + 12, py0 + ph - 22, hint.c_str(), static_cast<int>(hint.size()));
         ::SetBkColor(hdc, RGB(14, 18, 26));
     }
 
@@ -1613,7 +1615,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             ::DeleteObject(bb); ::DeleteObject(bd);
             ::SetBkColor(hdc, RGB(28, 62, 74));
             ::SetTextColor(hdc, RGB(200, 250, 255));
-            ::TextOutA(hdc, bx + 5, by + 2, bl.c_str(), static_cast<int>(bl.size()));
+            DrawTextUtf8Len(hdc, bx + 5, by + 2, bl.c_str(), static_cast<int>(bl.size()));
             bx += 66;
             if (bx > 260) break;
         }
@@ -1647,7 +1649,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         };
         for (size_t i = 0; i < std::size(rows); ++i) {
             ::SetTextColor(hdc, i == 0 ? RGB(255, 224, 96) : (i >= 6 && i <= 7 ? RGB(130, 245, 150) : RGB(225, 232, 244)));
-            ::TextOutA(hdc, px0 + 12, py0 + 8 + static_cast<int>(i) * 17, rows[i].c_str(), static_cast<int>(rows[i].size()));
+            DrawTextUtf8Len(hdc, px0 + 12, py0 + 8 + static_cast<int>(i) * 17, rows[i].c_str(), static_cast<int>(rows[i].size()));
         }
     }
 
@@ -1665,11 +1667,11 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::DeleteObject(pbg); ::DeleteObject(pbd);
         const std::string shdr = "Shop: " + snap.shop_npc_name + "  ($" + std::to_string(snap.self_money) + ")";
         ::SetTextColor(hdc, RGB(120, 235, 255));
-        ::TextOutA(hdc, px0 + 10, py0 + 8, shdr.c_str(), static_cast<int>(shdr.size()));
+        DrawTextUtf8Len(hdc, px0 + 10, py0 + 8, shdr.c_str(), static_cast<int>(shdr.size()));
         int sy = py0 + 30;
         if (snap.shop_items.empty()) {
             ::SetTextColor(hdc, RGB(180, 190, 205));
-            ::TextOutA(hdc, px0 + 12, sy, "(no stock / out of range 12m)", 29);
+            DrawTextUtf8Len(hdc, px0 + 12, sy, "(no stock / out of range 12m)", 29);
         } else {
             for (size_t i = 0; i < snap.shop_items.size() && sy + 17 < py0 + ph - 24; ++i) {
                 const auto& si = snap.shop_items[i];
@@ -1688,14 +1690,14 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
                 const std::string ln = (sel ? "> " : "  ") + std::to_string(i + 1) + ". " +
                                        resolve_item_name(si.id) + "  $" + std::to_string(price);
                 ::SetTextColor(hdc, sel ? RGB(255, 240, 130) : RGB(245, 240, 200));
-                ::TextOutA(hdc, px0 + 10, sy, ln.c_str(), static_cast<int>(ln.size()));
+                DrawTextUtf8Len(hdc, px0 + 10, sy, ln.c_str(), static_cast<int>(ln.size()));
                 sy += 17;
             }
             ::SetBkColor(hdc, RGB(16, 20, 32));
         }
         ::SetTextColor(hdc, RGB(140, 225, 255));
         const char* shint = "Up/Down Sel | Click/[B] Buy | [N] Close";
-        ::TextOutA(hdc, px0 + 12, py0 + ph - 21, shint, static_cast<int>(std::strlen(shint)));
+        DrawTextUtf8Len(hdc, px0 + 12, py0 + ph - 21, shint, static_cast<int>(std::strlen(shint)));
     }
 
     // Ground item & money drops with [G] pickup hint when within 10m!
@@ -1708,15 +1710,15 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
                                 (near_drop ? " [G]" : "");
         ::SetBkColor(hdc, RGB(20, 24, 34));
         ::SetTextColor(hdc, d.item_id == 0u ? RGB(255, 224, 72) : RGB(110, 240, 255));
-        ::TextOutA(hdc, sx - 24, sy, lbl.c_str(), static_cast<int>(lbl.size()));
+        DrawTextUtf8Len(hdc, sx - 24, sy, lbl.c_str(), static_cast<int>(lbl.size()));
     }
     ::SetBkColor(hdc, RGB(14, 18, 26));
 
     // Floating 3D-projected damage / EXP / stat / level-up numbers!
     if (!snap.floats.empty()) {
-        HFONT float_font = ::CreateFontA(26, 0, 0, 0, FW_EXTRABOLD, FALSE, FALSE, FALSE,
-                                         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                                         NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_SWISS, "Segoe UI");
+        HFONT float_font = ::CreateFontW(26, 0, 0, 0, FW_EXTRABOLD, FALSE, FALSE, FALSE,
+                                         THAI_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                                         NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
         HGDIOBJ prev_f = ::SelectObject(hdc, float_font);
         const int prev_bk = ::SetBkMode(hdc, TRANSPARENT);
         for (const auto& ft : snap.floats) {
@@ -1726,14 +1728,14 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             const int len = static_cast<int>(ft.text.size());
             const int dx = sx - len * 6;
             ::SetTextColor(hdc, RGB(8, 8, 12));
-            ::TextOutA(hdc, dx - 1, sy, ft.text.c_str(), len);
-            ::TextOutA(hdc, dx + 1, sy, ft.text.c_str(), len);
-            ::TextOutA(hdc, dx, sy - 1, ft.text.c_str(), len);
-            ::TextOutA(hdc, dx, sy + 1, ft.text.c_str(), len);
-            ::TextOutA(hdc, dx + 1, sy + 1, ft.text.c_str(), len);
+            DrawTextUtf8Len(hdc, dx - 1, sy, ft.text.c_str(), len);
+            DrawTextUtf8Len(hdc, dx + 1, sy, ft.text.c_str(), len);
+            DrawTextUtf8Len(hdc, dx, sy - 1, ft.text.c_str(), len);
+            DrawTextUtf8Len(hdc, dx, sy + 1, ft.text.c_str(), len);
+            DrawTextUtf8Len(hdc, dx + 1, sy + 1, ft.text.c_str(), len);
             const COLORREF c = RGB((ft.rgb >> 16) & 0xFF, (ft.rgb >> 8) & 0xFF, ft.rgb & 0xFF);
             ::SetTextColor(hdc, c);
-            ::TextOutA(hdc, dx, sy, ft.text.c_str(), len);
+            DrawTextUtf8Len(hdc, dx, sy, ft.text.c_str(), len);
         }
         ::SetBkMode(hdc, prev_bk);
         ::SelectObject(hdc, prev_f);
@@ -1753,7 +1755,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::DeleteObject(pbg); ::DeleteObject(pbd);
         const std::string hdr = "Station: " + snap.station_npc_name + " [T close]";
         ::SetTextColor(hdc, RGB(120, 255, 190));
-        ::TextOutA(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
+        DrawTextUtf8Len(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
         int sy = py0 + 30;
         for (size_t i = 0; i < snap.station_dests.size() && sy + 18 < py0 + ph - 24; ++i) {
             const auto& st = snap.station_dests[i];
@@ -1763,11 +1765,11 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             const std::string ln = (sel ? "> " : "  ") + std::string(MapIdToFilename(st.target_map)) +
                                    "  $" + std::to_string(st.cost) + " (Lv" + std::to_string(st.need_level) + ")";
             ::SetTextColor(hdc, sel ? RGB(255, 240, 130) : RGB(220, 245, 230));
-            ::TextOutA(hdc, px0 + 10, sy, ln.c_str(), static_cast<int>(ln.size()));
+            DrawTextUtf8Len(hdc, px0 + 10, sy, ln.c_str(), static_cast<int>(ln.size()));
             sy += 17;
         }
         ::SetTextColor(hdc, RGB(140, 240, 190));
-        ::TextOutA(hdc, px0 + 12, py0 + ph - 20, "Click destination to board train", 32);
+        DrawTextUtf8Len(hdc, px0 + 12, py0 + ph - 20, "Click destination to board train", 32);
     }
 
     // Skill Window Panel (toggle K): Learn & bind F1-F5!
@@ -1781,7 +1783,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::SetBkMode(hdc, TRANSPARENT);
         const std::string hdr = "Skills [K]  (Pts: " + std::to_string(snap.sk_points) + ")";
         ::SetTextColor(hdc, RGB(215, 175, 255));
-        ::TextOutA(hdc, px0 + 12, py0 + 6, hdr.c_str(), static_cast<int>(hdr.size()));
+        DrawTextUtf8Len(hdc, px0 + 12, py0 + 6, hdr.c_str(), static_cast<int>(hdr.size()));
         const int cell_w = 62, cell_h = 56, gap = 4;
         const int gx0 = px0 + (pw - (4 * cell_w + 3 * gap)) / 2;
         const int gy0 = py0 + 34;
@@ -1808,13 +1810,13 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             std::string nm = sn ? std::string(sn) : ("Sk#" + std::to_string(sp.no));
             if (nm.size() > 8u) nm.resize(8u);
             ::SetTextColor(hdc, RGB(230, 220, 255));
-            ::TextOutA(hdc, cx + 4, cy + 40, nm.c_str(), static_cast<int>(nm.size()));
+            DrawTextUtf8Len(hdc, cx + 4, cy + 40, nm.c_str(), static_cast<int>(nm.size()));
             RECT lbg{cx + 2, cy + 2, cx + 28, cy + 16};
             HBRUSH lb = ::CreateSolidBrush(RGB(12, 10, 22));
             ::FillRect(hdc, &lbg, lb); ::DeleteObject(lb);
             const std::string ltag = "L" + std::to_string(sp.need_level);
             ::SetTextColor(hdc, RGB(255, 232, 130));
-            ::TextOutA(hdc, cx + 3, cy + 1, ltag.c_str(), static_cast<int>(ltag.size()));
+            DrawTextUtf8Len(hdc, cx + 3, cy + 1, ltag.c_str(), static_cast<int>(ltag.size()));
             if (hov) {
                 tooltip_title = (sn ? std::string(sn) : ("Skill #" + std::to_string(sp.no))) + (sp.kind == 4 ? " [AURA]" : "");
                 tooltip_sub = "Lv." + std::to_string(sp.need_level) + " SP:" + std::to_string(sp.sp) + " | Click=Learn | Drag->F1-F5";
@@ -1824,7 +1826,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::SetBkMode(hdc, OPAQUE);
         ::SetBkColor(hdc, RGB(18, 16, 30));
         ::SetTextColor(hdc, RGB(195, 175, 245));
-        ::TextOutA(hdc, px0 + 10, py0 + ph - 20, "Click=Learn | Drag tile -> F1-F5", 32);
+        DrawTextUtf8Len(hdc, px0 + 10, py0 + ph - 20, "Click=Learn | Drag tile -> F1-F5", 32);
         ::SetBkColor(hdc, RGB(14, 18, 26));
     }
 
@@ -1839,18 +1841,18 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::FillRect(hdc, &pr, pbg); ::FrameRect(hdc, &pr, pbd);
         ::DeleteObject(pbg); ::DeleteObject(pbd);
         ::SetTextColor(hdc, RGB(120, 255, 160));
-        ::TextOutA(hdc, px0 + 10, py0 + 8, "Party [P]", 9);
+        DrawTextUtf8Len(hdc, px0 + 10, py0 + 8, "Party [P]", 9);
         int py = py0 + 28;
         if (snap.party_members.empty()) {
             ::SetTextColor(hdc, RGB(170, 190, 185));
-            ::TextOutA(hdc, px0 + 12, py, "(solo - no party)", 17);
+            DrawTextUtf8Len(hdc, px0 + 12, py, "(solo - no party)", 17);
             py += 18;
         } else {
             for (const auto& m : snap.party_members) {
                 const std::string ln = (m.char_id == snap.party_leader_id ? "* " : "  ") + m.name +
                                        " Lv." + std::to_string(m.level) + (m.dead ? " [DEAD]" : "");
                 ::SetTextColor(hdc, m.dead ? RGB(255, 110, 110) : RGB(220, 255, 230));
-                ::TextOutA(hdc, px0 + 10, py, ln.c_str(), static_cast<int>(ln.size()));
+                DrawTextUtf8Len(hdc, px0 + 10, py, ln.c_str(), static_cast<int>(ln.size()));
                 py += 17;
             }
         }
@@ -1862,7 +1864,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             ::DeleteObject(b); ::DeleteObject(bd);
             ::SetBkColor(hdc, bg);
             ::SetTextColor(hdc, RGB(255, 255, 255));
-            ::TextOutA(hdc, bx + 6, by + 3, txt, static_cast<int>(std::strlen(txt)));
+            DrawTextUtf8Len(hdc, bx + 6, by + 3, txt, static_cast<int>(std::strlen(txt)));
             ::SetBkColor(hdc, RGB(14, 18, 26));
         };
         if (snap.party_invite_from != 0u) {
@@ -1884,7 +1886,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         DrawPanelArtBg(hdc, pr, &r.panel_bank_tex, RGB(22, 20, 14), RGB(235, 195, 85));
         const std::string hdr = "Bank/Vault [O]  Bank: $" + std::to_string(snap.bank_money);
         ::SetTextColor(hdc, RGB(255, 224, 110));
-        ::TextOutA(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
+        DrawTextUtf8Len(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
         int sy = py0 + 30;
         for (size_t i = 0; i < 12u && sy + 16 < py0 + ph - 32; ++i) {
             const auto& sl = snap.storage[i];
@@ -1892,7 +1894,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             r.storage_row_rects[i] = RECT{px0 + 8, sy, px0 + pw - 8, sy + 15};
             const std::string ln = std::to_string(i + 1) + ". " + resolve_item_name(sl.id) + " (click take)";
             ::SetTextColor(hdc, RGB(245, 235, 195));
-            ::TextOutA(hdc, px0 + 12, sy, ln.c_str(), static_cast<int>(ln.size()));
+            DrawTextUtf8Len(hdc, px0 + 12, sy, ln.c_str(), static_cast<int>(ln.size()));
             sy += 16;
         }
         auto draw_b = [&](RECT& rc, int bx, int by, int bw, int bh, const char* txt, COLORREF bg) {
@@ -1903,7 +1905,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             ::DeleteObject(b); ::DeleteObject(bd);
             ::SetBkColor(hdc, bg);
             ::SetTextColor(hdc, RGB(255, 255, 255));
-            ::TextOutA(hdc, bx + 6, by + 3, txt, static_cast<int>(std::strlen(txt)));
+            DrawTextUtf8Len(hdc, bx + 6, by + 3, txt, static_cast<int>(std::strlen(txt)));
             ::SetBkColor(hdc, RGB(14, 18, 26));
         };
         draw_b(r.btn_bank_dep, px0 + 10, py0 + ph - 27, 82, 21, "Deposit", RGB(40, 110, 65));
@@ -1924,17 +1926,17 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::DeleteObject(dbg); ::DeleteObject(dbd);
         ::SetBkColor(hdc, RGB(36, 12, 16));
         ::SetTextColor(hdc, RGB(255, 110, 110));
-        ::TextOutA(hdc, dx0 + 125, dy0 + 18, "YOU DIED", 8);
+        DrawTextUtf8Len(hdc, dx0 + 125, dy0 + 18, "YOU DIED", 8);
         const std::string dl = "EXP penalty: " + std::to_string(snap.death_exp_lost) + " | Revive costs 5% gold";
         ::SetTextColor(hdc, RGB(240, 220, 220));
-        ::TextOutA(hdc, dx0 + 38, dy0 + 46, dl.c_str(), static_cast<int>(dl.size()));
+        DrawTextUtf8Len(hdc, dx0 + 38, dy0 + 46, dl.c_str(), static_cast<int>(dl.size()));
         r.btn_revive = RECT{dx0 + 70, dy0 + 80, dx0 + dw - 70, dy0 + 110};
         HBRUSH rb = ::CreateSolidBrush(RGB(145, 38, 48));
         ::FillRect(hdc, &r.btn_revive, rb); ::FrameRect(hdc, &r.btn_revive, dbd);
         ::DeleteObject(rb);
         ::SetBkColor(hdc, RGB(145, 38, 48));
         ::SetTextColor(hdc, RGB(255, 250, 250));
-        ::TextOutA(hdc, dx0 + 102, dy0 + 87, "Revive in Town [Space]", 22);
+        DrawTextUtf8Len(hdc, dx0 + 102, dy0 + 87, "Revive in Town [Space]", 22);
         ::SetBkColor(hdc, RGB(14, 18, 26));
     }
 
@@ -1957,7 +1959,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::DeleteObject(ibg); ::DeleteObject(ibd);
         ::SetBkColor(hdc, RGB(18, 22, 36));
         ::SetTextColor(hdc, RGB(255, 230, 120));
-        ::TextOutA(hdc, ix0 + 14, iy0 + 12, title, static_cast<int>(std::strlen(title)));
+        DrawTextUtf8Len(hdc, ix0 + 14, iy0 + 12, title, static_cast<int>(std::strlen(title)));
         RECT bx{ix0 + 14, iy0 + 36, ix0 + iw - 14, iy0 + 58};
         HBRUSH bb = ::CreateSolidBrush(RGB(10, 12, 20));
         ::FillRect(hdc, &bx, bb); ::FrameRect(hdc, &bx, ibd);
@@ -1965,10 +1967,10 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::SetBkColor(hdc, RGB(10, 12, 20));
         ::SetTextColor(hdc, RGB(255, 255, 255));
         const std::string val = hf.modal_buf + "_";
-        ::TextOutA(hdc, ix0 + 20, iy0 + 40, val.c_str(), static_cast<int>(val.size()));
+        DrawTextUtf8Len(hdc, ix0 + 20, iy0 + 40, val.c_str(), static_cast<int>(val.size()));
         ::SetBkColor(hdc, RGB(18, 22, 36));
         ::SetTextColor(hdc, RGB(170, 190, 220));
-        ::TextOutA(hdc, ix0 + 14, iy0 + 64, "Enter = Confirm   |   Esc = Cancel", 34);
+        DrawTextUtf8Len(hdc, ix0 + 14, iy0 + 64, "Enter = Confirm   |   Esc = Cancel", 34);
         ::SetBkColor(hdc, RGB(14, 18, 26));
     }
 
@@ -1990,7 +1992,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             ::DeleteObject(b);
             ::SetBkColor(hdc, RGB(38, 48, 72));
             ::SetTextColor(hdc, RGB(255, 240, 190));
-            ::TextOutA(hdc, mx0 + 48, by + 6, txt, static_cast<int>(std::strlen(txt)));
+            DrawTextUtf8Len(hdc, mx0 + 48, by + 6, txt, static_cast<int>(std::strlen(txt)));
         };
         mbtn(r.btn_esc_resume, my0 + 16, "Resume Game");
         mbtn(r.btn_esc_bgm, my0 + 54, hf.audio_on ? "BGM: ON (mute)" : "BGM: OFF (play)");
@@ -2007,7 +2009,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             const std::string lbl = "[SHOP] " + b.title;
             ::SetBkColor(hdc, RGB(24, 52, 84));
             ::SetTextColor(hdc, RGB(255, 240, 140));
-            ::TextOutA(hdc, sx - 40, sy, lbl.c_str(), static_cast<int>(lbl.size()));
+            DrawTextUtf8Len(hdc, sx - 40, sy, lbl.c_str(), static_cast<int>(lbl.size()));
             break;
         }
     }
@@ -2025,18 +2027,18 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::DeleteObject(pbg); ::DeleteObject(pbd);
         const std::string hdr = snap.trade_peer_id ? ("Trade with #" + std::to_string(snap.trade_peer_id)) : "Trade (1-1 Exchange)";
         ::SetTextColor(hdc, RGB(255, 225, 110));
-        ::TextOutA(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
+        DrawTextUtf8Len(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
         const std::string st = std::string("You: ") + (snap.trade_my_ready ? "READY" : "wait") +
                                " | Peer: " + (snap.trade_peer_ready ? "READY" : "wait") +
                                "  $" + std::to_string(snap.trade_peer_money);
         ::SetTextColor(hdc, RGB(220, 235, 250));
-        ::TextOutA(hdc, px0 + 10, py0 + 28, st.c_str(), static_cast<int>(st.size()));
+        DrawTextUtf8Len(hdc, px0 + 10, py0 + 28, st.c_str(), static_cast<int>(st.size()));
         int ty = py0 + 48;
         for (size_t i = 0; i < snap.trade_peer_items.size() && ty + 16 < py0 + ph - 58; ++i) {
             const auto& ti = snap.trade_peer_items[i];
             const std::string ln = "Peer: " + resolve_item_name(ti.id) + " x" + std::to_string(ti.count);
             ::SetTextColor(hdc, RGB(150, 240, 255));
-            ::TextOutA(hdc, px0 + 12, ty, ln.c_str(), static_cast<int>(ln.size()));
+            DrawTextUtf8Len(hdc, px0 + 12, ty, ln.c_str(), static_cast<int>(ln.size()));
             ty += 16;
         }
         auto tbtn = [&](RECT& rc, int bx, int by, int bw, const char* txt, COLORREF bg) {
@@ -2045,7 +2047,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             ::FillRect(hdc, &rc, b); ::FrameRect(hdc, &rc, bd);
             ::DeleteObject(b); ::DeleteObject(bd);
             ::SetBkColor(hdc, bg); ::SetTextColor(hdc, RGB(255, 255, 255));
-            ::TextOutA(hdc, bx + 6, by + 3, txt, static_cast<int>(std::strlen(txt)));
+            DrawTextUtf8Len(hdc, bx + 6, by + 3, txt, static_cast<int>(std::strlen(txt)));
             ::SetBkColor(hdc, RGB(14, 18, 26));
         };
         tbtn(r.btn_trade_start, px0 + 10, py0 + ph - 54, 128, "Request Trade", RGB(45, 92, 130));
@@ -2069,7 +2071,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         const std::string hdr = snap.pshop_view_seller ? ("Stall #" + std::to_string(snap.pshop_view_seller))
                                                        : (snap.pshop_self_open ? "My Stall [OPEN]" : "Personal Shop");
         ::SetTextColor(hdc, RGB(140, 230, 255));
-        ::TextOutA(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
+        DrawTextUtf8Len(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
         int sy = py0 + 30;
         for (size_t i = 0; i < snap.pshop_view_items.size() && sy + 16 < py0 + ph - 34; ++i) {
             const auto& pi = snap.pshop_view_items[i];
@@ -2078,7 +2080,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             const std::string ln = std::to_string(i + 1) + ". " + resolve_item_name(pi.id) + " $" + std::to_string(pi.price) +
                                    (pi.sold ? " [SOLD]" : " [Buy]");
             ::SetTextColor(hdc, pi.sold ? RGB(130, 140, 155) : RGB(245, 240, 195));
-            ::TextOutA(hdc, px0 + 12, sy, ln.c_str(), static_cast<int>(ln.size()));
+            DrawTextUtf8Len(hdc, px0 + 12, sy, ln.c_str(), static_cast<int>(ln.size()));
             sy += 16;
         }
         auto pbtn = [&](RECT& rc, int bx, int by, int bw, const char* txt, COLORREF bg) {
@@ -2087,7 +2089,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             ::FillRect(hdc, &rc, b); ::FrameRect(hdc, &rc, bd);
             ::DeleteObject(b); ::DeleteObject(bd);
             ::SetBkColor(hdc, bg); ::SetTextColor(hdc, RGB(255, 255, 255));
-            ::TextOutA(hdc, bx + 6, by + 3, txt, static_cast<int>(std::strlen(txt)));
+            DrawTextUtf8Len(hdc, bx + 6, by + 3, txt, static_cast<int>(std::strlen(txt)));
             ::SetBkColor(hdc, RGB(14, 18, 26));
         };
         pbtn(r.btn_pshop_open, px0 + 10, py0 + ph - 28, 92, "Open Stall", RGB(40, 110, 85));
@@ -2107,18 +2109,18 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::FillRect(hdc, &pr, pbg); ::FrameRect(hdc, &pr, pbd);
         ::DeleteObject(pbg); ::DeleteObject(pbd);
         ::SetTextColor(hdc, RGB(255, 200, 110));
-        ::TextOutA(hdc, px0 + 10, py0 + 8, "Item Upgrade NPC", 16);
+        DrawTextUtf8Len(hdc, px0 + 10, py0 + 8, "Item Upgrade NPC", 16);
         const auto& sl = snap.bag[static_cast<size_t>(std::clamp(snap.bag_selected, 0, 17))];
         const std::string t1 = "Target: " + (sl.id ? resolve_item_name(sl.id) : std::string("(select in Bag)"));
         ::SetTextColor(hdc, RGB(240, 230, 210));
-        ::TextOutA(hdc, px0 + 10, py0 + 34, t1.c_str(), static_cast<int>(t1.size()));
-        ::TextOutA(hdc, px0 + 10, py0 + 54, "Stone : auto-detect in Bag", 26);
+        DrawTextUtf8Len(hdc, px0 + 10, py0 + 34, t1.c_str(), static_cast<int>(t1.size()));
+        DrawTextUtf8Len(hdc, px0 + 10, py0 + 54, "Stone : auto-detect in Bag", 26);
         r.btn_upgrade_go = RECT{px0 + 60, py0 + 88, px0 + pw - 60, py0 + 114};
         HBRUSH ub = ::CreateSolidBrush(RGB(170, 95, 30));
         ::FillRect(hdc, &r.btn_upgrade_go, ub); ::FrameRect(hdc, &r.btn_upgrade_go, pbd);
         ::DeleteObject(ub);
         ::SetBkColor(hdc, RGB(170, 95, 30)); ::SetTextColor(hdc, RGB(255, 250, 235));
-        ::TextOutA(hdc, px0 + 100, py0 + 93, "Upgrade Now!", 12);
+        DrawTextUtf8Len(hdc, px0 + 100, py0 + 93, "Upgrade Now!", 12);
         ::SetBkColor(hdc, RGB(14, 18, 26));
     }
 
@@ -2135,19 +2137,19 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::DeleteObject(pbg); ::DeleteObject(pbd);
         const std::string hdr = snap.union_name.empty() ? "Union / Guild (none)" : ("Union: " + snap.union_name);
         ::SetTextColor(hdc, RGB(160, 205, 255));
-        ::TextOutA(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
+        DrawTextUtf8Len(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
         int uy = py0 + 28;
         if (!snap.union_leader.empty()) {
             const std::string ld = "Leader: " + snap.union_leader + (snap.union_vice.empty() ? "" : (" | Vice: " + snap.union_vice));
             ::SetTextColor(hdc, RGB(220, 232, 255));
-            ::TextOutA(hdc, px0 + 10, uy, ld.c_str(), static_cast<int>(ld.size()));
+            DrawTextUtf8Len(hdc, px0 + 10, uy, ld.c_str(), static_cast<int>(ld.size()));
             uy += 18;
         }
         for (size_t i = 0; i < snap.union_members.size() && uy + 15 < py0 + ph - 32; ++i) {
             const auto& um = snap.union_members[i];
             const std::string ln = (um.online ? "* " : "- ") + um.name + " Lv." + std::to_string(um.level);
             ::SetTextColor(hdc, um.online ? RGB(130, 255, 165) : RGB(155, 165, 180));
-            ::TextOutA(hdc, px0 + 12, uy, ln.c_str(), static_cast<int>(ln.size()));
+            DrawTextUtf8Len(hdc, px0 + 12, uy, ln.c_str(), static_cast<int>(ln.size()));
             uy += 15;
         }
         auto ubtn = [&](RECT& rc, int bx, int by, int bw, const char* txt, COLORREF bg) {
@@ -2156,7 +2158,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             ::FillRect(hdc, &rc, b); ::FrameRect(hdc, &rc, bd);
             ::DeleteObject(b); ::DeleteObject(bd);
             ::SetBkColor(hdc, bg); ::SetTextColor(hdc, RGB(255, 255, 255));
-            ::TextOutA(hdc, bx + 6, by + 3, txt, static_cast<int>(std::strlen(txt)));
+            DrawTextUtf8Len(hdc, bx + 6, by + 3, txt, static_cast<int>(std::strlen(txt)));
             ::SetBkColor(hdc, RGB(14, 18, 26));
         };
         ubtn(r.btn_union_create, px0 + 10, py0 + ph - 28, 64, "Create", RGB(45, 95, 145));
@@ -2177,7 +2179,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::DeleteObject(mb); ::DeleteObject(bd);
         ::SetBkColor(hdc, RGB(28, 26, 48));
         ::SetTextColor(hdc, RGB(240, 232, 255));
-        ::TextOutA(hdc, mx2 + 5, my2 + 3, kMenu2Labels[i], static_cast<int>(std::strlen(kMenu2Labels[i])));
+        DrawTextUtf8Len(hdc, mx2 + 5, my2 + 3, kMenu2Labels[i], static_cast<int>(std::strlen(kMenu2Labels[i])));
         mx2 += 58;
     }
     static const char* kMenuLabels[8] = {"[I]Bag", "[C]Stat", "[K]Skill", "[P]Party", "[O]Bank", "[N]Shop", "[T]Rail", "[M]BGM"};
@@ -2191,7 +2193,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::DeleteObject(mb); ::DeleteObject(bd);
         ::SetBkColor(hdc, RGB(22, 28, 42));
         ::SetTextColor(hdc, RGB(230, 238, 255));
-        ::TextOutA(hdc, mx + 4, my + 4, kMenuLabels[i], static_cast<int>(std::strlen(kMenuLabels[i])));
+        DrawTextUtf8Len(hdc, mx + 4, my + 4, kMenuLabels[i], static_cast<int>(std::strlen(kMenuLabels[i])));
         mx += 58;
     }
     ::SetBkColor(hdc, RGB(14, 18, 26));
@@ -2236,9 +2238,9 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::DeleteObject(tb); ::DeleteObject(tbd);
         ::SetBkMode(hdc, TRANSPARENT);
         ::SetTextColor(hdc, RGB(255, 228, 115));
-        ::TextOutA(hdc, tx + 8, ty + 5, tooltip_title.c_str(), static_cast<int>(tooltip_title.size()));
+        DrawTextUtf8Len(hdc, tx + 8, ty + 5, tooltip_title.c_str(), static_cast<int>(tooltip_title.size()));
         ::SetTextColor(hdc, RGB(195, 220, 248));
-        ::TextOutA(hdc, tx + 8, ty + 23, tooltip_sub.c_str(), static_cast<int>(tooltip_sub.size()));
+        DrawTextUtf8Len(hdc, tx + 8, ty + 23, tooltip_sub.c_str(), static_cast<int>(tooltip_sub.size()));
         ::SetBkMode(hdc, OPAQUE);
     }
 
@@ -3367,6 +3369,11 @@ LRESULT CALLBACK UiLauncherProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (LoginDeleteChar(st->cfg, slot, err)) RefreshLauncherChars(st, hwnd);
                 else ::SetWindowTextA(st->hStatus, ("Delete fail: " + err).c_str());
             }
+        } else if (LOWORD(wp) == 1005) { // Toggle TH / EN
+            st->ini.lang = (st->ini.lang == "th") ? "en" : "th";
+            SaveClientIni(st->ini_path, st->ini);
+            ::SetWindowTextA(hwnd, st->ini.lang == "th" ? "N-Age 64-bit Launcher (ภาษาไทย)" : "N-Age 64-bit Launcher (English)");
+            ::SetWindowTextA(st->hStatus, st->ini.lang == "th" ? "Language set: TH (saved to nage64.ini)" : "Language set: EN (saved to nage64.ini)");
         } else if (LOWORD(wp) == 1001) { // Play Selected
             char buf[260]{};
             ::GetWindowTextA(st->hHost, buf, sizeof(buf)); st->cfg.host = buf;
@@ -3457,7 +3464,9 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
         mk_lbl("Asset Folder:", 20, 46); st.hAsset = mk_edit(st.ini.asset_dir.c_str(), 125, 44, 327);
         mk_lbl("Username:", 20, 76); st.hUser = mk_edit(st.ini.last_user.c_str(), 125, 74, 155);
         st.hSaveId = ::CreateWindowExA(0, "BUTTON", "Save ID", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-                                       295, 75 + yo, 80, 20, hwnd, nullptr, hi, nullptr);
+                                       295, 75 + yo, 72, 20, hwnd, nullptr, hi, nullptr);
+        ::CreateWindowExA(0, "BUTTON", "TH/EN", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+                          372, 73 + yo, 68, 24, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1005)), hi, nullptr);
         ::SendMessageA(st.hSaveId, BM_SETCHECK, st.ini.save_id ? BST_CHECKED : BST_UNCHECKED, 0);
         mk_lbl("Password:", 20, 106); st.hPass = mk_edit("", 125, 104, 155, ES_PASSWORD);
         ::CreateWindowExA(0, "BUTTON", "Connect / Load", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
@@ -3508,6 +3517,244 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
         if (rc != 0) return rc;
         // Return cleanly to Launcher when game window closes so players can switch char/reconnect!
     }
+}
+
+bool RunD3D11ScreenPreview(const std::filesystem::path& asset_dir,
+                           const std::filesystem::path& out_bmp,
+                           bool is_charsel,
+                           uint32_t width,
+                           uint32_t height) {
+    RendererCtx r{};
+    std::string err;
+    if (!InitDevice(r, nullptr, width, height, err)) return false;
+
+    std::vector<uint8_t> bg_bytes;
+    TextureImage bg_tex{};
+    for (const auto& rel : {is_charsel ? "interface\\charcreate1.ntb" : "interface\\loading1.ntb", "interface\\logo1.ntb"}) {
+        const auto bp = asset_dir / rel;
+        std::error_code ec;
+        if (!std::filesystem::exists(bp, ec)) continue;
+        std::ifstream f(bp, std::ios::binary);
+        if (!f) continue;
+        bg_bytes.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+        if (ParseNtbFile(bg_bytes, bg_tex, err, true) && !bg_tex.bgra32.empty()) break;
+    }
+
+    if (is_charsel) {
+        InitActorModels(r, asset_dir);
+    }
+
+    const float clear_col[4] = {0.06f, 0.09f, 0.14f, 1.0f};
+    r.ctx->ClearRenderTargetView(r.rtv.Get(), clear_col);
+    r.ctx->ClearDepthStencilView(r.dsv.Get(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+
+    D3D11_VIEWPORT vp{0.0f, 0.0f, static_cast<float>(r.width), static_cast<float>(r.height), 0.0f, 1.0f};
+    r.ctx->RSSetViewports(1, &vp);
+    r.ctx->RSSetState(r.rs.Get());
+    r.ctx->OMSetRenderTargets(1, r.rtv.GetAddressOf(), r.dsv.Get());
+
+    if (is_charsel && !r.player_model.parts.empty()) {
+        // Live 3D rotating character preview standing on a gold D3D11 pedestal ring!
+        r.ctx->IASetInputLayout(r.layout.Get());
+        r.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        r.ctx->VSSetShader(r.vs.Get(), nullptr, 0);
+        r.ctx->PSSetShader(r.ps.Get(), nullptr, 0);
+        r.ctx->VSSetConstantBuffers(0, 1, r.cb.GetAddressOf());
+        r.ctx->PSSetConstantBuffers(0, 1, r.cb.GetAddressOf());
+        r.ctx->PSSetSamplers(0, 1, r.samp.GetAddressOf());
+
+        const XMMATRIX view = XMMatrixLookToLH(XMVectorSet(0.0f, 2.3f, -6.5f, 1.0f),
+                                               XMVectorSet(0.0f, -0.05f, 1.0f, 0.0f),
+                                               XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f));
+        const float aspect = static_cast<float>(r.width) / static_cast<float>(std::max(r.height, 1u));
+        const XMMATRIX vp_mat = view * XMMatrixPerspectiveFovLH(XMConvertToRadians(46.0f), aspect, 0.2f, 100.0f);
+        const float s = r.char_model_scale;
+        const XMMATRIX w = XMMatrixTranslation(0.0f, -r.player_model.min_y, 0.0f) *
+                           XMMatrixRotationY(0.38f) *
+                           XMMatrixScaling(s, s, s) *
+                           XMMatrixTranslation(-1.55f, 0.0f, 0.0f);
+        for (const auto& part : r.player_model.parts) {
+            FrameCB cb{};
+            XMStoreFloat4x4(&cb.wvp, XMMatrixTranspose(w * vp_mat));
+            XMStoreFloat4x4(&cb.world, XMMatrixTranspose(w));
+            cb.sun_dir = XMFLOAT4(0.35f, 0.72f, -0.60f, 0.0f);
+            cb.use_tex = XMFLOAT4(part.has_tex ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+            cb.tint = XMFLOAT4(1.0f, 1.0f, 1.0f, 1.0f);
+            r.ctx->UpdateSubresource(r.cb.Get(), 0, nullptr, &cb, 0, 0);
+            ID3D11ShaderResourceView* srvs[1] = {part.srv.Get()};
+            r.ctx->PSSetShaderResources(0, 1, srvs);
+            const UINT stride = sizeof(Vertex3D), offset = 0;
+            r.ctx->IASetVertexBuffers(0, 1, part.vb.GetAddressOf(), &stride, &offset);
+            r.ctx->IASetIndexBuffer(part.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+            r.ctx->DrawIndexed(part.index_count, 0, 0);
+        }
+        if (r.ring_vb && r.ring_ib && r.ring_idx_count > 0u) {
+            const XMMATRIX rw = XMMatrixScaling(1.55f, 1.0f, 1.55f) * XMMatrixTranslation(-1.55f, 0.0f, 0.0f);
+            FrameCB rcb{};
+            XMStoreFloat4x4(&rcb.wvp, XMMatrixTranspose(rw * vp_mat));
+            XMStoreFloat4x4(&rcb.world, XMMatrixTranspose(rw));
+            rcb.sun_dir = XMFLOAT4(0.0f, 1.0f, 0.0f, 0.0f);
+            rcb.use_tex = XMFLOAT4(0.0f, 0.0f, 0.0f, 0.0f);
+            rcb.tint = XMFLOAT4(1.0f, 0.84f, 0.28f, 1.0f);
+            r.ctx->UpdateSubresource(r.cb.Get(), 0, nullptr, &rcb, 0, 0);
+            const UINT stride = sizeof(Vertex3D), offset = 0;
+            r.ctx->IASetVertexBuffers(0, 1, r.ring_vb.GetAddressOf(), &stride, &offset);
+            r.ctx->IASetIndexBuffer(r.ring_ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+            r.ctx->DrawIndexed(r.ring_idx_count, 0, 0);
+        }
+    }
+
+    // Composite sleek DX11 UI overlay (Login or CharSelect) with Thai Unicode (TextOutW)!
+    BITMAPINFO bmi{};
+    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bmi.bmiHeader.biWidth = static_cast<LONG>(r.width);
+    bmi.bmiHeader.biHeight = -static_cast<LONG>(r.height);
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+    void* bits = nullptr;
+    HDC memdc = ::CreateCompatibleDC(nullptr);
+    HBITMAP dib = ::CreateDIBSection(memdc, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    HGDIOBJ old_bmp = ::SelectObject(memdc, dib);
+    const size_t total_px = static_cast<size_t>(r.width) * static_cast<size_t>(r.height);
+    std::memset(bits, 0, total_px * 4u);
+
+    if (!is_charsel && !bg_tex.bgra32.empty() && bg_tex.width > 0 && bg_tex.height > 0) {
+        BITMAPINFO bbmi{};
+        bbmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bbmi.bmiHeader.biWidth = static_cast<LONG>(bg_tex.width);
+        bbmi.bmiHeader.biHeight = -static_cast<LONG>(bg_tex.height);
+        bbmi.bmiHeader.biPlanes = 1;
+        bbmi.bmiHeader.biBitCount = 32;
+        bbmi.bmiHeader.biCompression = BI_RGB;
+        ::SetStretchBltMode(memdc, HALFTONE);
+        ::StretchDIBits(memdc, 0, 0, static_cast<int>(r.width), static_cast<int>(r.height),
+                        0, 0, static_cast<int>(bg_tex.width), static_cast<int>(bg_tex.height),
+                        bg_tex.bgra32.data(), &bbmi, DIB_RGB_COLORS, SRCCOPY);
+    }
+
+    HFONT f_title = ::CreateFontW(30, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, THAI_CHARSET,
+                                  OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+    HFONT f_body = ::CreateFontW(18, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, THAI_CHARSET,
+                                 OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+    HGDIOBJ old_f = ::SelectObject(memdc, f_title);
+    ::SetBkMode(memdc, TRANSPARENT);
+    auto fill_box = [&](int x, int y, int w, int h, COLORREF bg, COLORREF bd) {
+        RECT rc{x, y, x + w, y + h};
+        HBRUSH b = ::CreateSolidBrush(bg), br = ::CreateSolidBrush(bd);
+        ::FillRect(memdc, &rc, b); ::FrameRect(memdc, &rc, br);
+        ::DeleteObject(b); ::DeleteObject(br);
+    };
+
+    if (!is_charsel) {
+        const int cw = 420, ch = 360;
+        const int cx = static_cast<int>(r.width) / 2 - cw / 2;
+        const int cy = static_cast<int>(r.height) / 2 - ch / 2 + 40;
+        fill_box(cx, cy, cw, ch, RGB(14, 18, 28), RGB(225, 185, 75));
+        ::SetTextColor(memdc, RGB(255, 224, 96));
+        DrawTextUtf8(memdc, cx + 82, cy + 20, "N-Age 64-bit Login");
+        ::SelectObject(memdc, f_body);
+        ::SetTextColor(memdc, RGB(175, 215, 255));
+        DrawTextUtf8(memdc, cx + 36, cy + 68, "เข้าสู่ระบบ (Username / รหัสผ่าน)");
+        fill_box(cx + 36, cy + 98, cw - 72, 36, RGB(22, 28, 42), RGB(110, 140, 185));
+        ::SetTextColor(memdc, RGB(240, 244, 252));
+        DrawTextUtf8(memdc, cx + 48, cy + 106, "test64");
+        fill_box(cx + 36, cy + 148, cw - 72, 36, RGB(22, 28, 42), RGB(110, 140, 185));
+        DrawTextUtf8(memdc, cx + 48, cy + 156, "••••••••");
+        ::SetTextColor(memdc, RGB(190, 205, 228));
+        DrawTextUtf8(memdc, cx + 36, cy + 196, "[x] จำชื่อผู้ใช้ (Save ID)   |   TH / EN");
+        fill_box(cx + 36, cy + 236, cw - 72, 44, RGB(36, 102, 62), RGB(120, 230, 155));
+        ::SetTextColor(memdc, RGB(255, 255, 255));
+        DrawTextUtf8(memdc, cx + 142, cy + 248, "เข้าสู่เกม (Login)");
+        fill_box(cx + 36, cy + 294, 166, 36, RGB(36, 54, 82), RGB(130, 165, 215));
+        DrawTextUtf8(memdc, cx + 74, cy + 302, "ตั้งค่า (Settings)");
+        fill_box(cx + 218, cy + 294, 166, 36, RGB(112, 38, 42), RGB(220, 115, 115));
+        DrawTextUtf8(memdc, cx + 272, cy + 302, "ออก (Exit)");
+    } else {
+        ::SetTextColor(memdc, RGB(255, 224, 96));
+        DrawTextUtf8(memdc, 56, 36, "เลือกตัวละคร 3D (Character Select)");
+        ::SelectObject(memdc, f_body);
+        const int px = 760, pw = 460;
+        const char* slots[4] = {
+            "Slot 1: Hero64  Lv.12  (Central Field 1)",
+            "Slot 2: (ว่าง - Create New)",
+            "Slot 3: (ว่าง - Create New)",
+            "Slot 4: (ว่าง - Create New)"
+        };
+        for (int i = 0; i < 4; ++i) {
+            fill_box(px, 110 + i * 92, pw, 76, i == 0 ? RGB(34, 48, 76) : RGB(18, 22, 32),
+                     i == 0 ? RGB(240, 200, 88) : RGB(90, 108, 138));
+            ::SetTextColor(memdc, i == 0 ? RGB(255, 232, 128) : RGB(175, 190, 212));
+            DrawTextUtf8(memdc, px + 20, 136 + i * 92, slots[i]);
+        }
+        fill_box(px, 496, 144, 44, RGB(34, 92, 128), RGB(115, 205, 245));
+        ::SetTextColor(memdc, RGB(255, 255, 255));
+        DrawTextUtf8(memdc, px + 24, 508, "สร้างตัวละคร");
+        fill_box(px + 158, 496, 144, 44, RGB(122, 42, 46), RGB(230, 115, 115));
+        DrawTextUtf8(memdc, px + 188, 508, "ลบตัวละคร");
+        fill_box(px + 316, 496, 144, 44, RGB(42, 54, 72), RGB(165, 185, 215));
+        DrawTextUtf8(memdc, px + 356, 508, "ย้อนกลับ");
+        fill_box(px, 558, pw, 54, RGB(36, 112, 66), RGB(130, 240, 165));
+        DrawTextUtf8(memdc, px + 152, 574, "เข้าสู่เกม (PLAY)");
+    }
+
+    ::GdiFlush();
+    const uint8_t* src_px = static_cast<const uint8_t*>(bits);
+    if (!is_charsel) {
+        r.hud_bgra.assign(src_px, src_px + total_px * 4u);
+        for (size_t i = 0; i < total_px; ++i) r.hud_bgra[i * 4u + 3u] = 255u;
+    } else {
+        r.hud_bgra.assign(src_px, src_px + total_px * 4u);
+        for (size_t i = 0; i < total_px; ++i) {
+            const size_t o = i * 4u;
+            r.hud_bgra[o + 3u] = (r.hud_bgra[o] || r.hud_bgra[o + 1u] || r.hud_bgra[o + 2u]) ? 240u : 0u;
+        }
+    }
+    ::SelectObject(memdc, old_f);
+    ::DeleteObject(f_title); ::DeleteObject(f_body);
+    ::SelectObject(memdc, old_bmp);
+    ::DeleteObject(dib);
+    ::DeleteDC(memdc);
+
+    if (r.hud_vs && r.hud_ps && r.hud_blend && r.hud_dss) {
+        if (!r.hud_tex) {
+            D3D11_TEXTURE2D_DESC td{};
+            td.Width = r.width; td.Height = r.height; td.MipLevels = 1; td.ArraySize = 1;
+            td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1;
+            td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            (void)r.dev->CreateTexture2D(&td, nullptr, &r.hud_tex);
+            if (r.hud_tex) (void)r.dev->CreateShaderResourceView(r.hud_tex.Get(), nullptr, &r.hud_srv);
+        }
+        if (r.hud_tex && r.hud_srv) {
+            r.ctx->UpdateSubresource(r.hud_tex.Get(), 0, nullptr, r.hud_bgra.data(), r.width * 4u, 0);
+            r.ctx->OMSetRenderTargets(1, r.rtv.GetAddressOf(), nullptr);
+            r.ctx->OMSetDepthStencilState(r.hud_dss.Get(), 0);
+            const float bf[4] = {0, 0, 0, 0};
+            r.ctx->OMSetBlendState(r.hud_blend.Get(), bf, 0xFFFFFFFFu);
+            r.ctx->IASetInputLayout(nullptr);
+            r.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            r.ctx->VSSetShader(r.hud_vs.Get(), nullptr, 0);
+            r.ctx->PSSetShader(r.hud_ps.Get(), nullptr, 0);
+            ID3D11ShaderResourceView* srvs[1] = {r.hud_srv.Get()};
+            r.ctx->PSSetShaderResources(0, 1, srvs);
+            r.ctx->PSSetSamplers(0, 1, r.samp.GetAddressOf());
+            r.ctx->Draw(3, 0);
+        }
+    }
+
+    D3D11_TEXTURE2D_DESC sd{};
+    sd.Width = r.width; sd.Height = r.height; sd.MipLevels = 1; sd.ArraySize = 1;
+    sd.Format = DXGI_FORMAT_B8G8R8A8_UNORM; sd.SampleDesc.Count = 1;
+    sd.Usage = D3D11_USAGE_STAGING; sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    ComPtr<ID3D11Texture2D> staging;
+    if (FAILED(r.dev->CreateTexture2D(&sd, nullptr, &staging))) return false;
+    r.ctx->CopyResource(staging.Get(), r.color_tex.Get());
+    D3D11_MAPPED_SUBRESOURCE map{};
+    if (FAILED(r.ctx->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &map))) return false;
+    size_t non_bg = 0;
+    const bool ok = WriteBmp24(out_bmp, r.width, r.height, static_cast<const uint8_t*>(map.pData), map.RowPitch, non_bg);
+    r.ctx->Unmap(staging.Get(), 0);
+    return ok;
 }
 
 } // namespace nage64c

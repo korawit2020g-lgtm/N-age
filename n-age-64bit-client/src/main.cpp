@@ -555,6 +555,16 @@ int main(int argc, char** argv) {
                     out_bmp.string().c_str());
         return 0;
     }
+    if (mode == "--render-login-test" && argc >= 4) {
+        const bool ok = nage64c::RunD3D11ScreenPreview(argv[2], argv[3], false, 1280, 720);
+        std::printf("[LOGIN-PREVIEW] %s out=%s\n", ok ? "PASS" : "FAIL", argv[3]);
+        return ok ? 0 : 1;
+    }
+    if (mode == "--render-charsel-test" && argc >= 4) {
+        const bool ok = nage64c::RunD3D11ScreenPreview(argv[2], argv[3], true, 1280, 720);
+        std::printf("[CHARSEL-PREVIEW] %s out=%s\n", ok ? "PASS" : "FAIL", argv[3]);
+        return ok ? 0 : 1;
+    }
     PrintUsage();
     return 2;
 }
