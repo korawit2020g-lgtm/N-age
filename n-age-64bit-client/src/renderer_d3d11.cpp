@@ -175,7 +175,8 @@ struct SkyCB {
 };
 
 struct PostCB {
-    XMFLOAT4 params{}; // x = blur_dx, y = blur_dy, z = bloom_strength, w = exposure
+    XMFLOAT4 params{};   // x = blur_dx, y = blur_dy, z = bloom_strength, w = exposure
+    XMFLOAT4 vignette{}; // x = low_hp_pulse (0..1), y = lightning_flash (0..1), z = rain_mood (0..1), w = 0
 };
 
 struct GpuMesh {
@@ -236,6 +237,11 @@ struct RendererCtx {
     bool shadows_enabled = true;
     bool bloom_enabled = true;
     int bgm_volume = 350;
+    int weather_mode = 0;       // 0=Clear, 1=Rain, 2=Thunder Storm
+    float lightning_flash = 0.0f;
+    ComPtr<ID3D11Buffer> rain_vb;
+    ComPtr<ID3D11Buffer> rain_ib;
+    uint32_t rain_idx_count = 0;
     ComPtr<ID3D11ShaderResourceView> sky_srv;      // Real N-Age char\source\skybox-bor.ntb clouds!
     ComPtr<ID3D11ShaderResourceView> sky_air_srv;  // Real N-Age char\source\skybox-air.ntb clouds!
     struct LampLight { float wx = 0.0f, wy = 6.5f, wz = 0.0f; };
@@ -314,6 +320,7 @@ struct RendererCtx {
     mutable RECT btn_run_toggle{};
     mutable RECT btn_time_toggle{};
     mutable RECT btn_bot_toggle{};
+    mutable RECT btn_weather_toggle{};
     mutable RECT minimap_rect{};
     mutable RECT btn_worldmap_toggle{};
     mutable RECT worldmap_canvas_rect{};
@@ -352,6 +359,7 @@ struct RendererCtx {
     mutable RECT btn_esc_resume{};
     mutable RECT btn_esc_fullscreen{};
     mutable RECT btn_esc_bgm{};
+    mutable RECT btn_esc_sfx{};
     mutable RECT btn_esc_vol_dn{};
     mutable RECT btn_esc_vol_up{};
     mutable RECT btn_esc_shadows{};
@@ -1016,6 +1024,44 @@ void BuildMarkerMesh(RendererCtx& r) {
     D3D11_BUFFER_DESC qibd{sizeof(qi), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER, 0, 0, 0};
     D3D11_SUBRESOURCE_DATA qisd{qi, 0, 0};
     (void)r.dev->CreateBuffer(&qibd, &qisd, &r.vfx_ib);
+
+    // 420-streak 3D Falling Rain volume mesh (64m x 36m x 64m) for Rain & Storm weather!
+    {
+        constexpr uint32_t kDrops = 420u;
+        std::vector<Vertex3D> rain_v;
+        std::vector<uint32_t> rain_i;
+        rain_v.reserve(kDrops * 4u);
+        rain_i.reserve(kDrops * 6u);
+        uint32_t seed = 0x5A17C0DEu;
+        auto next_f = [&]() {
+            seed = seed * 1664525u + 1013904223u;
+            return static_cast<float>((seed >> 8u) & 0xFFFFu) / 65535.0f;
+        };
+        for (uint32_t d = 0; d < kDrops; ++d) {
+            const float rx = (next_f() - 0.5f) * 64.0f;
+            const float ry = next_f() * 36.0f;
+            const float rz = (next_f() - 0.5f) * 64.0f;
+            const float len = 1.65f + next_f() * 1.15f;
+            const float ang = next_f() * 3.14159265f;
+            const float rain_hw = 0.032f;
+            const float dx = std::cos(ang) * rain_hw, dz = std::sin(ang) * rain_hw;
+            const float slant = 0.14f;
+            const uint32_t b = static_cast<uint32_t>(rain_v.size());
+            rain_v.push_back({rx - dx, ry, rz - dz, 0, 1, 0, 0, 1, 0.72f, 0.85f, 1.0f, 0.42f});
+            rain_v.push_back({rx + dx, ry, rz + dz, 0, 1, 0, 1, 1, 0.72f, 0.85f, 1.0f, 0.42f});
+            rain_v.push_back({rx + dx + slant, ry + len, rz + dz, 0, 1, 0, 1, 0, 0.85f, 0.93f, 1.0f, 0.12f});
+            rain_v.push_back({rx - dx + slant, ry + len, rz - dz, 0, 1, 0, 0, 0, 0.85f, 0.93f, 1.0f, 0.12f});
+            rain_i.push_back(b); rain_i.push_back(b + 1); rain_i.push_back(b + 2);
+            rain_i.push_back(b); rain_i.push_back(b + 2); rain_i.push_back(b + 3);
+        }
+        D3D11_BUFFER_DESC rv2{static_cast<UINT>(rain_v.size() * sizeof(Vertex3D)), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER, 0, 0, 0};
+        D3D11_SUBRESOURCE_DATA rvs2{rain_v.data(), 0, 0};
+        (void)r.dev->CreateBuffer(&rv2, &rvs2, &r.rain_vb);
+        D3D11_BUFFER_DESC ri2{static_cast<UINT>(rain_i.size() * sizeof(uint32_t)), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER, 0, 0, 0};
+        D3D11_SUBRESOURCE_DATA ris2{rain_i.data(), 0, 0};
+        (void)r.dev->CreateBuffer(&ri2, &ris2, &r.rain_ib);
+        r.rain_idx_count = static_cast<uint32_t>(rain_i.size());
+    }
 }
 
 bool CompileShaders(RendererCtx& r, std::string& error) {
@@ -1194,7 +1240,8 @@ float4 SkyPS(VSOut i) : SV_TARGET {
     // HDR Bloom (Bright Pass + 9-Tap Separable Gaussian Blur) + ACES Filmic Tone-Mapping Post-Processing!
     static constexpr const char* kPostHlsl = R"(
 cbuffer PostCB : register(b0) {
-    float4 gPost; // x = dx, y = dy, z = bloom_strength, w = exposure
+    float4 gPost;     // x = dx, y = dy, z = bloom_strength, w = exposure
+    float4 gVignette; // x = low_hp_pulse, y = lightning_flash, z = rain_mood, w = 0
 };
 Texture2D gSrc : register(t0);
 Texture2D gBloom : register(t1);
@@ -1236,10 +1283,25 @@ float4 ToneMapPS(VSOut i) : SV_TARGET {
     float3 hdr = gSrc.Sample(gClamp, i.uv).rgb;
     float3 blm = (gPost.z > 0.001f) ? gBloom.Sample(gClamp, i.uv).rgb : float3(0.0f, 0.0f, 0.0f);
     float3 col = (hdr + blm * gPost.z) * gPost.w;
+    // Thunder storm sky lightning flash illumination!
+    if (gVignette.y > 0.005f) {
+        col += float3(0.68f, 0.78f, 1.0f) * (gVignette.y * 0.42f);
+    }
+    // Subtle cool cinematic mood tint during rainy weather
+    if (gVignette.z > 0.01f) {
+        col *= lerp(float3(1.0f, 1.0f, 1.0f), float3(0.88f, 0.93f, 1.04f), gVignette.z * 0.45f);
+    }
     float3 mapped = AcesFilm(col);
     // Blend 65% ACES filmic + 35% soft-clamped linear so midtones stay crisp & true to N-Age art!
     float3 out_c = lerp(saturate(col), mapped, 0.65f);
-    return float4(out_c, 1.0f);
+    // Low-HP Heartbeat Crimson Vignette around screen edges (<30% HP)!
+    if (gVignette.x > 0.005f) {
+        float2 d = i.uv * 2.0f - 1.0f;
+        float rad = saturate((length(d) - 0.58f) / 0.75f);
+        float vig = rad * rad * gVignette.x * 0.68f;
+        out_c = lerp(out_c, float3(0.86f, 0.06f, 0.08f), vig);
+    }
+    return float4(saturate(out_c), 1.0f);
 }
 )";
     ComPtr<ID3DBlob> bbp, blp, tmp;
@@ -1660,7 +1722,8 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                  const HeroBlendAnim* hero_blend = nullptr,
                  float skill_vfx_t = 0.0f, int skill_vfx_kind = 0,
                  float upgrade_vfx_t = 0.0f,
-                 bool nav_active = false, float nav_x = 0.0f, float nav_z = 0.0f) {
+                 bool nav_active = false, float nav_x = 0.0f, float nav_z = 0.0f,
+                 float low_hp_pulse = 0.0f) {
     out_draws = 0;
     out_tris = 0;
 
@@ -1865,8 +1928,12 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
         cb.use_tex = XMFLOAT4(gm.has_tex ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
         cb.tint = XMFLOAT4(1.0f, 1.0f, 1.0f, 1.0f);
         cb.cam_pos = cam_pos4;
-        // Skyscraper glass/buildings get crisp architectural specular sheen; roads get gentle subtle sheen!
-        apply_lighting(cb, true, gm.casts_shadow ? 56.0f : 24.0f, gm.casts_shadow ? 0.16f : 0.06f);
+        // Wet reflective roads & slick architecture during Rain / Thunder Storm!
+        const float wet_f = (r.weather_mode == 2) ? 1.0f : ((r.weather_mode == 1) ? 0.72f : 0.0f);
+        const float road_sp_pow = (wet_f > 0.01f) ? 38.0f : 24.0f;
+        const float road_sp_int = 0.06f + wet_f * 0.34f;
+        const float bld_sp_int = 0.16f + wet_f * 0.12f;
+        apply_lighting(cb, true, gm.casts_shadow ? 56.0f : road_sp_pow, gm.casts_shadow ? bld_sp_int : road_sp_int);
         r.ctx->UpdateSubresource(r.cb.Get(), 0, nullptr, &cb, 0, 0);
         r.ctx->VSSetConstantBuffers(0, 1, r.cb.GetAddressOf());
         r.ctx->PSSetConstantBuffers(0, 1, r.cb.GetAddressOf());
@@ -2476,6 +2543,38 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             }
         }
     }
+    // 3D Falling Rain Streaks Volume around camera during Rain / Thunder Storm!
+    if (r.weather_mode > 0 && r.rain_vb && r.rain_ib && r.rain_idx_count > 0u && r.hud_blend && r.vfx_dss) {
+        const float bf[4] = {0, 0, 0, 0};
+        r.ctx->OMSetBlendState(r.hud_blend.Get(), bf, 0xFFFFFFFFu);
+        r.ctx->OMSetDepthStencilState(r.vfx_dss.Get(), 0);
+        const float fall_spd = (r.weather_mode == 2) ? 34.0f : 24.0f;
+        const float drop_y = std::fmod(r.anim_time * fall_spd, 36.0f);
+        const float rain_a = (r.weather_mode == 2) ? 0.85f : 0.62f;
+        const float cx = cam.x + std::sin(cam.yaw) * 18.0f;
+        const float cz = cam.z + std::cos(cam.yaw) * 18.0f;
+        const UINT stride = sizeof(Vertex3D), offset = 0;
+        r.ctx->IASetVertexBuffers(0, 1, r.rain_vb.GetAddressOf(), &stride, &offset);
+        r.ctx->IASetIndexBuffer(r.rain_ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+        for (int layer = 0; layer < 2; ++layer) {
+            const float y_off = -drop_y + static_cast<float>(layer) * 36.0f + std::max(0.0f, cam.y - 18.0f);
+            const XMMATRIX rw = XMMatrixTranslation(cx, y_off, cz);
+            FrameCB rcb{};
+            XMStoreFloat4x4(&rcb.wvp, XMMatrixTranspose(rw * vp_mat));
+            XMStoreFloat4x4(&rcb.world, XMMatrixTranspose(rw));
+            rcb.use_tex = XMFLOAT4(0.0f, 0.0f, 0.0f, 0.0f);
+            rcb.tint = XMFLOAT4(0.82f + r.lightning_flash * 0.4f, 0.90f + r.lightning_flash * 0.3f, 1.15f, rain_a);
+            rcb.cam_pos = cam_pos4;
+            apply_lighting(rcb, false, 8.0f, 0.0f);
+            rcb.ambient_color = XMFLOAT4(1.0f, 1.0f, 1.0f, 0.0f);
+            r.ctx->UpdateSubresource(r.cb.Get(), 0, nullptr, &rcb, 0, 0);
+            r.ctx->DrawIndexed(r.rain_idx_count, 0, 0);
+            ++out_draws; out_tris += r.rain_idx_count / 3u;
+        }
+        r.ctx->OMSetBlendState(nullptr, bf, 0xFFFFFFFFu);
+        r.ctx->OMSetDepthStencilState(nullptr, 0);
+    }
+
     // Unbind shadow SRV cleanly after 3D scene pass
     if (has_shadow_map) {
         ID3D11ShaderResourceView* null_srvs[2] = {nullptr, nullptr};
@@ -2524,12 +2623,14 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             r.ctx->PSSetShaderResources(0, 2, null2);
             ran_bloom = true;
         }
-        // Final Pass: Combine HDR + Bloom + ACES Filmic Tone-Mapping -> Main Backbuffer!
+        // Final Pass: Combine HDR + Bloom + ACES Filmic Tone-Mapping + Low-HP Vignette + Lightning -> Backbuffer!
         r.ctx->RSSetViewports(1, &vp);
         r.ctx->OMSetRenderTargets(1, r.rtv.GetAddressOf(), nullptr);
         PostCB fcb{};
         const float bloom_str = ran_bloom ? mix3(0.58f, 0.28f, day_f) : 0.0f;
         fcb.params = XMFLOAT4(0.0f, 0.0f, bloom_str, 1.08f);
+        fcb.vignette = XMFLOAT4(low_hp_pulse, r.lightning_flash,
+                                (r.weather_mode == 2) ? 1.0f : ((r.weather_mode == 1) ? 0.65f : 0.0f), 0.0f);
         r.ctx->UpdateSubresource(r.post_cb.Get(), 0, nullptr, &fcb, 0, 0);
         r.ctx->PSSetShader(r.tonemap_ps.Get(), nullptr, 0);
         ID3D11ShaderResourceView* fsrc[2] = {r.hdr_srv.Get(), ran_bloom ? r.bloom_srv[0].Get() : nullptr};
@@ -2734,6 +2835,10 @@ struct HudFlags {
     float nav_x = 0.0f;
     float nav_z = 0.0f;
     std::string nav_label;
+    bool sfx_on = true;
+    int combo_hits = 0;
+    int kill_streak = 0;
+    std::string toast_msg;
 };
 
 void ClassifyNpcRole(const RendererCtx& r, uint8_t map_id, const std::string& name, bool lang_th,
@@ -3219,8 +3324,61 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             DrawTextUtf8Len(hdc, br.left + 7, br.top + 3, bt1, static_cast<int>(std::strlen(bt1)));
             ::SetTextColor(hdc, hf.auto_hunt ? RGB(255, 235, 115) : RGB(155, 165, 190));
             DrawTextUtf8Len(hdc, br.left + 7, br.top + 21, bt2, static_cast<int>(std::strlen(bt2)));
+
+            // Clickable [F7] Dynamic Weather Toggle Pill (Clear / Rain / Storm)!
+            RECT wr2{rx0 + 194, by0 + 4, rx0 + 286, by0 + 44};
+            r.btn_weather_toggle = wr2;
+            const int wm = r.weather_mode;
+            HBRUSH wbg = ::CreateSolidBrush(wm == 2 ? RGB(42, 32, 68) : (wm == 1 ? RGB(26, 48, 72) : RGB(30, 44, 58)));
+            HBRUSH wbd = ::CreateSolidBrush(wm == 2 ? RGB(205, 155, 255) : (wm == 1 ? RGB(115, 205, 255) : RGB(155, 190, 225)));
+            ::FillRect(hdc, &wr2, wbg);
+            ::FrameRect(hdc, &wr2, wbd);
+            ::DeleteObject(wbg); ::DeleteObject(wbd);
+            ::SetTextColor(hdc, RGB(180, 225, 255));
+            const char* wt1 = hf.lang_th ? "[F7] อากาศ" : "[F7] WEATHER";
+            const char* wt2 = nullptr;
+            if (hf.lang_th) wt2 = (wm == 0) ? "แดดออก" : (wm == 1 ? "ฝนตก" : "พายุฟ้าแลบ");
+            else wt2 = (wm == 0) ? "Clear" : (wm == 1 ? "Rain" : "Storm");
+            DrawTextUtf8Len(hdc, wr2.left + 7, wr2.top + 3, wt1, static_cast<int>(std::strlen(wt1)));
+            ::SetTextColor(hdc, wm == 2 ? RGB(230, 190, 255) : (wm == 1 ? RGB(130, 235, 255) : RGB(255, 235, 130)));
+            DrawTextUtf8Len(hdc, wr2.left + 7, wr2.top + 21, wt2, static_cast<int>(std::strlen(wt2)));
             ::SetBkMode(hdc, OPAQUE);
         }
+    }
+
+    // Combat Combo & Kill-Streak Counter Badge (mid-right during active combat!)
+    if (hf.combo_hits >= 2 || hf.kill_streak >= 1) {
+        const int cx0 = static_cast<int>(r.width) - 196;
+        const int cy0 = 198;
+        RECT cr{cx0, cy0, cx0 + 182, cy0 + 48};
+        HBRUSH cbg = ::CreateSolidBrush(RGB(28, 14, 22));
+        HBRUSH cbd = ::CreateSolidBrush(RGB(255, 185, 65));
+        ::FillRect(hdc, &cr, cbg); ::FrameRect(hdc, &cr, cbd);
+        ::DeleteObject(cbg); ::DeleteObject(cbd);
+        ::SetBkMode(hdc, TRANSPARENT);
+        ::SetTextColor(hdc, RGB(255, 228, 85));
+        const std::string c1 = (hf.lang_th ? "คอมโบ x" : "COMBO x") + std::to_string(std::max(1, hf.combo_hits)) + "!";
+        DrawTextUtf8Len(hdc, cx0 + 12, cy0 + 6, c1.c_str(), static_cast<int>(c1.size()));
+        ::SetTextColor(hdc, RGB(255, 145, 125));
+        const std::string c2 = (hf.lang_th ? "สังหารต่อเนื่อง: " : "Kill Streak: ") + std::to_string(hf.kill_streak);
+        DrawTextUtf8Len(hdc, cx0 + 12, cy0 + 25, c2.c_str(), static_cast<int>(c2.size()));
+        ::SetBkMode(hdc, OPAQUE);
+    }
+
+    // Screenshot / System Toast Notification Banner (top-center!)
+    if (!hf.toast_msg.empty()) {
+        const int tw = std::clamp(static_cast<int>(hf.toast_msg.size()) * 7 + 28, 220, 480);
+        const int tx0 = static_cast<int>(r.width) / 2 - tw / 2;
+        const int ty0 = 108;
+        RECT tr{tx0, ty0, tx0 + tw, ty0 + 26};
+        HBRUSH tbg = ::CreateSolidBrush(RGB(16, 38, 28));
+        HBRUSH tbd = ::CreateSolidBrush(RGB(120, 245, 165));
+        ::FillRect(hdc, &tr, tbg); ::FrameRect(hdc, &tr, tbd);
+        ::DeleteObject(tbg); ::DeleteObject(tbd);
+        ::SetBkMode(hdc, TRANSPARENT);
+        ::SetTextColor(hdc, RGB(190, 255, 210));
+        DrawTextUtf8Len(hdc, tx0 + 12, ty0 + 5, hf.toast_msg.c_str(), static_cast<int>(hf.toast_msg.size()));
+        ::SetBkMode(hdc, OPAQUE);
     }
 
     // Top-center Target Frame / Grand Boss HP Bar!
@@ -3988,11 +4146,11 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::SetBkColor(hdc, RGB(14, 18, 26));
     }
 
-    // Esc System Menu (Resume / Fullscreen / BGM + Volume / Dynamic Shadows / HDR Bloom / Lang / Exit)
-    r.btn_esc_resume = r.btn_esc_fullscreen = r.btn_esc_bgm = r.btn_esc_vol_dn = r.btn_esc_vol_up =
+    // Esc System Menu (Resume / Fullscreen / BGM + SFX + Volume / Dynamic Shadows / HDR Bloom / Lang / Exit)
+    r.btn_esc_resume = r.btn_esc_fullscreen = r.btn_esc_bgm = r.btn_esc_sfx = r.btn_esc_vol_dn = r.btn_esc_vol_up =
         r.btn_esc_shadows = r.btn_esc_bloom = r.btn_esc_lang = r.btn_esc_exit = RECT{0, 0, 0, 0};
     if (hf.show_esc) {
-        const int mw = 296, mh = 334;
+        const int mw = 296, mh = 372;
         const int mx0 = static_cast<int>(r.width) / 2 - mw / 2;
         const int my0 = static_cast<int>(r.height) / 2 - mh / 2;
         RECT mr{mx0, my0, mx0 + mw, my0 + mh};
@@ -4016,12 +4174,16 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
                            : TrUi(hf.lang_th, "Borderless Fullscreen [Alt+Enter]", "เต็มจอไร้ขอบ [Alt+Enter]"),
              RGB(36, 56, 86));
         mbtn(r.btn_esc_bgm, my0 + 92,
-             hf.audio_on ? TrUi(hf.lang_th, "Sound & BGM: ON", "เสียงและเพลง: เปิด")
-                         : TrUi(hf.lang_th, "Sound & BGM: OFF", "เสียงและเพลง: ปิด"),
+             hf.audio_on ? TrUi(hf.lang_th, "Music BGM: ON", "เพลงประกอบ BGM: เปิด")
+                         : TrUi(hf.lang_th, "Music BGM: OFF", "เพลงประกอบ BGM: ปิด"),
              RGB(38, 48, 72));
+        mbtn(r.btn_esc_sfx, my0 + 130,
+             hf.sfx_on ? TrUi(hf.lang_th, "Sound Effects (SFX): ON", "เสียงเอฟเฟกต์ SFX: เปิด")
+                       : TrUi(hf.lang_th, "Sound Effects (SFX): OFF", "เสียงเอฟเฟกต์ SFX: ปิด"),
+             hf.sfx_on ? RGB(34, 62, 74) : RGB(48, 42, 56));
         // BGM Volume row (- / XX% / +)
         {
-            const int vy = my0 + 130;
+            const int vy = my0 + 168;
             r.btn_esc_vol_dn = RECT{mx0 + 20, vy, mx0 + 62, vy + 30};
             r.btn_esc_vol_up = RECT{mx0 + mw - 62, vy, mx0 + mw - 20, vy + 30};
             RECT mid{mx0 + 66, vy, mx0 + mw - 66, vy + 30};
@@ -4040,18 +4202,18 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             DrawTextUtf8Len(hdc, mid.left + 22, vy + 6, vtxt.c_str(), static_cast<int>(vtxt.size()));
             ::SetBkMode(hdc, OPAQUE);
         }
-        mbtn(r.btn_esc_shadows, my0 + 168,
+        mbtn(r.btn_esc_shadows, my0 + 206,
              r.shadows_enabled ? TrUi(hf.lang_th, "Dynamic Shadows (PCF): ON", "เงาตึกเรียลไทม์ (PCF): เปิด")
                                : TrUi(hf.lang_th, "Dynamic Shadows (PCF): OFF", "เงาตึกเรียลไทม์ (PCF): ปิด"),
              r.shadows_enabled ? RGB(34, 72, 62) : RGB(48, 42, 56));
-        mbtn(r.btn_esc_bloom, my0 + 206,
+        mbtn(r.btn_esc_bloom, my0 + 244,
              r.bloom_enabled ? TrUi(hf.lang_th, "HDR Bloom & ACES: ON", "แสงเรืองฟุ้ง HDR Bloom: เปิด")
                              : TrUi(hf.lang_th, "HDR Bloom & ACES: OFF", "แสงเรืองฟุ้ง HDR Bloom: ปิด"),
              r.bloom_enabled ? RGB(42, 64, 92) : RGB(48, 42, 56));
-        mbtn(r.btn_esc_lang, my0 + 244,
+        mbtn(r.btn_esc_lang, my0 + 282,
              hf.lang_th ? "ภาษาเมนู: ไทย (สลับ EN)" : "Language: EN (Switch TH)",
              RGB(44, 52, 80));
-        mbtn(r.btn_esc_exit, my0 + 282, TrUi(hf.lang_th, "Character Select / Exit", "กลับหน้าเลือกตัวละคร"), RGB(122, 42, 46));
+        mbtn(r.btn_esc_exit, my0 + 320, TrUi(hf.lang_th, "Character Select / Exit", "กลับหน้าเลือกตัวละคร"), RGB(122, 42, 46));
         ::DeleteObject(mbd);
         ::SetBkColor(hdc, RGB(14, 18, 26));
     }
@@ -4567,6 +4729,14 @@ struct WindowData {
     float pickup_target_x = 0.0f;
     float pickup_target_z = 0.0f;
     bool audio_on = true;
+    bool sfx_on = true;
+    int combo_hits = 0;
+    float combo_timer = 0.0f;
+    int kill_streak = 0;
+    float storm_cd = 6.5f;
+    bool capture_screenshot = false;
+    std::string toast_msg;
+    float toast_t = 0.0f;
     uint8_t last_learned_skill = 0;
     int modal_kind = 0;
     std::string modal_buf;
@@ -4708,6 +4878,10 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     wd->audio_on = !wd->audio_on;
                     StartMapBgm(wd->r->asset_dir, wd->r->loaded_map_id, wd->audio_on, wd->r->bgm_volume);
                     handled = true;
+                } else if (::PtInRect(&wd->r->btn_esc_sfx, pt)) {
+                    wd->sfx_on = !wd->sfx_on;
+                    PlayGameSfx(wd->r->asset_dir, "11.wav", wd->sfx_on);
+                    handled = true;
                 } else if (::PtInRect(&wd->r->btn_esc_vol_dn, pt)) {
                     wd->r->bgm_volume = std::max(0, wd->r->bgm_volume - 100);
                     SetBgmVolume(wd->r->bgm_volume);
@@ -4841,7 +5015,13 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (!handled && ::PtInRect(&wd->r->btn_bot_toggle, pt)) {
                     wd->auto_hunt = !wd->auto_hunt;
                     if (!wd->auto_hunt) wd->chase_target_id = 0u;
-                    PlayGameSfx(wd->r->asset_dir, "11.wav", wd->audio_on);
+                    PlayGameSfx(wd->r->asset_dir, "11.wav", wd->sfx_on);
+                    handled = true;
+                }
+                if (!handled && ::PtInRect(&wd->r->btn_weather_toggle, pt)) {
+                    wd->r->weather_mode = (wd->r->weather_mode + 1) % 3;
+                    if (wd->r->weather_mode == 2) wd->r->lightning_flash = 0.85f;
+                    PlayGameSfx(wd->r->asset_dir, "11.wav", wd->sfx_on);
                     handled = true;
                 }
             }
@@ -5346,6 +5526,12 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 wd->auto_hunt = !wd->auto_hunt;
                 if (!wd->auto_hunt) wd->chase_target_id = 0u;
                 if (wd->r) PlayGameSfx(wd->r->asset_dir, "11.wav", wd->audio_on);
+            } else if (wp == VK_F7 && wd->r) {
+                wd->r->weather_mode = (wd->r->weather_mode + 1) % 3;
+                if (wd->r->weather_mode == 2) wd->r->lightning_flash = 0.85f;
+                PlayGameSfx(wd->r->asset_dir, "11.wav", wd->sfx_on);
+            } else if (wp == VK_F11) {
+                wd->capture_screenshot = true;
             } else if (wp == VK_F8 && wd->r) {
                 wd->r->time_mode = (wd->r->time_mode + 1) % 4;
                 if (wd->r->time_mode == 1) wd->r->time_of_day = 0.44f;
@@ -5530,9 +5716,11 @@ int RunD3D11Window(
         ClientIniConfig init_ini{};
         if (LoadClientIni(live_ini_path, init_ini)) {
             wd.audio_on = init_ini.bgm_on;
+            wd.sfx_on = init_ini.sfx_on;
             r.bgm_volume = std::clamp(init_ini.bgm_volume, 0, 1000);
             r.shadows_enabled = init_ini.shadows_on;
             r.bloom_enabled = init_ini.bloom_on;
+            r.weather_mode = std::clamp(init_ini.weather_mode, 0, 2);
             wd.cam_dist = std::clamp(init_ini.cam_dist, 11.0f, 92.0f);
             wd.cam_dist_target = wd.cam_dist;
             r.time_mode = std::clamp(init_ini.time_mode, 0, 3);
@@ -5598,7 +5786,26 @@ int RunD3D11Window(
             wd.hit_flash_t = 0.25f;
             wd.shake_t = 0.14f;
             wd.hitstop_t = 0.04f;
-            PlayHitSfx(asset_dir, wd.audio_on);
+            wd.combo_hits = std::min(999, wd.combo_hits + 1);
+            wd.combo_timer = 4.5f;
+            PlayHitSfx(asset_dir, wd.sfx_on);
+        }
+        if (wd.combo_timer > 0.0f) {
+            wd.combo_timer = std::max(0.0f, wd.combo_timer - dt);
+            if (wd.combo_timer <= 0.0f) wd.combo_hits = 0;
+        }
+        if (wd.toast_t > 0.0f) {
+            wd.toast_t = std::max(0.0f, wd.toast_t - dt);
+            if (wd.toast_t <= 0.0f) wd.toast_msg.clear();
+        }
+        // Thunder storm periodic lightning flashes!
+        if (r.lightning_flash > 0.0f) r.lightning_flash = std::max(0.0f, r.lightning_flash - dt * 3.2f);
+        if (r.weather_mode == 2) {
+            wd.storm_cd -= dt;
+            if (wd.storm_cd <= 0.0f) {
+                r.lightning_flash = 1.0f;
+                wd.storm_cd = 6.5f + std::fmod(r.anim_time * 3.7f, 5.5f);
+            }
         }
         if (wd.hitstop_t > 0.0f) {
             wd.hitstop_t = std::max(0.0f, wd.hitstop_t - dt);
@@ -5641,7 +5848,9 @@ int RunD3D11Window(
             for (const auto& e : snap.entities) {
                 if (e.id != snap.target_id) continue;
                 if (wd.last_target_id == e.id && wd.last_target_hp > 0u && e.hp == 0u && e.kind == LiveEntityKind::Monster) {
-                    PlayGameSfx(asset_dir, "17.wav", wd.audio_on);
+                    ++wd.kill_streak;
+                    wd.combo_timer = 6.0f;
+                    PlayGameSfx(asset_dir, "17.wav", wd.sfx_on);
                 }
                 wd.last_target_id = e.id;
                 wd.last_target_hp = e.hp;
@@ -6069,10 +6278,17 @@ int RunD3D11Window(
                 hero_blend.blend_w = wd.hero_blend_w;
             }
         }
+        float low_hp_pulse = 0.0f;
+        if (live && snap.connected && !snap.is_dead && snap.self_max_hp > 0u &&
+            snap.self_hp * 100u < snap.self_max_hp * 30u) {
+            const float sev = std::clamp(1.0f - (static_cast<float>(snap.self_hp) / (static_cast<float>(snap.self_max_hp) * 0.30f)), 0.2f, 1.0f);
+            low_hp_pulse = sev * (0.55f + 0.45f * std::sin(r.anim_time * 6.5f));
+        }
         RenderFrame(r, wd.cam, draws, tris, live ? &snap : nullptr, wd.atk_swing_t,
                     wd.walk_ring_t, wd.walk_ring_x, wd.walk_ring_z, wd.levelup_vfx_t, wd.hit_flash_t,
                     wd.smooth_yaw_init, wd.smooth_yaw, wd.hero_stride_phase, &wd.entity_anims, &hero_blend,
-                    wd.skill_vfx_t, wd.skill_vfx_kind, wd.upgrade_vfx_t, wd.nav_active, wd.nav_x, wd.nav_z);
+                    wd.skill_vfx_t, wd.skill_vfx_kind, wd.upgrade_vfx_t, wd.nav_active, wd.nav_x, wd.nav_z,
+                    low_hp_pulse);
         if (live && snap.connected) {
             const bool alt_held = (::GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
             std::vector<std::pair<std::string, std::string>> active_bubbles;
@@ -6085,8 +6301,46 @@ int RunD3D11Window(
                               wd.hit_flash_t, wd.hover_mx, wd.hover_my, wd.drag_kind, wd.drag_index, wd.skill_cd,
                               wd.lang_th, wd.fullscreen, wd.quick_items, wd.levelup_vfx_t, alt_held, wd.show_worldmap,
                               wd.chat_tab, std::move(active_bubbles), wd.auto_hunt,
-                              wd.nav_active, wd.nav_x, wd.nav_z, wd.nav_label};
+                              wd.nav_active, wd.nav_x, wd.nav_z, wd.nav_label,
+                              wd.sfx_on, wd.combo_hits, wd.kill_streak, wd.toast_msg};
             CompositeHudD3D11(r, snap, wd.chat_buf, hf);
+        }
+        // [F11] Full-Res Live Screenshot capture -> <exe_dir>\Screenshots\Nage64_YYYYMMDD_HHMMSS.bmp!
+        if (wd.capture_screenshot) {
+            wd.capture_screenshot = false;
+            ComPtr<ID3D11Texture2D> back;
+            if (r.swap && SUCCEEDED(r.swap->GetBuffer(0, IID_PPV_ARGS(&back)))) {
+                D3D11_TEXTURE2D_DESC sd{};
+                back->GetDesc(&sd);
+                sd.Usage = D3D11_USAGE_STAGING;
+                sd.BindFlags = 0;
+                sd.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+                sd.MiscFlags = 0;
+                ComPtr<ID3D11Texture2D> stg;
+                if (SUCCEEDED(r.dev->CreateTexture2D(&sd, nullptr, &stg))) {
+                    r.ctx->CopyResource(stg.Get(), back.Get());
+                    D3D11_MAPPED_SUBRESOURCE mp{};
+                    if (SUCCEEDED(r.ctx->Map(stg.Get(), 0, D3D11_MAP_READ, 0, &mp))) {
+                        const auto ss_dir = std::filesystem::path(ini_exe_buf).parent_path() / "Screenshots";
+                        std::error_code ec;
+                        std::filesystem::create_directories(ss_dir, ec);
+                        SYSTEMTIME st_now{};
+                        ::GetLocalTime(&st_now);
+                        char fname[64]{};
+                        std::snprintf(fname, sizeof(fname), "Nage64_%04u%02u%02u_%02u%02u%02u.bmp",
+                                      st_now.wYear, st_now.wMonth, st_now.wDay,
+                                      st_now.wHour, st_now.wMinute, st_now.wSecond);
+                        size_t nbg = 0;
+                        if (WriteBmp24(ss_dir / fname, sd.Width, sd.Height,
+                                       static_cast<const uint8_t*>(mp.pData), mp.RowPitch, nbg)) {
+                            wd.toast_msg = std::string(wd.lang_th ? "บันทึกภาพแล้ว: Screenshots\\" : "Saved: Screenshots\\") + fname;
+                            wd.toast_t = 3.2f;
+                            PlayGameSfx(asset_dir, "11.wav", wd.sfx_on);
+                        }
+                        r.ctx->Unmap(stg.Get(), 0);
+                    }
+                }
+            }
         }
         r.swap->Present(1, 0);
         ++frames;
@@ -6127,9 +6381,11 @@ int RunD3D11Window(
         ClientIniConfig save_ini{};
         LoadClientIni(live_ini_path, save_ini);
         save_ini.bgm_on = wd.audio_on;
+        save_ini.sfx_on = wd.sfx_on;
         save_ini.bgm_volume = r.bgm_volume;
         save_ini.shadows_on = r.shadows_enabled;
         save_ini.bloom_on = r.bloom_enabled;
+        save_ini.weather_mode = r.weather_mode;
         save_ini.lang = wd.lang_th ? "th" : "en";
         save_ini.cam_dist = wd.cam_dist_target;
         save_ini.time_mode = r.time_mode;
@@ -6153,7 +6409,8 @@ RenderTestResult RunD3D11OffscreenTest(
     const LiveSnapshot* live_snap,
     bool show_panels,
     bool lang_th,
-    float time_of_day_override
+    float time_of_day_override,
+    int weather_override
 ) {
     RenderTestResult res{};
     res.width = width;
@@ -6163,6 +6420,8 @@ RenderTestResult RunD3D11OffscreenTest(
         r.time_of_day = time_of_day_override;
         r.time_mode = 3;
     }
+    r.weather_mode = std::clamp(weather_override, 0, 2);
+    if (r.weather_mode == 2) r.lightning_flash = 0.35f;
     if (!InitDevice(r, nullptr, width, height, res.error)) return res;
     res.using_warp = r.using_warp;
     const auto asset_dir = map_path.parent_path().parent_path();
@@ -6291,7 +6550,7 @@ struct DxLobbyState {
     ConnectConfig cfg{};
     std::vector<CharSlotSummary> chars;
     // Hitboxes (1280x720 logical coordinates)
-    RECT rc_user{}, rc_pass{}, rc_host{}, rc_preset_local{}, rc_preset_lan{}, rc_saveid{}, rc_lang{}, rc_login{}, rc_settings{}, rc_exit{};
+    RECT rc_user{}, rc_pass{}, rc_host{}, rc_preset_local{}, rc_preset_lan{}, rc_preset_online{}, rc_saveid{}, rc_lang{}, rc_login{}, rc_settings{}, rc_exit{};
     RECT rc_slots[4]{};
     RECT rc_new_name{}, rc_gender{}, rc_outfit{}, rc_class{}, rc_create{}, rc_delete{}, rc_back{}, rc_play{};
 };
@@ -6362,20 +6621,25 @@ LRESULT CALLBACK DxLobbyProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (::PtInRect(&st->rc_user, pt)) st->focus_field = 0;
                 else if (::PtInRect(&st->rc_pass, pt)) st->focus_field = 1;
                 else if (st->show_settings && ::PtInRect(&st->rc_host, pt)) st->focus_field = 2;
-                else if (st->show_settings && ::PtInRect(&st->rc_preset_local, pt)) {
+                else if (::PtInRect(&st->rc_preset_local, pt)) {
                     st->host_buf = "127.0.0.10";
                     st->ini.host = st->host_buf;
                     SaveClientIni(st->ini_path, st->ini);
-                    st->status_msg = (st->ini.lang == "th") ? "เลือกเซิร์ฟเวอร์: เครื่องนี้ (127.0.0.10)" : "Preset: Local (127.0.0.10)";
-                } else if (st->show_settings && ::PtInRect(&st->rc_preset_lan, pt)) {
-                    std::string lan_ip = "100.83.94.4";
+                    st->status_msg = (st->ini.lang == "th") ? "โปรไฟล์: เครื่องนี้ (127.0.0.10)" : "Profile: Local (127.0.0.10)";
+                } else if (::PtInRect(&st->rc_preset_lan, pt)) {
+                    std::string lan_ip = "192.168.1.10";
                     ClientIniConfig lan_cfg{};
                     const auto lan_ini = std::filesystem::path(st->ini_path).parent_path() / "nage64.lan.ready.ini";
                     if (LoadClientIni(lan_ini.string(), lan_cfg) && !lan_cfg.host.empty()) lan_ip = lan_cfg.host;
                     st->host_buf = lan_ip;
                     st->ini.host = st->host_buf;
                     SaveClientIni(st->ini_path, st->ini);
-                    st->status_msg = (st->ini.lang == "th" ? "เลือกเซิร์ฟเวอร์ LAN: " : "Preset LAN: ") + lan_ip;
+                    st->status_msg = (st->ini.lang == "th" ? "โปรไฟล์ LAN: " : "Profile LAN: ") + lan_ip;
+                } else if (::PtInRect(&st->rc_preset_online, pt)) {
+                    st->host_buf = "100.83.94.4";
+                    st->ini.host = st->host_buf;
+                    SaveClientIni(st->ini_path, st->ini);
+                    st->status_msg = (st->ini.lang == "th") ? "โปรไฟล์ออนไลน์: 100.83.94.4" : "Profile Online: 100.83.94.4";
                 } else if (::PtInRect(&st->rc_saveid, pt)) {
                     st->ini.save_id = !st->ini.save_id;
                     SaveClientIni(st->ini_path, st->ini);
@@ -6711,7 +6975,7 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
             };
 
             if (st.screen == 0) {
-                const int cw = 440, ch = st.show_settings ? 470 : 374;
+                const int cw = 440, ch = st.show_settings ? 470 : 412;
                 const int cx = 640 - cw / 2, cy = 360 - ch / 2 + 16;
                 box(cx, cy, cw, ch, RGB(14, 18, 28), RGB(225, 185, 75));
                 ::SetTextColor(memdc, RGB(255, 224, 96));
@@ -6729,7 +6993,28 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
                 DrawTextUtf8(memdc, cx + 44, cy + 144, mask + (st.focus_field == 1 ? "_" : ""));
 
                 int yoff = cy + 182;
-                st.rc_preset_local = st.rc_preset_lan = RECT{0, 0, 0, 0};
+                // Always-visible 3-Profile Server Selector Bar (Local / LAN / Online)!
+                {
+                    const bool is_loc = (st.host_buf == "127.0.0.10" || st.host_buf == "127.0.0.1");
+                    const bool is_onl = (st.host_buf == "100.83.94.4");
+                    const bool is_lan = (!is_loc && !is_onl);
+                    st.rc_preset_local = box(cx + 32, yoff, 120, 28,
+                                             is_loc ? RGB(34, 72, 108) : RGB(22, 32, 48),
+                                             is_loc ? RGB(130, 225, 255) : RGB(86, 112, 148));
+                    ::SetTextColor(memdc, is_loc ? RGB(220, 248, 255) : RGB(175, 195, 220));
+                    DrawTextUtf8(memdc, cx + 44, yoff + 5, th ? "เครื่องนี้ (Local)" : "Local 127");
+                    st.rc_preset_lan = box(cx + 160, yoff, 120, 28,
+                                           is_lan ? RGB(34, 78, 62) : RGB(22, 32, 48),
+                                           is_lan ? RGB(125, 245, 175) : RGB(86, 112, 148));
+                    ::SetTextColor(memdc, is_lan ? RGB(215, 255, 225) : RGB(175, 195, 220));
+                    DrawTextUtf8(memdc, cx + 178, yoff + 5, th ? "วง LAN เพื่อน" : "LAN Party");
+                    st.rc_preset_online = box(cx + 288, yoff, 120, 28,
+                                              is_onl ? RGB(68, 46, 98) : RGB(22, 32, 48),
+                                              is_onl ? RGB(205, 155, 255) : RGB(86, 112, 148));
+                    ::SetTextColor(memdc, is_onl ? RGB(238, 220, 255) : RGB(175, 195, 220));
+                    DrawTextUtf8(memdc, cx + 306, yoff + 5, th ? "เซิร์ฟออนไลน์" : "Online VPS");
+                    yoff += 36;
+                }
                 if (st.show_settings) {
                     ::SetTextColor(memdc, RGB(175, 215, 255));
                     DrawTextUtf8(memdc, cx + 32, yoff, th ? "เซิร์ฟเวอร์ (Host):" : "Server Host:");
@@ -6737,11 +7022,6 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
                                      st.focus_field == 2 ? RGB(255, 220, 95) : RGB(110, 140, 185));
                     ::SetTextColor(memdc, RGB(240, 244, 252));
                     DrawTextUtf8(memdc, cx + 162, yoff + 2, st.host_buf + (st.focus_field == 2 ? "_" : ""));
-                    yoff += 36;
-                    st.rc_preset_local = box(cx + 32, yoff, 182, 28, RGB(28, 52, 74), RGB(115, 185, 235));
-                    DrawTextUtf8(memdc, cx + 44, yoff + 5, th ? "เล่นคนเดียว (Local)" : "Preset: Local");
-                    st.rc_preset_lan = box(cx + 226, yoff, 182, 28, RGB(34, 62, 54), RGB(115, 225, 165));
-                    DrawTextUtf8(memdc, cx + 244, yoff + 5, th ? "เล่นกับเพื่อน (LAN)" : "Preset: LAN");
                     yoff += 40;
                 }
                 st.rc_saveid = box(cx + 32, yoff, 210, 28, RGB(20, 26, 38), RGB(95, 120, 160));

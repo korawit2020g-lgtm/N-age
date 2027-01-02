@@ -154,7 +154,9 @@ struct ClientIniConfig {
     int time_mode = 0;       // 0=Auto, 1=Day, 2=Dusk, 3=Night
     bool shadows_on = true;
     bool bloom_on = true;
+    bool sfx_on = true;
     int bgm_volume = 350;    // 0..1000 MCI volume
+    int weather_mode = 0;    // 0=Clear, 1=Rain, 2=Storm
     std::array<uint16_t, 5> quick_items{};
 };
 

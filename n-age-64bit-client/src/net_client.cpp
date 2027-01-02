@@ -43,7 +43,9 @@ bool LoadClientIni(const std::string& path, ClientIniConfig& out) {
         else if (k == "time_mode") out.time_mode = std::clamp(std::atoi(v.c_str()), 0, 3);
         else if (k == "shadows_on") out.shadows_on = (v != "0");
         else if (k == "bloom_on") out.bloom_on = (v != "0");
+        else if (k == "sfx_on") out.sfx_on = (v != "0");
         else if (k == "bgm_volume") out.bgm_volume = std::clamp(std::atoi(v.c_str()), 0, 1000);
+        else if (k == "weather_mode") out.weather_mode = std::clamp(std::atoi(v.c_str()), 0, 2);
         else if (k.size() == 6u && k.rfind("quick", 0) == 0 && k[5] >= '1' && k[5] <= '5') {
             out.quick_items[static_cast<size_t>(k[5] - '1')] =
                 static_cast<uint16_t>(std::clamp(std::atoi(v.c_str()), 0, 65535));
@@ -68,7 +70,9 @@ bool SaveClientIni(const std::string& path, const ClientIniConfig& cfg) {
       << "time_mode=" << cfg.time_mode << "\n"
       << "shadows_on=" << (cfg.shadows_on ? 1 : 0) << "\n"
       << "bloom_on=" << (cfg.bloom_on ? 1 : 0) << "\n"
+      << "sfx_on=" << (cfg.sfx_on ? 1 : 0) << "\n"
       << "bgm_volume=" << cfg.bgm_volume << "\n"
+      << "weather_mode=" << cfg.weather_mode << "\n"
       << "quick1=" << cfg.quick_items[0] << "\n"
       << "quick2=" << cfg.quick_items[1] << "\n"
       << "quick3=" << cfg.quick_items[2] << "\n"

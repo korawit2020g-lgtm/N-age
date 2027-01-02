@@ -544,13 +544,16 @@ int main(int argc, char** argv) {
         std::filesystem::path map_path = dir / "map" / "borbon.MAP";
         std::vector<std::filesystem::path> meshes;
         float tod_override = -1.0f;
+        int weather_override = 0;
         for (int i = 4; i < argc; ++i) {
             if (std::strcmp(argv[i], "--map") == 0 && i + 1 < argc) map_path = argv[++i];
             else if (std::strcmp(argv[i], "--mesh") == 0 && i + 1 < argc) meshes.push_back(argv[++i]);
             else if (std::strcmp(argv[i], "--night") == 0) tod_override = 0.02f;
             else if (std::strcmp(argv[i], "--dusk") == 0) tod_override = 0.73f;
+            else if (std::strcmp(argv[i], "--rain") == 0) weather_override = 1;
+            else if (std::strcmp(argv[i], "--storm") == 0) weather_override = 2;
         }
-        const auto res = nage64c::RunD3D11OffscreenTest(map_path, meshes, out_bmp, 1280, 720, nullptr, false, false, tod_override);
+        const auto res = nage64c::RunD3D11OffscreenTest(map_path, meshes, out_bmp, 1280, 720, nullptr, false, false, tod_override, weather_override);
         if (!res.ok) {
             std::fprintf(stderr, "[RENDER-TEST] FAIL: %s\n", res.error.c_str());
             return 1;
