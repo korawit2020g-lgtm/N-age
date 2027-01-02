@@ -82,12 +82,21 @@ bool ParseHelSkeleton(std::span<const uint8_t> data, std::vector<std::array<floa
                       std::string& error);
 
 // Loads a full-body character/NPC/monster model via its plain-text .phy descriptor + .hel skeleton.
-// When frame_indices is non-empty, outputs one BinMesh3D pose per requested frame for GPU animation.
 bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
                            const std::string& phy_name,
                            const std::string& hel_name,
                            BinMesh3D& out, std::string& error,
                            uint32_t anim_frame = 0xFFFFFFFFu,
+                           int body_variant = 0);
+
+// Fast single-read batch loader: parses .phy/.hel/.mes/textures ONCE and outputs one
+// sub-frame interpolated BinMesh3D pose per requested float frame (<0 means rest pose).
+bool LoadCharacterPhyPoses(const std::filesystem::path& asset_dir,
+                           const std::string& phy_name,
+                           const std::string& hel_name,
+                           std::span<const float> anim_frames,
+                           std::vector<BinMesh3D>& out_poses,
+                           std::string& error,
                            int body_variant = 0);
 
 // Loads real item names (and optional prices / usable flags / body equip slot 1..9) from items.tsv.

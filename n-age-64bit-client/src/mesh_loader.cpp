@@ -670,25 +670,28 @@ bool ParseHelSkeletonFull(std::span<const uint8_t> data, HelSkeletonData& out, s
             const float f = ReadF32(data, off + 0x48 + static_cast<size_t>(k) * 4u);
             b.rest_local[k] = std::isfinite(f) ? f : ((k % 5 == 0) ? 1.0f : 0.0f);
         }
-        const uint32_t bframes = ReadU32(data, off + 0x44);
-        const uint32_t use_frames = (bframes > 0u && bframes <= global_frames + 16u) ? bframes : global_frames;
-        const size_t stride = 280u + static_cast<size_t>(use_frames) * ((i == 0u) ? 92u : 80u);
+        const uint32_t pframes = ReadU32(data, off + 0x40);
+        const uint32_t rframes = ReadU32(data, off + 0x44);
+        const uint32_t pf = (pframes <= global_frames + 16u) ? pframes : 0u;
+        const uint32_t rf = (rframes <= global_frames + 16u) ? rframes : global_frames;
+        const size_t stride = 280u + static_cast<size_t>(pf) * 12u + static_cast<size_t>(rf) * 80u;
         const size_t bone_end = off + stride;
         if (bone_end <= off) break;
 
-        if (bone_end <= data.size() && use_frames > 0u) {
-            if (i == 0u && off + 0x118u + static_cast<size_t>(use_frames) * 12u <= bone_end) {
-                b.root_pos.resize(use_frames);
-                for (uint32_t f = 0; f < use_frames; ++f) {
+        // Note: the final bone omits the trailing 16-byte inter-bone separator (data.size() == bone_end - 16).
+        if (bone_end <= data.size() + 16u) {
+            if (pf > 0u && off + 0x118u + static_cast<size_t>(pf) * 12u <= data.size()) {
+                b.root_pos.resize(pf);
+                for (uint32_t f = 0; f < pf; ++f) {
                     const size_t po = off + 0x118u + static_cast<size_t>(f) * 12u;
                     b.root_pos[f] = {ReadF32(data, po), ReadF32(data, po + 4), ReadF32(data, po + 8)};
                 }
             }
-            const size_t mat_bytes = static_cast<size_t>(use_frames) * 64u;
-            if (bone_end >= 16u + mat_bytes + off + 0x118u) {
+            const size_t mat_bytes = static_cast<size_t>(rf) * 64u;
+            if (rf > 0u && bone_end >= 16u + mat_bytes + off + 0x118u && bone_end - 16u <= data.size()) {
                 const size_t m_start = bone_end - 16u - mat_bytes;
-                b.frame_mats.resize(use_frames);
-                for (uint32_t f = 0; f < use_frames; ++f) {
+                b.frame_mats.resize(rf);
+                for (uint32_t f = 0; f < rf; ++f) {
                     const size_t mo = m_start + static_cast<size_t>(f) * 64u;
                     bool ok = true;
                     for (int k = 0; k < 16; ++k) {
@@ -723,8 +726,8 @@ bool ParseHelSkeletonFull(std::span<const uint8_t> data, HelSkeletonData& out, s
     return true;
 }
 
-void EvaluateHelFrame(const HelSkeletonData& skel, uint32_t frame,
-                      std::vector<std::array<float, 16>>& out_world_mats) {
+void EvaluateHelFrameInterp(const HelSkeletonData& skel, float frame_f,
+                            std::vector<std::array<float, 16>>& out_world_mats) {
     auto mul4 = [](const std::array<float, 16>& a, const std::array<float, 16>& b) {
         std::array<float, 16> r{};
         for (int row = 0; row < 4; ++row) {
@@ -736,19 +739,52 @@ void EvaluateHelFrame(const HelSkeletonData& skel, uint32_t frame,
         }
         return r;
     };
+    auto ortho3 = [](std::array<float, 16>& m) {
+        auto norm = [](float& x, float& y, float& z) {
+            const float l = std::sqrt(x * x + y * y + z * z);
+            if (l > 1e-6f) { x /= l; y /= l; z /= l; }
+        };
+        norm(m[0], m[1], m[2]);
+        const float d01 = m[0] * m[4] + m[1] * m[5] + m[2] * m[6];
+        m[4] -= d01 * m[0]; m[5] -= d01 * m[1]; m[6] -= d01 * m[2];
+        norm(m[4], m[5], m[6]);
+        // Row 2 = Row 0 x Row 1 (keeps right-handedness intact)
+        m[8]  = m[1] * m[6] - m[2] * m[5];
+        m[9]  = m[2] * m[4] - m[0] * m[6];
+        m[10] = m[0] * m[5] - m[1] * m[4];
+        norm(m[8], m[9], m[10]);
+    };
     const size_t n = skel.bones.size();
     out_world_mats.resize(n);
     std::vector<uint8_t> done(n, 0u);
     auto get_local = [&](size_t idx) -> std::array<float, 16> {
         const auto& b = skel.bones[idx];
         std::array<float, 16> m = b.rest_local;
-        if (frame != 0xFFFFFFFFu && !b.frame_mats.empty()) {
-            const size_t fi = frame % b.frame_mats.size();
-            m = b.frame_mats[fi];
+        if (frame_f >= 0.0f && !b.frame_mats.empty()) {
+            const size_t nf = b.frame_mats.size();
+            const float clamped = std::fmod(frame_f, static_cast<float>(nf));
+            const size_t f0 = static_cast<size_t>(std::floor(clamped)) % nf;
+            const size_t f1 = (f0 + 1u) % nf;
+            const float t = clamped - std::floor(clamped);
+            if (t < 1e-4f || f0 == f1) {
+                m = b.frame_mats[f0];
+            } else {
+                const auto& m0 = b.frame_mats[f0];
+                const auto& m1 = b.frame_mats[f1];
+                for (int k = 0; k < 12; ++k) m[k] = m0[k] * (1.0f - t) + m1[k] * t;
+                ortho3(m);
+            }
             // Keep exact rest-pose parent-relative bone length/offset!
             m[12] = b.rest_local[12];
             m[13] = b.rest_local[13];
             m[14] = b.rest_local[14];
+            if (idx == 0u && !b.root_pos.empty()) {
+                const size_t pf = b.root_pos.size();
+                const size_t p0 = f0 % pf;
+                const size_t p1 = f1 % pf;
+                const float dz = b.root_pos[p0][2] * (1.0f - t) + b.root_pos[p1][2] * t;
+                if (std::isfinite(dz) && std::fabs(dz) < 0.35f) m[14] += dz;
+            }
             m[3] = 0.0f; m[7] = 0.0f; m[11] = 0.0f; m[15] = 1.0f;
         }
         return m;
@@ -766,6 +802,11 @@ void EvaluateHelFrame(const HelSkeletonData& skel, uint32_t frame,
         return out_world_mats[idx];
     };
     for (size_t i = 0; i < n; ++i) (void)resolve(resolve, i, 0);
+}
+
+void EvaluateHelFrame(const HelSkeletonData& skel, uint32_t frame,
+                      std::vector<std::array<float, 16>>& out_world_mats) {
+    EvaluateHelFrameInterp(skel, (frame == 0xFFFFFFFFu) ? -1.0f : static_cast<float>(frame), out_world_mats);
 }
 
 bool ParseHelSkeleton(std::span<const uint8_t> data, std::vector<std::array<float, 16>>& out_world_mats,
@@ -786,7 +827,7 @@ bool ParseMesMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& 
     const uint32_t nv = ReadU32(data, 0x00);
     const uint32_t nf = ReadU32(data, 0x04);
     const uint32_t n2 = ReadU32(data, 0x08);
-    if (nv < 3u || nv > 20000u || nf < 1u || nf > 40000u || n2 < nv || n2 > 40000u) {
+    if (nv < 3u || nv > 20000u || nf < 1u || nf > 40000u || n2 < 1u || n2 > 40000u) {
         error = ".mes bad header counts";
         return false;
     }
@@ -850,11 +891,26 @@ bool ParseMesMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& 
         skinned = bids_ok;
     }
 
-    bool first_vert = true;
-    part.vertices.resize(nv);
+    // Check if separate per-face UV index table (nf * 3 u32s in [0..n2-1]) sits immediately at i_end!
+    const size_t uv_i_off = i_end;
+    const size_t uv_i_end = uv_i_off + static_cast<size_t>(nf) * 12u;
+    bool has_uv_indices = false;
+    if (uv_i_end <= data.size()) {
+        has_uv_indices = true;
+        for (uint32_t k = 0; k < nf * 3u; ++k) {
+            if (ReadU32(data, uv_i_off + static_cast<size_t>(k) * 4u) >= n2) {
+                has_uv_indices = false;
+                break;
+            }
+        }
+    }
+
+    // Build per-vertex skinned positions/normals in v1 space (or v2 fallback when unskinned).
+    std::vector<Vertex3D> base_verts(nv);
     std::vector<uint8_t> is_zero(nv, 0u);
     for (uint32_t i = 0; i < nv; ++i) {
-        const size_t vo = (skinned ? v1_off : v2_off) + static_cast<size_t>(i) * 32u;
+        const size_t vo = (skinned || i >= n2) ? (v1_off + static_cast<size_t>(i) * 32u)
+                                               : (v2_off + static_cast<size_t>(i) * 32u);
         float rx = ReadF32(data, vo + 0);
         float ry = ReadF32(data, vo + 4);
         float rz = ReadF32(data, vo + 8);
@@ -886,27 +942,62 @@ bool ParseMesMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& 
         v.nx = std::isfinite(rnx) ? rnx : 0.0f;
         v.ny = std::isfinite(rnz) ? rnz : 1.0f;
         v.nz = std::isfinite(rny) ? rny : 0.0f;
-        // Take clean [0..1] UVs from v2 even when position/normal come from bone-skinned v1!
-        const float uv_u = ReadF32(data, v2_off + static_cast<size_t>(i) * 32u + 24u);
-        const float uv_v = ReadF32(data, v2_off + static_cast<size_t>(i) * 32u + 28u);
-        const bool v2_uv_ok = std::isfinite(uv_u) && std::isfinite(uv_v) &&
-                              std::fabs(uv_u) <= 4.0f && std::fabs(uv_v) <= 4.0f;
-        v.u = v2_uv_ok ? uv_u : (LooksFinite(tu) ? tu : 0.0f);
-        v.v = v2_uv_ok ? uv_v : (LooksFinite(tv) ? tv : 0.0f);
-        part.vertices[i] = v;
+        if (!has_uv_indices && i < n2) {
+            const float uv_u = ReadF32(data, v2_off + static_cast<size_t>(i) * 32u + 24u);
+            const float uv_v = ReadF32(data, v2_off + static_cast<size_t>(i) * 32u + 28u);
+            const bool v2_uv_ok = std::isfinite(uv_u) && std::isfinite(uv_v) &&
+                                  std::fabs(uv_u) <= 4.0f && std::fabs(uv_v) <= 4.0f;
+            v.u = v2_uv_ok ? uv_u : (LooksFinite(tu) ? tu : 0.0f);
+            v.v = v2_uv_ok ? uv_v : (LooksFinite(tv) ? tv : 0.0f);
+        } else {
+            v.u = LooksFinite(tu) ? tu : 0.0f;
+            v.v = LooksFinite(tv) ? tv : 0.0f;
+        }
+        base_verts[i] = v;
     }
-    part.indices.reserve(static_cast<size_t>(nf) * 3u);
-    for (uint32_t k = 0; k < nf; ++k) {
-        const uint32_t a = ReadU32(data, i_off + static_cast<size_t>(k * 3u + 0u) * 4u);
-        const uint32_t b = ReadU32(data, i_off + static_cast<size_t>(k * 3u + 1u) * 4u);
-        const uint32_t c = ReadU32(data, i_off + static_cast<size_t>(k * 3u + 2u) * 4u);
-        if (!skinned && (is_zero[a] || is_zero[b] || is_zero[c])) continue;
-        part.indices.push_back(a);
-        part.indices.push_back(b);
-        part.indices.push_back(c);
-        UpdateBounds(out, part.vertices[a], first_vert);
-        UpdateBounds(out, part.vertices[b], first_vert);
-        UpdateBounds(out, part.vertices[c], first_vert);
+
+    bool first_vert = true;
+    if (has_uv_indices) {
+        // Emit exact (position_index, uv_index) corners so hair, face & clothing textures map pixel-perfectly!
+        part.vertices.reserve(static_cast<size_t>(nf) * 3u);
+        part.indices.reserve(static_cast<size_t>(nf) * 3u);
+        for (uint32_t k = 0; k < nf; ++k) {
+            const uint32_t pa[3] = {
+                ReadU32(data, i_off + static_cast<size_t>(k * 3u + 0u) * 4u),
+                ReadU32(data, i_off + static_cast<size_t>(k * 3u + 1u) * 4u),
+                ReadU32(data, i_off + static_cast<size_t>(k * 3u + 2u) * 4u)
+            };
+            if (!skinned && (is_zero[pa[0]] || is_zero[pa[1]] || is_zero[pa[2]])) continue;
+            for (int c = 0; c < 3; ++c) {
+                const uint32_t ui = ReadU32(data, uv_i_off + static_cast<size_t>(k * 3u + static_cast<uint32_t>(c)) * 4u);
+                Vertex3D v = base_verts[pa[c]];
+                const float uv_u = ReadF32(data, v2_off + static_cast<size_t>(ui) * 32u + 24u);
+                const float uv_v = ReadF32(data, v2_off + static_cast<size_t>(ui) * 32u + 28u);
+                if (std::isfinite(uv_u) && std::isfinite(uv_v) && std::fabs(uv_u) <= 4.0f && std::fabs(uv_v) <= 4.0f) {
+                    v.u = uv_u;
+                    v.v = uv_v;
+                }
+                const uint32_t out_idx = static_cast<uint32_t>(part.vertices.size());
+                part.vertices.push_back(v);
+                part.indices.push_back(out_idx);
+                UpdateBounds(out, v, first_vert);
+            }
+        }
+    } else {
+        part.vertices = std::move(base_verts);
+        part.indices.reserve(static_cast<size_t>(nf) * 3u);
+        for (uint32_t k = 0; k < nf; ++k) {
+            const uint32_t a = ReadU32(data, i_off + static_cast<size_t>(k * 3u + 0u) * 4u);
+            const uint32_t b = ReadU32(data, i_off + static_cast<size_t>(k * 3u + 1u) * 4u);
+            const uint32_t c = ReadU32(data, i_off + static_cast<size_t>(k * 3u + 2u) * 4u);
+            if (!skinned && (is_zero[a] || is_zero[b] || is_zero[c])) continue;
+            part.indices.push_back(a);
+            part.indices.push_back(b);
+            part.indices.push_back(c);
+            UpdateBounds(out, part.vertices[a], first_vert);
+            UpdateBounds(out, part.vertices[b], first_vert);
+            UpdateBounds(out, part.vertices[c], first_vert);
+        }
     }
     if (part.indices.empty()) {
         error = ".mes no valid triangles";
@@ -935,13 +1026,14 @@ bool ParseSqbFile(std::span<const uint8_t> data, std::vector<SqbRange>& out, std
     return true;
 }
 
-bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
+bool LoadCharacterPhyPoses(const std::filesystem::path& asset_dir,
                            const std::string& phy_name,
                            const std::string& hel_name,
-                           BinMesh3D& out, std::string& error,
-                           uint32_t anim_frame,
+                           std::span<const float> anim_frames,
+                           std::vector<BinMesh3D>& out_poses,
+                           std::string& error,
                            int body_variant) {
-    out = {};
+    out_poses.clear();
     const auto cdir = asset_dir / "char";
     const auto phy_path = cdir / phy_name;
     std::vector<uint8_t> phy_bytes;
@@ -950,7 +1042,7 @@ bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
     std::string text(reinterpret_cast<const char*>(phy_bytes.data()), phy_bytes.size());
     std::istringstream iss(text);
     std::string line, section, parsed_hel;
-    std::vector<std::string> hairs, faces, bodies;
+    std::vector<std::string> hairs, faces, bodies, legs, feet;
     bool in_high = true;
     while (std::getline(iss, line)) {
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
@@ -974,6 +1066,8 @@ bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
         if (lower.find("<hair>") != std::string::npos) { section = in_high ? "hair" : "skip"; continue; }
         if (lower.find("<face>") != std::string::npos) { section = in_high ? "face" : "skip"; continue; }
         if (lower.find("<body") != std::string::npos) { section = in_high ? "body" : "skip"; continue; }
+        if (lower.find("<leg>") != std::string::npos) { section = in_high ? "leg" : "skip"; continue; }
+        if (lower.find("<foot>") != std::string::npos) { section = in_high ? "foot" : "skip"; continue; }
         if (section == "hel" && parsed_hel.empty()) {
             parsed_hel = line;
             section.clear();
@@ -981,48 +1075,100 @@ bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
             if (section == "hair") hairs.push_back(line);
             else if (section == "face") faces.push_back(line);
             else if (section == "body") bodies.push_back(line);
+            else if (section == "leg") legs.push_back(line);
+            else if (section == "foot") feet.push_back(line);
         }
     }
     std::vector<std::string> mes_files;
-    if (!hairs.empty()) mes_files.push_back(hairs[static_cast<size_t>(std::max(0, body_variant)) % hairs.size()]);
+    const size_t bv = static_cast<size_t>(std::max(0, body_variant));
+    if (!hairs.empty()) mes_files.push_back(hairs[bv % hairs.size()]);
     if (!faces.empty()) mes_files.push_back(faces.front());
-    if (!bodies.empty()) mes_files.push_back(bodies[static_cast<size_t>(std::max(0, body_variant)) % bodies.size()]);
+    if (!bodies.empty()) mes_files.push_back(bodies[bv % bodies.size()]);
+    if (!legs.empty()) mes_files.push_back(legs[bv % legs.size()]);
+    if (!feet.empty()) mes_files.push_back(feet[bv % feet.size()]);
     if (mes_files.empty()) {
         error = ".phy listed no high-quality .mes files";
         return false;
     }
 
-    // Load skeleton (.hel): prefer explicit hel_name from CharacterData.tbl, fallback to .phy <HelperName>.
-    std::vector<std::array<float, 16>> world_mats;
+    // Read skeleton (.hel) and every .mes file ONCE into RAM!
+    HelSkeletonData skel{};
+    bool has_skel = false;
     std::string herr;
     for (const auto& cand : {hel_name, parsed_hel}) {
         if (cand.empty()) continue;
         std::vector<uint8_t> hbytes;
-        HelSkeletonData skel;
         if (ReadFileBytes(cdir / cand, hbytes, herr) && ParseHelSkeletonFull(hbytes, skel, herr)) {
-            EvaluateHelFrame(skel, anim_frame, world_mats);
+            has_skel = true;
             break;
         }
     }
-
-    bool first = true;
-    for (const auto& mf : mes_files) {
-        const auto mp = cdir / mf;
+    struct RawMesPart {
+        std::filesystem::path path;
         std::vector<uint8_t> bytes;
+        TextureImage cached_tex;
+        bool tex_loaded = false;
+    };
+    std::vector<RawMesPart> raw_parts;
+    raw_parts.reserve(mes_files.size());
+    for (const auto& mf : mes_files) {
+        RawMesPart rp{};
+        rp.path = cdir / mf;
         std::string merr;
-        if (!ReadFileBytes(mp, bytes, merr)) continue;
-        BinMesh3D part_bm;
-        if (!ParseMesMesh3D(bytes, part_bm, merr, world_mats.empty() ? nullptr : &world_mats)) continue;
-        (void)LoadMeshTextures(mp, part_bm);
-        for (auto& p : part_bm.parts) {
-            for (const auto& v : p.vertices) UpdateBounds(out, v, first);
-            out.parts.push_back(std::move(p));
-        }
+        if (ReadFileBytes(rp.path, rp.bytes, merr)) raw_parts.push_back(std::move(rp));
     }
-    if (out.parts.empty()) {
-        error = "failed loading any .mes from " + phy_name;
+    if (raw_parts.empty()) {
+        error = "failed reading any .mes from " + phy_name;
         return false;
     }
+
+    std::vector<float> fallback_frames = {-1.0f};
+    const std::span<const float> use_frames = anim_frames.empty() ? std::span<const float>(fallback_frames) : anim_frames;
+    out_poses.reserve(use_frames.size());
+    std::vector<std::array<float, 16>> world_mats;
+    for (float f : use_frames) {
+        if (has_skel) EvaluateHelFrameInterp(skel, f, world_mats);
+        BinMesh3D pose{};
+        bool first = true;
+        for (auto& rp : raw_parts) {
+            BinMesh3D part_bm;
+            std::string merr;
+            if (!ParseMesMesh3D(rp.bytes, part_bm, merr, has_skel ? &world_mats : nullptr)) continue;
+            if (!rp.tex_loaded) {
+                (void)LoadMeshTextures(rp.path, part_bm);
+                if (!part_bm.parts.empty() && !part_bm.parts.front().texture.bgra32.empty()) {
+                    rp.cached_tex = part_bm.parts.front().texture;
+                }
+                rp.tex_loaded = true;
+            } else if (!rp.cached_tex.bgra32.empty()) {
+                for (auto& p : part_bm.parts) p.texture = rp.cached_tex;
+            }
+            for (auto& p : part_bm.parts) {
+                for (const auto& v : p.vertices) UpdateBounds(pose, v, first);
+                pose.parts.push_back(std::move(p));
+            }
+        }
+        if (!pose.parts.empty()) out_poses.push_back(std::move(pose));
+    }
+    if (out_poses.empty()) {
+        error = "failed building any pose from " + phy_name;
+        return false;
+    }
+    return true;
+}
+
+bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
+                           const std::string& phy_name,
+                           const std::string& hel_name,
+                           BinMesh3D& out, std::string& error,
+                           uint32_t anim_frame,
+                           int body_variant) {
+    const float f = (anim_frame == 0xFFFFFFFFu) ? -1.0f : static_cast<float>(anim_frame);
+    std::vector<BinMesh3D> poses;
+    if (!LoadCharacterPhyPoses(asset_dir, phy_name, hel_name, std::span<const float>(&f, 1u), poses, error, body_variant)) {
+        return false;
+    }
+    out = std::move(poses.front());
     return true;
 }
 
