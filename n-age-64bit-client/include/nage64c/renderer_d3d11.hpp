@@ -38,7 +38,8 @@ int RunD3D11Window(
     const std::filesystem::path& asset_dir,
     const std::filesystem::path& map_path,
     const std::vector<std::filesystem::path>& mesh_paths,
-    LiveWorldClient* live = nullptr
+    LiveWorldClient* live = nullptr,
+    bool lang_th = false
 );
 
 // Renders a single frame offscreen using D3D11 (hardware or WARP fallback),
@@ -50,7 +51,8 @@ RenderTestResult RunD3D11OffscreenTest(
     uint32_t width = 1280,
     uint32_t height = 720,
     const LiveSnapshot* live_snap = nullptr,
-    bool show_panels = false
+    bool show_panels = false,
+    bool lang_th = false
 );
 
 // Opens a built-in native Win32 Login & Character Select dialog, then launches the

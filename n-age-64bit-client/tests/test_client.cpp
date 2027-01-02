@@ -450,6 +450,15 @@ void TestTerrainAndMeshBuilder() {
     Check(nage64c::ParseSqbFile(sqb, ranges, err) && ranges.size() == 2u &&
           ranges[0].start == 10u && ranges[0].end == 20u &&
           ranges[1].start == 57u && ranges[1].end == 67u, "ParseSqbFile valid");
+
+    // Exact ItemDevide icon map check against real Square Stick (21001 -> item00, row 4, col 2 = cell 25)
+    std::unordered_map<uint16_t, nage64c::ItemIconRef> icon_map;
+    if (std::filesystem::exists("C:\\Nage9-Test64\\ItemTable\\ItemDevide42.tbl")) {
+        Check(nage64c::LoadItemIconMap("C:\\Nage9-Test64", icon_map) &&
+              icon_map.count(21001u) == 1u &&
+              icon_map[21001u].sheet == 0u &&
+              icon_map[21001u].cell == 25u, "LoadItemIconMap Square Stick exact");
+    }
 }
 
 int main() {

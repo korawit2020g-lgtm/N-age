@@ -1,0 +1,12 @@
+# N-Age 64-bit Client ? LAN Multi-PC Configuration Template
+# Copy next to N-Age64.exe as nage64.ini and change server_host to your server PC's LAN IP.
+# Passwords are NEVER stored here.
+[nage64]
+server_host=192.168.1.100
+login_port=300
+agent_port=100
+asset_dir=C:\Nage9-Test64
+last_user=
+save_id=1
+bgm_on=1
+lang=th

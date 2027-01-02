@@ -96,6 +96,15 @@ bool LoadItemNameTable(const std::filesystem::path& tsv_path,
                        std::unordered_map<uint16_t, bool>* out_usable = nullptr,
                        std::unordered_map<uint16_t, uint8_t>* out_body_slot = nullptr);
 
+struct ItemIconRef {
+    uint8_t sheet = 0; // item00.ntt .. Item18.ntt
+    uint8_t cell = 0;  // 0..63 (row-1)*8 + (col-1)
+};
+
+// Loads exact (sheet, cell) icon mapping from ItemTable\ItemDevide*.tbl (376B stride).
+bool LoadItemIconMap(const std::filesystem::path& asset_dir,
+                     std::unordered_map<uint16_t, ItemIconRef>& out);
+
 struct PortalBox {
     uint8_t map = 0;
     uint8_t no = 0;

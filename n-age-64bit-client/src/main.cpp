@@ -352,6 +352,7 @@ int main(int argc, char** argv) {
         if (argv[8] != nullptr) ::SecureZeroMemory(argv[8], std::strlen(argv[8]));
         bool do_combat = false;
         bool show_panels = false;
+        bool lang_th = false;
         for (int i = 9; i < argc; ++i) {
             if (std::strcmp(argv[i], "--slot") == 0 && i + 1 < argc) {
                 const int s = std::atoi(argv[++i]);
@@ -360,6 +361,8 @@ int main(int argc, char** argv) {
                 do_combat = true;
             } else if (std::strcmp(argv[i], "--panels") == 0) {
                 show_panels = true;
+            } else if (std::strcmp(argv[i], "--lang") == 0 && i + 1 < argc) {
+                lang_th = (std::strcmp(argv[++i], "th") == 0);
             }
         }
         nage64c::LiveWorldClient live;
@@ -414,7 +417,7 @@ int main(int argc, char** argv) {
                     snap.entities.size(), players, npcs, monsters,
                     snap.walk_sent, snap.chat_sent, snap.hit_sent, snap.last_combat.c_str(), snap.recent_chat.size());
         if (!snap.connected) return 1;
-        const auto res = nage64c::RunD3D11OffscreenTest(dir / "map" / "borbon.MAP", {}, out_bmp, 1280, 720, &snap, show_panels);
+        const auto res = nage64c::RunD3D11OffscreenTest(dir / "map" / "borbon.MAP", {}, out_bmp, 1280, 720, &snap, show_panels, lang_th);
         if (!res.ok) {
             std::fprintf(stderr, "[LIVE-RENDER-TEST] FAIL: %s\n", res.error.c_str());
             return 1;

@@ -118,6 +118,7 @@ struct RendererCtx {
     std::unordered_map<uint16_t, uint32_t> item_prices;
     std::unordered_map<uint16_t, bool> item_usable;
     std::unordered_map<uint16_t, uint8_t> item_body_slot;
+    std::unordered_map<uint16_t, ItemIconRef> item_icons;
     std::vector<PortalBox> portals;
     std::vector<StationDef> stations;
     std::vector<SpecialDef> specials;
@@ -282,6 +283,10 @@ void InitActorModels(RendererCtx& r, const std::filesystem::path& asset_dir) {
             std::fflush(stdout);
             break;
         }
+    }
+    if (LoadItemIconMap(asset_dir, r.item_icons)) {
+        std::printf("[ITEM-ICONS] mapped %zu exact icons from ItemDevide*.tbl\n", r.item_icons.size());
+        std::fflush(stdout);
     }
     // Load real N-Age 9.0 .ntt icon sprite sheets (256x256 BGRA32 = 8x8 grid of 32x32 icons)!
     auto load_atlas = [&](const std::filesystem::path& rel, TextureImage& dst, const char* tag) {
@@ -1226,7 +1231,69 @@ struct HudFlags {
     int drag_kind = 0;   // 0=none, 1=bag, 2=equip, 3=skill
     int drag_index = -1; // bag idx / equip idx / skill_no
     std::array<float, 5> skill_cd{};
+    bool lang_th = false;
 };
+
+inline const char* TrUi(bool th, const char* en, const char* th_txt) noexcept {
+    return th ? th_txt : en;
+}
+
+bool LoadMuralTexture(const std::filesystem::path& asset_dir, const char* prefix, TextureImage& out) {
+    out = {};
+    out.width = 800u;
+    out.height = 600u;
+    out.bpp = 32u;
+    out.bgra32.assign(800u * 600u * 4u, 0u);
+    auto load_tile = [&](int idx, int dst_x, int dst_y, int max_h) -> bool {
+        TextureImage tile{};
+        std::string err;
+        std::vector<uint8_t> bytes;
+        for (const char* ext : {".ntb", ".ntt"}) {
+            const auto p = asset_dir / "interface" / (std::string(prefix) + std::to_string(idx) + ext);
+            std::error_code ec;
+            if (!std::filesystem::exists(p, ec)) continue;
+            std::ifstream f(p, std::ios::binary);
+            if (!f) continue;
+            bytes.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+            const bool ok = (ext[3] == 't') ? ParseNttFile(bytes, tile, err, true)
+                                            : ParseNtbFile(bytes, tile, err, true);
+            if (ok && !tile.bgra32.empty() && tile.width > 0 && tile.height > 0) {
+                const int copy_w = std::min(static_cast<int>(tile.width), 800 - dst_x);
+                const int copy_h = std::min({static_cast<int>(tile.height), max_h, 600 - dst_y});
+                for (int y = 0; y < copy_h; ++y) {
+                    const size_t si = static_cast<size_t>(y) * tile.width * 4u;
+                    const size_t di = (static_cast<size_t>(dst_y + y) * 800u + static_cast<size_t>(dst_x)) * 4u;
+                    std::memcpy(out.bgra32.data() + di, tile.bgra32.data() + si, static_cast<size_t>(copy_w) * 4u);
+                }
+                return true;
+            }
+        }
+        return false;
+    };
+    int loaded = 0;
+    const int xs[4] = {0, 256, 512, 768};
+    for (int c = 0; c < 4; ++c) {
+        if (load_tile(1 + c, xs[c], 0, 256)) ++loaded;
+        if (load_tile(5 + c, xs[c], 256, 256)) ++loaded;
+        if (load_tile(9 + c, xs[c], 512, 88)) ++loaded;
+    }
+    return loaded >= 8;
+}
+
+std::string ReadReleaseVersionTag(const std::filesystem::path& exe_dir) {
+    const auto mp = exe_dir / "manifest.json";
+    std::error_code ec;
+    if (!std::filesystem::exists(mp, ec)) return "v0.4.0-dev";
+    std::ifstream f(mp);
+    if (!f) return "v0.4.0-dev";
+    const std::string s((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    const size_t k = s.find("\"version\"");
+    if (k == std::string::npos) return "v0.4.0";
+    const size_t q1 = s.find('"', s.find(':', k) + 1u);
+    const size_t q2 = (q1 != std::string::npos) ? s.find('"', q1 + 1u) : std::string::npos;
+    if (q1 == std::string::npos || q2 == std::string::npos || q2 <= q1 + 1u) return "v0.4.0";
+    return "v" + s.substr(q1 + 1u, q2 - q1 - 1u);
+}
 
 void DrawPanelArtBg(HDC hdc, const RECT& pr, const TextureImage* art, COLORREF base_bg, COLORREF border_col) {
     HBRUSH pbg = ::CreateSolidBrush(base_bg);
@@ -1501,9 +1568,20 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
     // Inventory Panel (toggle I): Real N-Age PC Grid UI — 3x3 Equipment Paper-Doll + 6x3 Bag Icon Grid!
     r.bag_row_rects.fill(RECT{0, 0, 0, 0});
     r.equip_row_rects.fill(RECT{0, 0, 0, 0});
-    auto get_item_sheet = [&](uint16_t iid) -> const TextureImage& {
+    auto get_item_icon = [&](uint16_t iid, int& out_cell) -> const TextureImage& {
+        auto it = r.item_icons.find(iid);
+        if (it != r.item_icons.end() && it->second.sheet < 19u &&
+            !r.item_icon_sheets[it->second.sheet].bgra32.empty()) {
+            out_cell = static_cast<int>(it->second.cell);
+            return r.item_icon_sheets[it->second.sheet];
+        }
         const size_t si = static_cast<size_t>((iid / 64u) % 19u);
+        out_cell = static_cast<int>(iid % 64u);
         return r.item_icon_sheets[si].bgra32.empty() ? r.item_icon_sheets[0] : r.item_icon_sheets[si];
+    };
+    auto get_item_sheet = [&](uint16_t iid) -> const TextureImage& {
+        int dummy = 0;
+        return get_item_icon(iid, dummy);
     };
     std::string tooltip_title;
     std::string tooltip_sub;
@@ -1515,7 +1593,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         DrawPanelArtBg(hdc, pr, &r.panel_inven_tex, RGB(16, 20, 30), RGB(215, 175, 65));
         ::SetBkMode(hdc, TRANSPARENT);
         ::SetTextColor(hdc, RGB(255, 224, 96));
-        const std::string hdr = "Inventory [I]  $" + std::to_string(snap.self_money);
+        const std::string hdr = std::string(TrUi(hf.lang_th, "Inventory [I]", "กระเป๋า [I]")) + "  $" + std::to_string(snap.self_money);
         DrawTextUtf8Len(hdc, px0 + 12, py0 + 6, hdr.c_str(), static_cast<int>(hdr.size()));
 
         // 3x3 Equipment Paper-Doll (44x44px icon cells)
@@ -1538,7 +1616,9 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             HBRUSH sbd = ::CreateSolidBrush(hov ? RGB(255, 225, 110) : (snap.equip[i].id ? RGB(110, 175, 225) : RGB(70, 82, 102)));
             ::FillRect(hdc, &sr, sb);
             if (snap.equip[i].id != 0u) {
-                BlitIconCell(hdc, get_item_sheet(snap.equip[i].id), static_cast<int>(snap.equip[i].id % 64u), cx + 4, cy + 4, 36);
+                int ec_idx = 0;
+                const auto& esh = get_item_icon(snap.equip[i].id, ec_idx);
+                BlitIconCell(hdc, esh, ec_idx, cx + 4, cy + 4, 36);
             }
             ::FrameRect(hdc, &sr, sbd);
             ::DeleteObject(sb); ::DeleteObject(sbd);
@@ -1569,7 +1649,9 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             HBRUSH sbd = ::CreateSolidBrush((sel || hov) ? RGB(255, 215, 85) : RGB(76, 86, 108));
             ::FillRect(hdc, &sr, sb);
             if (sl.id != 0u) {
-                BlitIconCell(hdc, get_item_sheet(sl.id), static_cast<int>(sl.id % 64u), cx + 4, cy + 4, 36);
+                int bc_idx = 0;
+                const auto& bsh = get_item_icon(sl.id, bc_idx);
+                BlitIconCell(hdc, bsh, bc_idx, cx + 4, cy + 4, 36);
                 const bool eq = r.item_body_slot.count(sl.id) > 0u;
                 const bool us = r.item_usable.count(sl.id) && r.item_usable.at(sl.id);
                 if (eq || us) {
@@ -2167,11 +2249,13 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ubtn(r.btn_union_refresh, px0 + 217, py0 + ph - 28, 72, "Refresh", RGB(50, 80, 120));
     }
 
-    // Bottom-Right PC-Style Clickable Menu Toolbar (2 neat rows!)
-    static const char* kMenu2Labels[4] = {"Trade", "PShop", "Upgr", "Union"};
+    // Bottom-Right PC-Style Clickable Menu Toolbar (2 neat rows! TH/EN aware)
+    const char* kMenu2En[4] = {"Trade", "PShop", "Upgr", "Union"};
+    const char* kMenu2Th[4] = {"แลกของ", "ตั้งร้าน", "ตีบวก", "กิลด์"};
     int mx2 = static_cast<int>(r.width) - 4 * 58 - 10;
     const int my2 = static_cast<int>(r.height) - 62;
     for (size_t i = 0; i < 4u; ++i) {
+        const char* lbl = hf.lang_th ? kMenu2Th[i] : kMenu2En[i];
         r.menu2_rects[i] = RECT{mx2, my2, mx2 + 54, my2 + 22};
         HBRUSH mb = ::CreateSolidBrush(RGB(28, 26, 48));
         HBRUSH bd = ::CreateSolidBrush(RGB(155, 140, 215));
@@ -2179,13 +2263,15 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::DeleteObject(mb); ::DeleteObject(bd);
         ::SetBkColor(hdc, RGB(28, 26, 48));
         ::SetTextColor(hdc, RGB(240, 232, 255));
-        DrawTextUtf8Len(hdc, mx2 + 5, my2 + 3, kMenu2Labels[i], static_cast<int>(std::strlen(kMenu2Labels[i])));
+        DrawTextUtf8Len(hdc, mx2 + 5, my2 + 3, lbl, static_cast<int>(std::strlen(lbl)));
         mx2 += 58;
     }
-    static const char* kMenuLabels[8] = {"[I]Bag", "[C]Stat", "[K]Skill", "[P]Party", "[O]Bank", "[N]Shop", "[T]Rail", "[M]BGM"};
+    const char* kMenuEn[8] = {"[I]Bag", "[C]Stat", "[K]Skill", "[P]Party", "[O]Bank", "[N]Shop", "[T]Rail", "[M]BGM"};
+    const char* kMenuTh[8] = {"[I]เป๋า", "[C]ค่าพลัง", "[K]สกิล", "[P]ตี้", "[O]คลัง", "[N]ร้าน", "[T]รถไฟ", "[M]เสียง"};
     int mx = static_cast<int>(r.width) - 8 * 58 - 10;
     const int my = static_cast<int>(r.height) - 34;
     for (size_t i = 0; i < 8u; ++i) {
+        const char* lbl = hf.lang_th ? kMenuTh[i] : kMenuEn[i];
         r.menu_rects[i] = RECT{mx, my, mx + 54, my + 24};
         HBRUSH mb = ::CreateSolidBrush(RGB(22, 28, 42));
         HBRUSH bd = ::CreateSolidBrush(RGB(120, 150, 200));
@@ -2193,7 +2279,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::DeleteObject(mb); ::DeleteObject(bd);
         ::SetBkColor(hdc, RGB(22, 28, 42));
         ::SetTextColor(hdc, RGB(230, 238, 255));
-        DrawTextUtf8Len(hdc, mx + 4, my + 4, kMenuLabels[i], static_cast<int>(std::strlen(kMenuLabels[i])));
+        DrawTextUtf8Len(hdc, mx + 4, my + 4, lbl, static_cast<int>(std::strlen(lbl)));
         mx += 58;
     }
     ::SetBkColor(hdc, RGB(14, 18, 26));
@@ -2218,11 +2304,11 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
     // Floating hover tooltip & live drag-and-drop ghost icon (real MMORPG PC feel!)
     if (hf.drag_kind != 0 && hf.hover_mx >= 0 && hf.hover_my >= 0) {
         if (hf.drag_kind == 1 && hf.drag_index >= 0 && hf.drag_index < 18 && snap.bag[hf.drag_index].id != 0u) {
-            const uint16_t iid = snap.bag[hf.drag_index].id;
-            BlitIconCell(hdc, get_item_sheet(iid), static_cast<int>(iid % 64u), hf.hover_mx - 18, hf.hover_my - 18, 36);
+            int dc = 0; const auto& dsh = get_item_icon(snap.bag[hf.drag_index].id, dc);
+            BlitIconCell(hdc, dsh, dc, hf.hover_mx - 18, hf.hover_my - 18, 36);
         } else if (hf.drag_kind == 2 && hf.drag_index >= 0 && hf.drag_index < 9 && snap.equip[hf.drag_index].id != 0u) {
-            const uint16_t iid = snap.equip[hf.drag_index].id;
-            BlitIconCell(hdc, get_item_sheet(iid), static_cast<int>(iid % 64u), hf.hover_mx - 18, hf.hover_my - 18, 36);
+            int dc = 0; const auto& dsh = get_item_icon(snap.equip[hf.drag_index].id, dc);
+            BlitIconCell(hdc, dsh, dc, hf.hover_mx - 18, hf.hover_my - 18, 36);
         } else if (hf.drag_kind == 3 && hf.drag_index > 0) {
             BlitIconCell(hdc, r.skill_icon_atlas, (hf.drag_index - 1) % 8, hf.hover_mx - 18, hf.hover_my - 18, 36);
         }
@@ -2940,7 +3026,8 @@ int RunD3D11Window(
     const std::filesystem::path& asset_dir,
     const std::filesystem::path& map_path,
     const std::vector<std::filesystem::path>& mesh_paths,
-    LiveWorldClient* live
+    LiveWorldClient* live,
+    bool lang_th
 ) {
     WindowData wd{};
     WNDCLASSA wc{};
@@ -3112,7 +3199,8 @@ int RunD3D11Window(
                               wd.show_party, wd.show_bank, wd.show_trade, wd.show_pshop,
                               wd.show_upgrade, wd.show_union, wd.show_esc, wd.show_debug, wd.audio_on,
                               wd.modal_kind, wd.modal_buf, wd.walk_ring_t, wd.walk_ring_x, wd.walk_ring_z,
-                              wd.hit_flash_t, wd.hover_mx, wd.hover_my, wd.drag_kind, wd.drag_index, wd.skill_cd};
+                              wd.hit_flash_t, wd.hover_mx, wd.hover_my, wd.drag_kind, wd.drag_index, wd.skill_cd,
+                              lang_th};
             CompositeHudD3D11(r, snap, wd.chat_buf, hf);
         }
         r.swap->Present(1, 0);
@@ -3146,7 +3234,8 @@ RenderTestResult RunD3D11OffscreenTest(
     uint32_t width,
     uint32_t height,
     const LiveSnapshot* live_snap,
-    bool show_panels
+    bool show_panels,
+    bool lang_th
 ) {
     RenderTestResult res{};
     res.width = width;
@@ -3212,7 +3301,8 @@ RenderTestResult RunD3D11OffscreenTest(
         const HudFlags hf{false, show_panels, show_panels, show_panels, show_panels, show_panels,
                           show_panels, show_panels, show_panels, show_panels, false, false, true, 0, "",
                           0.5f, live_snap->self_x + 3.0f, live_snap->self_z + 2.0f, 0.2f,
-                          show_panels ? 985 : -1, show_panels ? 420 : -1, 0, -1, {0.0f, 1.3f, 0.0f, 0.0f, 0.0f}};
+                          show_panels ? 985 : -1, show_panels ? 420 : -1, 0, -1, {0.0f, 1.3f, 0.0f, 0.0f, 0.0f},
+                          lang_th};
         CompositeHudD3D11(r, *live_snap, "", hf);
     }
 
@@ -3419,7 +3509,8 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
     st.ini.asset_dir = asset_dir.empty() ? "C:\\Nage9-Test64" : asset_dir.string();
     LoadClientIni(st.ini_path, st.ini);
     if (!asset_dir.empty()) st.ini.asset_dir = asset_dir.string();
-    {
+    const std::string ver_tag = ReadReleaseVersionTag(std::filesystem::path(exe_buf).parent_path());
+    if (!LoadMuralTexture(st.ini.asset_dir, "loading", st.banner)) {
         std::vector<uint8_t> bytes;
         std::string berr;
         for (const auto& rel : {"interface\\loading1.ntb", "interface\\logo1.ntb"}) {
@@ -3496,7 +3587,8 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
         ::CreateWindowExA(0, "BUTTON", "PLAY (Enter Game)", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
                           165, 310 + yo, 275, 32, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1001)), hi, nullptr);
 
-        st.hStatus = ::CreateWindowExA(0, "STATIC", "Ready. Config saved to nage64.ini (passwords never saved).",
+        st.hStatus = ::CreateWindowExA(0, "STATIC",
+                                       ("Ready " + ver_tag + " | Lang: " + st.ini.lang + " | Config: nage64.ini").c_str(),
                                        WS_CHILD | WS_VISIBLE, 20, 356 + yo, 420, 42, hwnd, nullptr, hi, nullptr);
 
         MSG msg{};
@@ -3512,7 +3604,8 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
         LiveWorldClient live;
         std::string err;
         (void)live.Start(std::move(st.cfg), err);
-        const int rc = RunD3D11Window(chosen_assets, chosen_assets / "map" / "borbon.MAP", {}, &live);
+        const int rc = RunD3D11Window(chosen_assets, chosen_assets / "map" / "borbon.MAP", {}, &live,
+                                      st.ini.lang == "th");
         live.Stop();
         if (rc != 0) return rc;
         // Return cleanly to Launcher when game window closes so players can switch char/reconnect!
@@ -3530,14 +3623,16 @@ bool RunD3D11ScreenPreview(const std::filesystem::path& asset_dir,
 
     std::vector<uint8_t> bg_bytes;
     TextureImage bg_tex{};
-    for (const auto& rel : {is_charsel ? "interface\\charcreate1.ntb" : "interface\\loading1.ntb", "interface\\logo1.ntb"}) {
-        const auto bp = asset_dir / rel;
-        std::error_code ec;
-        if (!std::filesystem::exists(bp, ec)) continue;
-        std::ifstream f(bp, std::ios::binary);
-        if (!f) continue;
-        bg_bytes.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
-        if (ParseNtbFile(bg_bytes, bg_tex, err, true) && !bg_tex.bgra32.empty()) break;
+    if (!LoadMuralTexture(asset_dir, is_charsel ? "charcreate" : "loading", bg_tex)) {
+        for (const auto& rel : {is_charsel ? "interface\\charcreate1.ntb" : "interface\\loading1.ntb", "interface\\logo1.ntb"}) {
+            const auto bp = asset_dir / rel;
+            std::error_code ec;
+            if (!std::filesystem::exists(bp, ec)) continue;
+            std::ifstream f(bp, std::ios::binary);
+            if (!f) continue;
+            bg_bytes.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+            if (ParseNtbFile(bg_bytes, bg_tex, err, true) && !bg_tex.bgra32.empty()) break;
+        }
     }
 
     if (is_charsel) {

@@ -951,6 +951,7 @@ bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
     std::string line, section, parsed_hel;
     std::vector<std::string> mes_files;
     bool in_high = true;
+    bool got_hair = false, got_face = false, got_body = false;
     while (std::getline(iss, line)) {
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
         size_t s = 0;
@@ -970,17 +971,17 @@ bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
             section.clear();
             continue;
         }
-        if (lower.find("<face>") != std::string::npos || lower.find("<body") != std::string::npos) {
-            section = in_high ? "mes" : "skip";
-            continue;
-        }
+        if (lower.find("<hair>") != std::string::npos) { section = in_high ? "hair" : "skip"; continue; }
+        if (lower.find("<face>") != std::string::npos) { section = in_high ? "face" : "skip"; continue; }
+        if (lower.find("<body") != std::string::npos) { section = in_high ? "body" : "skip"; continue; }
         if (section == "hel" && parsed_hel.empty()) {
             parsed_hel = line;
             section.clear();
-        } else if (section == "mes") {
-            if (lower.size() > 4 && lower.substr(lower.size() - 4) == ".mes") {
-                mes_files.push_back(line);
-            }
+        } else if (lower.size() > 4 && lower.substr(lower.size() - 4) == ".mes") {
+            // Pick at most one mesh per slot so player .phy files with 90 outfit rows do not overlap.
+            if (section == "hair" && !got_hair) { mes_files.push_back(line); got_hair = true; }
+            else if (section == "face" && !got_face) { mes_files.push_back(line); got_face = true; }
+            else if (section == "body" && !got_body) { mes_files.push_back(line); got_body = true; }
         }
     }
     if (mes_files.empty()) {
@@ -1020,6 +1021,42 @@ bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
         return false;
     }
     return true;
+}
+
+bool LoadItemIconMap(const std::filesystem::path& asset_dir,
+                     std::unordered_map<uint16_t, ItemIconRef>& out) {
+    out.clear();
+    const auto itdir = asset_dir / "ItemTable";
+    std::error_code ec;
+    if (!std::filesystem::is_directory(itdir, ec)) return false;
+    std::vector<uint8_t> bytes;
+    std::string err;
+    for (const auto& entry : std::filesystem::directory_iterator(itdir, ec)) {
+        if (!entry.is_regular_file()) continue;
+        const std::string fn = entry.path().filename().string();
+        std::string fl = fn;
+        for (char& c : fl) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (fl.rfind("itemdevide", 0) != 0 || fl.size() < 5 || fl.substr(fl.size() - 4) != ".tbl") continue;
+        if (!ReadFileBytes(entry.path(), bytes, err) || bytes.size() < 376u) continue;
+        const size_t nrec = bytes.size() / 376u;
+        for (size_t i = 0; i < nrec; ++i) {
+            const size_t off = i * 376u;
+            const uint16_t iid = ReadU16(bytes, off);
+            if (iid == 0u) continue;
+            // Sheet filename ("item00".."item18") @ +76, 1-based row @ +96 (u32), col @ +100 (u32).
+            char sbuf[17]{};
+            std::memcpy(sbuf, bytes.data() + off + 76u, 16u);
+            for (int k = 0; k < 16; ++k) sbuf[k] = static_cast<char>(std::tolower(static_cast<unsigned char>(sbuf[k])));
+            if (std::strncmp(sbuf, "item", 4) != 0 || sbuf[4] < '0' || sbuf[4] > '9' || sbuf[5] < '0' || sbuf[5] > '9') continue;
+            const int sheet = (sbuf[4] - '0') * 10 + (sbuf[5] - '0');
+            if (sheet < 0 || sheet >= 19) continue;
+            const uint32_t row = ReadU32(bytes, off + 96u);
+            const uint32_t col = ReadU32(bytes, off + 100u);
+            if (row < 1u || row > 8u || col < 1u || col > 8u) continue;
+            out[iid] = ItemIconRef{static_cast<uint8_t>(sheet), static_cast<uint8_t>((row - 1u) * 8u + (col - 1u))};
+        }
+    }
+    return !out.empty();
 }
 
 bool LoadItemNameTable(const std::filesystem::path& tsv_path,
