@@ -22,6 +22,10 @@ New-Item -ItemType Directory -Force -Path $stage | Out-Null
 
 Copy-Item -Force $ClientExe (Join-Path $stage 'N-Age64.exe')
 if (Test-Path $ReadmeFile) { Copy-Item -Force $ReadmeFile (Join-Path $stage 'README-PLAY-TH.md') }
+$patcherSrc = Join-Path $PSScriptRoot 'Update-Nage64Client.ps1'
+if (Test-Path $patcherSrc) { Copy-Item -Force $patcherSrc (Join-Path $stage 'Update-Nage64Client.ps1') }
+$lanEx = Join-Path (Split-Path -Parent $IniTemplate) 'nage64.lan.ini.example'
+if (Test-Path $lanEx) { Copy-Item -Force $lanEx (Join-Path $stage 'nage64.lan.ini.example') }
 
 $iniOut = Join-Path $stage 'nage64.ini'
 (Get-Content $IniTemplate) `

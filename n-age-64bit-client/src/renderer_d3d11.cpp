@@ -4145,6 +4145,7 @@ int RunD3D11Window(
     WNDCLASSW wc{};
     wc.lpfnWndProc = D3DWndProc;
     wc.hInstance = ::GetModuleHandleW(nullptr);
+    wc.hIcon = ::LoadIconW(wc.hInstance, MAKEINTRESOURCEW(101));
     wc.hCursor = ::LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     wc.lpszClassName = L"Nage64D3D11ClassW";
     ::RegisterClassW(&wc);
@@ -4613,7 +4614,7 @@ struct DxLobbyState {
     ConnectConfig cfg{};
     std::vector<CharSlotSummary> chars;
     // Hitboxes (1280x720 logical coordinates)
-    RECT rc_user{}, rc_pass{}, rc_host{}, rc_saveid{}, rc_lang{}, rc_login{}, rc_settings{}, rc_exit{};
+    RECT rc_user{}, rc_pass{}, rc_host{}, rc_preset_local{}, rc_preset_lan{}, rc_saveid{}, rc_lang{}, rc_login{}, rc_settings{}, rc_exit{};
     RECT rc_slots[4]{};
     RECT rc_new_name{}, rc_gender{}, rc_outfit{}, rc_class{}, rc_create{}, rc_delete{}, rc_back{}, rc_play{};
 };
@@ -4684,7 +4685,21 @@ LRESULT CALLBACK DxLobbyProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (::PtInRect(&st->rc_user, pt)) st->focus_field = 0;
                 else if (::PtInRect(&st->rc_pass, pt)) st->focus_field = 1;
                 else if (st->show_settings && ::PtInRect(&st->rc_host, pt)) st->focus_field = 2;
-                else if (::PtInRect(&st->rc_saveid, pt)) {
+                else if (st->show_settings && ::PtInRect(&st->rc_preset_local, pt)) {
+                    st->host_buf = "127.0.0.10";
+                    st->ini.host = st->host_buf;
+                    SaveClientIni(st->ini_path, st->ini);
+                    st->status_msg = (st->ini.lang == "th") ? "เลือกเซิร์ฟเวอร์: เครื่องนี้ (127.0.0.10)" : "Preset: Local (127.0.0.10)";
+                } else if (st->show_settings && ::PtInRect(&st->rc_preset_lan, pt)) {
+                    std::string lan_ip = "100.83.94.4";
+                    ClientIniConfig lan_cfg{};
+                    const auto lan_ini = std::filesystem::path(st->ini_path).parent_path() / "nage64.lan.ready.ini";
+                    if (LoadClientIni(lan_ini.string(), lan_cfg) && !lan_cfg.host.empty()) lan_ip = lan_cfg.host;
+                    st->host_buf = lan_ip;
+                    st->ini.host = st->host_buf;
+                    SaveClientIni(st->ini_path, st->ini);
+                    st->status_msg = (st->ini.lang == "th" ? "เลือกเซิร์ฟเวอร์ LAN: " : "Preset LAN: ") + lan_ip;
+                } else if (::PtInRect(&st->rc_saveid, pt)) {
                     st->ini.save_id = !st->ini.save_id;
                     SaveClientIni(st->ini_path, st->ini);
                 } else if (::PtInRect(&st->rc_lang, pt)) {
@@ -4823,6 +4838,7 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
     WNDCLASSA wc{};
     wc.lpfnWndProc = DxLobbyProc;
     wc.hInstance = hi;
+    wc.hIcon = ::LoadIconA(hi, MAKEINTRESOURCEA(101));
     wc.hCursor = ::LoadCursorA(nullptr, IDC_ARROW);
     wc.lpszClassName = "Nage64DxLobbyCls";
     ::RegisterClassA(&wc);
@@ -5018,11 +5034,11 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
             };
 
             if (st.screen == 0) {
-                const int cw = 440, ch = st.show_settings ? 430 : 374;
-                const int cx = 640 - cw / 2, cy = 360 - ch / 2 + 24;
+                const int cw = 440, ch = st.show_settings ? 470 : 374;
+                const int cx = 640 - cw / 2, cy = 360 - ch / 2 + 16;
                 box(cx, cy, cw, ch, RGB(14, 18, 28), RGB(225, 185, 75));
                 ::SetTextColor(memdc, RGB(255, 224, 96));
-                DrawTextUtf8(memdc, cx + 92, cy + 18, "N-Age 64-bit Login");
+                DrawTextUtf8(memdc, cx + 82, cy + 18, "N-Age Online 64-bit");
                 ::SelectObject(memdc, f_body);
                 ::SetTextColor(memdc, RGB(175, 215, 255));
                 DrawTextUtf8(memdc, cx + 32, cy + 62, th ? "เข้าสู่ระบบ (Username / รหัสผ่าน)" : "Sign In (Username / Password)");
@@ -5036,6 +5052,7 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
                 DrawTextUtf8(memdc, cx + 44, cy + 144, mask + (st.focus_field == 1 ? "_" : ""));
 
                 int yoff = cy + 182;
+                st.rc_preset_local = st.rc_preset_lan = RECT{0, 0, 0, 0};
                 if (st.show_settings) {
                     ::SetTextColor(memdc, RGB(175, 215, 255));
                     DrawTextUtf8(memdc, cx + 32, yoff, th ? "เซิร์ฟเวอร์ (Host):" : "Server Host:");
@@ -5043,7 +5060,12 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
                                      st.focus_field == 2 ? RGB(255, 220, 95) : RGB(110, 140, 185));
                     ::SetTextColor(memdc, RGB(240, 244, 252));
                     DrawTextUtf8(memdc, cx + 162, yoff + 2, st.host_buf + (st.focus_field == 2 ? "_" : ""));
-                    yoff += 46;
+                    yoff += 36;
+                    st.rc_preset_local = box(cx + 32, yoff, 182, 28, RGB(28, 52, 74), RGB(115, 185, 235));
+                    DrawTextUtf8(memdc, cx + 44, yoff + 5, th ? "เล่นคนเดียว (Local)" : "Preset: Local");
+                    st.rc_preset_lan = box(cx + 226, yoff, 182, 28, RGB(34, 62, 54), RGB(115, 225, 165));
+                    DrawTextUtf8(memdc, cx + 244, yoff + 5, th ? "เล่นกับเพื่อน (LAN)" : "Preset: LAN");
+                    yoff += 40;
                 }
                 st.rc_saveid = box(cx + 32, yoff, 210, 28, RGB(20, 26, 38), RGB(95, 120, 160));
                 ::SetTextColor(memdc, RGB(210, 225, 245));

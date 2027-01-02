@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(nage64_client
-    VERSION 0.1.0
-    DESCRIPTION "N-Age 64-bit native Windows C++20 client prototype and asset verifier"
+    VERSION 1.0.0
+    DESCRIPTION "N-Age Online 64-bit native Windows C++20 DirectX 11 client"
     LANGUAGES CXX
 )
 
@@ -44,6 +44,7 @@ endif()
 
 add_executable(nage64_client
     src/main.cpp
+    res/nage64.rc
 )
 target_link_libraries(nage64_client PRIVATE nage64c_core)
 if(WIN32)
