@@ -95,6 +95,14 @@ try {
     Assert ([int](Get-Column 'cmap') -eq 1) 'level 1 stays on map 1'
     Stop-Zone
 
+    # Verify station-only map 7 (crime) directly via Gate Railman from map 1
+    Set-Char $charId 'Lv = 200, ecLv = 20, HP = 30000, cmap = 1, x = 5440, z = 9960, money = 1000000'
+    Start-Zone
+    $r = "$(Invoke-Probe "--tour $root\dist\data --ride-to 7" | Select-String 'PROBE-TOUR\] (PASS|FAIL)')"; Write-Host "  $r"
+    Assert ($r -match 'PASS' -and $r -match 'at=7' -and $r -match 'trips=1') 'station train reaches map 7 (crime)'
+    Assert ([int](Get-Column 'cmap') -eq 7 -and [long](Get-Column 'CAST(money AS bigint)') -eq 990000) 'map 7 and train fare (10000) are saved'
+    Stop-Zone
+
     }
     if ($Part -ne 'tours') {
     Stop-Zone

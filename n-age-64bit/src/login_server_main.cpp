@@ -55,6 +55,7 @@ std::array<float, 2> g_probe_walk{-1.0f, -1.0f}; // --walk X Z: go there first, 
 int g_probe_hold_sec = 0;         // --hold N: stay connected that long at the end
 
 std::string g_probe_tour;         // --tour DIR: try every portal of the tables in DIR
+uint8_t g_probe_ride_to = 0;      // --ride-to N: take a station trip from current map to map N
 
 constexpr uint16_t kOpAuthRequest = 0xFE10u;
 constexpr uint16_t kOpAuthReply   = 0xFE11u;
@@ -689,6 +690,19 @@ bool TourMaps(const std::function<bool(const std::vector<uint8_t>&)>& send, SOCK
         return arrive(nage64::kOpStationReady, nage64::kOpStationArrived, to.target);
     };
     const auto usable = [&](const nage64::Portal& p) { return maps.Open(p) && maps.EntryReject(p.target, level, trade) == 0; };
+    if (g_probe_ride_to != 0) {
+        uint8_t row = 0;
+        const nage64::Station* match = nullptr;
+        for (const auto& st : maps.stations()) {
+            if (st.map != at) continue;
+            if (st.target == g_probe_ride_to) { match = &st; break; }
+            ++row;
+        }
+        if (match == nullptr) return fail("no station trip to map " + std::to_string(g_probe_ride_to));
+        if (!ride(row, *match)) return false;
+        std::printf("[LEGACY-PROBE-TOUR] PASS level=%u passed=0 refused=0 trips=%d at=%u maps=%u untried=-\n", level, trips, at, at);
+        return true;
+    }
     for (;;) {
         // The nearest box not tried yet, by portals alone, or else with one trip somewhere on the way.
         const nage64::Portal* box = nullptr;
@@ -1254,6 +1268,7 @@ int main(int argc, char* argv[]) {
         else if (arg == "--kills" && i + 1 < argc) g_probe_kills = std::stoi(argv[++i]);
         else if (arg == "--die") g_probe_die = true;
         else if (arg == "--tour" && i + 1 < argc) g_probe_tour = argv[++i]; // with --probe-full
+        else if (arg == "--ride-to" && i + 1 < argc) g_probe_ride_to = static_cast<uint8_t>(std::stoul(argv[++i]));
         else if (arg == "--state") g_probe_state = true;
         else if (arg == "--keep") g_probe_keep = true;
         else if (arg == "--delete") g_probe_delete = true;
