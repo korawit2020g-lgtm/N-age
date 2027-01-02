@@ -127,13 +127,18 @@ struct RendererCtx {
     ComPtr<ID3D11Buffer> ring_ib;
     uint32_t ring_idx_count = 0;
     TextureImage skill_icon_atlas;
+    std::vector<int> valid_skill_cells;
     std::array<TextureImage, 19> item_icon_sheets;
+    TextureImage panel_inven_tex;
+    TextureImage panel_skill_tex;
+    TextureImage panel_bank_tex;
     mutable std::vector<RECT> shop_row_rects;
     mutable std::vector<RECT> station_row_rects;
     mutable std::vector<RECT> skill_row_rects;
     mutable std::vector<uint8_t> skill_row_nos;
     mutable std::array<RECT, 18> bag_row_rects{};
     mutable std::array<RECT, 9> equip_row_rects{};
+    mutable std::array<RECT, 5> hotbar_rects{};
     mutable std::array<RECT, 12> storage_row_rects{};
     mutable std::array<RECT, 8> menu_rects{};
     mutable std::array<RECT, 4> menu2_rects{};
@@ -280,6 +285,37 @@ void InitActorModels(RendererCtx& r, const std::filesystem::path& asset_dir) {
         }
     };
     load_atlas("interface\\UI\\Info\\Skill\\skill_icon.ntt", r.skill_icon_atlas, "skill_icon.ntt");
+    r.valid_skill_cells.clear();
+    if (!r.skill_icon_atlas.bgra32.empty() && r.skill_icon_atlas.width >= 32u && r.skill_icon_atlas.height >= 32u) {
+        const int cols = static_cast<int>(r.skill_icon_atlas.width / 32u);
+        const int rows = static_cast<int>(r.skill_icon_atlas.height / 32u);
+        for (int cy = 0; cy < rows; ++cy) {
+            for (int cx = 0; cx < cols; ++cx) {
+                int colored = 0, dark = 0;
+                for (int y = 4; y < 28; y += 3) {
+                    for (int x = 4; x < 28; x += 3) {
+                        const int py_flip = static_cast<int>(r.skill_icon_atlas.height) - (cy * 32 + 32) + y;
+                        const size_t i = (static_cast<size_t>(std::clamp(py_flip, 0, static_cast<int>(r.skill_icon_atlas.height) - 1)) *
+                                          r.skill_icon_atlas.width + static_cast<size_t>(cx * 32 + x)) * 4u;
+                        const uint8_t b = r.skill_icon_atlas.bgra32[i + 0u];
+                        const uint8_t g = r.skill_icon_atlas.bgra32[i + 1u];
+                        const uint8_t rr = r.skill_icon_atlas.bgra32[i + 2u];
+                        const uint8_t a = r.skill_icon_atlas.bgra32[i + 3u];
+                        if (a > 24 && (rr < 232 || g < 232 || b < 232)) {
+                            ++colored;
+                            if (rr < 180 || g < 180 || b < 180) ++dark;
+                        }
+                    }
+                }
+                if (colored >= 8 && dark >= 4) r.valid_skill_cells.push_back(cy * cols + cx);
+            }
+        }
+        std::printf("[ICONS] skill_icon valid non-blank cells=%zu\n", r.valid_skill_cells.size());
+        std::fflush(stdout);
+    }
+    load_atlas("interface\\UI\\Invt\\inven_panel.ntt", r.panel_inven_tex, "inven_panel.ntt");
+    load_atlas("interface\\UI\\Info\\Skill\\SkillPanel.ntt", r.panel_skill_tex, "SkillPanel.ntt");
+    load_atlas("interface\\UI\\bank_main.ntt", r.panel_bank_tex, "bank_main.ntt");
     size_t loaded_item_sheets = 0;
     for (int idx = 0; idx < 19; ++idx) {
         char buf1[32]{}, buf2[32]{};
@@ -1094,7 +1130,50 @@ struct HudFlags {
     float walk_ring_x = 0.0f;
     float walk_ring_z = 0.0f;
     float hit_flash_t = 0.0f;
+    int hover_mx = -1;
+    int hover_my = -1;
+    int drag_kind = 0;   // 0=none, 1=bag, 2=equip, 3=skill
+    int drag_index = -1; // bag idx / equip idx / skill_no
+    std::array<float, 5> skill_cd{};
 };
+
+void DrawPanelArtBg(HDC hdc, const RECT& pr, const TextureImage* art, COLORREF base_bg, COLORREF border_col) {
+    HBRUSH pbg = ::CreateSolidBrush(base_bg);
+    HBRUSH pbd = ::CreateSolidBrush(border_col);
+    ::FillRect(hdc, &pr, pbg);
+    ::DeleteObject(pbg);
+    if (art && !art->bgra32.empty() && art->width >= 32u && art->height >= 32u) {
+        const int w = pr.right - pr.left;
+        const int h = pr.bottom - pr.top;
+        // Blend subtle top header strip from real N-Age .ntt panel texture so text stays sharp.
+        const int sh = std::min(h, 28);
+        std::vector<uint8_t> strip(static_cast<size_t>(w * sh * 4), 0u);
+        const int br = GetRValue(base_bg), bg = GetGValue(base_bg), bb = GetBValue(base_bg);
+        for (int y = 0; y < sh; ++y) {
+            const uint32_t sy = static_cast<uint32_t>(y) * art->height / static_cast<uint32_t>(std::max(1, h));
+            for (int x = 0; x < w; ++x) {
+                const uint32_t sx = static_cast<uint32_t>(x) * art->width / static_cast<uint32_t>(std::max(1, w));
+                const size_t si = (static_cast<size_t>(sy) * art->width + sx) * 4u;
+                const size_t di = (static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(x)) * 4u;
+                const float a = static_cast<float>(art->bgra32[si + 3u]) / 255.0f * 0.14f;
+                strip[di + 0u] = static_cast<uint8_t>(bb * (1.0f - a) + art->bgra32[si + 0u] * a);
+                strip[di + 1u] = static_cast<uint8_t>(bg * (1.0f - a) + art->bgra32[si + 1u] * a);
+                strip[di + 2u] = static_cast<uint8_t>(br * (1.0f - a) + art->bgra32[si + 2u] * a);
+                strip[di + 3u] = 255u;
+            }
+        }
+        BITMAPINFO bmi{};
+        bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bmi.bmiHeader.biWidth = w;
+        bmi.bmiHeader.biHeight = -sh;
+        bmi.bmiHeader.biPlanes = 1;
+        bmi.bmiHeader.biBitCount = 32;
+        bmi.bmiHeader.biCompression = BI_RGB;
+        ::StretchDIBits(hdc, pr.left, pr.top, w, sh, 0, 0, w, sh, strip.data(), &bmi, DIB_RGB_COLORS, SRCCOPY);
+    }
+    ::FrameRect(hdc, &pr, pbd);
+    ::DeleteObject(pbd);
+}
 
 void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const std::string& chat_input,
                  const HudFlags& hf) {
@@ -1243,26 +1322,46 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         draw_dot(snap.self_x, snap.self_z, RGB(255, 225, 60), 3);
     }
 
-    // Bottom-center Skill Bar (F1..F5 from real 0x0C32 skill_keys)
+    // Bottom-center Skill Bar (F1..F5 from real 0x0C32 skill_keys with icons & cooldown sweep!)
     {
-        const int slot_w = 54, slot_h = 34, gap = 6;
+        const int slot_w = 46, slot_h = 46, gap = 6;
         const int total_w = 5 * slot_w + 4 * gap;
-        const int bx0 = static_cast<int>(r.width) / 2 - total_w / 2 + 40;
-        const int by0 = static_cast<int>(r.height) - slot_h - 14;
+        const int bx0 = static_cast<int>(r.width) / 2 - total_w / 2 + 20;
+        const int by0 = static_cast<int>(r.height) - slot_h - 12;
         for (int i = 0; i < 5; ++i) {
             RECT sr{bx0 + i * (slot_w + gap), by0, bx0 + i * (slot_w + gap) + slot_w, by0 + slot_h};
+            r.hotbar_rects[i] = sr;
             const uint8_t sk = (i < static_cast<int>(snap.skill_keys.size())) ? snap.skill_keys[i] : 0u;
-            HBRUSH sbg = ::CreateSolidBrush(sk ? RGB(30, 50, 82) : RGB(18, 22, 32));
+            HBRUSH sbg = ::CreateSolidBrush(sk ? RGB(26, 44, 72) : RGB(18, 22, 32));
             HBRUSH sbd = ::CreateSolidBrush(sk ? RGB(230, 190, 80) : RGB(90, 100, 120));
             ::FillRect(hdc, &sr, sbg);
+            if (sk != 0u && !r.skill_icon_atlas.bgra32.empty()) {
+                const int scell = r.valid_skill_cells.empty()
+                                      ? static_cast<int>((sk - 1u) % 8u)
+                                      : r.valid_skill_cells[static_cast<size_t>(sk - 1u) % r.valid_skill_cells.size()];
+                BlitIconCell(hdc, r.skill_icon_atlas, scell, sr.left + 5, sr.top + 5, 36);
+            }
+            const float cd = hf.skill_cd[static_cast<size_t>(i)];
+            if (cd > 0.01f) {
+                const int vh = std::clamp(static_cast<int>((cd / 2.0f) * (slot_h - 4)), 2, slot_h - 4);
+                RECT cdr{sr.left + 2, sr.bottom - 2 - vh, sr.right - 2, sr.bottom - 2};
+                HBRUSH cdb = ::CreateSolidBrush(RGB(12, 18, 42));
+                ::FillRect(hdc, &cdr, cdb);
+                ::DeleteObject(cdb);
+                char cb[16]{};
+                std::snprintf(cb, sizeof(cb), "%.1f", cd);
+                ::SetBkMode(hdc, TRANSPARENT);
+                ::SetTextColor(hdc, RGB(255, 220, 110));
+                ::TextOutA(hdc, sr.left + 12, sr.top + 15, cb, static_cast<int>(std::strlen(cb)));
+                ::SetBkMode(hdc, OPAQUE);
+            }
             ::FrameRect(hdc, &sr, sbd);
             ::DeleteObject(sbg); ::DeleteObject(sbd);
-            if (sk != 0u && !r.skill_icon_atlas.bgra32.empty()) {
-                BlitIconCell(hdc, r.skill_icon_atlas, static_cast<int>(sk - 1u), sr.left + 2, sr.top + 2, 30);
-            }
-            const std::string lbl = "F" + std::to_string(i + 1) + (sk ? (":" + std::to_string(sk)) : "");
-            ::SetTextColor(hdc, sk ? RGB(255, 232, 130) : RGB(130, 145, 165));
-            ::TextOutA(hdc, sr.left + (sk ? 34 : 6), sr.top + 9, lbl.c_str(), static_cast<int>(lbl.size()));
+            const std::string lbl = "F" + std::to_string(i + 1);
+            ::SetBkMode(hdc, TRANSPARENT);
+            ::SetTextColor(hdc, sk ? RGB(255, 232, 130) : RGB(145, 160, 185));
+            ::TextOutA(hdc, sr.left + 3, sr.top + 1, lbl.c_str(), static_cast<int>(lbl.size()));
+            ::SetBkMode(hdc, OPAQUE);
         }
     }
 
@@ -1308,79 +1407,108 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         return static_cast<uint32_t>(static_cast<uint64_t>(it->second) * buy_pct / 100u);
     };
 
-    // Inventory Panel (toggle I): 9 Equipped + 18 Bag slots with real items.tsv names & interactive Equip/Use/Sell!
+    // Inventory Panel (toggle I): Real N-Age PC Grid UI — 3x3 Equipment Paper-Doll + 6x3 Bag Icon Grid!
     r.bag_row_rects.fill(RECT{0, 0, 0, 0});
     r.equip_row_rects.fill(RECT{0, 0, 0, 0});
+    auto get_item_sheet = [&](uint16_t iid) -> const TextureImage& {
+        const size_t si = static_cast<size_t>((iid / 64u) % 19u);
+        return r.item_icon_sheets[si].bgra32.empty() ? r.item_icon_sheets[0] : r.item_icon_sheets[si];
+    };
+    std::string tooltip_title;
+    std::string tooltip_sub;
     if (hf.show_bag) {
-        const int pw = 320, ph = 420;
+        const int pw = 312, ph = 398;
         const int px0 = static_cast<int>(r.width) - pw - 14;
         const int py0 = 174;
         RECT pr{px0, py0, px0 + pw, py0 + ph};
-        HBRUSH pbg = ::CreateSolidBrush(RGB(14, 18, 28));
-        HBRUSH pbd = ::CreateSolidBrush(RGB(215, 175, 65));
-        ::FillRect(hdc, &pr, pbg);
-        ::FrameRect(hdc, &pr, pbd);
-        ::DeleteObject(pbg); ::DeleteObject(pbd);
+        DrawPanelArtBg(hdc, pr, &r.panel_inven_tex, RGB(16, 20, 30), RGB(215, 175, 65));
+        ::SetBkMode(hdc, TRANSPARENT);
         ::SetTextColor(hdc, RGB(255, 224, 96));
-        const std::string hdr = "Inventory [I]  (Gold: " + std::to_string(snap.self_money) + ")";
-        ::TextOutA(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
-        int y = py0 + 30;
+        const std::string hdr = "Inventory [I]  $" + std::to_string(snap.self_money);
+        ::TextOutA(hdc, px0 + 12, py0 + 6, hdr.c_str(), static_cast<int>(hdr.size()));
+
+        // 3x3 Equipment Paper-Doll (44x44px icon cells)
         static const char* kEqNames[9] = {"Head", "Suit", "Weapon", "Pants", "Shoes", "Glove", "Acc1", "Acc2", "Wing"};
-        ::SetTextColor(hdc, RGB(140, 215, 255));
-        ::TextOutA(hdc, px0 + 10, y, "-- Equipment (click unequip) --", 31);
-        y += 16;
-        int shown = 0;
+        static const char* kEqShort[9] = {"HD", "ST", "WP", "PT", "SH", "GL", "A1", "A2", "WG"};
+        ::SetTextColor(hdc, RGB(145, 215, 255));
+        ::TextOutA(hdc, px0 + 12, py0 + 32, "Equipment (9 slots - drag or click)", 35);
+        const int eq_cell = 44, eq_gap = 6;
+        const int eq_x0 = px0 + (pw - (3 * eq_cell + 2 * eq_gap)) / 2;
+        const int eq_y0 = py0 + 52;
+        const POINT hpt{hf.hover_mx, hf.hover_my};
         for (size_t i = 0; i < 9u; ++i) {
-            if (snap.equip[i].id == 0u) continue;
-            r.equip_row_rects[i] = RECT{px0 + 8, y, px0 + pw - 8, y + 15};
-            const std::string line = std::string(kEqNames[i]) + ": " + resolve_item_name(snap.equip[i].id);
-            ::SetTextColor(hdc, RGB(230, 238, 250));
-            ::TextOutA(hdc, px0 + 14, y, line.c_str(), static_cast<int>(line.size()));
-            y += 15;
-            ++shown;
+            const int col = static_cast<int>(i % 3u), row = static_cast<int>(i / 3u);
+            const int cx = eq_x0 + col * (eq_cell + eq_gap);
+            const int cy = eq_y0 + row * (eq_cell + eq_gap);
+            RECT sr{cx, cy, cx + eq_cell, cy + eq_cell};
+            r.equip_row_rects[i] = sr;
+            const bool hov = (hf.hover_mx >= 0 && ::PtInRect(&sr, hpt));
+            HBRUSH sb = ::CreateSolidBrush(snap.equip[i].id ? RGB(30, 40, 58) : RGB(22, 26, 36));
+            HBRUSH sbd = ::CreateSolidBrush(hov ? RGB(255, 225, 110) : (snap.equip[i].id ? RGB(110, 175, 225) : RGB(70, 82, 102)));
+            ::FillRect(hdc, &sr, sb);
+            if (snap.equip[i].id != 0u) {
+                BlitIconCell(hdc, get_item_sheet(snap.equip[i].id), static_cast<int>(snap.equip[i].id % 64u), cx + 4, cy + 4, 36);
+            }
+            ::FrameRect(hdc, &sr, sbd);
+            ::DeleteObject(sb); ::DeleteObject(sbd);
+            ::SetTextColor(hdc, RGB(145, 165, 195));
+            ::TextOutA(hdc, cx + 3, cy + 1, kEqShort[i], static_cast<int>(std::strlen(kEqShort[i])));
+            if (hov) {
+                tooltip_title = std::string(kEqNames[i]) + ": " + (snap.equip[i].id ? resolve_item_name(snap.equip[i].id) : "(empty)");
+                tooltip_sub = snap.equip[i].id ? "Click / Drag to Bag to Unequip" : "Drag an item here to Equip";
+            }
         }
-        if (shown == 0) {
-            ::SetTextColor(hdc, RGB(140, 150, 165));
-            ::TextOutA(hdc, px0 + 14, y, "(no gear equipped)", 18);
-            y += 15;
-        }
-        y += 6;
-        ::SetTextColor(hdc, RGB(140, 215, 255));
-        ::TextOutA(hdc, px0 + 10, y, "-- Bag (18 slots) --", 20);
-        y += 16;
-        for (size_t i = 0; i < 18u && y + 15 < py0 + ph - 26; ++i) {
+
+        // 6x3 Bag Icon Grid (18 beveled 44x44px slots)
+        const int bag_y0 = eq_y0 + 3 * (eq_cell + eq_gap) + 22;
+        ::SetTextColor(hdc, RGB(145, 215, 255));
+        ::TextOutA(hdc, px0 + 12, bag_y0 - 18, "Bag (6x3 Grid - Drag / Click)", 29);
+        const int bcell = 44, bgap = 5;
+        const int bx0 = px0 + (pw - (6 * bcell + 5 * bgap)) / 2;
+        for (size_t i = 0; i < 18u; ++i) {
+            const int col = static_cast<int>(i % 6u), row = static_cast<int>(i / 6u);
+            const int cx = bx0 + col * (bcell + bgap);
+            const int cy = bag_y0 + row * (bcell + bgap);
+            RECT sr{cx, cy, cx + bcell, cy + bcell};
+            r.bag_row_rects[i] = sr;
             const auto& sl = snap.bag[i];
             const bool sel = (static_cast<int>(i) == snap.bag_selected);
-            RECT rr{px0 + 8, y, px0 + pw - 8, y + 15};
-            if (sel) {
-                HBRUSH hbr = ::CreateSolidBrush(RGB(42, 58, 86));
-                ::FillRect(hdc, &rr, hbr);
-                ::DeleteObject(hbr);
-                ::SetBkColor(hdc, RGB(42, 58, 86));
-            } else {
-                ::SetBkColor(hdc, RGB(14, 18, 28));
-            }
+            const bool hov = (hf.hover_mx >= 0 && ::PtInRect(&sr, hpt));
+            HBRUSH sb = ::CreateSolidBrush(sel ? RGB(46, 62, 92) : RGB(22, 26, 36));
+            HBRUSH sbd = ::CreateSolidBrush((sel || hov) ? RGB(255, 215, 85) : RGB(76, 86, 108));
+            ::FillRect(hdc, &sr, sb);
             if (sl.id != 0u) {
-                r.bag_row_rects[i] = rr;
-                const size_t sheet_idx = static_cast<size_t>((sl.id / 64u) % 19u);
-                const auto& sheet = r.item_icon_sheets[sheet_idx].bgra32.empty() ? r.item_icon_sheets[0] : r.item_icon_sheets[sheet_idx];
-                BlitIconCell(hdc, sheet, static_cast<int>(sl.id % 64u), px0 + 10, y + 1, 13);
-                const bool us = r.item_usable.count(sl.id) && r.item_usable.at(sl.id);
+                BlitIconCell(hdc, get_item_sheet(sl.id), static_cast<int>(sl.id % 64u), cx + 4, cy + 4, 36);
                 const bool eq = r.item_body_slot.count(sl.id) > 0u;
-                const std::string tag = eq ? " [EQ]" : (us ? " [R]" : "");
-                const std::string line = (sel ? "> " : "") + std::to_string(i + 1) + ". " +
-                                         resolve_item_name(sl.id) +
-                                         (sl.count > 1 ? (" x" + std::to_string(sl.count)) : "") + tag;
-                ::SetTextColor(hdc, sel ? RGB(255, 240, 130) : RGB(240, 240, 210));
-                ::TextOutA(hdc, px0 + 26, y, line.c_str(), static_cast<int>(line.size()));
+                const bool us = r.item_usable.count(sl.id) && r.item_usable.at(sl.id);
+                if (eq || us) {
+                    RECT dot{cx + 3, cy + 3, cx + 10, cy + 10};
+                    HBRUSH db = ::CreateSolidBrush(eq ? RGB(95, 225, 255) : RGB(105, 245, 130));
+                    ::FillRect(hdc, &dot, db); ::DeleteObject(db);
+                }
+                if (sl.count > 1) {
+                    const std::string cnt = "x" + std::to_string(sl.count);
+                    ::SetTextColor(hdc, RGB(255, 245, 140));
+                    ::TextOutA(hdc, cx + bcell - static_cast<int>(cnt.size()) * 7 - 2, cy + bcell - 15, cnt.c_str(), static_cast<int>(cnt.size()));
+                }
             }
-            y += 15;
+            ::FrameRect(hdc, &sr, sbd);
+            ::DeleteObject(sb); ::DeleteObject(sbd);
+            if (hov && sl.id != 0u) {
+                tooltip_title = resolve_item_name(sl.id) + (sl.count > 1 ? (" x" + std::to_string(sl.count)) : "");
+                const uint32_t price = resolve_item_price(sl.id, 100u);
+                const bool eq = r.item_body_slot.count(sl.id) > 0u;
+                tooltip_sub = "$" + std::to_string(price) + " | " +
+                              (snap.shop_npc_id ? "Click: Sell" : (eq ? "Click/Drag: Equip" : "Click: Use"));
+            }
         }
-        ::SetBkColor(hdc, RGB(14, 18, 28));
-        const std::string hint = (snap.shop_npc_id != 0u) ? "[ / ] Sel | Click/[R] Use/Eq | [X] Sell"
-                                                          : "[ / ] Sel | Click/[R] Use or Equip";
-        ::SetTextColor(hdc, RGB(150, 200, 255));
-        ::TextOutA(hdc, px0 + 12, py0 + ph - 21, hint.c_str(), static_cast<int>(hint.size()));
+        ::SetBkMode(hdc, OPAQUE);
+        ::SetBkColor(hdc, RGB(16, 20, 30));
+        const std::string hint = (snap.shop_npc_id != 0u) ? "Hover=Info | Click=Sell | [X]=Sell"
+                                                          : "Hover=Info | Click/Drag=Equip/Use";
+        ::SetTextColor(hdc, RGB(150, 205, 255));
+        ::TextOutA(hdc, px0 + 12, py0 + ph - 22, hint.c_str(), static_cast<int>(hint.size()));
+        ::SetBkColor(hdc, RGB(14, 18, 26));
     }
 
     // Active Buff Badges directly below top-left status card (click card to stop aura)
@@ -1557,33 +1685,58 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
     r.skill_row_rects.clear();
     r.skill_row_nos.clear();
     if (hf.show_skills) {
-        const int pw = 290, ph = 270;
+        const int pw = 278, ph = 248;
         const int px0 = 14, py0 = 370;
         RECT pr{px0, py0, px0 + pw, py0 + ph};
-        HBRUSH pbg = ::CreateSolidBrush(RGB(18, 16, 30));
-        HBRUSH pbd = ::CreateSolidBrush(RGB(185, 135, 255));
-        ::FillRect(hdc, &pr, pbg); ::FrameRect(hdc, &pr, pbd);
-        ::DeleteObject(pbg); ::DeleteObject(pbd);
-        const std::string hdr = "Skills [K]  (Skill Pts: " + std::to_string(snap.sk_points) + ")";
+        DrawPanelArtBg(hdc, pr, &r.panel_skill_tex, RGB(18, 16, 30), RGB(185, 135, 255));
+        ::SetBkMode(hdc, TRANSPARENT);
+        const std::string hdr = "Skills [K]  (Pts: " + std::to_string(snap.sk_points) + ")";
         ::SetTextColor(hdc, RGB(215, 175, 255));
-        ::TextOutA(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
-        int sy = py0 + 30;
+        ::TextOutA(hdc, px0 + 12, py0 + 6, hdr.c_str(), static_cast<int>(hdr.size()));
+        const int cell_w = 62, cell_h = 56, gap = 4;
+        const int gx0 = px0 + (pw - (4 * cell_w + 3 * gap)) / 2;
+        const int gy0 = py0 + 34;
+        const POINT hpt{hf.hover_mx, hf.hover_my};
+        int idx = 0;
         for (const auto& sp : r.specials) {
-            if (sp.skill != snap.base_skill || sy + 16 > py0 + ph - 24) continue;
-            const RECT rr{px0 + 8, sy, px0 + pw - 8, sy + 15};
+            if (sp.skill != snap.base_skill || idx >= 12) continue;
+            const int col = idx % 4, row = idx / 4;
+            const int cx = gx0 + col * (cell_w + gap), cy = gy0 + row * (cell_h + gap);
+            const RECT rr{cx, cy, cx + cell_w, cy + cell_h};
             r.skill_row_rects.push_back(rr);
             r.skill_row_nos.push_back(sp.no);
-            BlitIconCell(hdc, r.skill_icon_atlas, static_cast<int>((sp.no > 0 ? sp.no - 1 : 0) % 8u), px0 + 10, sy + 1, 14);
+            const bool hov = (hf.hover_mx >= 0 && ::PtInRect(&rr, hpt));
+            HBRUSH sb = ::CreateSolidBrush(hov ? RGB(48, 36, 78) : RGB(28, 22, 46));
+            HBRUSH sbd = ::CreateSolidBrush(hov ? RGB(255, 220, 110) : RGB(140, 105, 210));
+            ::FillRect(hdc, &rr, sb);
+            const int scell = r.valid_skill_cells.empty()
+                                  ? static_cast<int>((sp.no > 0 ? sp.no - 1 : 0) % 8u)
+                                  : r.valid_skill_cells[static_cast<size_t>(sp.no > 0 ? sp.no - 1 : 0) % r.valid_skill_cells.size()];
+            BlitIconCell(hdc, r.skill_icon_atlas, scell, cx + 14, cy + 4, 34);
+            ::FrameRect(hdc, &rr, sbd);
+            ::DeleteObject(sb); ::DeleteObject(sbd);
             const char* sn = SkillDisplayName(sp.skill, sp.no);
-            const std::string nm = sn ? std::string(sn) : ("Skill #" + std::to_string(sp.no));
-            const std::string ln = nm + " (Lv" + std::to_string(sp.need_level) +
-                                   " SP:" + std::to_string(sp.sp) + (sp.kind == 4 ? " AURA" : "") + ")";
+            std::string nm = sn ? std::string(sn) : ("Sk#" + std::to_string(sp.no));
+            if (nm.size() > 8u) nm.resize(8u);
             ::SetTextColor(hdc, RGB(230, 220, 255));
-            ::TextOutA(hdc, px0 + 28, sy, ln.c_str(), static_cast<int>(ln.size()));
-            sy += 16;
+            ::TextOutA(hdc, cx + 4, cy + 40, nm.c_str(), static_cast<int>(nm.size()));
+            RECT lbg{cx + 2, cy + 2, cx + 28, cy + 16};
+            HBRUSH lb = ::CreateSolidBrush(RGB(12, 10, 22));
+            ::FillRect(hdc, &lbg, lb); ::DeleteObject(lb);
+            const std::string ltag = "L" + std::to_string(sp.need_level);
+            ::SetTextColor(hdc, RGB(255, 232, 130));
+            ::TextOutA(hdc, cx + 3, cy + 1, ltag.c_str(), static_cast<int>(ltag.size()));
+            if (hov) {
+                tooltip_title = (sn ? std::string(sn) : ("Skill #" + std::to_string(sp.no))) + (sp.kind == 4 ? " [AURA]" : "");
+                tooltip_sub = "Lv." + std::to_string(sp.need_level) + " SP:" + std::to_string(sp.sp) + " | Click=Learn | Drag->F1-F5";
+            }
+            ++idx;
         }
-        ::SetTextColor(hdc, RGB(190, 170, 240));
-        ::TextOutA(hdc, px0 + 10, py0 + ph - 20, "Click=Learn | Bind last to F1-F5", 32);
+        ::SetBkMode(hdc, OPAQUE);
+        ::SetBkColor(hdc, RGB(18, 16, 30));
+        ::SetTextColor(hdc, RGB(195, 175, 245));
+        ::TextOutA(hdc, px0 + 10, py0 + ph - 20, "Click=Learn | Drag tile -> F1-F5", 32);
+        ::SetBkColor(hdc, RGB(14, 18, 26));
     }
 
     // Party Panel (toggle P)
@@ -1639,10 +1792,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         const int px0 = static_cast<int>(r.width) - pw - 348;
         const int py0 = 280;
         RECT pr{px0, py0, px0 + pw, py0 + ph};
-        HBRUSH pbg = ::CreateSolidBrush(RGB(22, 20, 14));
-        HBRUSH pbd = ::CreateSolidBrush(RGB(235, 195, 85));
-        ::FillRect(hdc, &pr, pbg); ::FrameRect(hdc, &pr, pbd);
-        ::DeleteObject(pbg); ::DeleteObject(pbd);
+        DrawPanelArtBg(hdc, pr, &r.panel_bank_tex, RGB(22, 20, 14), RGB(235, 195, 85));
         const std::string hdr = "Bank/Vault [O]  Bank: $" + std::to_string(snap.bank_money);
         ::SetTextColor(hdc, RGB(255, 224, 110));
         ::TextOutA(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
@@ -1974,6 +2124,35 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         }
     }
 
+    // Floating hover tooltip & live drag-and-drop ghost icon (real MMORPG PC feel!)
+    if (hf.drag_kind != 0 && hf.hover_mx >= 0 && hf.hover_my >= 0) {
+        if (hf.drag_kind == 1 && hf.drag_index >= 0 && hf.drag_index < 18 && snap.bag[hf.drag_index].id != 0u) {
+            const uint16_t iid = snap.bag[hf.drag_index].id;
+            BlitIconCell(hdc, get_item_sheet(iid), static_cast<int>(iid % 64u), hf.hover_mx - 18, hf.hover_my - 18, 36);
+        } else if (hf.drag_kind == 2 && hf.drag_index >= 0 && hf.drag_index < 9 && snap.equip[hf.drag_index].id != 0u) {
+            const uint16_t iid = snap.equip[hf.drag_index].id;
+            BlitIconCell(hdc, get_item_sheet(iid), static_cast<int>(iid % 64u), hf.hover_mx - 18, hf.hover_my - 18, 36);
+        } else if (hf.drag_kind == 3 && hf.drag_index > 0) {
+            BlitIconCell(hdc, r.skill_icon_atlas, (hf.drag_index - 1) % 8, hf.hover_mx - 18, hf.hover_my - 18, 36);
+        }
+    } else if (!tooltip_title.empty() && hf.hover_mx >= 0 && hf.hover_my >= 0) {
+        const int tw = std::max(180, static_cast<int>(std::max(tooltip_title.size(), tooltip_sub.size())) * 8 + 20);
+        const int th = 44;
+        const int tx = std::clamp(hf.hover_mx + 14, 8, static_cast<int>(r.width) - tw - 8);
+        const int ty = std::clamp(hf.hover_my - th - 6, 8, static_cast<int>(r.height) - th - 8);
+        RECT tr{tx, ty, tx + tw, ty + th};
+        HBRUSH tb = ::CreateSolidBrush(RGB(12, 16, 26));
+        HBRUSH tbd = ::CreateSolidBrush(RGB(235, 195, 85));
+        ::FillRect(hdc, &tr, tb); ::FrameRect(hdc, &tr, tbd);
+        ::DeleteObject(tb); ::DeleteObject(tbd);
+        ::SetBkMode(hdc, TRANSPARENT);
+        ::SetTextColor(hdc, RGB(255, 228, 115));
+        ::TextOutA(hdc, tx + 8, ty + 5, tooltip_title.c_str(), static_cast<int>(tooltip_title.size()));
+        ::SetTextColor(hdc, RGB(195, 220, 248));
+        ::TextOutA(hdc, tx + 8, ty + 23, tooltip_sub.c_str(), static_cast<int>(tooltip_sub.size()));
+        ::SetBkMode(hdc, OPAQUE);
+    }
+
     // Bottom-left live chat & combat status panel (multi-channel colors!)
     int cy = static_cast<int>(r.height) - 26;
     const std::string footer = hf.typing ? ("> " + chat_input + "_")
@@ -2117,6 +2296,11 @@ struct WindowData {
     float lmb_walk_cd = 0.0f;
     int lmb_mx = 0;
     int lmb_my = 0;
+    int hover_mx = -1;
+    int hover_my = -1;
+    int drag_kind = 0;   // 0=none, 1=bag, 2=equip, 3=skill
+    int drag_index = -1;
+    std::array<float, 5> skill_cd{};
     bool audio_on = true;
     uint8_t last_learned_skill = 0;
     int modal_kind = 0;
@@ -2291,6 +2475,8 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 for (size_t i = 0; i < wd->r->skill_row_rects.size(); ++i) {
                     if (::PtInRect(&wd->r->skill_row_rects[i], pt)) {
                         wd->last_learned_skill = wd->r->skill_row_nos[i];
+                        wd->drag_kind = 3;
+                        wd->drag_index = static_cast<int>(wd->last_learned_skill);
                         wd->live->SendLearnSpecial(wd->last_learned_skill);
                         handled = true; break;
                     }
@@ -2335,19 +2521,17 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             if (!handled && wd->r && wd->show_bag) {
                 for (uint8_t eq = 0; eq < 9u; ++eq) {
-                    if (::PtInRect(&wd->r->equip_row_rects[eq], pt)) {
-                        wd->live->SendUnequipBodySlot(static_cast<uint8_t>(eq + 1u));
+                    if (::PtInRect(&wd->r->equip_row_rects[eq], pt) && snap.equip[eq].id != 0u) {
+                        wd->drag_kind = 2;
+                        wd->drag_index = static_cast<int>(eq);
                         handled = true; break;
                     }
                 }
                 for (size_t i = 0; !handled && i < wd->r->bag_row_rects.size(); ++i) {
-                    if (::PtInRect(&wd->r->bag_row_rects[i], pt)) {
+                    if (::PtInRect(&wd->r->bag_row_rects[i], pt) && snap.bag[i].id != 0u) {
                         wd->live->SelectBagIndex(static_cast<int>(i), true);
-                        const uint16_t iid = snap.bag[i].id;
-                        if (snap.shop_npc_id != 0u) wd->live->SendSellBagSlot(static_cast<uint8_t>(i), 1u);
-                        else if (auto it = wd->r->item_body_slot.find(iid); it != wd->r->item_body_slot.end())
-                            wd->live->SendEquipBagSlot(static_cast<uint8_t>(i), it->second);
-                        else wd->live->SendUseBagSlot(static_cast<uint8_t>(i));
+                        wd->drag_kind = 1;
+                        wd->drag_index = static_cast<int>(i);
                         handled = true; break;
                     }
                 }
@@ -2401,7 +2585,42 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     case WM_LBUTTONUP:
-        if (wd) wd->lmb_held = false;
+        if (wd) {
+            wd->lmb_held = false;
+            if (wd->drag_kind != 0 && wd->r && wd->live) {
+                const int mx = static_cast<short>(LOWORD(lp));
+                const int my = static_cast<short>(HIWORD(lp));
+                const POINT pt{mx, my};
+                const auto snap = wd->live->Snapshot();
+                if (wd->drag_kind == 1 && wd->drag_index >= 0 && wd->drag_index < 18) {
+                    bool dropped = false;
+                    for (uint8_t eq = 0; eq < 9u; ++eq) {
+                        if (::PtInRect(&wd->r->equip_row_rects[eq], pt)) {
+                            wd->live->SendEquipBagSlot(static_cast<uint8_t>(wd->drag_index), static_cast<uint8_t>(eq + 1u));
+                            dropped = true; break;
+                        }
+                    }
+                    if (!dropped && ::PtInRect(&wd->r->bag_row_rects[static_cast<size_t>(wd->drag_index)], pt)) {
+                        const uint16_t iid = snap.bag[static_cast<size_t>(wd->drag_index)].id;
+                        if (snap.shop_npc_id != 0u) wd->live->SendSellBagSlot(static_cast<uint8_t>(wd->drag_index), 1u);
+                        else if (auto it = wd->r->item_body_slot.find(iid); it != wd->r->item_body_slot.end())
+                            wd->live->SendEquipBagSlot(static_cast<uint8_t>(wd->drag_index), it->second);
+                        else wd->live->SendUseBagSlot(static_cast<uint8_t>(wd->drag_index));
+                    }
+                } else if (wd->drag_kind == 2 && wd->drag_index >= 0 && wd->drag_index < 9) {
+                    wd->live->SendUnequipBodySlot(static_cast<uint8_t>(wd->drag_index + 1u));
+                } else if (wd->drag_kind == 3 && wd->drag_index > 0) {
+                    for (int h = 0; h < 5; ++h) {
+                        if (::PtInRect(&wd->r->hotbar_rects[static_cast<size_t>(h)], pt)) {
+                            wd->live->SendSetSkillKey(static_cast<uint8_t>(wd->drag_index), static_cast<uint8_t>(h + 1));
+                            break;
+                        }
+                    }
+                }
+            }
+            wd->drag_kind = 0;
+            wd->drag_index = -1;
+        }
         return 0;
     case WM_MOUSEWHEEL:
         if (wd) {
@@ -2416,6 +2635,10 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (wd) { wd->dragging = false; ::ReleaseCapture(); }
         return 0;
     case WM_MOUSEMOVE:
+        if (wd) {
+            wd->hover_mx = static_cast<short>(LOWORD(lp));
+            wd->hover_my = static_cast<short>(HIWORD(lp));
+        }
         if (wd && wd->lmb_held) {
             wd->lmb_mx = static_cast<short>(LOWORD(lp));
             wd->lmb_my = static_cast<short>(HIWORD(lp));
@@ -2582,13 +2805,15 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 if (next_id != 0u) wd->live->SelectTarget(next_id);
             } else if (wp >= '1' && wp <= '5') {
+                const int sidx = static_cast<int>(wp - '1');
                 if (wd->show_skills && wd->last_learned_skill != 0u)
-                    wd->live->SendSetSkillKey(wd->last_learned_skill, static_cast<uint8_t>(wp - '0'));
-                else wd->live->CastSkillSlot(static_cast<int>(wp - '0'));
+                    wd->live->SendSetSkillKey(wd->last_learned_skill, static_cast<uint8_t>(sidx + 1));
+                else { wd->live->CastSkillSlot(sidx + 1); wd->skill_cd[static_cast<size_t>(sidx)] = 2.0f; }
             } else if (wp >= VK_F1 && wp <= VK_F5) {
+                const int sidx = static_cast<int>(wp - VK_F1);
                 if (wd->show_skills && wd->last_learned_skill != 0u)
-                    wd->live->SendSetSkillKey(wd->last_learned_skill, static_cast<uint8_t>(wp - VK_F1 + 1));
-                else wd->live->CastSkillSlot(static_cast<int>(wp - VK_F1 + 1));
+                    wd->live->SendSetSkillKey(wd->last_learned_skill, static_cast<uint8_t>(sidx + 1));
+                else { wd->live->CastSkillSlot(sidx + 1); wd->skill_cd[static_cast<size_t>(sidx)] = 2.0f; }
             } else if (wp == 'F') {
                 const auto snap = wd->live->Snapshot();
                 uint32_t best = snap.target_id;
@@ -2698,6 +2923,7 @@ int RunD3D11Window(
         if (wd.hit_flash_t > 0.0f) wd.hit_flash_t = std::max(0.0f, wd.hit_flash_t - dt);
         if (wd.atk_swing_t > 0.0f) wd.atk_swing_t = std::max(0.0f, wd.atk_swing_t - dt);
         if (wd.walk_ring_t > 0.0f) wd.walk_ring_t = std::max(0.0f, wd.walk_ring_t - dt);
+        for (float& cd : wd.skill_cd) if (cd > 0.0f) cd = std::max(0.0f, cd - dt);
         // Hold-LMB continuous smooth ground steering
         if (live && snap.connected && !snap.is_dead && wd.lmb_held) {
             wd.lmb_walk_cd -= dt;
@@ -2789,7 +3015,8 @@ int RunD3D11Window(
             const HudFlags hf{wd.typing_chat, wd.show_bag, wd.show_stats, wd.show_skills,
                               wd.show_party, wd.show_bank, wd.show_trade, wd.show_pshop,
                               wd.show_upgrade, wd.show_union, wd.show_esc, wd.show_debug, wd.audio_on,
-                              wd.modal_kind, wd.modal_buf, wd.walk_ring_t, wd.walk_ring_x, wd.walk_ring_z, wd.hit_flash_t};
+                              wd.modal_kind, wd.modal_buf, wd.walk_ring_t, wd.walk_ring_x, wd.walk_ring_z,
+                              wd.hit_flash_t, wd.hover_mx, wd.hover_my, wd.drag_kind, wd.drag_index, wd.skill_cd};
             CompositeHudD3D11(r, snap, wd.chat_buf, hf);
         }
         r.swap->Present(1, 0);
@@ -2888,7 +3115,8 @@ RenderTestResult RunD3D11OffscreenTest(
     if (live_snap != nullptr && live_snap->connected) {
         const HudFlags hf{false, show_panels, show_panels, show_panels, show_panels, show_panels,
                           show_panels, show_panels, show_panels, show_panels, false, false, true, 0, "",
-                          0.5f, live_snap->self_x + 3.0f, live_snap->self_z + 2.0f, 0.2f};
+                          0.5f, live_snap->self_x + 3.0f, live_snap->self_z + 2.0f, 0.2f,
+                          show_panels ? 985 : -1, show_panels ? 420 : -1, 0, -1, {0.0f, 1.3f, 0.0f, 0.0f, 0.0f}};
         CompositeHudD3D11(r, *live_snap, "", hf);
     }
 
