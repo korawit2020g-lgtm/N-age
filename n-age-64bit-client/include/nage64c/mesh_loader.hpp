@@ -41,8 +41,30 @@ bool ParseBinMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& 
 // Decodes a real N-Age EDIT_INFORMATION (.eif) building mesh (16-bit indices, SoA pos/norm/uv).
 bool ParseEifMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& error);
 
-// Decodes a real N-Age character/NPC/monster .mes mesh (v1 local + v2 rest-pose + u32 indices + EOF material).
-bool ParseMesMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& error);
+// Decodes a real N-Age character/NPC/monster .mes mesh.
+// When bone_world_mats is provided (from ParseHelSkeleton), transforms v1 bone-local vertices
+// by each vertex's exact bone index for complete full-body head-to-toe reconstruction.
+bool ParseMesMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& error,
+                    const std::vector<std::array<float, 16>>* bone_world_mats = nullptr);
+
+// Parses a real N-Age .hel skeletal hierarchy and computes world-space rest-pose 4x4 matrices.
+bool ParseHelSkeleton(std::span<const uint8_t> data, std::vector<std::array<float, 16>>& out_world_mats,
+                      std::string& error);
+
+// Loads a full-body character/NPC/monster model via its plain-text .phy descriptor + .hel skeleton.
+bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
+                           const std::string& phy_name,
+                           const std::string& hel_name,
+                           BinMesh3D& out, std::string& error);
+
+struct CharacterTableEntry {
+    std::string phy_name;
+    std::string hel_name;
+    int32_t face_list = -1;
+};
+
+// Reads CharacterData.tbl (212 rows) mapping 0x0BE5 model byte -> {phy_name, hel_name}.
+bool LoadCharacterTable(const std::filesystem::path& asset_dir, std::vector<CharacterTableEntry>& out);
 
 // Loads a character/NPC/monster model's body+face .mes parts and sibling char/source textures.
 bool LoadCharacterModel3D(const std::filesystem::path& asset_dir, const std::string& stem,

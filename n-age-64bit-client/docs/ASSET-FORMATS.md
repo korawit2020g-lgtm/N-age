@@ -165,16 +165,21 @@ Verified on `73/85` `borbon.bif` `.bin` props (raising loaded Central City `uniq
 
 ---
 
-## 8. Character / NPC / Monster Mesh Files (`char/*.mes`, `4,128` files)
+## 8. Character / NPC / Monster Mesh Files (`char/*.mes`, `.phy`, `.hel`)
 
-Verified on `n00100h`, `n00200h`, `n00500h`, `p00200m`:
-- **Header (`0x20` bytes)**: `u32 nv, u32 nf, u32 n2, u32 nf2, u32 u1, u32 n3, u32 u2, u32 u3`
-- **Bone-local vertices (`v1`)**: `0x20` (`nv × 32B` `D3DVERTEX`)
-- **Rest-pose character-space vertices (`v2`)**: `0x20 + nv * 32` (`n2 × 32B` `D3DVERTEX`, Z-up → D3D11 Y-up swap)
-- **Indices**: `0x20 + (nv + n2) * 32` (`u32[3 * nf]`, referencing `0..nv-1`)
-- **Material texture**: scanned after index table (`0x148B` before EOF), resolved in `char/source/*.ntb|.ntt|.bmp|.tga`.
-- **Skinned placeholder note**: In body parts (e.g. `n00100h-n001-h-c01.mes`), ~26 lower-body vertices in `v2` are stored as `(0,0,0)` placeholders for runtime `.phy`/`.sqb` bone skinning. `ParseMesMesh3D` currently skips triangles touching `(0,0,0)` until full `.phy` skeletal skinning is added.
-- **Mapping**: `CharacterData.tbl` (213 rows) maps model index → `<stem>.phy` / `<stem>.hel` (`p00100h..p00500h` players, `n00100h+` NPCs/monsters).
+Verified across `CharacterData.tbl` (`212` entries) and `11` unique live NPC/monster models in Central City (`1.44m–2.28m`):
+- **`.phy` descriptor (plain text)**: lists `<HelperName>` (`.hel`), `<HighQualityMesh>` (`<Face>`/`<Body>` `.mes` files). Note the original file typo **`<MideumQualityMesh>`** (and lowercase `<lowQualityMesh>`) — stop parsing high-LOD meshes upon reaching either tag or `<SuitableTexture>`.
+- **`.hel` skeleton & animation**:
+  - `+0x00` `u32 bone_count`, `+0x04` `u32 global_frames`
+  - Bone `0` (`lowertorso`) starts at `0x2C`, bone stride = `280 + bframes * 92` (root bone carries extra `12 * bframes` root-motion track).
+  - Subsequent bones (`1..N-1`) use stride = `280 + bframes * 80` (`bframes` at `+0x44`, local parent-relative 4×4 matrix at `+0x48`, `name[16]` at `+0x00`, `parent[16]` at `+0x10`).
+  - World rest-pose matrix: `M_world[b] = M_local[b] * M_world[parent[b]]`.
+- **`.mes` mesh (`4,128` files)**:
+  - Header (`0x20` bytes): `u32 nv, u32 nf, u32 n2, u32 nf2, u32 u1, u32 n3, u32 u2, u32 u3`
+  - `v1` at `0x20` (`nv × 32B` bone-local `D3DVERTEX`), `v2` at `0x20 + nv * 32` (`n2 × 32B` with clean `[0..1]` UVs), `idx` at `0x20 + (nv + n2) * 32` (`u32[3 * nf]`, referencing `0..nv-1`).
+  - **Material texture**: scanned case-insensitively near EOF (`.bmp`/`.BMP`/`.tga`/`.TGA`/`.ntb`/`.ntt`), resolved in `char/source/`.
+  - **Exact bone indices**: `u32 bone_ids[nv]` ending exactly at `tex_start - 8`. Transforming `v1[i]` pos/norm by `M_world[bone_ids[i]]` while keeping clean `[0..1]` UVs from `v2[i]` recovers **100% full-body head-to-toe characters** with zero missing legs/hands (`0.000m` error vs non-zero `v2` vertices).
+- **Mapping**: `CharacterData.tbl` row `model + 1` maps `0x0BE5` byte `12` (`model`) → `{phy_name, hel_name}`.
 
 ---
 
@@ -184,4 +189,6 @@ Verified wire formats matching `n-age-64bit`:
 - **Walk** (`0x28C2`, `14B`): `[op u16][0 u16][x*20 u16][z*20 u16][tx*20 u16][tz*20 u16][0 u16]`
 - **Stop** (`0x0BF5`, `7B`): `[op u16][dir u8][x*20 u16][z*20 u16]`
 - **Local Chat** (`0x0BF9`, `3+N B`): C2S `[op u16][len u8][text]`; S2C `[op u16][id u32][len u8][text]`
-- **Attack** (`0x291B`, `19B`): `[op u16][target_id u32][act_no u16][0 u32][0 u32][0 u16][0 u8]` (receives `0x291C` hit / `0x291D` miss)
+- **Attack** (`0x291B`, `19B`): `[op u16][target_id u32][act_no u16][0 u32][0 u32][0 u16][0 u8]`
+  - S2C `0x291C` (`26B`): `u32 rem_hp` at `+17`, `u8 critical` at `+25`; `0x291D` (`11B`): miss.
+- **Built-in Launcher**: `nage64_client.exe --ui <dir>` opens a native Win32 Login & Character Select form before launching the live D3D11 window.

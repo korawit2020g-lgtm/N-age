@@ -52,4 +52,8 @@ RenderTestResult RunD3D11OffscreenTest(
     const LiveSnapshot* live_snap = nullptr
 );
 
+// Opens a built-in native Win32 Login & Character Select dialog, then launches the
+// live D3D11 3D viewport directly (no CLI flags or plaintext passwords in argv).
+int RunD3D11UiLauncher(const std::filesystem::path& asset_dir);
+
 } // namespace nage64c

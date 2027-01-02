@@ -1154,9 +1154,10 @@ bool LiveWorldClient::Start(ConnectConfig cfg, std::string& error) {
                     else if (auto it = impl_->by_id.find(sid); it != impl_->by_id.end() && !it->second.name.empty()) who = it->second.name;
                     impl_->PushChat(who + ": " + msg);
                 }
-            } else if (op == 0x291Cu && pkt.size() >= 14u) {
-                const uint32_t dmg = ReadU32Le(pkt.data() + 8u);
-                impl_->snap.last_combat = "HIT dmg=" + std::to_string(dmg);
+            } else if (op == 0x291Cu && pkt.size() >= 26u) {
+                const uint32_t rem_hp = ReadU32Le(pkt.data() + 17u);
+                const bool crit = (pkt[25u] != 0u);
+                impl_->snap.last_combat = "HIT hp=" + std::to_string(rem_hp) + (crit ? " CRIT!" : "");
             } else if (op == 0x291Du) {
                 impl_->snap.last_combat = "MISS";
             }

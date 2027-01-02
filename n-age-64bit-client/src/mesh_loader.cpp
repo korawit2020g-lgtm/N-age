@@ -1,9 +1,13 @@
 #include "nage64c/mesh_loader.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cctype>
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <sstream>
+#include <unordered_map>
 
 namespace nage64c {
 namespace {
@@ -639,7 +643,89 @@ bool LoadTgaTexture(const std::filesystem::path& tga_path, TextureImage& out, st
     return true;
 }
 
-bool ParseMesMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& error) {
+bool ParseHelSkeleton(std::span<const uint8_t> data, std::vector<std::array<float, 16>>& out_world_mats,
+                      std::string& error) {
+    out_world_mats.clear();
+    if (data.size() < 0x100) {
+        error = ".hel too small";
+        return false;
+    }
+    const uint32_t bone_count = ReadU32(data, 0x00);
+    const uint32_t global_frames = ReadU32(data, 0x04);
+    if (bone_count == 0u || bone_count > 128u || global_frames > 20000u) {
+        error = ".hel bad bone/frame count";
+        return false;
+    }
+
+    struct RawBone {
+        std::string name;
+        std::string parent;
+        std::array<float, 16> local{};
+    };
+    std::vector<RawBone> bones;
+    bones.reserve(bone_count);
+
+    auto mul4 = [](const std::array<float, 16>& a, const std::array<float, 16>& b) {
+        std::array<float, 16> r{};
+        for (int row = 0; row < 4; ++row) {
+            for (int col = 0; col < 4; ++col) {
+                float sum = 0.0f;
+                for (int k = 0; k < 4; ++k) sum += a[row * 4 + k] * b[k * 4 + col];
+                r[row * 4 + col] = sum;
+            }
+        }
+        return r;
+    };
+
+    size_t off = 0x2C;
+    for (uint32_t i = 0; i < bone_count && off + 0x88 <= data.size(); ++i) {
+        RawBone b{};
+        b.name = ReadCStr(data, off, 16);
+        b.parent = ReadCStr(data, off + 16, 16);
+        if (i == 0u) b.parent.clear(); // root bone stores mesh name at +0x20
+        for (int k = 0; k < 16; ++k) {
+            const float f = ReadF32(data, off + 0x48 + static_cast<size_t>(k) * 4u);
+            b.local[k] = std::isfinite(f) ? f : ((k % 5 == 0) ? 1.0f : 0.0f);
+        }
+        const uint32_t bframes = ReadU32(data, off + 0x44);
+        const uint32_t use_frames = (bframes > 0u && bframes <= global_frames + 16u) ? bframes : global_frames;
+        const size_t stride = 280u + static_cast<size_t>(use_frames) * ((i == 0u) ? 92u : 80u);
+        bones.push_back(std::move(b));
+        if (off + stride <= off) break;
+        off += stride;
+    }
+
+    if (bones.empty()) {
+        error = ".hel no bones parsed";
+        return false;
+    }
+    std::unordered_map<std::string, size_t> name_to_idx;
+    for (size_t i = 0; i < bones.size(); ++i) {
+        if (!bones[i].name.empty()) name_to_idx[bones[i].name] = i;
+    }
+
+    out_world_mats.resize(bones.size());
+    std::vector<uint8_t> done(bones.size(), 0u);
+    auto resolve = [&](auto& self, size_t idx, int depth) -> const std::array<float, 16>& {
+        if (done[idx] || depth > 64) return out_world_mats[idx];
+        done[idx] = 1u;
+        const auto& b = bones[idx];
+        if (!b.parent.empty()) {
+            auto it = name_to_idx.find(b.parent);
+            if (it != name_to_idx.end() && it->second != idx) {
+                out_world_mats[idx] = mul4(b.local, self(self, it->second, depth + 1));
+                return out_world_mats[idx];
+            }
+        }
+        out_world_mats[idx] = b.local;
+        return out_world_mats[idx];
+    };
+    for (size_t i = 0; i < bones.size(); ++i) (void)resolve(resolve, i, 0);
+    return true;
+}
+
+bool ParseMesMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& error,
+                    const std::vector<std::array<float, 16>>* bone_world_mats) {
     out = {};
     if (data.size() < 0x60) {
         error = ".mes too small";
@@ -652,7 +738,8 @@ bool ParseMesMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& 
         error = ".mes bad header counts";
         return false;
     }
-    const size_t v2_off = 0x20u + static_cast<size_t>(nv) * 32u;
+    const size_t v1_off = 0x20u;
+    const size_t v2_off = v1_off + static_cast<size_t>(nv) * 32u;
     const size_t i_off = v2_off + static_cast<size_t>(n2) * 32u;
     const size_t i_end = i_off + static_cast<size_t>(nf) * 12u;
     if (i_end > data.size()) {
@@ -660,7 +747,7 @@ bool ParseMesMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& 
         return false;
     }
 
-    // Validate indices < nv (index into v2 rest-pose character-space vertices).
+    // Validate indices < nv.
     for (uint32_t k = 0; k < nf * 3u; ++k) {
         if (ReadU32(data, i_off + static_cast<size_t>(k) * 4u) >= nv) {
             error = ".mes index out of bounds";
@@ -668,20 +755,27 @@ bool ParseMesMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& 
         }
     }
 
-    // Extract material texture filename near EOF (e.g. "n001-f-c.tga", "n002-c-c.bmp").
+    // Case-insensitive material texture filename scan near EOF (e.g. "n001-c-c.BMP", "n001-f-c.tga").
     std::string tex_name;
-    for (size_t off = i_end; off + 4u <= data.size(); ++off) {
-        const char* p = reinterpret_cast<const char*>(data.data() + off);
-        if ((std::memcmp(p, ".bmp", 4) == 0 || std::memcmp(p, ".tga", 4) == 0 ||
-             std::memcmp(p, ".ntb", 4) == 0 || std::memcmp(p, ".ntt", 4) == 0 ||
-             std::memcmp(p, ".BMP", 4) == 0 || std::memcmp(p, ".TGA", 4) == 0)) {
+    size_t tex_start = 0;
+    auto ci_eq4 = [](const uint8_t* p, const char* ext) {
+        for (int i = 0; i < 4; ++i) {
+            if (std::tolower(static_cast<unsigned char>(p[i])) != ext[i]) return false;
+        }
+        return true;
+    };
+    for (size_t off = data.size() >= 4u ? data.size() - 4u : 0u; off >= i_end && off + 4u <= data.size(); --off) {
+        const uint8_t* p = data.data() + off;
+        if (ci_eq4(p, ".bmp") || ci_eq4(p, ".tga") || ci_eq4(p, ".ntb") || ci_eq4(p, ".ntt")) {
             size_t s = off;
             while (s > i_end && data[s - 1] >= 32 && data[s - 1] < 127) --s;
             if (off + 4u > s + 4u) {
+                tex_start = s;
                 tex_name.assign(reinterpret_cast<const char*>(data.data() + s), off + 4u - s);
                 break;
             }
         }
+        if (off == i_end) break;
     }
 
     MeshSubpart part{};
@@ -689,24 +783,49 @@ bool ParseMesMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& 
     part.texture_name = tex_name;
     if (!tex_name.empty()) out.materials.push_back(tex_name);
 
+    // Try full-body bone skinning using v1 + exact u32 bone_ids[nv] ending at tex_start - 8!
+    bool skinned = false;
+    std::vector<uint32_t> bone_ids;
+    if (bone_world_mats != nullptr && !bone_world_mats->empty() && tex_start >= i_end + 8u + static_cast<size_t>(nv) * 4u) {
+        const size_t bid_off = tex_start - 8u - static_cast<size_t>(nv) * 4u;
+        bool bids_ok = true;
+        bone_ids.resize(nv);
+        for (uint32_t i = 0; i < nv; ++i) {
+            const uint32_t b = ReadU32(data, bid_off + static_cast<size_t>(i) * 4u);
+            if (b >= bone_world_mats->size()) { bids_ok = false; break; }
+            bone_ids[i] = b;
+        }
+        skinned = bids_ok;
+    }
+
     bool first_vert = true;
     part.vertices.resize(nv);
     std::vector<uint8_t> is_zero(nv, 0u);
     for (uint32_t i = 0; i < nv; ++i) {
-        const size_t vo = v2_off + static_cast<size_t>(i) * 32u;
-        const float rx = ReadF32(data, vo + 0);
-        const float ry = ReadF32(data, vo + 4);
-        const float rz = ReadF32(data, vo + 8);
-        const float rnx = ReadF32(data, vo + 12);
-        const float rny = ReadF32(data, vo + 16);
-        const float rnz = ReadF32(data, vo + 20);
+        const size_t vo = (skinned ? v1_off : v2_off) + static_cast<size_t>(i) * 32u;
+        float rx = ReadF32(data, vo + 0);
+        float ry = ReadF32(data, vo + 4);
+        float rz = ReadF32(data, vo + 8);
+        float rnx = ReadF32(data, vo + 12);
+        float rny = ReadF32(data, vo + 16);
+        float rnz = ReadF32(data, vo + 20);
         const float tu = ReadF32(data, vo + 24);
         const float tv = ReadF32(data, vo + 28);
         if (!LooksFinite(rx) || !LooksFinite(ry) || !LooksFinite(rz)) {
             error = ".mes non-finite vertex";
             return false;
         }
-        if (std::fabs(rx) < 1e-4f && std::fabs(ry) < 1e-4f && std::fabs(rz) < 1e-4f) {
+        if (skinned) {
+            const auto& m = (*bone_world_mats)[bone_ids[i]];
+            const float wx = rx * m[0] + ry * m[4] + rz * m[8] + m[12];
+            const float wy = rx * m[1] + ry * m[5] + rz * m[9] + m[13];
+            const float wz = rx * m[2] + ry * m[6] + rz * m[10] + m[14];
+            const float nx = rnx * m[0] + rny * m[4] + rnz * m[8];
+            const float ny = rnx * m[1] + rny * m[5] + rnz * m[9];
+            const float nz = rnx * m[2] + rny * m[6] + rnz * m[10];
+            rx = wx; ry = wy; rz = wz;
+            rnx = nx; rny = ny; rnz = nz;
+        } else if (std::fabs(rx) < 1e-4f && std::fabs(ry) < 1e-4f && std::fabs(rz) < 1e-4f) {
             is_zero[i] = 1u;
         }
         Vertex3D v{};
@@ -715,17 +834,21 @@ bool ParseMesMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& 
         v.nx = std::isfinite(rnx) ? rnx : 0.0f;
         v.ny = std::isfinite(rnz) ? rnz : 1.0f;
         v.nz = std::isfinite(rny) ? rny : 0.0f;
-        v.u = LooksFinite(tu) ? tu : 0.0f;
-        v.v = LooksFinite(tv) ? tv : 0.0f;
+        // Take clean [0..1] UVs from v2 even when position/normal come from bone-skinned v1!
+        const float uv_u = ReadF32(data, v2_off + static_cast<size_t>(i) * 32u + 24u);
+        const float uv_v = ReadF32(data, v2_off + static_cast<size_t>(i) * 32u + 28u);
+        const bool v2_uv_ok = std::isfinite(uv_u) && std::isfinite(uv_v) &&
+                              std::fabs(uv_u) <= 4.0f && std::fabs(uv_v) <= 4.0f;
+        v.u = v2_uv_ok ? uv_u : (LooksFinite(tu) ? tu : 0.0f);
+        v.v = v2_uv_ok ? uv_v : (LooksFinite(tv) ? tv : 0.0f);
         part.vertices[i] = v;
     }
-    // Skip triangles referencing un-skinned (0,0,0) bone-local placeholder vertices until .phy skinning lands.
     part.indices.reserve(static_cast<size_t>(nf) * 3u);
     for (uint32_t k = 0; k < nf; ++k) {
         const uint32_t a = ReadU32(data, i_off + static_cast<size_t>(k * 3u + 0u) * 4u);
         const uint32_t b = ReadU32(data, i_off + static_cast<size_t>(k * 3u + 1u) * 4u);
         const uint32_t c = ReadU32(data, i_off + static_cast<size_t>(k * 3u + 2u) * 4u);
-        if (is_zero[a] || is_zero[b] || is_zero[c]) continue;
+        if (!skinned && (is_zero[a] || is_zero[b] || is_zero[c])) continue;
         part.indices.push_back(a);
         part.indices.push_back(b);
         part.indices.push_back(c);
@@ -734,11 +857,115 @@ bool ParseMesMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& 
         UpdateBounds(out, part.vertices[c], first_vert);
     }
     if (part.indices.empty()) {
-        error = ".mes all triangles were un-skinned placeholders";
+        error = ".mes no valid triangles";
         return false;
     }
     out.parts.push_back(std::move(part));
     return true;
+}
+
+bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
+                           const std::string& phy_name,
+                           const std::string& hel_name,
+                           BinMesh3D& out, std::string& error) {
+    out = {};
+    const auto cdir = asset_dir / "char";
+    const auto phy_path = cdir / phy_name;
+    std::vector<uint8_t> phy_bytes;
+    if (!ReadFileBytes(phy_path, phy_bytes, error)) return false;
+
+    std::string text(reinterpret_cast<const char*>(phy_bytes.data()), phy_bytes.size());
+    std::istringstream iss(text);
+    std::string line, section, parsed_hel;
+    std::vector<std::string> mes_files;
+    bool in_high = true;
+    while (std::getline(iss, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
+        size_t s = 0;
+        while (s < line.size() && (line[s] == ' ' || line[s] == '\t')) ++s;
+        line = line.substr(s);
+        if (line.empty()) continue;
+        std::string lower = line;
+        for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (lower.find("<helpername>") != std::string::npos) { section = "hel"; continue; }
+        if (lower.find("<highqualitymesh>") != std::string::npos) { in_high = true; section.clear(); continue; }
+        if (lower.find("<mideumqualitymesh>") != std::string::npos ||
+            lower.find("<mediumqualitymesh>") != std::string::npos ||
+            lower.find("<lowqualitymesh>") != std::string::npos ||
+            lower.find("<suitabletexture>") != std::string::npos ||
+            lower.find("<textureanimationmaterial>") != std::string::npos) {
+            in_high = false;
+            section.clear();
+            continue;
+        }
+        if (lower.find("<face>") != std::string::npos || lower.find("<body") != std::string::npos) {
+            section = in_high ? "mes" : "skip";
+            continue;
+        }
+        if (section == "hel" && parsed_hel.empty()) {
+            parsed_hel = line;
+            section.clear();
+        } else if (section == "mes") {
+            if (lower.size() > 4 && lower.substr(lower.size() - 4) == ".mes") {
+                mes_files.push_back(line);
+            }
+        }
+    }
+    if (mes_files.empty()) {
+        error = ".phy listed no high-quality .mes files";
+        return false;
+    }
+
+    // Load skeleton (.hel): prefer explicit hel_name from CharacterData.tbl, fallback to .phy <HelperName>.
+    std::vector<std::array<float, 16>> world_mats;
+    std::string herr;
+    for (const auto& cand : {hel_name, parsed_hel}) {
+        if (cand.empty()) continue;
+        std::vector<uint8_t> hbytes;
+        if (ReadFileBytes(cdir / cand, hbytes, herr) && ParseHelSkeleton(hbytes, world_mats, herr)) {
+            break;
+        }
+    }
+
+    bool first = true;
+    for (const auto& mf : mes_files) {
+        const auto mp = cdir / mf;
+        std::vector<uint8_t> bytes;
+        std::string merr;
+        if (!ReadFileBytes(mp, bytes, merr)) continue;
+        BinMesh3D part_bm;
+        if (!ParseMesMesh3D(bytes, part_bm, merr, world_mats.empty() ? nullptr : &world_mats)) continue;
+        (void)LoadMeshTextures(mp, part_bm);
+        for (auto& p : part_bm.parts) {
+            for (const auto& v : p.vertices) UpdateBounds(out, v, first);
+            out.parts.push_back(std::move(p));
+        }
+    }
+    if (out.parts.empty()) {
+        error = "failed loading any .mes from " + phy_name;
+        return false;
+    }
+    return true;
+}
+
+bool LoadCharacterTable(const std::filesystem::path& asset_dir, std::vector<CharacterTableEntry>& out) {
+    out.clear();
+    std::vector<uint8_t> bytes;
+    std::string err;
+    if (!ReadFileBytes(asset_dir / "CharacterData.tbl", bytes, err)) return false;
+    TblDocument tbl;
+    if (!ParseStringTbl(bytes, tbl, err) || tbl.cols < 3) return false;
+    out.reserve(tbl.rows.size());
+    for (size_t r = 1u; r < tbl.rows.size(); ++r) {
+        const auto& row = tbl.rows[r];
+        if (row.size() < 3u) continue;
+        CharacterTableEntry e{};
+        e.phy_name = row[1];
+        e.hel_name = row[2];
+        if (row.size() >= 4u && !row[3].empty()) e.face_list = std::atoi(row[3].c_str());
+        out.push_back(std::move(e));
+    }
+    return !out.empty();
 }
 
 bool LoadCharacterModel3D(const std::filesystem::path& asset_dir, const std::string& stem,

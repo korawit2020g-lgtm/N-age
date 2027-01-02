@@ -110,43 +110,75 @@ struct RendererCtx {
     ComPtr<ID3D11Buffer> marker_vb;
     ComPtr<ID3D11Buffer> marker_ib;
     uint32_t marker_idx_count = 0;
-    std::vector<GpuMesh> player_model;
-    std::vector<GpuMesh> npc_model;
-    std::vector<GpuMesh> mob_model;
-    float char_model_scale = 2.4f;
-    float player_min_y = 0.0f;
-    float npc_min_y = 0.0f;
-    float mob_min_y = 0.0f;
+    struct ActorGpuModel {
+        std::vector<GpuMesh> parts;
+        float min_y = 0.0f;
+        float height = 1.8f;
+        bool tried = false;
+    };
+    std::filesystem::path asset_dir;
+    std::vector<CharacterTableEntry> char_table;
+    std::unordered_map<uint8_t, ActorGpuModel> model_cache;
+    ActorGpuModel player_model;
+    ActorGpuModel npc_model;
+    ActorGpuModel mob_model;
+    float char_model_scale = 2.0f;
     XMMATRIX last_vp = XMMatrixIdentity();
 };
 
 bool UploadMesh(RendererCtx& r, const MeshSubpart& part, const XMMATRIX& world);
 
-void LoadActorModel(RendererCtx& r, const std::filesystem::path& asset_dir,
-                    const std::vector<std::string>& candidates,
-                    std::vector<GpuMesh>& dst, float& out_min_y) {
-    dst.clear();
-    out_min_y = 0.0f;
-    for (const auto& stem : candidates) {
-        BinMesh3D bm;
-        std::string err;
-        if (!LoadCharacterModel3D(asset_dir, stem, bm, err)) continue;
-        out_min_y = bm.min_y;
-        for (const auto& part : bm.parts) {
-            if (part.vertices.empty() || part.indices.empty()) continue;
-            const size_t before = r.meshes.size();
-            if (UploadMesh(r, part, XMMatrixIdentity()) && r.meshes.size() > before) {
-                dst.push_back(std::move(r.meshes.back()));
-                r.meshes.pop_back();
-            }
-        }
-        if (!dst.empty()) {
-            std::printf("[CHAR-MODEL] loaded %s parts=%zu height=%.2fm\n",
-                        stem.c_str(), dst.size(), bm.max_y - bm.min_y);
-            std::fflush(stdout);
-            return;
+void UploadPhyModel(RendererCtx& r, const std::filesystem::path& asset_dir,
+                    const std::string& phy_name, const std::string& hel_name,
+                    RendererCtx::ActorGpuModel& dst) {
+    dst.tried = true;
+    dst.parts.clear();
+    BinMesh3D bm;
+    std::string err;
+    if (!LoadCharacterPhyModel(asset_dir, phy_name, hel_name, bm, err)) return;
+    dst.min_y = bm.min_y;
+    dst.height = std::max(0.5f, bm.max_y - bm.min_y);
+    for (const auto& part : bm.parts) {
+        if (part.vertices.empty() || part.indices.empty()) continue;
+        const size_t before = r.meshes.size();
+        if (UploadMesh(r, part, XMMatrixIdentity()) && r.meshes.size() > before) {
+            dst.parts.push_back(std::move(r.meshes.back()));
+            r.meshes.pop_back();
         }
     }
+    if (!dst.parts.empty()) {
+        std::printf("[CHAR-PHY] loaded %s (hel=%s) parts=%zu height=%.2fm\n",
+                    phy_name.c_str(), hel_name.c_str(), dst.parts.size(), dst.height);
+        std::fflush(stdout);
+    }
+}
+
+void InitActorModels(RendererCtx& r, const std::filesystem::path& asset_dir) {
+    r.asset_dir = asset_dir;
+    if (asset_dir.empty()) return;
+    if (LoadCharacterTable(asset_dir, r.char_table)) {
+        std::printf("[CHAR-TABLE] loaded %zu entries from CharacterData.tbl\n", r.char_table.size());
+        std::fflush(stdout);
+    }
+    // Load full-body .hel-skinned default models for player, NPC, and monster.
+    UploadPhyModel(r, asset_dir, "n03300h.phy", "n00900h.hel", r.player_model);
+    if (r.player_model.parts.empty()) UploadPhyModel(r, asset_dir, "n04700h.phy", "n04700h.hel", r.player_model);
+    UploadPhyModel(r, asset_dir, "n00100h.phy", "n00100h.hel", r.npc_model);
+    UploadPhyModel(r, asset_dir, "n00500h.phy", "n00500h.hel", r.mob_model);
+}
+
+const RendererCtx::ActorGpuModel& ResolveEntityModel(RendererCtx& r, const LiveEntity& e) {
+    if (e.kind == LiveEntityKind::Player) return r.player_model;
+    const auto& fallback = (e.kind == LiveEntityKind::Npc) ? r.npc_model : r.mob_model;
+    if (e.model < r.char_table.size()) {
+        auto& cached = r.model_cache[e.model];
+        if (!cached.tried) {
+            const auto& row = r.char_table[e.model];
+            UploadPhyModel(r, r.asset_dir, row.phy_name, row.hel_name, cached);
+        }
+        if (!cached.parts.empty()) return cached;
+    }
+    return fallback;
 }
 
 void BuildMarkerMesh(RendererCtx& r) {
@@ -507,18 +539,18 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
         out_tris += gm.index_count / 3u;
     }
 
-    // Draw live server entities using real 3D char/*.mes models (fallback to tinted beacon pillars).
+    // Draw live server entities using per-entity CharacterData.tbl .phy + .hel full-body models.
     if (live != nullptr && live->connected) {
-        auto draw_actor = [&](float ex, float ez, const std::vector<GpuMesh>& model, float min_y,
+        auto draw_actor = [&](float ex, float ez, const RendererCtx::ActorGpuModel& model,
                               float scale, float cr, float cg, float cb) {
             const float wx = ex - r.map_half_w;
             const float wz = ez - r.map_half_h;
-            if (!model.empty()) {
+            if (!model.parts.empty()) {
                 const float s = r.char_model_scale * scale;
-                const XMMATRIX w = XMMatrixTranslation(0.0f, -min_y, 0.0f) *
+                const XMMATRIX w = XMMatrixTranslation(0.0f, -model.min_y, 0.0f) *
                                    XMMatrixScaling(s, s, s) *
                                    XMMatrixTranslation(wx, 0.0f, wz);
-                for (const auto& part : model) {
+                for (const auto& part : model.parts) {
                     FrameCB mcb{};
                     XMStoreFloat4x4(&mcb.wvp, XMMatrixTranspose(w * vp_mat));
                     XMStoreFloat4x4(&mcb.world, XMMatrixTranspose(w));
@@ -553,11 +585,12 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             ++out_draws;
             out_tris += r.marker_idx_count / 3u;
         };
-        draw_actor(live->self_x, live->self_z, r.player_model, r.player_min_y, 1.15f, 1.0f, 0.85f, 0.1f);
+        draw_actor(live->self_x, live->self_z, r.player_model, 1.15f, 1.0f, 0.85f, 0.1f);
         for (const auto& e : live->entities) {
-            if (e.kind == LiveEntityKind::Player) draw_actor(e.x, e.z, r.player_model, r.player_min_y, 1.0f, 0.2f, 1.0f, 0.3f);
-            else if (e.kind == LiveEntityKind::Npc) draw_actor(e.x, e.z, r.npc_model, r.npc_min_y, 1.0f, 0.2f, 0.85f, 1.0f);
-            else draw_actor(e.x, e.z, r.mob_model, r.mob_min_y, 1.0f, 1.0f, 0.2f, 0.2f);
+            const auto& mdl = ResolveEntityModel(r, e);
+            if (e.kind == LiveEntityKind::Player) draw_actor(e.x, e.z, mdl, 1.0f, 0.2f, 1.0f, 0.3f);
+            else if (e.kind == LiveEntityKind::Npc) draw_actor(e.x, e.z, mdl, 1.0f, 0.2f, 0.85f, 1.0f);
+            else draw_actor(e.x, e.z, mdl, 1.05f, 1.0f, 0.2f, 0.2f);
         }
     }
 }
@@ -640,18 +673,40 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::TextOutA(hdc, x, y, text.c_str(), static_cast<int>(text.size()));
     };
 
-    const float base_h = r.player_model.empty() ? 16.0f : 5.6f;
+    const float base_h = r.player_model.parts.empty() ? 16.0f : 5.2f;
     std::string self_tag = snap.self_name + " Lv." + std::to_string(snap.self_lv);
     draw_label(snap.self_x, snap.self_z, base_h, self_tag, RGB(255, 220, 64));
 
     int npc_idx = 0;
     for (const auto& e : snap.entities) {
         const std::string label = e.name.empty() ? ("#" + std::to_string(e.id)) : e.name;
-        const float stagger = (e.kind == LiveEntityKind::Npc) ? static_cast<float>((npc_idx++ % 3) * 1.4f) : 0.0f;
-        if (e.kind == LiveEntityKind::Player) draw_label(e.x, e.z, 5.2f, label, RGB(100, 255, 120));
-        else if (e.kind == LiveEntityKind::Npc) draw_label(e.x, e.z, 5.0f + stagger, label, RGB(90, 230, 255));
-        else draw_label(e.x, e.z, 4.8f, label, RGB(255, 100, 100));
+        const float stagger = (e.kind == LiveEntityKind::Npc) ? static_cast<float>((npc_idx++ % 3) * 1.2f) : 0.0f;
+        if (e.kind == LiveEntityKind::Player) draw_label(e.x, e.z, 4.8f, label, RGB(100, 255, 120));
+        else if (e.kind == LiveEntityKind::Npc) draw_label(e.x, e.z, 4.6f + stagger, label, RGB(90, 230, 255));
+        else draw_label(e.x, e.z, 4.6f, label, RGB(255, 100, 100));
     }
+
+    // Top-left Character Status Card (dark slate + gold border)
+    RECT card{12, 12, 268, 86};
+    HBRUSH card_bg = ::CreateSolidBrush(RGB(14, 18, 28));
+    HBRUSH card_border = ::CreateSolidBrush(RGB(215, 175, 65));
+    ::FillRect(hdc, &card, card_bg);
+    ::FrameRect(hdc, &card, card_border);
+    ::DeleteObject(card_bg);
+    ::DeleteObject(card_border);
+
+    const std::string line1 = snap.self_name + "  Lv." + std::to_string(snap.self_lv) + "  [" + snap.status + "]";
+    const std::string line2 = "HP: " + std::to_string(snap.self_hp) + "   Gold: " + std::to_string(snap.self_money);
+    const std::string line3 = "Map " + std::to_string(snap.self_map) + "  (" +
+                              std::to_string(static_cast<int>(snap.self_x)) + ", " +
+                              std::to_string(static_cast<int>(snap.self_z)) + ")  Ents: " +
+                              std::to_string(snap.entities.size());
+    ::SetTextColor(hdc, RGB(255, 224, 96));
+    ::TextOutA(hdc, 22, 19, line1.c_str(), static_cast<int>(line1.size()));
+    ::SetTextColor(hdc, RGB(120, 240, 160));
+    ::TextOutA(hdc, 22, 40, line2.c_str(), static_cast<int>(line2.size()));
+    ::SetTextColor(hdc, RGB(195, 210, 232));
+    ::TextOutA(hdc, 22, 60, line3.c_str(), static_cast<int>(line3.size()));
 
     // Bottom-left live chat & combat status panel
     int cy = static_cast<int>(r.height) - 26;
@@ -841,11 +896,7 @@ int RunD3D11Window(
         return 1;
     }
     LoadScene(r, map_path, mesh_paths);
-    if (!asset_dir.empty()) {
-        LoadActorModel(r, asset_dir, {"n00200h", "n00300h", "n00100h"}, r.player_model, r.player_min_y);
-        LoadActorModel(r, asset_dir, {"n00100h", "n00200h", "n00300h"}, r.npc_model, r.npc_min_y);
-        LoadActorModel(r, asset_dir, {"n00500h", "n00200h"}, r.mob_model, r.mob_min_y);
-    }
+    InitActorModels(r, asset_dir);
 
     auto prev = std::chrono::steady_clock::now();
     auto fps_t = prev;
@@ -930,11 +981,7 @@ RenderTestResult RunD3D11OffscreenTest(
     res.using_warp = r.using_warp;
     const auto asset_dir = map_path.parent_path().parent_path();
     LoadScene(r, map_path, mesh_paths);
-    if (!asset_dir.empty()) {
-        LoadActorModel(r, asset_dir, {"n00200h", "n00300h", "n00100h"}, r.player_model, r.player_min_y);
-        LoadActorModel(r, asset_dir, {"n00100h", "n00200h", "n00300h"}, r.npc_model, r.npc_min_y);
-        LoadActorModel(r, asset_dir, {"n00500h", "n00200h"}, r.mob_model, r.mob_min_y);
-    }
+    InitActorModels(r, asset_dir);
     res.textures_uploaded = r.textures_uploaded;
     if (r.meshes.empty()) {
         res.error = "no terrain or mesh geometry loaded";
@@ -1010,6 +1057,99 @@ RenderTestResult RunD3D11OffscreenTest(
     res.ok = res.triangles > 0 && res.non_bg_pixels > 1000u;
     if (!res.ok) res.error = "rendered image lacked expected geometry pixels";
     return res;
+}
+
+namespace {
+
+struct UiLauncherState {
+    HWND hHost = nullptr, hLPort = nullptr, hAPort = nullptr;
+    HWND hUser = nullptr, hPass = nullptr, hSlot = nullptr, hBtn = nullptr;
+    bool accepted = false;
+    ConnectConfig cfg{};
+};
+
+LRESULT CALLBACK UiLauncherProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    auto* st = reinterpret_cast<UiLauncherState*>(::GetWindowLongPtrA(hwnd, GWLP_USERDATA));
+    switch (msg) {
+    case WM_CREATE:
+        ::SetWindowLongPtrA(hwnd, GWLP_USERDATA,
+                            reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTA*>(lp)->lpCreateParams));
+        return 0;
+    case WM_COMMAND:
+        if (st && LOWORD(wp) == 1001) {
+            char buf[64]{};
+            ::GetWindowTextA(st->hHost, buf, sizeof(buf)); st->cfg.host = buf;
+            ::GetWindowTextA(st->hLPort, buf, sizeof(buf)); st->cfg.login_port = static_cast<uint16_t>(std::atoi(buf));
+            ::GetWindowTextA(st->hAPort, buf, sizeof(buf)); st->cfg.agent_port = static_cast<uint16_t>(std::atoi(buf));
+            ::GetWindowTextA(st->hUser, buf, sizeof(buf)); st->cfg.user = buf;
+            ::GetWindowTextA(st->hPass, buf, sizeof(buf)); st->cfg.password = buf;
+            ::SecureZeroMemory(buf, sizeof(buf));
+            ::GetWindowTextA(st->hSlot, buf, sizeof(buf));
+            const int s = std::atoi(buf);
+            st->cfg.slot = static_cast<uint8_t>(std::clamp(s, 1, 4));
+            st->accepted = true;
+            ::DestroyWindow(hwnd);
+        }
+        return 0;
+    case WM_DESTROY:
+        ::PostQuitMessage(0);
+        return 0;
+    default:
+        return ::DefWindowProcA(hwnd, msg, wp, lp);
+    }
+}
+
+} // namespace
+
+int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
+    UiLauncherState st{};
+    HINSTANCE hi = ::GetModuleHandleA(nullptr);
+    WNDCLASSA wc{};
+    wc.lpfnWndProc = UiLauncherProc;
+    wc.hInstance = hi;
+    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+    wc.hCursor = ::LoadCursorA(nullptr, IDC_ARROW);
+    wc.lpszClassName = "Nage64UiLauncherCls";
+    ::RegisterClassA(&wc);
+
+    HWND hwnd = ::CreateWindowExA(0, wc.lpszClassName, "N-Age 64-bit Client - Login & Character Select",
+                                  WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
+                                  CW_USEDEFAULT, CW_USEDEFAULT, 380, 310,
+                                  nullptr, nullptr, hi, &st);
+    if (!hwnd) return 1;
+
+    auto mk_lbl = [&](const char* t, int y) {
+        ::CreateWindowExA(0, "STATIC", t, WS_CHILD | WS_VISIBLE, 24, y, 120, 22, hwnd, nullptr, hi, nullptr);
+    };
+    auto mk_edit = [&](const char* def, int y, DWORD extra = 0) -> HWND {
+        return ::CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", def, WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL | extra,
+                                 150, y, 190, 24, hwnd, nullptr, hi, nullptr);
+    };
+    mk_lbl("Server Host:", 22); st.hHost = mk_edit("127.0.0.10", 20);
+    mk_lbl("Login Port:", 56);  st.hLPort = mk_edit("300", 54);
+    mk_lbl("Agent Port:", 90);  st.hAPort = mk_edit("100", 88);
+    mk_lbl("Username:", 124);   st.hUser = mk_edit("", 122);
+    mk_lbl("Password:", 158);   st.hPass = mk_edit("", 156, ES_PASSWORD);
+    mk_lbl("Char Slot (1-4):", 192); st.hSlot = mk_edit("1", 190);
+    st.hBtn = ::CreateWindowExA(0, "BUTTON", "Enter Central City (D3D11)",
+                                WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
+                                80, 228, 220, 32, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1001)), hi, nullptr);
+
+    MSG msg{};
+    while (::GetMessageA(&msg, nullptr, 0, 0) > 0) {
+        if (!::IsDialogMessageA(hwnd, &msg)) {
+            ::TranslateMessage(&msg);
+            ::DispatchMessageA(&msg);
+        }
+    }
+    if (!st.accepted) return 0;
+
+    LiveWorldClient live;
+    std::string err;
+    (void)live.Start(std::move(st.cfg), err);
+    const int rc = RunD3D11Window(asset_dir, asset_dir / "map" / "borbon.MAP", {}, &live);
+    live.Stop();
+    return rc;
 }
 
 } // namespace nage64c

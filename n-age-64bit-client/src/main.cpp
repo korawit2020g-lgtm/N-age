@@ -23,8 +23,9 @@ void PrintUsage() {
         "  nage64_client.exe --connect-test <host> <login_port> <agent_port> <user> <pass> [--slot N]\n"
         "  nage64_client.exe --window <dir>\n"
         "  nage64_client.exe --d3d11 <dir> [--map file.MAP] [--mesh file.bin]\n"
+        "  nage64_client.exe --ui <dir>\n"
         "  nage64_client.exe --d3d11-live <dir> <host> <login_port> <agent_port> <user> <pass> [--slot N]\n"
-        "  nage64_client.exe --live-render-test <dir> <out.bmp> <host> <login_port> <agent_port> <user> <pass> [--slot N]\n"
+        "  nage64_client.exe --live-render-test <dir> <out.bmp> <host> <login_port> <agent_port> <user> <pass> [--slot N] [--combat]\n"
         "  nage64_client.exe --render-test <dir> <out.bmp> [--map file.MAP] [--mesh file.bin]\n"
     );
 }
@@ -304,6 +305,9 @@ int main(int argc, char** argv) {
     if (mode == "--window" && argc >= 3) {
         return RunWindowPreview(argv[2]);
     }
+    if (mode == "--ui" && argc >= 3) {
+        return nage64c::RunD3D11UiLauncher(argv[2]);
+    }
     if (mode == "--d3d11" && argc >= 3) {
         const std::filesystem::path dir = argv[2];
         std::filesystem::path map_path = dir / "map" / "borbon.MAP";
@@ -346,10 +350,13 @@ int main(int argc, char** argv) {
         cfg.user = argv[7];
         cfg.password = argv[8];
         if (argv[8] != nullptr) ::SecureZeroMemory(argv[8], std::strlen(argv[8]));
+        bool do_combat = false;
         for (int i = 9; i < argc; ++i) {
             if (std::strcmp(argv[i], "--slot") == 0 && i + 1 < argc) {
                 const int s = std::atoi(argv[++i]);
                 if (s >= 1 && s <= 4) cfg.slot = static_cast<uint8_t>(s);
+            } else if (std::strcmp(argv[i], "--combat") == 0) {
+                do_combat = true;
             }
         }
         nage64c::LiveWorldClient live;
@@ -360,12 +367,29 @@ int main(int argc, char** argv) {
             ::Sleep(200);
             snap = live.Snapshot();
             if (snap.connected) {
-                // Collect initial 0x0BE5 appear burst, then exercise real C2S Walk + Chat!
+                // Collect initial 0x0BE5 appear burst, then exercise real C2S Walk + Chat (+ optional Combat)!
                 ::Sleep(900);
                 snap = live.Snapshot();
-                live.SendWalk(snap.self_x + 2.0f, snap.self_z);
+                if (do_combat) {
+                    // Walk right up to Mad-dog I spawn area in Central City (215.5, 514.9).
+                    live.SendWalk(215.5f, 514.9f);
+                    for (int w = 0; w < 10; ++w) {
+                        ::Sleep(300);
+                        snap = live.Snapshot();
+                        uint32_t mob_id = 0;
+                        for (const auto& e : snap.entities) {
+                            if (e.kind == nage64c::LiveEntityKind::Monster) { mob_id = e.id; break; }
+                        }
+                        if (mob_id != 0u) {
+                            live.SendAttack(mob_id, 0);
+                            break;
+                        }
+                    }
+                } else {
+                    live.SendWalk(snap.self_x + 2.0f, snap.self_z);
+                }
                 live.SendChat("Hello from nage64 native x64 D3D11 client!");
-                ::Sleep(600);
+                ::Sleep(800);
                 snap = live.Snapshot();
                 break;
             }
@@ -378,11 +402,11 @@ int main(int argc, char** argv) {
             else if (e.kind == nage64c::LiveEntityKind::Monster) ++monsters;
             else ++players;
         }
-        std::printf("[LIVE-TEST] connected=%d status=\"%s\" self=%s lv=%u map=%u pos=(%.1f,%.1f) ents=%zu (players=%zu npcs=%zu monsters=%zu) walk_sent=%u chat_sent=%u chat_lines=%zu\n",
+        std::printf("[LIVE-TEST] connected=%d status=\"%s\" self=%s lv=%u map=%u pos=(%.1f,%.1f) ents=%zu (players=%zu npcs=%zu monsters=%zu) walk_sent=%u chat_sent=%u hit_sent=%u combat=\"%s\" chat_lines=%zu\n",
                     snap.connected ? 1 : 0, snap.status.c_str(), snap.self_name.c_str(),
                     snap.self_lv, snap.self_map, snap.self_x, snap.self_z,
                     snap.entities.size(), players, npcs, monsters,
-                    snap.walk_sent, snap.chat_sent, snap.recent_chat.size());
+                    snap.walk_sent, snap.chat_sent, snap.hit_sent, snap.last_combat.c_str(), snap.recent_chat.size());
         if (!snap.connected) return 1;
         const auto res = nage64c::RunD3D11OffscreenTest(dir / "map" / "borbon.MAP", {}, out_bmp, 1280, 720, &snap);
         if (!res.ok) {
