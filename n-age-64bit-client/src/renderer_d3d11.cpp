@@ -27,8 +27,10 @@ cbuffer FrameCB : register(b0) {
     float4x4 gWorldViewProj;
     float4x4 gWorld;
     float4 gSunDir;
-    float4 gUseTex; // x = 1 when textured
-    float4 gTint;   // RGBA multiplier for entity beacons
+    float4 gUseTex;   // x = 1 when textured, y = 1 when additive VFX
+    float4 gTint;     // RGBA multiplier (a = alpha for contact shadows/VFX)
+    float4 gCamPos;   // xyz = eye world position
+    float4 gFogColor; // rgb = daylight sky fog, w = 1 when fog enabled
 };
 Texture2D gTex : register(t0);
 SamplerState gSamp : register(s0);
@@ -40,15 +42,17 @@ struct VSIn {
     float4 col : COLOR0;
 };
 struct PSIn {
-    float4 pos : SV_POSITION;
-    float3 nrm : NORMAL;
-    float2 uv  : TEXCOORD0;
-    float4 col : COLOR0;
+    float4 pos  : SV_POSITION;
+    float3 nrm  : NORMAL;
+    float2 uv   : TEXCOORD0;
+    float4 col  : COLOR0;
+    float3 wpos : TEXCOORD1;
 };
 
 PSIn VSMain(VSIn i) {
     PSIn o;
     o.pos = mul(float4(i.pos, 1.0f), gWorldViewProj);
+    o.wpos = mul(float4(i.pos, 1.0f), gWorld).xyz;
     o.nrm = normalize(mul(float4(i.nrm, 0.0f), gWorld).xyz);
     o.uv = i.uv;
     o.col = i.col;
@@ -56,17 +60,30 @@ PSIn VSMain(VSIn i) {
 }
 
 float4 PSMain(PSIn i) : SV_TARGET {
+    float4 base = i.col * gTint;
+    if (gUseTex.y > 0.5f) {
+        // Additive/alpha textured 3D particle VFX sprite (no lighting or fog dimming)
+        float4 t = gTex.Sample(gSamp, i.uv);
+        float lum = max(t.r, max(t.g, t.b));
+        float a = saturate(lum * gTint.a);
+        if (a < 0.05f) discard;
+        return float4(saturate(t.rgb * gTint.rgb * 1.35f), a);
+    }
     float3 n = normalize(i.nrm);
     float ndl = saturate(dot(n, normalize(gSunDir.xyz)));
-    float light = 0.45f + 0.55f * ndl;
-    float4 base = i.col * gTint;
-    // Tighter alpha-cutout for N-Age .ntt ABGR foliage leaves (no dark fringe).
+    float hemi = 0.50f + 0.38f * ndl + 0.14f * saturate(n.y);
     if (gUseTex.x > 0.5f) {
         float4 t = gTex.Sample(gSamp, i.uv);
         if (t.a < 0.45f) discard;
-        base *= t;
+        base.rgb *= t.rgb;
     }
-    return float4(saturate(base.rgb * light), 1.0f);
+    float3 rgb = saturate(base.rgb * hemi);
+    if (gFogColor.w > 0.5f) {
+        float dist = distance(i.wpos, gCamPos.xyz);
+        float fog = saturate((dist - 75.0f) / 290.0f);
+        rgb = lerp(rgb, gFogColor.rgb, fog * 0.72f);
+    }
+    return float4(rgb, base.a);
 }
 )";
 
@@ -76,6 +93,8 @@ struct FrameCB {
     XMFLOAT4 sun_dir;
     XMFLOAT4 use_tex;
     XMFLOAT4 tint;
+    XMFLOAT4 cam_pos;
+    XMFLOAT4 fog_color;
 };
 
 struct GpuMesh {
@@ -107,8 +126,11 @@ struct RendererCtx {
     ComPtr<ID3D11RasterizerState> rs;
     ComPtr<ID3D11VertexShader> hud_vs;
     ComPtr<ID3D11PixelShader> hud_ps;
+    ComPtr<ID3D11PixelShader> sky_ps;
     ComPtr<ID3D11BlendState> hud_blend;
+    ComPtr<ID3D11BlendState> vfx_blend;
     ComPtr<ID3D11DepthStencilState> hud_dss;
+    ComPtr<ID3D11DepthStencilState> vfx_dss;
     ComPtr<ID3D11Texture2D> hud_tex;
     ComPtr<ID3D11ShaderResourceView> hud_srv;
     std::vector<uint8_t> hud_bgra;
@@ -127,6 +149,16 @@ struct RendererCtx {
     ComPtr<ID3D11Buffer> ring_vb;
     ComPtr<ID3D11Buffer> ring_ib;
     uint32_t ring_idx_count = 0;
+    ComPtr<ID3D11Buffer> shadow_vb;
+    ComPtr<ID3D11Buffer> shadow_ib;
+    uint32_t shadow_idx_count = 0;
+    ComPtr<ID3D11Buffer> vfx_vb;
+    ComPtr<ID3D11Buffer> vfx_ib;
+    ComPtr<ID3D11ShaderResourceView> vfx_srvs[3]; // 0=slash/spark(035-00), 1=aura(036-1), 2=burst(031-01)
+    HCURSOR cur_default = nullptr;
+    HCURSOR cur_battle = nullptr;
+    HCURSOR cur_talk = nullptr;
+    HCURSOR cur_active = nullptr;
     TextureImage skill_icon_atlas;
     std::vector<int> valid_skill_cells;
     std::array<TextureImage, 19> item_icon_sheets;
@@ -190,7 +222,7 @@ struct RendererCtx {
     ActorGpuModel player_model;
     ActorGpuModel npc_model;
     ActorGpuModel mob_model;
-    std::vector<GpuMesh> weapon_models[3]; // real item\w_001/w_003/w_005.bin meshes
+    std::vector<GpuMesh> weapon_models[6]; // real item\w_001..w_006.bin meshes
     float weapon_scale = 1.85f;
     float char_model_scale = 2.0f;
     float anim_time = 0.0f;
@@ -227,17 +259,27 @@ void UploadPhyModel(RendererCtx& r, const std::filesystem::path& asset_dir,
         return !out_parts.empty();
     };
     if (animate_poses) {
-        // Read real .sqb animation frame ranges (Idle [7], Walk [8], Attack [0], Hit [3]).
-        std::vector<uint32_t> frames = {0u, 10u, 20u, 60u, 80u};
+        // Read real .sqb animation frame ranges and bake 8 smooth skeletal keyframes
+        // (Idle, 4-step Walk stride, 2-step Attack swing, Hit recoil).
+        std::vector<uint32_t> frames = {0u, 8u, 11u, 14u, 17u, 57u, 62u, 78u};
         const std::string sqb_name = std::filesystem::path(phy_name).stem().string() + ".sqb";
         std::vector<uint8_t> sbytes;
         std::vector<SqbRange> ranges;
         std::string serr;
         if (ReadFileBytes(asset_dir / "char" / sqb_name, sbytes, serr) && ParseSqbFile(sbytes, ranges, serr) && ranges.size() >= 9u) {
-            const auto mid = [](const SqbRange& r_) -> uint32_t { return r_.start + (r_.end > r_.start ? (r_.end - r_.start) / 2u : 0u); };
-            frames = {ranges[7].start, ranges[8].start, mid(ranges[8]), mid(ranges[0]), ranges[3].start};
-            std::printf("[CHAR-SQB] %s idle=%u walk=%u-%u atk=%u hit=%u\n",
-                        sqb_name.c_str(), frames[0], frames[1], frames[2], frames[3], frames[4]);
+            const auto lerp_f = [](const SqbRange& r_, float t) -> uint32_t {
+                return r_.start + static_cast<uint32_t>((r_.end > r_.start ? static_cast<float>(r_.end - r_.start) : 0.0f) * t);
+            };
+            frames = {
+                ranges[7].start,
+                lerp_f(ranges[8], 0.00f), lerp_f(ranges[8], 0.33f),
+                lerp_f(ranges[8], 0.66f), lerp_f(ranges[8], 0.95f),
+                lerp_f(ranges[0], 0.25f), lerp_f(ranges[0], 0.70f),
+                ranges[3].start
+            };
+            std::printf("[CHAR-SQB] %s idle=%u walk=%u,%u,%u,%u atk=%u,%u hit=%u\n",
+                        sqb_name.c_str(), frames[0], frames[1], frames[2], frames[3], frames[4],
+                        frames[5], frames[6], frames[7]);
             std::fflush(stdout);
         }
         for (uint32_t f : frames) {
@@ -348,9 +390,12 @@ void InitActorModels(RendererCtx& r, const std::filesystem::path& asset_dir) {
     }
     std::printf("[ICONS] loaded %zu/19 item icon sheets\n", loaded_item_sheets);
     std::fflush(stdout);
-    // Load real 3D weapon meshes from item\w_001.bin / w_003.bin / w_005.bin for right-hand attachment!
-    const char* kWeaponFiles[3] = {"item\\w_001.bin", "item\\w_003.bin", "item\\w_005.bin"};
-    for (int wi = 0; wi < 3; ++wi) {
+    // Load real 3D weapon meshes from item\w_001.bin .. w_006.bin for right-hand attachment!
+    const char* kWeaponFiles[6] = {
+        "item\\w_001.bin", "item\\w_002.bin", "item\\w_003.bin",
+        "item\\w_004.bin", "item\\w_005.bin", "item\\w_006.bin"
+    };
+    for (int wi = 0; wi < 6; ++wi) {
         const auto wp = asset_dir / kWeaponFiles[wi];
         std::vector<uint8_t> wbytes;
         std::string werr;
@@ -369,6 +414,56 @@ void InitActorModels(RendererCtx& r, const std::filesystem::path& asset_dir) {
             std::fflush(stdout);
         }
     }
+    // Load real N-Age effect\source\*.ntb particle VFX textures!
+    const char* kVfxFiles[3] = {"effect\\source\\035-00.ntb", "effect\\source\\036-1.ntb", "effect\\source\\031-01.ntb"};
+    for (int vi = 0; vi < 3; ++vi) {
+        const auto vp_f = asset_dir / kVfxFiles[vi];
+        std::vector<uint8_t> vb;
+        std::string verr;
+        TextureImage tex{};
+        if (ReadFileBytes(vp_f, vb, verr) && ParseNtbFile(vb, tex, verr, true) && !tex.bgra32.empty()) {
+            D3D11_TEXTURE2D_DESC td{};
+            td.Width = tex.width; td.Height = tex.height; td.MipLevels = 1; td.ArraySize = 1;
+            td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1;
+            td.Usage = D3D11_USAGE_IMMUTABLE; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            D3D11_SUBRESOURCE_DATA sd{tex.bgra32.data(), static_cast<UINT>(tex.width * 4u), 0};
+            ComPtr<ID3D11Texture2D> gtex;
+            if (SUCCEEDED(r.dev->CreateTexture2D(&td, &sd, &gtex)) &&
+                SUCCEEDED(r.dev->CreateShaderResourceView(gtex.Get(), nullptr, &r.vfx_srvs[vi]))) {
+                std::printf("[VFX-TEX] loaded %s (%ux%u)\n", kVfxFiles[vi], tex.width, tex.height);
+                std::fflush(stdout);
+            }
+        }
+    }
+    // Load real N-Age Win32 mouse cursors from interface\UI\Mouse\*.ntt (32x32 BGRA32)!
+    auto make_ntt_cursor = [&](const char* rel) -> HCURSOR {
+        std::vector<uint8_t> cb;
+        std::string cerr;
+        TextureImage img{};
+        if (!ReadFileBytes(asset_dir / rel, cb, cerr) || !ParseNttFile(cb, img, cerr, true) ||
+            img.width != 32u || img.height != 32u || img.bgra32.size() < 32u * 32u * 4u) return nullptr;
+        BITMAPINFO bmi{};
+        bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bmi.bmiHeader.biWidth = 32; bmi.bmiHeader.biHeight = -32;
+        bmi.bmiHeader.biPlanes = 1; bmi.bmiHeader.biBitCount = 32; bmi.bmiHeader.biCompression = BI_RGB;
+        void* bits = nullptr;
+        HDC dc = ::GetDC(nullptr);
+        HBITMAP hColor = ::CreateDIBSection(dc, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+        ::ReleaseDC(nullptr, dc);
+        if (!hColor || !bits) return nullptr;
+        std::memcpy(bits, img.bgra32.data(), 32u * 32u * 4u);
+        HBITMAP hMask = ::CreateBitmap(32, 32, 1, 1, nullptr);
+        ICONINFO ii{};
+        ii.fIcon = FALSE; ii.xHotspot = 4; ii.yHotspot = 4;
+        ii.hbmMask = hMask; ii.hbmColor = hColor;
+        HCURSOR cur = ::CreateIconIndirect(&ii);
+        ::DeleteObject(hMask); ::DeleteObject(hColor);
+        return cur;
+    };
+    r.cur_default = make_ntt_cursor("interface\\UI\\Mouse\\mouse.ntt");
+    r.cur_battle = make_ntt_cursor("interface\\UI\\Mouse\\battle.ntt");
+    r.cur_talk = make_ntt_cursor("interface\\UI\\Mouse\\talk00.ntt");
+    r.cur_active = r.cur_default;
     // Load matched full-body .hel-skinned models + real .sqb Idle/Walk/Attack/Hit frames!
     // Hero uses matched n00100h.phy + n00100h.hel (upright skeleton, zero mismatched crouch).
     UploadPhyModel(r, asset_dir, "n00100h.phy", "n00100h.hel", r.player_model, true);
@@ -460,6 +555,43 @@ void BuildMarkerMesh(RendererCtx& r) {
     D3D11_SUBRESOURCE_DATA risd{ri.data(), 0, 0};
     (void)r.dev->CreateBuffer(&ribd, &risd, &r.ring_ib);
     r.ring_idx_count = static_cast<uint32_t>(ri.size());
+
+    // Soft contact shadow disc (20-segment triangle fan at y = 0.06m) grounding every actor!
+    constexpr int kShSeg = 20;
+    std::vector<Vertex3D> sv;
+    std::vector<uint32_t> si;
+    sv.push_back({0.0f, 0.06f, 0.0f, 0.0f, 1.0f, 0.0f, 0.5f, 0.5f, 0, 0, 0, 1});
+    for (int i = 0; i < kShSeg; ++i) {
+        const float a = static_cast<float>(i) * (6.2831853f / static_cast<float>(kShSeg));
+        sv.push_back({std::cos(a), 0.06f, std::sin(a), 0.0f, 1.0f, 0.0f, 0, 0, 0, 0, 0, 1});
+    }
+    for (int i = 0; i < kShSeg; ++i) {
+        si.push_back(0u);
+        si.push_back(static_cast<uint32_t>(i + 1));
+        si.push_back(static_cast<uint32_t>(((i + 1) % kShSeg) + 1));
+    }
+    D3D11_BUFFER_DESC svbd{static_cast<UINT>(sv.size() * sizeof(Vertex3D)), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER, 0, 0, 0};
+    D3D11_SUBRESOURCE_DATA svsd{sv.data(), 0, 0};
+    (void)r.dev->CreateBuffer(&svbd, &svsd, &r.shadow_vb);
+    D3D11_BUFFER_DESC sibd{static_cast<UINT>(si.size() * sizeof(uint32_t)), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER, 0, 0, 0};
+    D3D11_SUBRESOURCE_DATA sisd{si.data(), 0, 0};
+    (void)r.dev->CreateBuffer(&sibd, &sisd, &r.shadow_ib);
+    r.shadow_idx_count = static_cast<uint32_t>(si.size());
+
+    // Centered unit quad for camera-facing 3D billboard VFX particle bursts!
+    const Vertex3D qv[4] = {
+        {-0.5f, -0.5f, 0.0f, 0, 0, -1, 0.0f, 1.0f, 1, 1, 1, 1},
+        { 0.5f, -0.5f, 0.0f, 0, 0, -1, 1.0f, 1.0f, 1, 1, 1, 1},
+        { 0.5f,  0.5f, 0.0f, 0, 0, -1, 1.0f, 0.0f, 1, 1, 1, 1},
+        {-0.5f,  0.5f, 0.0f, 0, 0, -1, 0.0f, 0.0f, 1, 1, 1, 1},
+    };
+    const uint32_t qi[6] = {0, 1, 2, 0, 2, 3};
+    D3D11_BUFFER_DESC qvbd{sizeof(qv), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER, 0, 0, 0};
+    D3D11_SUBRESOURCE_DATA qvsd{qv, 0, 0};
+    (void)r.dev->CreateBuffer(&qvbd, &qvsd, &r.vfx_vb);
+    D3D11_BUFFER_DESC qibd{sizeof(qi), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER, 0, 0, 0};
+    D3D11_SUBRESOURCE_DATA qisd{qi, 0, 0};
+    (void)r.dev->CreateBuffer(&qibd, &qisd, &r.vfx_ib);
 }
 
 bool CompileShaders(RendererCtx& r, std::string& error) {
@@ -539,6 +671,20 @@ float4 HudPS(VSOut i) : SV_TARGET {
         (void)r.dev->CreateVertexShader(hvs->GetBufferPointer(), hvs->GetBufferSize(), nullptr, &r.hud_vs);
         (void)r.dev->CreatePixelShader(hps->GetBufferPointer(), hps->GetBufferSize(), nullptr, &r.hud_ps);
     }
+    static constexpr const char* kSkyHlsl = R"(
+struct VSOut { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
+float4 SkyPS(VSOut i) : SV_TARGET {
+    float t = saturate(i.uv.y * 1.15f);
+    float3 zenith = float3(0.24f, 0.50f, 0.84f);
+    float3 horizon = float3(0.76f, 0.85f, 0.94f);
+    return float4(lerp(zenith, horizon, t), 1.0f);
+}
+)";
+    ComPtr<ID3DBlob> sps;
+    if (SUCCEEDED(::D3DCompile(kSkyHlsl, std::strlen(kSkyHlsl), "nage64_sky.hlsl", nullptr, nullptr,
+                               "SkyPS", "ps_4_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &sps, &err))) {
+        (void)r.dev->CreatePixelShader(sps->GetBufferPointer(), sps->GetBufferSize(), nullptr, &r.sky_ps);
+    }
     D3D11_BLEND_DESC bd{};
     bd.RenderTarget[0].BlendEnable = TRUE;
     bd.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
@@ -549,10 +695,18 @@ float4 HudPS(VSOut i) : SV_TARGET {
     bd.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
     bd.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
     (void)r.dev->CreateBlendState(&bd, &r.hud_blend);
+    D3D11_BLEND_DESC abd = bd;
+    abd.RenderTarget[0].DestBlend = D3D11_BLEND_ONE; // additive glowing VFX!
+    (void)r.dev->CreateBlendState(&abd, &r.vfx_blend);
     D3D11_DEPTH_STENCIL_DESC dsd{};
     dsd.DepthEnable = FALSE;
     dsd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
     (void)r.dev->CreateDepthStencilState(&dsd, &r.hud_dss);
+    D3D11_DEPTH_STENCIL_DESC vds{};
+    vds.DepthEnable = TRUE;
+    vds.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+    vds.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+    (void)r.dev->CreateDepthStencilState(&vds, &r.vfx_dss);
     return true;
 }
 
@@ -854,6 +1008,17 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
     r.ctx->RSSetViewports(1, &vp);
     r.ctx->RSSetState(r.rs.Get());
     r.ctx->OMSetRenderTargets(1, r.rtv.GetAddressOf(), r.dsv.Get());
+    // Paint smooth daylight sky gradient backdrop behind the 3D scene!
+    if (r.hud_vs && r.sky_ps && r.hud_dss) {
+        r.ctx->OMSetDepthStencilState(r.hud_dss.Get(), 0);
+        r.ctx->IASetInputLayout(nullptr);
+        r.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        r.ctx->VSSetShader(r.hud_vs.Get(), nullptr, 0);
+        r.ctx->PSSetShader(r.sky_ps.Get(), nullptr, 0);
+        r.ctx->Draw(3, 0);
+        r.ctx->OMSetDepthStencilState(nullptr, 0);
+    }
+
     r.ctx->IASetInputLayout(r.layout.Get());
     r.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     r.ctx->VSSetShader(r.vs.Get(), nullptr, 0);
@@ -868,6 +1033,9 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
     const XMMATRIX proj = XMMatrixPerspectiveFovLH(XMConvertToRadians(58.0f), aspect, 0.5f, 4000.0f);
     const XMMATRIX vp_mat = view * proj;
     r.last_vp = vp_mat;
+    const XMFLOAT4 cam_pos4(cam.x, cam.y, cam.z, 1.0f);
+    const XMFLOAT4 fog_on(0.70f, 0.81f, 0.92f, 1.0f);
+    const XMFLOAT4 fog_off(0.70f, 0.81f, 0.92f, 0.0f);
 
     for (const auto& gm : r.meshes) {
         // Hide tall props/trees whose canopy engulfs the camera eye so vision never blacks out.
@@ -881,6 +1049,8 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
         cb.sun_dir = XMFLOAT4(0.45f, 0.80f, -0.35f, 0.0f);
         cb.use_tex = XMFLOAT4(gm.has_tex ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
         cb.tint = XMFLOAT4(1.0f, 1.0f, 1.0f, 1.0f);
+        cb.cam_pos = cam_pos4;
+        cb.fog_color = fog_on;
         r.ctx->UpdateSubresource(r.cb.Get(), 0, nullptr, &cb, 0, 0);
         r.ctx->VSSetConstantBuffers(0, 1, r.cb.GetAddressOf());
         r.ctx->PSSetConstantBuffers(0, 1, r.cb.GetAddressOf());
@@ -911,7 +1081,12 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             const float tilt = is_dead ? 1.38f : (swing_t > 0.0f ? 0.34f : (moving ? 0.08f : 0.0f));
             if (!model.parts.empty()) {
                 size_t pose_idx = 0u;
-                if (model.poses.size() >= 5u) {
+                if (model.poses.size() >= 8u) {
+                    if (is_dead) pose_idx = 7u;
+                    else if (swing_t > 0.0f) pose_idx = (swing_t > 0.18f) ? 5u : 6u;
+                    else if (moving) pose_idx = 1u + (static_cast<uint32_t>(r.anim_time * 9.0f + seed) % 4u);
+                    else pose_idx = 0u;
+                } else if (model.poses.size() >= 5u) {
                     if (is_dead) pose_idx = 4u;
                     else if (swing_t > 0.0f) pose_idx = 3u;
                     else if (moving) pose_idx = (static_cast<uint32_t>(r.anim_time * 6.5f + seed) & 1u) ? 1u : 2u;
@@ -933,6 +1108,8 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                     mcb.sun_dir = XMFLOAT4(0.45f, 0.80f, -0.35f, 0.0f);
                     mcb.use_tex = XMFLOAT4(part.has_tex ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
                     mcb.tint = XMFLOAT4(part.has_tex ? 1.0f : cr, part.has_tex ? 1.0f : cg, part.has_tex ? 1.0f : cb, 1.0f);
+                    mcb.cam_pos = cam_pos4;
+                    mcb.fog_color = fog_off;
                     r.ctx->UpdateSubresource(r.cb.Get(), 0, nullptr, &mcb, 0, 0);
                     ID3D11ShaderResourceView* srvs[1] = {part.srv.Get()};
                     r.ctx->PSSetShaderResources(0, 1, srvs);
@@ -963,10 +1140,10 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
         };
         draw_actor(live->self_x, live->self_z, live->self_dir, live->self_moving, live->self_id,
                    r.player_model, 1.18f, 1.0f, 0.85f, 0.1f, hero_atk_swing, live->is_dead);
-        // Attach real 3D weapon mesh (item\w_001/003/005.bin) to hero's right hand + swing arc!
+        // Attach real 3D weapon mesh (item\w_001..w_006.bin) to hero's right hand + swing arc!
         {
             const uint16_t wid = live->equip[2].id;
-            const int wi = (wid == 0u) ? 0 : static_cast<int>(wid % 3u);
+            const int wi = (wid == 0u) ? 0 : static_cast<int>(wid % 6u);
             const auto& wparts = !r.weapon_models[wi].empty() ? r.weapon_models[wi] : r.weapon_models[0];
             if (!wparts.empty() && !live->is_dead) {
                 const float yaw = static_cast<float>(live->self_dir & 31u) * (6.2831853f / 32.0f);
@@ -984,6 +1161,8 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                     wcb.sun_dir = XMFLOAT4(0.45f, 0.80f, -0.35f, 0.0f);
                     wcb.use_tex = XMFLOAT4(wp.has_tex ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
                     wcb.tint = XMFLOAT4(1.0f, 1.0f, 1.0f, 1.0f);
+                    wcb.cam_pos = cam_pos4;
+                    wcb.fog_color = fog_off;
                     r.ctx->UpdateSubresource(r.cb.Get(), 0, nullptr, &wcb, 0, 0);
                     ID3D11ShaderResourceView* srvs[1] = {wp.srv.Get()};
                     r.ctx->PSSetShaderResources(0, 1, srvs);
@@ -1005,6 +1184,79 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                 draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.0f, 0.2f, 0.85f, 1.0f);
             else
                 draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.05f, 1.0f, 0.2f, 0.2f, 0.0f, mob_dead);
+        }
+
+        // Soft contact blob shadows beneath every hero, player, NPC, and monster (grounds actors!).
+        if (r.shadow_vb && r.shadow_ib && r.shadow_idx_count > 0u && r.hud_blend && r.vfx_dss) {
+            const float bf[4] = {0, 0, 0, 0};
+            r.ctx->OMSetBlendState(r.hud_blend.Get(), bf, 0xFFFFFFFFu);
+            r.ctx->OMSetDepthStencilState(r.vfx_dss.Get(), 0);
+            auto draw_shadow = [&](float sx_, float sz_, float rad) {
+                const XMMATRIX sw = XMMatrixScaling(rad, 1.0f, rad) *
+                                    XMMatrixTranslation(sx_ - r.map_half_w, 0.0f, sz_ - r.map_half_h);
+                FrameCB scb{};
+                XMStoreFloat4x4(&scb.wvp, XMMatrixTranspose(sw * vp_mat));
+                XMStoreFloat4x4(&scb.world, XMMatrixTranspose(sw));
+                scb.sun_dir = XMFLOAT4(0.0f, 1.0f, 0.0f, 0.0f);
+                scb.use_tex = XMFLOAT4(0.0f, 0.0f, 0.0f, 0.0f);
+                scb.tint = XMFLOAT4(0.0f, 0.0f, 0.0f, 0.44f);
+                scb.cam_pos = cam_pos4;
+                scb.fog_color = fog_off;
+                r.ctx->UpdateSubresource(r.cb.Get(), 0, nullptr, &scb, 0, 0);
+                const UINT stride = sizeof(Vertex3D), offset = 0;
+                r.ctx->IASetVertexBuffers(0, 1, r.shadow_vb.GetAddressOf(), &stride, &offset);
+                r.ctx->IASetIndexBuffer(r.shadow_ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+                r.ctx->DrawIndexed(r.shadow_idx_count, 0, 0);
+                ++out_draws; out_tris += r.shadow_idx_count / 3u;
+            };
+            draw_shadow(live->self_x, live->self_z, 1.05f);
+            for (const auto& e : live->entities) {
+                draw_shadow(e.x, e.z, (e.kind == LiveEntityKind::Monster) ? 0.92f : 0.98f);
+            }
+            r.ctx->OMSetBlendState(nullptr, bf, 0xFFFFFFFFu);
+            r.ctx->OMSetDepthStencilState(nullptr, 0);
+        }
+
+        // Additive real N-Age effect\*.ntb 3D billboard VFX sprites (slash flare, buff aura, hit sparks)!
+        if (r.vfx_vb && r.vfx_ib && r.vfx_blend && r.vfx_dss) {
+            const float bf[4] = {0, 0, 0, 0};
+            r.ctx->OMSetBlendState(r.vfx_blend.Get(), bf, 0xFFFFFFFFu);
+            r.ctx->OMSetDepthStencilState(r.vfx_dss.Get(), 0);
+            const XMMATRIX bill_rot = XMMatrixRotationY(cam.yaw);
+            auto draw_vfx = [&](int slot, float vx, float vy, float vz, float size, float cr, float cg, float cb, float alpha) {
+                if (slot < 0 || slot >= 3 || !r.vfx_srvs[slot]) return;
+                const XMMATRIX vw = XMMatrixScaling(size, size, size) * bill_rot *
+                                    XMMatrixTranslation(vx - r.map_half_w, vy, vz - r.map_half_h);
+                FrameCB vcb{};
+                XMStoreFloat4x4(&vcb.wvp, XMMatrixTranspose(vw * vp_mat));
+                XMStoreFloat4x4(&vcb.world, XMMatrixTranspose(vw));
+                vcb.sun_dir = XMFLOAT4(0, 1, 0, 0);
+                vcb.use_tex = XMFLOAT4(1.0f, 1.0f, 0.0f, 0.0f);
+                vcb.tint = XMFLOAT4(cr, cg, cb, alpha);
+                vcb.cam_pos = cam_pos4;
+                vcb.fog_color = fog_off;
+                r.ctx->UpdateSubresource(r.cb.Get(), 0, nullptr, &vcb, 0, 0);
+                ID3D11ShaderResourceView* srvs[1] = {r.vfx_srvs[slot].Get()};
+                r.ctx->PSSetShaderResources(0, 1, srvs);
+                const UINT stride = sizeof(Vertex3D), offset = 0;
+                r.ctx->IASetVertexBuffers(0, 1, r.vfx_vb.GetAddressOf(), &stride, &offset);
+                r.ctx->IASetIndexBuffer(r.vfx_ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+                r.ctx->DrawIndexed(6u, 0, 0);
+                ++out_draws; out_tris += 2u;
+            };
+            if (hero_atk_swing > 0.0f) {
+                const float yaw = static_cast<float>(live->self_dir & 31u) * (6.2831853f / 32.0f);
+                const float fx = live->self_x + std::sin(yaw) * 1.4f;
+                const float fz = live->self_z + std::cos(yaw) * 1.4f;
+                draw_vfx(0, fx, 2.2f, fz, 2.8f + (0.35f - hero_atk_swing) * 3.5f, 1.0f, 0.86f, 0.35f, 0.92f);
+                draw_vfx(2, live->self_x, 1.8f, live->self_z, 2.2f, 1.0f, 0.72f, 0.25f, 0.65f);
+            }
+            if (!live->active_buffs.empty()) {
+                draw_vfx(1, live->self_x, 2.0f + std::sin(r.anim_time * 4.0f) * 0.3f, live->self_z,
+                         2.6f, 0.35f, 0.92f, 1.0f, 0.75f);
+            }
+            r.ctx->OMSetBlendState(nullptr, bf, 0xFFFFFFFFu);
+            r.ctx->OMSetDepthStencilState(nullptr, 0);
         }
 
         // Depth-tested 3D ground rings (walk marker + target selection) inside the real world!
@@ -2835,10 +3087,35 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_RBUTTONUP:
         if (wd) { wd->dragging = false; ::ReleaseCapture(); }
         return 0;
+    case WM_SETCURSOR:
+        if (wd && wd->r && wd->r->cur_active && LOWORD(lp) == HTCLIENT) {
+            ::SetCursor(wd->r->cur_active);
+            return TRUE;
+        }
+        return ::DefWindowProcA(hwnd, msg, wp, lp);
     case WM_MOUSEMOVE:
         if (wd) {
             wd->hover_mx = static_cast<short>(LOWORD(lp));
             wd->hover_my = static_cast<short>(HIWORD(lp));
+            if (wd->r && wd->live && wd->r->cur_default) {
+                const auto snap = wd->live->Snapshot();
+                HCURSOR want = wd->r->cur_default;
+                int best_d2 = 34 * 34;
+                for (const auto& e : snap.entities) {
+                    int sx = 0, sy = 0;
+                    if (!ProjectWorldToScreen(*wd->r, e.x - wd->r->map_half_w, 2.2f, e.z - wd->r->map_half_h, sx, sy)) continue;
+                    const int dx = wd->hover_mx - sx, dy = wd->hover_my - sy;
+                    if (dx * dx + dy * dy < best_d2) {
+                        best_d2 = dx * dx + dy * dy;
+                        if (e.kind == LiveEntityKind::Monster && wd->r->cur_battle) want = wd->r->cur_battle;
+                        else if (e.kind == LiveEntityKind::Npc && wd->r->cur_talk) want = wd->r->cur_talk;
+                    }
+                }
+                if (want != wd->r->cur_active) {
+                    wd->r->cur_active = want;
+                    ::SetCursor(want);
+                }
+            }
         }
         if (wd && wd->lmb_held) {
             wd->lmb_mx = static_cast<short>(LOWORD(lp));
@@ -3790,6 +4067,10 @@ bool RunD3D11ScreenPreview(const std::filesystem::path& asset_dir,
         ::DeleteObject(b); ::DeleteObject(br);
     };
 
+    // Sleek dark backing column on the right so baked-in buttons of charcreate1..12 do not peek through!
+    if (is_charsel) {
+        fill_box(736, 86, 508, 550, RGB(12, 16, 26), RGB(95, 128, 175));
+    }
     if (!is_charsel) {
         const int cw = 420, ch = 360;
         const int cx = static_cast<int>(r.width) / 2 - cw / 2;
