@@ -29,14 +29,16 @@ endif()
 
 add_library(nage64c_core STATIC
     src/assets.cpp
+    src/mesh_loader.cpp
     src/net_client.cpp
+    src/renderer_d3d11.cpp
 )
 target_include_directories(nage64c_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
 target_link_libraries(nage64c_core PUBLIC nage64c_options)
 if(WIN32)
-    target_link_libraries(nage64c_core PUBLIC ws2_32)
+    target_link_libraries(nage64c_core PUBLIC ws2_32 d3d11 d3dcompiler dxgi)
 endif()
 
 add_executable(nage64_client

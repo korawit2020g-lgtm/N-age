@@ -1,0 +1,53 @@
+#pragma once
+
+#include <cstdint>
+#include <filesystem>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "nage64c/assets.hpp"
+
+namespace nage64c {
+
+struct Vertex3D {
+    float px = 0.0f, py = 0.0f, pz = 0.0f;
+    float nx = 0.0f, ny = 1.0f, nz = 0.0f;
+    float u = 0.0f, v = 0.0f;
+    float r = 1.0f, g = 1.0f, b = 1.0f, a = 1.0f;
+};
+
+struct MeshSubpart {
+    std::string name;
+    std::string texture_name;
+    int32_t material_index = -1;
+    std::vector<Vertex3D> vertices;
+    std::vector<uint32_t> indices;
+    TextureImage texture; // decoded BGRA32 when resolved
+};
+
+struct BinMesh3D {
+    int32_t version = 0;
+    std::vector<std::string> materials; // original filenames (e.g. ob060_01.bmp)
+    std::vector<MeshSubpart> parts;
+    float min_x = 0.0f, min_y = 0.0f, min_z = 0.0f;
+    float max_x = 0.0f, max_y = 0.0f, max_z = 0.0f;
+};
+
+// Decodes a real N-Age v101 static .bin mesh (vertices, normals, UVs, indices, material names).
+// Returns true if at least one valid textured/geometric mesh part was extracted.
+bool ParseBinMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& error);
+
+// Resolves a material texture name (e.g. "ob060_01.bmp") against sibling source/*.ntb|.ntt
+// and decodes it to top-down BGRA32.
+bool LoadMeshTextures(const std::filesystem::path& mesh_path, BinMesh3D& mesh);
+
+// Builds a 3D terrain mesh from a real N-Age .MAP file using its tile normals, UVs, and
+// baked vertex colors from the 48-byte tile attribute block.
+bool BuildTerrainMeshFromMap(std::span<const uint8_t> map_bytes, MeshSubpart& out,
+                             uint16_t& out_w, uint16_t& out_h, float& out_tile_size, std::string& error);
+
+// Loads an uncompressed 24-bit or 32-bit Windows .bmp file into top-down BGRA32.
+bool LoadBmpTexture(const std::filesystem::path& bmp_path, TextureImage& out, std::string& error);
+
+} // namespace nage64c

@@ -1,5 +1,7 @@
 #include "nage64c/assets.hpp"
+#include "nage64c/mesh_loader.hpp"
 #include "nage64c/net_client.hpp"
+#include "nage64c/renderer_d3d11.hpp"
 
 #include <windows.h>
 
@@ -20,6 +22,8 @@ void PrintUsage() {
         "  nage64_client.exe --verify-assets <dir>\n"
         "  nage64_client.exe --connect-test <host> <login_port> <agent_port> <user> <pass> [--slot N]\n"
         "  nage64_client.exe --window <dir>\n"
+        "  nage64_client.exe --d3d11 <dir> [--map file.MAP] [--mesh file.bin]\n"
+        "  nage64_client.exe --render-test <dir> <out.bmp> [--map file.MAP] [--mesh file.bin]\n"
     );
 }
 
@@ -297,6 +301,46 @@ int main(int argc, char** argv) {
     }
     if (mode == "--window" && argc >= 3) {
         return RunWindowPreview(argv[2]);
+    }
+    if (mode == "--d3d11" && argc >= 3) {
+        const std::filesystem::path dir = argv[2];
+        std::filesystem::path map_path = dir / "map" / "borbon.MAP";
+        std::vector<std::filesystem::path> meshes;
+        for (int i = 3; i < argc; ++i) {
+            if (std::strcmp(argv[i], "--map") == 0 && i + 1 < argc) map_path = argv[++i];
+            else if (std::strcmp(argv[i], "--mesh") == 0 && i + 1 < argc) meshes.push_back(argv[++i]);
+        }
+        if (meshes.empty()) {
+            const auto def_mesh = dir / "map" / "eif" / "ob060-1.bin";
+            std::error_code ec;
+            if (std::filesystem::exists(def_mesh, ec)) meshes.push_back(def_mesh);
+        }
+        return nage64c::RunD3D11Window(dir, map_path, meshes);
+    }
+    if (mode == "--render-test" && argc >= 4) {
+        const std::filesystem::path dir = argv[2];
+        const std::filesystem::path out_bmp = argv[3];
+        std::filesystem::path map_path = dir / "map" / "borbon.MAP";
+        std::vector<std::filesystem::path> meshes;
+        for (int i = 4; i < argc; ++i) {
+            if (std::strcmp(argv[i], "--map") == 0 && i + 1 < argc) map_path = argv[++i];
+            else if (std::strcmp(argv[i], "--mesh") == 0 && i + 1 < argc) meshes.push_back(argv[++i]);
+        }
+        if (meshes.empty()) {
+            const auto def_mesh = dir / "map" / "eif" / "ob060-1.bin";
+            std::error_code ec;
+            if (std::filesystem::exists(def_mesh, ec)) meshes.push_back(def_mesh);
+        }
+        const auto res = nage64c::RunD3D11OffscreenTest(map_path, meshes, out_bmp);
+        if (!res.ok) {
+            std::fprintf(stderr, "[RENDER-TEST] FAIL: %s\n", res.error.c_str());
+            return 1;
+        }
+        std::printf("[RENDER-TEST] PASS driver=%s size=%ux%u draws=%zu tris=%zu textures=%zu non_bg_pixels=%zu out=%s\n",
+                    res.using_warp ? "WARP" : "HW", res.width, res.height,
+                    res.draw_calls, res.triangles, res.textures_uploaded, res.non_bg_pixels,
+                    out_bmp.string().c_str());
+        return 0;
     }
     PrintUsage();
     return 2;

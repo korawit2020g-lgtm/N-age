@@ -1,4 +1,5 @@
 #include "nage64c/assets.hpp"
+#include "nage64c/mesh_loader.hpp"
 #include "nage64c/net_client.hpp"
 
 #include <winsock2.h>
@@ -402,8 +403,25 @@ void TestConnectLoopback() {
 
 } // namespace
 
+void TestTerrainAndMeshBuilder() {
+    // 2x2 synthetic .MAP
+    constexpr size_t kW = 2, kH = 2;
+    std::vector<uint8_t> map(nage64c::MapTerrain::kHeaderSize + kW * kH * nage64c::MapTerrain::kTileStride, 0u);
+    map[0x80] = 2u; map[0x82] = 2u;
+    const float ts = 8.0f;
+    std::memcpy(map.data() + 0x84, &ts, 4);
+    nage64c::MeshSubpart terrain;
+    uint16_t ow = 0, oh = 0; float ots = 0.0f; std::string err;
+    Check(nage64c::BuildTerrainMeshFromMap(map, terrain, ow, oh, ots, err) &&
+          ow == 2 && oh == 2 && terrain.vertices.size() == 16u && terrain.indices.size() == 24u,
+          "BuildTerrainMeshFromMap 2x2");
+    nage64c::BinMesh3D bm;
+    Check(!nage64c::ParseBinMesh3D(std::vector<uint8_t>(16, 0u), bm, err), "ParseBinMesh3D rejects too-small");
+}
+
 int main() {
     TestTblDecoding();
+    TestTerrainAndMeshBuilder();
     TestItemTables();
     TestTextures();
     TestMapAndFifAndBin();
