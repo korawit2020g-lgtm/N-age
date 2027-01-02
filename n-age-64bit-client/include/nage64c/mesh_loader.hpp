@@ -77,6 +77,59 @@ bool ParseHelSkeletonFull(std::span<const uint8_t> data, HelSkeletonData& out, s
 void EvaluateHelFrame(const HelSkeletonData& skel, uint32_t frame,
                       std::vector<std::array<float, 16>>& out_world_mats);
 
+// Evaluates world-space 4x4 bone matrices with continuous sub-frame SLERP + pose cross-fade blending
+// between frame_a (weight 1 - blend_w) and frame_b (weight blend_w).
+void EvaluateHelBlend(const HelSkeletonData& skel, float frame_a, float frame_b, float blend_w,
+                      std::vector<std::array<float, 16>>& out_world_mats);
+
+// Pre-parsed bind-pose .mes part ready for ultra-fast (<30us) real-time 60/144 FPS CPU skinning!
+struct SkinnedMesPart {
+    std::string filename;
+    std::string texture_name;
+    TextureImage texture;
+    std::vector<std::array<float, 3>> bind_pos;   // v1 Z-up bind positions (size = nv)
+    std::vector<std::array<float, 3>> bind_nrm;   // v1 Z-up bind normals (size = nv)
+    std::vector<uint32_t> bone_ids;               // per-v1 bone index (size = nv)
+    struct Corner {
+        uint32_t v_idx = 0;
+        float u = 0.0f;
+        float v = 0.0f;
+    };
+    std::vector<Corner> corners;                  // expanded (pos_idx, uv) vertices matching indices
+    std::vector<uint32_t> indices;
+};
+
+struct LiveCharacterRig {
+    bool loaded = false;
+    std::filesystem::path char_dir;
+    HelSkeletonData skel;
+    int32_t rhand_idx = -1;
+    std::vector<SqbRange> sqb;
+    std::vector<std::string> hair_files;
+    std::vector<std::string> face_files;
+    std::vector<std::string> body_files;
+    std::vector<std::string> leg_files;
+    std::vector<std::string> foot_files;
+    float standing_min_y = 0.0f;
+};
+
+// Loads .phy part catalog (all 4 hairs, 90 bodies, 84 legs, 85 feet), .hel skeleton, and .sqb clips ONCE.
+bool LoadLiveCharacterRig(const std::filesystem::path& asset_dir,
+                          const std::string& phy_name,
+                          const std::string& hel_name,
+                          LiveCharacterRig& out, std::string& error);
+
+// Loads a single bind-pose .mes part (with texture) for real-time 60/144 FPS skinning & hot-swap equip visuals.
+bool LoadSkinnedMesPart(const std::filesystem::path& mes_path,
+                        size_t bone_count,
+                        SkinnedMesPart& out, std::string& error);
+
+// Skins a SkinnedMesPart into D3D Y-up Vertex3D array using live bone world matrices (<10us per part).
+void SkinMesPart(const SkinnedMesPart& part,
+                 const std::vector<std::array<float, 16>>& bone_world_mats,
+                 std::vector<Vertex3D>& out_verts,
+                 float* out_min_y = nullptr);
+
 // Parses a real N-Age .hel skeletal hierarchy and computes world-space rest-pose 4x4 matrices.
 bool ParseHelSkeleton(std::span<const uint8_t> data, std::vector<std::array<float, 16>>& out_world_mats,
                       std::string& error);

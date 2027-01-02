@@ -742,8 +742,8 @@ bool ParseHelSkeletonFull(std::span<const uint8_t> data, HelSkeletonData& out, s
     return true;
 }
 
-void EvaluateHelFrameInterp(const HelSkeletonData& skel, float frame_f,
-                            std::vector<std::array<float, 16>>& out_world_mats) {
+void EvaluateHelBlend(const HelSkeletonData& skel, float frame_a, float frame_b, float blend_w,
+                      std::vector<std::array<float, 16>>& out_world_mats) {
     auto mul4 = [](const std::array<float, 16>& a, const std::array<float, 16>& b) {
         std::array<float, 16> r{};
         for (int row = 0; row < 4; ++row) {
@@ -794,33 +794,63 @@ void EvaluateHelFrameInterp(const HelSkeletonData& skel, float frame_f,
         const float inv = (len > 1e-6f) ? (1.0f / len) : 1.0f;
         return std::array<float, 4>{rx * inv, ry * inv, rz * inv, rw * inv};
     };
+    auto sample_quat = [&](const HelBoneTrack& b, float fr) -> std::array<float, 4> {
+        const size_t nf = b.rot_quats.size();
+        float clamped = std::fmod(fr, static_cast<float>(nf));
+        if (clamped < 0.0f) clamped += static_cast<float>(nf);
+        const size_t f0 = static_cast<size_t>(std::floor(clamped)) % nf;
+        const size_t f1 = (f0 + 1u) % nf;
+        const float t = clamped - std::floor(clamped);
+        return (t < 1e-4f || f0 == f1) ? b.rot_quats[f0] : quat_slerp(b.rot_quats[f0], b.rot_quats[f1], t);
+    };
+    auto sample_pos = [&](const HelBoneTrack& b, float fr) -> std::array<float, 3> {
+        const size_t pf = b.pos_keys.size();
+        float clamped = std::fmod(fr, static_cast<float>(pf));
+        if (clamped < 0.0f) clamped += static_cast<float>(pf);
+        const size_t p0 = static_cast<size_t>(std::floor(clamped)) % pf;
+        const size_t p1 = (p0 + 1u) % pf;
+        const float t = clamped - std::floor(clamped);
+        return {
+            b.pos_keys[p0][0] * (1.0f - t) + b.pos_keys[p1][0] * t,
+            b.pos_keys[p0][1] * (1.0f - t) + b.pos_keys[p1][1] * t,
+            b.pos_keys[p0][2] * (1.0f - t) + b.pos_keys[p1][2] * t
+        };
+    };
+    const float bw = std::clamp(blend_w, 0.0f, 1.0f);
+    const bool do_blend = (frame_a >= 0.0f && frame_b >= 0.0f && bw > 1e-3f && bw < 0.999f);
+    const float single_f = (bw >= 0.999f && frame_b >= 0.0f) ? frame_b : frame_a;
+
     const size_t n = skel.bones.size();
     out_world_mats.resize(n);
     std::vector<uint8_t> done(n, 0u);
     auto get_local = [&](size_t idx) -> std::array<float, 16> {
         const auto& b = skel.bones[idx];
         std::array<float, 16> m = b.rest_local;
-        if (frame_f >= 0.0f) {
+        if (do_blend) {
             if (!b.rot_quats.empty()) {
-                const size_t nf = b.rot_quats.size();
-                const float clamped = std::fmod(frame_f, static_cast<float>(nf));
-                const size_t f0 = static_cast<size_t>(std::floor(clamped)) % nf;
-                const size_t f1 = (f0 + 1u) % nf;
-                const float t = clamped - std::floor(clamped);
-                const auto q = (t < 1e-4f || f0 == f1) ? b.rot_quats[f0] : quat_slerp(b.rot_quats[f0], b.rot_quats[f1], t);
-                m = quat_to_mat(q);
+                const auto qa = sample_quat(b, frame_a);
+                const auto qb = sample_quat(b, frame_b);
+                m = quat_to_mat(quat_slerp(qa, qb, bw));
             }
-            // Exact original client position rule (0x58D470 / 0x58DE74):
-            // bones with pf > 0 replace m[12..14] with lerped pos_keys; otherwise use rest_local[12..14].
             if (!b.pos_keys.empty()) {
-                const size_t pf = b.pos_keys.size();
-                const float clamped = std::fmod(frame_f, static_cast<float>(pf));
-                const size_t p0 = static_cast<size_t>(std::floor(clamped)) % pf;
-                const size_t p1 = (p0 + 1u) % pf;
-                const float t = clamped - std::floor(clamped);
-                m[12] = b.pos_keys[p0][0] * (1.0f - t) + b.pos_keys[p1][0] * t;
-                m[13] = b.pos_keys[p0][1] * (1.0f - t) + b.pos_keys[p1][1] * t;
-                m[14] = b.pos_keys[p0][2] * (1.0f - t) + b.pos_keys[p1][2] * t;
+                const auto pa = sample_pos(b, frame_a);
+                const auto pb = sample_pos(b, frame_b);
+                m[12] = pa[0] * (1.0f - bw) + pb[0] * bw;
+                m[13] = pa[1] * (1.0f - bw) + pb[1] * bw;
+                m[14] = pa[2] * (1.0f - bw) + pb[2] * bw;
+            } else {
+                m[12] = b.rest_local[12];
+                m[13] = b.rest_local[13];
+                m[14] = b.rest_local[14];
+            }
+            m[3] = 0.0f; m[7] = 0.0f; m[11] = 0.0f; m[15] = 1.0f;
+        } else if (single_f >= 0.0f) {
+            if (!b.rot_quats.empty()) {
+                m = quat_to_mat(sample_quat(b, single_f));
+            }
+            if (!b.pos_keys.empty()) {
+                const auto p = sample_pos(b, single_f);
+                m[12] = p[0]; m[13] = p[1]; m[14] = p[2];
             } else {
                 m[12] = b.rest_local[12];
                 m[13] = b.rest_local[13];
@@ -843,6 +873,11 @@ void EvaluateHelFrameInterp(const HelSkeletonData& skel, float frame_f,
         return out_world_mats[idx];
     };
     for (size_t i = 0; i < n; ++i) (void)resolve(resolve, i, 0);
+}
+
+void EvaluateHelFrameInterp(const HelSkeletonData& skel, float frame_f,
+                            std::vector<std::array<float, 16>>& out_world_mats) {
+    EvaluateHelBlend(skel, frame_f, frame_f, 0.0f, out_world_mats);
 }
 
 void EvaluateHelFrame(const HelSkeletonData& skel, uint32_t frame,
@@ -1225,6 +1260,234 @@ bool LoadCharacterPhyPoses(const std::filesystem::path& asset_dir,
         return false;
     }
     return true;
+}
+
+bool LoadLiveCharacterRig(const std::filesystem::path& asset_dir,
+                          const std::string& phy_name,
+                          const std::string& hel_name,
+                          LiveCharacterRig& out, std::string& error) {
+    out = {};
+    out.char_dir = asset_dir / "char";
+    std::vector<uint8_t> phy_bytes;
+    if (!ReadFileBytes(out.char_dir / phy_name, phy_bytes, error)) return false;
+
+    std::string text(reinterpret_cast<const char*>(phy_bytes.data()), phy_bytes.size());
+    std::istringstream iss(text);
+    std::string line, section, parsed_hel;
+    bool in_high = true;
+    while (std::getline(iss, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
+        size_t s = 0;
+        while (s < line.size() && (line[s] == ' ' || line[s] == '\t')) ++s;
+        line = line.substr(s);
+        if (line.empty()) continue;
+        std::string lower = line;
+        for (char& c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (lower.find("<helpername>") != std::string::npos) { section = "hel"; continue; }
+        if (lower.find("<highqualitymesh>") != std::string::npos) { in_high = true; section.clear(); continue; }
+        if (lower.find("<mideumqualitymesh>") != std::string::npos ||
+            lower.find("<mediumqualitymesh>") != std::string::npos ||
+            lower.find("<lowqualitymesh>") != std::string::npos ||
+            lower.find("<suitabletexture>") != std::string::npos ||
+            lower.find("<textureanimationmaterial>") != std::string::npos) {
+            in_high = false; section.clear(); continue;
+        }
+        if (lower.find("<hair>") != std::string::npos) { section = in_high ? "hair" : "skip"; continue; }
+        if (lower.find("<face>") != std::string::npos) { section = in_high ? "face" : "skip"; continue; }
+        if (lower.find("<body") != std::string::npos) { section = in_high ? "body" : "skip"; continue; }
+        if (lower.find("<leg>") != std::string::npos) { section = in_high ? "leg" : "skip"; continue; }
+        if (lower.find("<foot>") != std::string::npos) { section = in_high ? "foot" : "skip"; continue; }
+        if (section == "hel" && parsed_hel.empty()) {
+            parsed_hel = line;
+            section.clear();
+        } else if (lower.size() > 4 && lower.substr(lower.size() - 4) == ".mes") {
+            if (section == "hair") out.hair_files.push_back(line);
+            else if (section == "face") out.face_files.push_back(line);
+            else if (section == "body") out.body_files.push_back(line);
+            else if (section == "leg") out.leg_files.push_back(line);
+            else if (section == "foot") out.foot_files.push_back(line);
+        }
+    }
+    bool has_skel = false;
+    std::string herr;
+    for (const auto& cand : {hel_name, parsed_hel}) {
+        if (cand.empty()) continue;
+        std::vector<uint8_t> hbytes;
+        if (ReadFileBytes(out.char_dir / cand, hbytes, herr) && ParseHelSkeletonFull(hbytes, out.skel, herr)) {
+            has_skel = true;
+            break;
+        }
+    }
+    if (!has_skel) {
+        error = "failed loading .hel for " + phy_name;
+        return false;
+    }
+    for (size_t bi = 0; bi < out.skel.bones.size(); ++bi) {
+        std::string bn = out.skel.bones[bi].name;
+        for (char& c : bn) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        if (bn == "rhand") { out.rhand_idx = static_cast<int32_t>(bi); break; }
+    }
+    const std::string sqb_name = std::filesystem::path(phy_name).stem().string() + ".sqb";
+    std::vector<uint8_t> sbytes;
+    std::string serr;
+    if (ReadFileBytes(out.char_dir / sqb_name, sbytes, serr)) (void)ParseSqbFile(sbytes, out.sqb, serr);
+    // Compute exact constant standing ground floor from Idle clip[0].start on foot[0] (or body[0])
+    out.standing_min_y = 0.0f;
+    if (!out.foot_files.empty()) {
+        SkinnedMesPart fp{};
+        std::string ferr;
+        if (LoadSkinnedMesPart(out.char_dir / out.foot_files.front(), out.skel.bones.size(), fp, ferr)) {
+            std::vector<std::array<float, 16>> wm;
+            const float idle_f = out.sqb.empty() ? 0.0f : static_cast<float>(out.sqb[0].start);
+            EvaluateHelBlend(out.skel, idle_f, idle_f, 0.0f, wm);
+            std::vector<Vertex3D> tmp;
+            float my = 0.0f;
+            SkinMesPart(fp, wm, tmp, &my);
+            out.standing_min_y = my;
+        }
+    }
+    out.loaded = true;
+    return true;
+}
+
+bool LoadSkinnedMesPart(const std::filesystem::path& mes_path,
+                        size_t bone_count,
+                        SkinnedMesPart& out, std::string& error) {
+    out = {};
+    std::vector<uint8_t> data;
+    if (!ReadFileBytes(mes_path, data, error)) return false;
+    if (data.size() < 0x60u) { error = ".mes too small"; return false; }
+    const uint32_t nv = ReadU32(data, 0x00);
+    const uint32_t nf = ReadU32(data, 0x04);
+    const uint32_t n2 = ReadU32(data, 0x08);
+    if (nv < 3u || nv > 20000u || nf < 1u || nf > 40000u || n2 < 1u || n2 > 40000u) {
+        error = ".mes bad header";
+        return false;
+    }
+    const size_t v1_off = 0x20u;
+    const size_t v2_off = v1_off + static_cast<size_t>(nv) * 32u;
+    const size_t i_off = v2_off + static_cast<size_t>(n2) * 32u;
+    const size_t i_end = i_off + static_cast<size_t>(nf) * 12u;
+    if (i_end > data.size()) { error = ".mes truncated"; return false; }
+    for (uint32_t k = 0; k < nf * 3u; ++k) {
+        if (ReadU32(data, i_off + static_cast<size_t>(k) * 4u) >= nv) {
+            error = ".mes index OOB";
+            return false;
+        }
+    }
+    std::string tex_name;
+    size_t tex_start = 0;
+    auto ci_eq4 = [](const uint8_t* p, const char* ext) {
+        for (int i = 0; i < 4; ++i) {
+            if (std::tolower(static_cast<unsigned char>(p[i])) != ext[i]) return false;
+        }
+        return true;
+    };
+    for (size_t off = data.size() >= 4u ? data.size() - 4u : 0u; off >= i_end && off + 4u <= data.size(); --off) {
+        const uint8_t* p = data.data() + off;
+        if (ci_eq4(p, ".bmp") || ci_eq4(p, ".tga") || ci_eq4(p, ".ntb") || ci_eq4(p, ".ntt")) {
+            size_t s = off;
+            while (s > i_end && data[s - 1] >= 32 && data[s - 1] < 127) --s;
+            if (off + 4u > s + 4u) {
+                tex_start = s;
+                tex_name.assign(reinterpret_cast<const char*>(data.data() + s), off + 4u - s);
+                break;
+            }
+        }
+        if (off == i_end) break;
+    }
+    if (bone_count == 0u || tex_start < i_end + 8u + static_cast<size_t>(nv) * 4u) {
+        error = ".mes missing bone_ids";
+        return false;
+    }
+    const size_t bid_off = tex_start - 8u - static_cast<size_t>(nv) * 4u;
+    out.filename = mes_path.filename().string();
+    out.texture_name = tex_name;
+    out.bind_pos.resize(nv);
+    out.bind_nrm.resize(nv);
+    out.bone_ids.resize(nv);
+    for (uint32_t i = 0; i < nv; ++i) {
+        const uint32_t b = ReadU32(data, bid_off + static_cast<size_t>(i) * 4u);
+        if (b >= bone_count) { error = ".mes bone_id OOB"; return false; }
+        out.bone_ids[i] = b;
+        const size_t vo = v1_off + static_cast<size_t>(i) * 32u;
+        const float rx = ReadF32(data, vo + 0), ry = ReadF32(data, vo + 4), rz = ReadF32(data, vo + 8);
+        const float nx = ReadF32(data, vo + 12), ny = ReadF32(data, vo + 16), nz = ReadF32(data, vo + 20);
+        out.bind_pos[i] = {LooksFinite(rx) ? rx : 0.0f, LooksFinite(ry) ? ry : 0.0f, LooksFinite(rz) ? rz : 0.0f};
+        out.bind_nrm[i] = {LooksFinite(nx) ? nx : 0.0f, LooksFinite(ny) ? ny : 0.0f, LooksFinite(nz) ? nz : 1.0f};
+    }
+    const size_t uv_i_off = i_end;
+    const size_t uv_i_end = uv_i_off + static_cast<size_t>(nf) * 12u;
+    bool has_uv_indices = (uv_i_end <= data.size());
+    if (has_uv_indices) {
+        for (uint32_t k = 0; k < nf * 3u; ++k) {
+            if (ReadU32(data, uv_i_off + static_cast<size_t>(k) * 4u) >= n2) { has_uv_indices = false; break; }
+        }
+    }
+    if (has_uv_indices) {
+        out.corners.reserve(static_cast<size_t>(nf) * 3u);
+        out.indices.reserve(static_cast<size_t>(nf) * 3u);
+        for (uint32_t k = 0; k < nf * 3u; ++k) {
+            const uint32_t pi = ReadU32(data, i_off + static_cast<size_t>(k) * 4u);
+            const uint32_t ui = ReadU32(data, uv_i_off + static_cast<size_t>(k) * 4u);
+            const float tu = ReadF32(data, v2_off + static_cast<size_t>(ui) * 32u + 24u);
+            const float tv = ReadF32(data, v2_off + static_cast<size_t>(ui) * 32u + 28u);
+            out.corners.push_back({pi, (std::isfinite(tu) && std::fabs(tu) <= 4.0f) ? tu : 0.0f,
+                                       (std::isfinite(tv) && std::fabs(tv) <= 4.0f) ? tv : 0.0f});
+            out.indices.push_back(k);
+        }
+    } else {
+        out.corners.resize(nv);
+        for (uint32_t i = 0; i < nv; ++i) {
+            const size_t uo = (i < n2) ? (v2_off + static_cast<size_t>(i) * 32u) : (v1_off + static_cast<size_t>(i) * 32u);
+            const float tu = ReadF32(data, uo + 24u), tv = ReadF32(data, uo + 28u);
+            out.corners[i] = {i, (std::isfinite(tu) && std::fabs(tu) <= 4.0f) ? tu : 0.0f,
+                                 (std::isfinite(tv) && std::fabs(tv) <= 4.0f) ? tv : 0.0f};
+        }
+        out.indices.resize(static_cast<size_t>(nf) * 3u);
+        for (uint32_t k = 0; k < nf * 3u; ++k) out.indices[k] = ReadU32(data, i_off + static_cast<size_t>(k) * 4u);
+    }
+    // Load sibling texture via LoadMeshTextures helper
+    if (!tex_name.empty()) {
+        BinMesh3D dummy{};
+        MeshSubpart sp{};
+        sp.texture_name = tex_name;
+        dummy.parts.push_back(std::move(sp));
+        if (LoadMeshTextures(mes_path, dummy) && !dummy.parts.empty()) {
+            out.texture = std::move(dummy.parts.front().texture);
+        }
+    }
+    return !out.corners.empty() && !out.indices.empty();
+}
+
+void SkinMesPart(const SkinnedMesPart& part,
+                 const std::vector<std::array<float, 16>>& bone_world_mats,
+                 std::vector<Vertex3D>& out_verts,
+                 float* out_min_y) {
+    const size_t nv = part.bind_pos.size();
+    std::vector<std::array<float, 6>> sv(nv);
+    float min_y = std::numeric_limits<float>::max();
+    for (size_t i = 0; i < nv; ++i) {
+        const auto& m = bone_world_mats[part.bone_ids[i]];
+        const float rx = part.bind_pos[i][0], ry = part.bind_pos[i][1], rz = part.bind_pos[i][2];
+        const float rnx = part.bind_nrm[i][0], rny = part.bind_nrm[i][1], rnz = part.bind_nrm[i][2];
+        const float wx = rx * m[0] + ry * m[4] + rz * m[8] + m[12];
+        const float wy = rx * m[1] + ry * m[5] + rz * m[9] + m[13];
+        const float wz = rx * m[2] + ry * m[6] + rz * m[10] + m[14];
+        const float nx = rnx * m[0] + rny * m[4] + rnz * m[8];
+        const float ny = rnx * m[1] + rny * m[5] + rnz * m[9];
+        const float nz = rnx * m[2] + rny * m[6] + rnz * m[10];
+        // Z-up (wx, wy, wz) -> D3D Y-up (wx, wz, wy)
+        sv[i] = {wx, wz, wy, nx, nz, ny};
+        if (wz < min_y) min_y = wz;
+    }
+    out_verts.resize(part.corners.size());
+    for (size_t k = 0; k < part.corners.size(); ++k) {
+        const auto& c = part.corners[k];
+        const auto& s = sv[c.v_idx];
+        out_verts[k] = Vertex3D{s[0], s[1], s[2], s[3], s[4], s[5], c.u, c.v, 1.0f, 1.0f, 1.0f, 1.0f};
+    }
+    if (out_min_y) *out_min_y = (min_y < 1e8f) ? min_y : 0.0f;
 }
 
 bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
