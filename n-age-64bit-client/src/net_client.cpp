@@ -1328,6 +1328,169 @@ void LiveWorldClient::SendUpgradeItem(uint32_t npc_id, uint8_t target_bag_slot, 
     impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
 }
 
+void LiveWorldClient::SendTradeStart(uint32_t target_id) {
+    if (!impl_ || target_id == 0u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    PacketWriter w(6); w.WriteU16(0x2771u); w.WriteU32(target_id);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendTradeAddItem(uint8_t bag_slot) {
+    if (!impl_ || bag_slot >= 18u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.trade_peer_id == 0u) return;
+    PacketWriter w(5); w.WriteU16(0x2780u); w.WriteU8(bag_slot); w.WriteU8(0u); w.WriteU8(0u);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendTradeSetMoney(uint32_t amount) {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.trade_peer_id == 0u) return;
+    PacketWriter w(6); w.WriteU16(0x278Au); w.WriteU32(amount);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendTradeReady(bool on) {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.trade_peer_id == 0u) return;
+    PacketWriter w(2); w.WriteU16(on ? 0x2779u : 0x277Cu);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+    impl_->snap.trade_my_ready = on;
+}
+
+void LiveWorldClient::SendTradeCancel() {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    PacketWriter w(2); w.WriteU16(0x2774u);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+    impl_->snap.trade_peer_id = 0u;
+    impl_->snap.trade_peer_items.clear();
+    impl_->snap.trade_peer_money = 0u;
+    impl_->snap.trade_my_ready = impl_->snap.trade_peer_ready = false;
+}
+
+void LiveWorldClient::SendPShopOpen(const std::string& title, uint8_t bag_slot, uint32_t price) {
+    if (!impl_ || title.empty() || bag_slot >= 18u || price == 0u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.bag[bag_slot].id == 0u) return;
+    const size_t tlen = std::min<size_t>(title.size(), 40u);
+    PacketWriter w(104);
+    w.WriteU16(0x2A7Du);
+    w.WriteU8(static_cast<uint8_t>(tlen));
+    w.WriteFixedString(title.substr(0, tlen), 40u);
+    w.WriteU8(1u); // item count
+    w.WriteU8(2u); // bag container
+    w.WriteU8(bag_slot);
+    w.WriteU32(price);
+    for (size_t i = 1; i < 10u; ++i) { w.WriteU8(0u); w.WriteU8(0u); w.WriteU32(0u); }
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendPShopClose() {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    PacketWriter w(2); w.WriteU16(0x2A81u);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendPShopInspect(uint32_t seller_id) {
+    if (!impl_ || seller_id == 0u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    impl_->snap.pshop_view_seller = seller_id;
+    impl_->snap.pshop_view_items.clear();
+    PacketWriter w(6); w.WriteU16(0x2A84u); w.WriteU32(seller_id);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendPShopBuy(uint8_t shop_slot) {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.pshop_view_seller == 0u) return;
+    int empty = -1;
+    for (int i = 0; i < 18; ++i) {
+        if (impl_->snap.bag[static_cast<size_t>(i)].id == 0u) { empty = i; break; }
+    }
+    if (empty < 0) { impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "BAG FULL", 0xFF8060u); return; }
+    PacketWriter w(9);
+    w.WriteU16(0x2A8Au);
+    w.WriteU32(impl_->snap.pshop_view_seller);
+    w.WriteU8(shop_slot);
+    w.WriteU8(2u); // bag container
+    w.WriteU8(static_cast<uint8_t>(empty));
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::ClosePShopView() {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (impl_->snap.pshop_view_seller != 0u) {
+        PacketWriter w(6); w.WriteU16(0x2A87u); w.WriteU32(impl_->snap.pshop_view_seller);
+        impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+    }
+    impl_->snap.pshop_view_seller = 0u;
+    impl_->snap.pshop_view_items.clear();
+}
+
+void LiveWorldClient::SendUnionRefresh() {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    { PacketWriter w(2); w.WriteU16(0x27E9u); impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end()); }
+    { PacketWriter w(3); w.WriteU16(0x27ECu); w.WriteU8(0u); impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end()); }
+}
+
+void LiveWorldClient::SendUnionCreate(const std::string& name) {
+    if (!impl_ || name.empty()) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    const size_t n = std::min<size_t>(name.size(), 16u);
+    PacketWriter w(3u + n); w.WriteU16(0x2809u); w.WriteU8(static_cast<uint8_t>(n));
+    w.WriteBytes(std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(name.data()), n));
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendUnionApply(const std::string& name) {
+    if (!impl_ || name.empty()) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    const size_t n = std::min<size_t>(name.size(), 16u);
+    PacketWriter w(21); w.WriteU16(0x27F0u); w.WriteU8(static_cast<uint8_t>(n)); w.WriteU8(0u); w.WriteU8(4u);
+    w.WriteFixedString(name.substr(0, n), 16u);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendUnionLeave() {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    PacketWriter w(2); w.WriteU16(0x27FDu);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendUnionKick(uint32_t target_id) {
+    if (!impl_ || target_id == 0u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    PacketWriter w(6); w.WriteU16(0x2801u); w.WriteU32(target_id);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendUnionNotice(const std::string& msg) {
+    if (!impl_ || msg.empty()) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    const size_t n = std::min<size_t>(msg.size(), 100u);
+    PacketWriter w(3u + n); w.WriteU16(0x2810u); w.WriteU8(static_cast<uint8_t>(n));
+    w.WriteBytes(std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(msg.data()), n));
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
 void LiveWorldClient::SelectShopIndex(int delta, bool absolute) {
     if (!impl_) return;
     std::lock_guard<std::mutex> lock(impl_->mu);
@@ -1980,6 +2143,110 @@ bool LiveWorldClient::Start(ConnectConfig cfg, std::string& error) {
             } else if (op == 0x29B4u && pkt.size() >= 8u) {
                 impl_->snap.self_money = ReadU32Le(pkt.data() + 4u);
                 impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "UPGRADE FAIL", 0xFF6040u);
+            } else if (op == 0x276Eu && pkt.size() >= 6u) {
+                impl_->snap.trade_peer_id = ReadU32Le(pkt.data() + 2u);
+                impl_->snap.trade_peer_items.clear();
+                impl_->snap.trade_peer_money = 0u;
+                impl_->snap.trade_my_ready = impl_->snap.trade_peer_ready = false;
+                impl_->PushChat("[trade] opened with #" + std::to_string(impl_->snap.trade_peer_id));
+            } else if (op == 0x276Fu || op == 0x2775u) {
+                impl_->snap.trade_peer_id = 0u;
+                impl_->snap.trade_peer_items.clear();
+                impl_->snap.trade_peer_money = 0u;
+                impl_->snap.trade_my_ready = impl_->snap.trade_peer_ready = false;
+            } else if (op == 0x2770u) {
+                impl_->snap.trade_peer_id = 0u;
+                impl_->snap.trade_peer_items.clear();
+                impl_->snap.trade_peer_money = 0u;
+                impl_->snap.trade_my_ready = impl_->snap.trade_peer_ready = false;
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "TRADE DONE!", 0x80FF90u);
+            } else if (op == 0x2777u) {
+                impl_->snap.trade_peer_ready = true;
+            } else if (op == 0x2778u) {
+                impl_->snap.trade_peer_ready = false;
+            } else if (op == 0x277Fu && pkt.size() >= 64u) {
+                TradeItemView ti{};
+                ti.id = ReadU16Le(pkt.data() + 2u);
+                ti.count = std::max<uint16_t>(ReadU16Le(pkt.data() + 58u), 1u);
+                if (ti.id != 0u) impl_->snap.trade_peer_items.push_back(ti);
+            } else if (op == 0x2789u && pkt.size() >= 6u) {
+                impl_->snap.trade_peer_money = ReadU32Le(pkt.data() + 2u);
+            } else if (op == 0x2A7Cu && pkt.size() >= 7u) {
+                const uint32_t sid = ReadU32Le(pkt.data() + 2u);
+                const uint8_t tlen = std::min<uint8_t>(pkt[6u], 40u);
+                if (7u + tlen <= pkt.size()) {
+                    std::string title(reinterpret_cast<const char*>(pkt.data() + 7u), tlen);
+                    auto& bs = impl_->snap.pshop_banners;
+                    auto it = std::find_if(bs.begin(), bs.end(), [&](const PShopBannerView& x) { return x.seller_id == sid; });
+                    if (it != bs.end()) it->title = std::move(title);
+                    else bs.push_back({sid, std::move(title)});
+                }
+            } else if (op == 0x2A80u && pkt.size() >= 6u) {
+                const uint32_t sid = ReadU32Le(pkt.data() + 2u);
+                std::erase_if(impl_->snap.pshop_banners, [&](const PShopBannerView& x) { return x.seller_id == sid; });
+            } else if (op == 0x2A7Eu) {
+                impl_->snap.pshop_self_open = true;
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "SHOP OPEN!", 0x80F0FFu);
+            } else if (op == 0x2A82u) {
+                impl_->snap.pshop_self_open = false;
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "SHOP CLOSED", 0xC8C8C8u);
+            } else if (op == 0x2A85u && pkt.size() >= 653u) {
+                impl_->snap.pshop_view_items.clear();
+                const uint8_t n = std::min<uint8_t>(pkt[2u], 10u);
+                for (uint8_t i = 0; i < n; ++i) {
+                    const size_t o = 3u + static_cast<size_t>(i) * 65u;
+                    PShopItemView pi{};
+                    pi.id = ReadU16Le(pkt.data() + o);
+                    pi.count = std::max<uint16_t>(ReadU16Le(pkt.data() + o + 56u), 1u);
+                    pi.price = ReadU32Le(pkt.data() + o + 60u);
+                    pi.sold = (pkt[o + 64u] != 0u);
+                    impl_->snap.pshop_view_items.push_back(pi);
+                }
+            } else if (op == 0x2A8Bu && pkt.size() >= 68u) {
+                const uint8_t dest = pkt[3u];
+                impl_->snap.self_money = ReadU32Le(pkt.data() + 64u);
+                if (dest < 18u) {
+                    impl_->snap.bag[dest].id = ReadU16Le(pkt.data() + 4u);
+                    impl_->snap.bag[dest].serial = ReadU32Le(pkt.data() + 6u);
+                    impl_->snap.bag[dest].count = std::max<uint16_t>(ReadU16Le(pkt.data() + 60u), 1u);
+                }
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "BOUGHT!", 0x80FF90u);
+            } else if (op == 0x2A8Du && pkt.size() >= 15u) {
+                const uint32_t seller = ReadU32Le(pkt.data() + 6u);
+                const uint8_t slot = pkt[10u];
+                if (seller == impl_->snap.self_id) impl_->snap.self_money = ReadU32Le(pkt.data() + 11u);
+                if (slot < impl_->snap.pshop_view_items.size()) impl_->snap.pshop_view_items[slot].sold = true;
+            } else if (op == 0x27EAu && pkt.size() >= 73u) {
+                auto read_fx = [&](size_t l_off, size_t s_off) -> std::string {
+                    const uint8_t l = std::min<uint8_t>(pkt[l_off], 16u);
+                    return std::string(reinterpret_cast<const char*>(pkt.data() + s_off), l);
+                };
+                impl_->snap.union_name = read_fx(3u, 4u);
+                impl_->snap.union_leader = read_fx(20u, 21u);
+                impl_->snap.union_vice = read_fx(37u, 38u);
+            } else if (op == 0x27EDu && pkt.size() >= 3u) {
+                impl_->snap.union_members.clear();
+                const uint8_t cnt = pkt[2u];
+                for (uint8_t i = 0; i < cnt && 3u + static_cast<size_t>(i + 1u) * 44u <= pkt.size(); ++i) {
+                    const size_t o = 3u + static_cast<size_t>(i) * 44u;
+                    UnionMemberView um{};
+                    um.char_id = ReadU32Le(pkt.data() + o);
+                    um.grade = pkt[o + 4u];
+                    um.level = ReadU16Le(pkt.data() + o + 5u);
+                    um.online = (pkt[o + 7u] != 0u);
+                    const uint8_t nl = std::min<uint8_t>(pkt[o + 8u], 16u);
+                    um.name.assign(reinterpret_cast<const char*>(pkt.data() + o + 9u), nl);
+                    impl_->snap.union_members.push_back(std::move(um));
+                }
+            } else if (op == 0x280Au) {
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "UNION CREATED!", 0x80F0FFu);
+            } else if (op == 0x27FFu) {
+                impl_->snap.union_name.clear();
+                impl_->snap.union_members.clear();
+                impl_->PushChat("[G] left union");
+            } else if (op == 0x2813u && pkt.size() >= 4u) {
+                const uint8_t ml = pkt[3u];
+                if (4u + ml <= pkt.size()) impl_->PushChat("[G-NOTICE] " + std::string(reinterpret_cast<const char*>(pkt.data() + 4u), ml));
             } else if (impl_->hand_inflight && !impl_->hand_queue.empty() &&
                        (op == impl_->hand_queue.front().ok_op || op == impl_->hand_queue.front().rej_op)) {
                 const auto st = impl_->hand_queue.front();

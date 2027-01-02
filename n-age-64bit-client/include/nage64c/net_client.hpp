@@ -219,6 +219,31 @@ struct PartyMemberView {
     bool dead = false;
 };
 
+struct TradeItemView {
+    uint16_t id = 0;
+    uint16_t count = 0;
+};
+
+struct PShopItemView {
+    uint16_t id = 0;
+    uint16_t count = 0;
+    uint32_t price = 0;
+    bool sold = false;
+};
+
+struct PShopBannerView {
+    uint32_t seller_id = 0;
+    std::string title;
+};
+
+struct UnionMemberView {
+    uint32_t char_id = 0;
+    uint8_t grade = 0;
+    uint16_t level = 0;
+    bool online = false;
+    std::string name;
+};
+
 struct LiveSnapshot {
     bool connected = false;
     bool is_dead = false;
@@ -253,6 +278,19 @@ struct LiveSnapshot {
     uint32_t party_leader_id = 0;
     uint32_t party_invite_from = 0;
     std::vector<PartyMemberView> party_members;
+    uint32_t trade_peer_id = 0;
+    bool trade_my_ready = false;
+    bool trade_peer_ready = false;
+    uint32_t trade_peer_money = 0;
+    std::vector<TradeItemView> trade_peer_items;
+    bool pshop_self_open = false;
+    uint32_t pshop_view_seller = 0;
+    std::vector<PShopItemView> pshop_view_items;
+    std::vector<PShopBannerView> pshop_banners;
+    std::string union_name;
+    std::string union_leader;
+    std::string union_vice;
+    std::vector<UnionMemberView> union_members;
     float self_x = 0.0f;
     float self_z = 0.0f;
     float self_tx = 0.0f;
@@ -326,6 +364,22 @@ public:
     void SendWarehousePut(uint8_t bag_slot, uint8_t storage_slot);
     void SendWarehouseTake(uint8_t storage_slot, uint8_t bag_slot);
     void SendUpgradeItem(uint32_t npc_id, uint8_t target_bag_slot, uint8_t stone_bag_slot);
+    void SendTradeStart(uint32_t target_id);
+    void SendTradeAddItem(uint8_t bag_slot);
+    void SendTradeSetMoney(uint32_t amount);
+    void SendTradeReady(bool on);
+    void SendTradeCancel();
+    void SendPShopOpen(const std::string& title, uint8_t bag_slot, uint32_t price);
+    void SendPShopClose();
+    void SendPShopInspect(uint32_t seller_id);
+    void SendPShopBuy(uint8_t shop_slot);
+    void ClosePShopView();
+    void SendUnionRefresh();
+    void SendUnionCreate(const std::string& name);
+    void SendUnionApply(const std::string& name);
+    void SendUnionLeave();
+    void SendUnionKick(uint32_t target_id);
+    void SendUnionNotice(const std::string& msg);
     void SelectShopIndex(int delta, bool absolute = false);
     void SelectStationIndex(int delta, bool absolute = false);
     void SelectBagIndex(int delta, bool absolute = false);
