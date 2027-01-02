@@ -1861,6 +1861,7 @@ bool LiveWorldClient::Start(ConnectConfig cfg, std::string& error) {
             impl_->snap.self_tx = impl_->snap.self_x;
             impl_->snap.self_tz = impl_->snap.self_z;
             impl_->snap.self_map = pkt[0x0Du];
+            impl_->snap.self_char_no = pkt[0x0Fu];
             impl_->snap.self_money = ReadU32Le(pkt.data() + 0x16u);
             impl_->snap.self_lv = ReadU16Le(pkt.data() + 0x1Au);
             std::memcpy(&impl_->snap.self_exp, pkt.data() + 0x1Cu, 8u);

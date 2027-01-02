@@ -279,6 +279,7 @@ struct LiveSnapshot {
     uint32_t self_id = 0;
     std::string self_name;
     uint16_t self_lv = 0;
+    uint8_t self_char_no = 0; // 0=Male, 1=Female (from 0x0C32 +0x0F)
     uint8_t self_map = 0;
     uint8_t self_dir = 0;
     uint8_t ec_level = 1;

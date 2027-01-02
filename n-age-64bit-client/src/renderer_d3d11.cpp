@@ -177,6 +177,7 @@ struct RendererCtx {
     mutable std::array<RECT, 9> equip_row_rects{};
     mutable std::array<RECT, 5> hotbar_rects{};
     mutable std::array<RECT, 5> quickbar_rects{};
+    mutable RECT btn_run_toggle{};
     mutable RECT minimap_rect{};
     mutable RECT btn_worldmap_toggle{};
     mutable RECT worldmap_canvas_rect{};
@@ -268,9 +269,9 @@ void UploadPhyModel(RendererCtx& r, const std::filesystem::path& asset_dir,
     dst.pose_rhand_mats.clear();
     std::vector<float> frames;
     if (animate_poses) {
-        // Player (60 SLERP poses): [0..3] Idle, [4..19] Walk(clip7), [20..35] Run(clip8),
-        //   [36..51] Armed Run(clip10), [52..56] Attack(clip15), [57..59] Hit/Die(clip3).
-        // NPC/Mob (28 SLERP poses): [0..3] Idle, [4..19] Walk(clip7), [20..24] Attack(clip0), [25..27] Die(clip3).
+        // Player (76 SLERP poses): [0..3] Idle, [4..19] Walk(clip7), [20..35] ArmedWalk(clip9),
+        //   [36..51] Run(clip8), [52..67] ArmedRun(clip10), [68..72] Attack(clip15), [73..75] Hit/Die(clip3).
+        // NPC/Mob (28 SLERP poses): [0..3] Idle(clip0), [4..19] Walk(clip7), [20..24] Attack(clip1), [25..27] Die(clip3).
         const std::string stem = std::filesystem::path(phy_name).stem().string();
         const bool is_player = (!stem.empty() && (stem[0] == 'p' || stem[0] == 'P'));
         const std::string sqb_name = stem + ".sqb";
@@ -293,32 +294,35 @@ void UploadPhyModel(RendererCtx& r, const std::filesystem::path& asset_dir,
         if (ReadFileBytes(asset_dir / "char" / sqb_name, sbytes, serr) && ParseSqbFile(sbytes, ranges, serr) && ranges.size() >= 9u) {
             if (is_player && ranges.size() >= 16u) {
                 // Verified original client p00100h/p00200h .sqb layout:
-                // [0]=Idle(650..660), [7]=Walk(1..11), [8]=Run(12..20), [10]=ArmedRun(32..40), [15]=Attack(41..51), [3]=Die(131..145).
-                const float i0 = static_cast<float>(ranges[0].start),  i1 = static_cast<float>(ranges[0].end);
-                const float w0 = static_cast<float>(ranges[7].start),  w1 = static_cast<float>(ranges[7].end);
-                const float r0 = static_cast<float>(ranges[8].start),  r1 = static_cast<float>(ranges[8].end);
+                // [0]=Idle, [7]=Walk, [9]=ArmedWalk, [8]=Run, [10]=ArmedRun, [15]=Attack, [3]=Die.
+                const float i0 = static_cast<float>(ranges[0].start),   i1 = static_cast<float>(ranges[0].end);
+                const float w0 = static_cast<float>(ranges[7].start),   w1 = static_cast<float>(ranges[7].end);
+                const float aw0 = static_cast<float>(ranges[9].start),  aw1 = static_cast<float>(ranges[9].end);
+                const float r0 = static_cast<float>(ranges[8].start),   r1 = static_cast<float>(ranges[8].end);
                 const float ar0 = static_cast<float>(ranges[10].start), ar1 = static_cast<float>(ranges[10].end);
-                const float a0 = static_cast<float>(ranges[15].start), a1 = static_cast<float>(ranges[15].end);
-                const float d0 = static_cast<float>(ranges[3].start),  d1 = static_cast<float>(ranges[3].end);
+                const float a0 = static_cast<float>(ranges[15].start),  a1 = static_cast<float>(ranges[15].end);
+                const float d0 = static_cast<float>(ranges[3].start),   d1 = static_cast<float>(ranges[3].end);
                 sample_loop(i0, i1, 4);
                 sample_loop(w0, w1, 16);
+                sample_loop(aw0, aw1, 16);
                 sample_loop(r0, r1, 16);
                 sample_loop(ar0, ar1, 16);
                 sample_span(a0, a1, 5);
                 sample_span(d0, d1, 3);
-                std::printf("[CHAR-SQB] PLAYER %s idle=%.0f..%.0f walk16=%.0f..%.0f run16=%.0f..%.0f arun16=%.0f..%.0f atk=%.0f..%.0f\n",
-                            sqb_name.c_str(), i0, i1, w0, w1, r0, r1, ar0, ar1, a0, a1);
+                std::printf("[CHAR-SQB] PLAYER %s idle=%.0f..%.0f walk=%.0f..%.0f awalk=%.0f..%.0f run=%.0f..%.0f arun=%.0f..%.0f atk=%.0f..%.0f\n",
+                            sqb_name.c_str(), i0, i1, w0, w1, aw0, aw1, r0, r1, ar0, ar1, a0, a1);
             } else {
-                // NPC/Monster .sqb layout: rest(-1)=Idle, [7]=Walk, [0]=Attack, [3]=Hit/Die.
+                // Verified NPC/Monster .sqb layout: [0]=Idle breathing, [7]=Walk, [1]=Attack, [3]=Hit/Die.
+                const float i0 = static_cast<float>(ranges[0].start), i1 = static_cast<float>(ranges[0].end);
                 const float w0 = static_cast<float>(ranges[7].start), w1 = static_cast<float>(ranges[7].end);
-                const float a0 = static_cast<float>(ranges[0].start), a1 = static_cast<float>(ranges[0].end);
+                const float a0 = static_cast<float>(ranges[1].start), a1 = static_cast<float>(ranges[1].end);
                 const float d0 = static_cast<float>(ranges[3].start), d1 = static_cast<float>(ranges[3].end);
-                for (int k = 0; k < 4; ++k) frames.push_back(-1.0f);
+                sample_loop(i0, i1, 4);
                 sample_loop(w0, w1, 16);
                 sample_span(a0, a1, 5);
                 sample_span(d0, d1, 3);
-                std::printf("[CHAR-SQB] MOB/NPC %s walk16=%.0f..%.0f atk=%.0f..%.0f\n",
-                            sqb_name.c_str(), w0, w1, a0, a1);
+                std::printf("[CHAR-SQB] MOB/NPC %s idle=%.0f..%.0f walk16=%.0f..%.0f atk=%.0f..%.0f\n",
+                            sqb_name.c_str(), i0, i1, w0, w1, a0, a1);
             }
             std::fflush(stdout);
         } else {
@@ -537,11 +541,11 @@ void InitActorModels(RendererCtx& r, const std::filesystem::path& asset_dir) {
     UploadPhyModel(r, asset_dir, "p00100h.phy", "p00100h.hel", r.player_outfits[1], true, 1);
     UploadPhyModel(r, asset_dir, "p00100h.phy", "p00100h.hel", r.player_outfits[2], true, 2);
     UploadPhyModel(r, asset_dir, "p00100h.phy", "p00100h.hel", r.player_outfits[3], true, 3);
-    UploadPhyModel(r, asset_dir, "n00300h.phy", "n00300h.hel", r.npc_model, false, 0);
+    UploadPhyModel(r, asset_dir, "n00300h.phy", "n00300h.hel", r.npc_model, true, 0);
     r.npc_pool[0] = r.npc_model;
-    UploadPhyModel(r, asset_dir, "n00800h.phy", "n00800h.hel", r.npc_pool[1], false, 0);
-    UploadPhyModel(r, asset_dir, "n00900h.phy", "n00900h.hel", r.npc_pool[2], false, 0);
-    UploadPhyModel(r, asset_dir, "n01100h.phy", "n01100h.hel", r.npc_pool[3], false, 0);
+    UploadPhyModel(r, asset_dir, "n00800h.phy", "n00800h.hel", r.npc_pool[1], true, 0);
+    UploadPhyModel(r, asset_dir, "n00900h.phy", "n00900h.hel", r.npc_pool[2], true, 0);
+    UploadPhyModel(r, asset_dir, "n01100h.phy", "n01100h.hel", r.npc_pool[3], true, 0);
     UploadPhyModel(r, asset_dir, "n00500h.phy", "n00500h.hel", r.mob_model, true, 0);
     r.mob_pool[0] = r.mob_model;
     UploadPhyModel(r, asset_dir, "n02300h.phy", "n02300h.hel", r.mob_pool[1], true, 0);
@@ -1138,12 +1142,21 @@ void LoadScene(RendererCtx& r, const std::filesystem::path& map_path,
     }
 }
 
+struct EntityAnimState {
+    float yaw = 3.14159265f;
+    float stride = 0.0f;
+    float last_x = 0.0f;
+    float last_z = 0.0f;
+    bool init = false;
+};
+
 void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size_t& out_tris,
                  const LiveSnapshot* live = nullptr, float hero_atk_swing = 0.0f,
                  float walk_ring_t = 0.0f, float walk_ring_x = 0.0f, float walk_ring_z = 0.0f,
                  float levelup_vfx_t = 0.0f, float hit_flash_t = 0.0f,
                  bool use_smooth_yaw = false, float hero_smooth_yaw = 0.0f,
-                 float hero_stride_phase = 0.0f) {
+                 float hero_stride_phase = 0.0f,
+                 const std::unordered_map<uint32_t, EntityAnimState>* ent_anims = nullptr) {
     out_draws = 0;
     out_tris = 0;
     const float bg[4] = {0.14f, 0.22f, 0.34f, 1.0f}; // daylight sky tint
@@ -1237,19 +1250,19 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             const float tilt = is_dead ? 1.38f : (has_real_anim ? 0.0f : (swing_t > 0.0f ? 0.25f : 0.0f));
             if (!model.parts.empty()) {
                 size_t pose_idx = 0u;
-                if (model.poses.size() >= 60u) {
-                    // 60-pose Player table: [0..3] Idle, [4..19] Walk(clip7), [20..35] Run(clip8),
-                    //   [36..51] ArmedRun(clip10), [52..56] Attack(clip15), [57..59] Die(clip3)
-                    if (is_dead) pose_idx = 59u;
+                if (model.poses.size() >= 76u) {
+                    // 76-pose Player table: [0..3] Idle, [4..19] Walk(clip7), [20..35] ArmedWalk(clip9),
+                    //   [36..51] Run(clip8), [52..67] ArmedRun(clip10), [68..72] Attack(clip15), [73..75] Die(clip3)
+                    if (is_dead) pose_idx = 75u;
                     else if (swing_t > 0.0f) {
                         const float prog = std::clamp(1.0f - (swing_t / 0.35f), 0.0f, 0.999f);
-                        pose_idx = 52u + static_cast<size_t>(prog * 5.0f);
+                        pose_idx = 68u + static_cast<size_t>(prog * 5.0f);
                     } else if (moving) {
                         const double cyc = use_stride_phase
                                                ? std::fmod(static_cast<double>(stride_phase) * 16.0, 16.0)
                                                : std::fmod(static_cast<double>(r.anim_time) * 21.0 + static_cast<double>(seed % 16u), 16.0);
                         const size_t step = static_cast<size_t>(cyc < 0.0 ? (cyc + 16.0) : cyc) % 16u;
-                        const size_t base = !run_mode ? 4u : (armed ? 36u : 20u);
+                        const size_t base = run_mode ? (armed ? 52u : 36u) : (armed ? 20u : 4u);
                         pose_idx = base + step;
                     } else {
                         pose_idx = static_cast<size_t>(r.anim_time * 3.0f + static_cast<float>(seed % 4u)) % 4u;
@@ -1260,10 +1273,13 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                         const float prog = std::clamp(1.0f - (swing_t / 0.35f), 0.0f, 0.999f);
                         pose_idx = 20u + static_cast<size_t>(prog * 5.0f);
                     } else if (moving) {
-                        const double cyc = std::fmod(static_cast<double>(r.anim_time) * 18.0 + static_cast<double>(seed % 16u), 16.0);
-                        pose_idx = 4u + static_cast<size_t>(cyc) % 16u;
+                        const double cyc = use_stride_phase
+                                               ? std::fmod(static_cast<double>(stride_phase) * 16.0, 16.0)
+                                               : std::fmod(static_cast<double>(r.anim_time) * 18.0 + static_cast<double>(seed % 16u), 16.0);
+                        const size_t step = static_cast<size_t>(cyc < 0.0 ? (cyc + 16.0) : cyc) % 16u;
+                        pose_idx = 4u + step;
                     } else {
-                        pose_idx = static_cast<size_t>(r.anim_time * 3.0f + static_cast<float>(seed % 4u)) % 4u;
+                        pose_idx = static_cast<size_t>(r.anim_time * 2.6f + static_cast<float>(seed % 4u)) % 4u;
                     }
                 } else if (model.poses.size() >= 12u) {
                     if (is_dead) pose_idx = 11u;
@@ -1322,9 +1338,12 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             ++out_draws;
             out_tris += r.marker_idx_count / 3u;
         };
-        const auto& hero_mdl = (live->equip[1].id != 0u && !r.player_outfits[live->equip[1].id % 4u].parts.empty())
-                                   ? r.player_outfits[live->equip[1].id % 4u]
-                                   : r.player_model;
+        const bool hero_female = ((live->self_char_no % 2u) == 1u) && !r.player_female_model.parts.empty();
+        const auto& hero_mdl = hero_female
+                                   ? r.player_female_model
+                                   : ((live->equip[1].id != 0u && !r.player_outfits[live->equip[1].id % 4u].parts.empty())
+                                          ? r.player_outfits[live->equip[1].id % 4u]
+                                          : r.player_model);
         const bool hero_armed = (live->equip[2].id != 0u);
         size_t hero_pose_idx = 0u;
         XMMATRIX hero_world = XMMatrixIdentity();
@@ -1374,13 +1393,25 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             const auto& mdl = ResolveEntityModel(r, e);
             const bool mob_dead = (e.kind == LiveEntityKind::Monster && e.max_hp > 0u && e.hp == 0u);
             const bool boss = IsBossEntity(e);
+            bool has_ea = false;
+            float ea_yaw = 0.0f, ea_stride = 0.0f;
+            if (ent_anims) {
+                if (auto it = ent_anims->find(e.id); it != ent_anims->end() && it->second.init) {
+                    has_ea = true;
+                    ea_yaw = it->second.yaw;
+                    ea_stride = it->second.stride;
+                }
+            }
             if (e.kind == LiveEntityKind::Player)
-                draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.0f, 0.2f, 1.0f, 0.3f);
+                draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.12f, 0.2f, 1.0f, 0.3f,
+                           0.0f, false, has_ea, ea_yaw, has_ea, ea_stride, e.speed >= 5.5f, false);
             else if (e.kind == LiveEntityKind::Npc)
-                draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.0f, 0.2f, 0.85f, 1.0f);
+                draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.0f, 0.2f, 0.85f, 1.0f,
+                           0.0f, false, has_ea, ea_yaw, has_ea, ea_stride);
             else
                 draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, boss ? 1.55f : 1.05f,
-                           boss ? 1.0f : 1.0f, boss ? 0.35f : 0.2f, boss ? 0.12f : 0.2f, 0.0f, mob_dead);
+                           boss ? 1.0f : 1.0f, boss ? 0.35f : 0.2f, boss ? 0.12f : 0.2f,
+                           0.0f, mob_dead, has_ea, ea_yaw, has_ea, ea_stride);
         }
 
         // Spinning 3D Ground Drops (Gold Coins & Rarity Loot Crystals!)
@@ -1435,7 +1466,11 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                 r.ctx->DrawIndexed(r.shadow_idx_count, 0, 0);
                 ++out_draws; out_tris += r.shadow_idx_count / 3u;
             };
-            draw_shadow(live->self_x, live->self_z, 1.05f);
+            // Shrink hero contact shadow subtly during mid-air run flight phase for real 3D height cue!
+            const float hero_lift = (hero_pose_idx < hero_mdl.pose_min_y.size())
+                                        ? std::clamp(hero_mdl.pose_min_y[hero_pose_idx] - hero_mdl.min_y, 0.0f, 0.45f)
+                                        : 0.0f;
+            draw_shadow(live->self_x, live->self_z, std::max(0.78f, 1.08f - hero_lift * 0.55f));
             for (const auto& e : live->entities) {
                 draw_shadow(e.x, e.z, (e.kind == LiveEntityKind::Monster) ? 0.92f : 0.98f);
             }
@@ -2119,6 +2154,23 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             ::SetBkMode(hdc, TRANSPARENT);
             ::SetTextColor(hdc, sk ? RGB(255, 232, 130) : RGB(145, 160, 185));
             DrawTextUtf8Len(hdc, sr.left + 3, sr.top + 1, lbl.c_str(), static_cast<int>(lbl.size()));
+            ::SetBkMode(hdc, OPAQUE);
+        }
+        // Clickable [R] Run / Walk Gait Toggle Pill right next to F1..F5!
+        {
+            const int rx0 = sx0 + 5 * (slot_w + gap) + 6;
+            RECT gr{rx0, by0 + 8, rx0 + 82, by0 + slot_h - 4};
+            r.btn_run_toggle = gr;
+            HBRUSH gbg = ::CreateSolidBrush(snap.self_run_mode ? RGB(30, 62, 46) : RGB(44, 48, 66));
+            HBRUSH gbd = ::CreateSolidBrush(snap.self_run_mode ? RGB(105, 235, 160) : RGB(155, 180, 220));
+            ::FillRect(hdc, &gr, gbg);
+            ::FrameRect(hdc, &gr, gbd);
+            ::DeleteObject(gbg); ::DeleteObject(gbd);
+            ::SetBkMode(hdc, TRANSPARENT);
+            ::SetTextColor(hdc, snap.self_run_mode ? RGB(150, 255, 195) : RGB(215, 230, 255));
+            const char* gt = snap.self_run_mode ? (hf.lang_th ? "[R] วิ่ง" : "[R] RUN")
+                                                : (hf.lang_th ? "[R] เดิน" : "[R] WALK");
+            DrawTextUtf8Len(hdc, gr.left + 10, gr.top + 8, gt, static_cast<int>(std::strlen(gt)));
             ::SetBkMode(hdc, OPAQUE);
         }
     }
@@ -3352,6 +3404,8 @@ struct WindowData {
     float last_hero_x = 0.0f;
     float last_hero_z = 0.0f;
     bool hero_pos_init = false;
+    int last_step_half = -1;
+    std::unordered_map<uint32_t, EntityAnimState> entity_anims;
     float levelup_vfx_t = 0.0f;
     uint16_t last_self_lv = 0;
     float step_sfx_cd = 0.0f;
@@ -3600,6 +3654,11 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         PlayGameSfx(wd->r->asset_dir, "10.wav", wd->audio_on);
                         handled = true; break;
                     }
+                }
+                if (!handled && ::PtInRect(&wd->r->btn_run_toggle, pt)) {
+                    wd->live->ToggleRunMode();
+                    PlayGameSfx(wd->r->asset_dir, "11.wav", wd->audio_on);
+                    handled = true;
                 }
             }
             // Clickable Ground Drop labels: walk to item and auto-pickup!
@@ -4320,14 +4379,9 @@ int RunD3D11Window(
             wd.hitstop_t = std::max(0.0f, wd.hitstop_t - dt);
         }
         if (wd.shake_t > 0.0f) wd.shake_t = std::max(0.0f, wd.shake_t - dt);
-        if (snap.self_moving && !snap.is_dead) {
-            wd.step_sfx_cd -= dt;
-            if (wd.step_sfx_cd <= 0.0f) {
-                PlayGameSfx(asset_dir, "0.wav", wd.audio_on);
-                wd.step_sfx_cd = 0.42f;
-            }
-        } else {
-            wd.step_sfx_cd = 0.1f;
+        // Footsteps are triggered precisely on heel-strike crossings (0.0 & 0.5) of hero_stride_phase below!
+        if (!snap.self_moving || snap.is_dead) {
+            wd.last_step_half = -1;
         }
         if (snap.connected && snap.self_lv > 0u) {
             if (wd.last_self_lv > 0u && snap.self_lv > wd.last_self_lv) {
@@ -4491,7 +4545,6 @@ int RunD3D11Window(
             }
         }
         if (live && snap.connected && (!cam_snapped || wd.follow_cam)) {
-            cam_snapped = true;
             const float px = snap.self_x - r.map_half_w;
             const float pz = snap.self_z - r.map_half_h;
             const float pitch_abs = std::clamp(-wd.cam.pitch, 0.15f, 1.25f);
@@ -4505,11 +4558,22 @@ int RunD3D11Window(
             }
             const float hdist = eff_dist * std::cos(pitch_abs);
             const float shake_j = (wd.shake_t > 0.0f) ? (std::sin(r.anim_time * 95.0f) * 0.24f * (wd.shake_t / 0.14f)) : 0.0f;
-            wd.cam.x = px - std::sin(wd.cam.yaw) * hdist + shake_j;
-            wd.cam.z = pz - std::cos(wd.cam.yaw) * hdist - shake_j * 0.5f;
-            wd.cam.y = std::max(3.5f, 2.2f + eff_dist * std::sin(pitch_abs) + std::fabs(shake_j) * 0.35f);
+            const float tx_cam = px - std::sin(wd.cam.yaw) * hdist + shake_j;
+            const float tz_cam = pz - std::cos(wd.cam.yaw) * hdist - shake_j * 0.5f;
+            const float ty_cam = std::max(3.5f, 2.2f + eff_dist * std::sin(pitch_abs) + std::fabs(shake_j) * 0.35f);
+            if (!cam_snapped) {
+                wd.cam.x = tx_cam; wd.cam.y = ty_cam; wd.cam.z = tz_cam;
+                cam_snapped = true;
+            } else {
+                // Silky spring-damped MMO follow camera (instant snap only on huge map teleport > 25u)
+                const float d2 = (tx_cam - wd.cam.x) * (tx_cam - wd.cam.x) + (tz_cam - wd.cam.z) * (tz_cam - wd.cam.z);
+                const float alpha = (d2 > 625.0f) ? 1.0f : std::min(1.0f, dt * 13.5f);
+                wd.cam.x += (tx_cam - wd.cam.x) * alpha;
+                wd.cam.y += (ty_cam - wd.cam.y) * alpha;
+                wd.cam.z += (tz_cam - wd.cam.z) * alpha;
+            }
         }
-        // Smooth continuous human turning toward walk target (zero 32-step snapping!)
+        // Smooth continuous human turning + stride-locked animation + heel-strike footsteps for hero & all entities!
         if (live && snap.connected) {
             float want_yaw = static_cast<float>(snap.self_dir & 31u) * (6.2831853f / 32.0f) + 3.14159265f;
             if (snap.self_moving) {
@@ -4538,12 +4602,42 @@ int RunD3D11Window(
                 if (snap.self_moving && ds > 1e-4f && ds < 6.0f) {
                     const float stride_len = snap.self_run_mode ? 5.90f : 3.54f;
                     wd.hero_stride_phase = std::fmod(wd.hero_stride_phase + ds / stride_len, 1.0f);
+                    const int half = (wd.hero_stride_phase >= 0.5f) ? 1 : 0;
+                    if (!snap.is_dead && half != wd.last_step_half) {
+                        wd.last_step_half = half;
+                        PlayGameSfx(asset_dir, "0.wav", wd.audio_on);
+                    }
+                }
+            }
+            // Smooth turning & stride-locked walk phase for every visible NPC, monster & other player!
+            for (const auto& e : snap.entities) {
+                auto& ea = wd.entity_anims[e.id];
+                float eyaw = static_cast<float>(e.dir & 31u) * (6.2831853f / 32.0f) + 3.14159265f;
+                if (e.moving) {
+                    const float edx = e.tx - e.x, edz = e.tz - e.z;
+                    if (edx * edx + edz * edz > 0.04f) eyaw = std::atan2(edx, edz) + 3.14159265f;
+                }
+                if (!ea.init) {
+                    ea.yaw = eyaw; ea.last_x = e.x; ea.last_z = e.z;
+                    ea.stride = static_cast<float>(e.id % 16u) / 16.0f;
+                    ea.init = true;
+                } else {
+                    float ediff = eyaw - ea.yaw;
+                    while (ediff > 3.14159265f) ediff -= 6.2831853f;
+                    while (ediff < -3.14159265f) ediff += 6.2831853f;
+                    ea.yaw += ediff * std::min(1.0f, dt * 11.0f);
+                    const float eds = std::hypot(e.x - ea.last_x, e.z - ea.last_z);
+                    ea.last_x = e.x; ea.last_z = e.z;
+                    if (e.moving && eds > 1e-4f && eds < 6.0f) {
+                        const float estr = (e.kind == LiveEntityKind::Player && e.speed >= 5.5f) ? 5.6f : 3.6f;
+                        ea.stride = std::fmod(ea.stride + eds / estr, 1.0f);
+                    }
                 }
             }
         }
         RenderFrame(r, wd.cam, draws, tris, live ? &snap : nullptr, wd.atk_swing_t,
                     wd.walk_ring_t, wd.walk_ring_x, wd.walk_ring_z, wd.levelup_vfx_t, wd.hit_flash_t,
-                    wd.smooth_yaw_init, wd.smooth_yaw, wd.hero_stride_phase);
+                    wd.smooth_yaw_init, wd.smooth_yaw, wd.hero_stride_phase, &wd.entity_anims);
         if (live && snap.connected) {
             const bool alt_held = (::GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
             std::vector<std::pair<std::string, std::string>> active_bubbles;
