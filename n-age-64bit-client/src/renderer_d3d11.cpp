@@ -152,6 +152,9 @@ struct RendererCtx {
     ComPtr<ID3D11Buffer> shadow_vb;
     ComPtr<ID3D11Buffer> shadow_ib;
     uint32_t shadow_idx_count = 0;
+    ComPtr<ID3D11Buffer> drop_vb;
+    ComPtr<ID3D11Buffer> drop_ib;
+    uint32_t drop_idx_count = 0;
     ComPtr<ID3D11Buffer> vfx_vb;
     ComPtr<ID3D11Buffer> vfx_ib;
     ComPtr<ID3D11ShaderResourceView> vfx_srvs[3]; // 0=slash/spark(035-00), 1=aura(036-1), 2=burst(031-01)
@@ -226,9 +229,12 @@ struct RendererCtx {
     std::vector<CharacterTableEntry> char_table;
     std::unordered_map<uint8_t, ActorGpuModel> model_cache;
     ActorGpuModel player_model;
+    ActorGpuModel player_female_model;
     ActorGpuModel player_outfits[4]; // real equip[1] 3D suit variants!
     ActorGpuModel npc_model;
+    ActorGpuModel npc_pool[4];
     ActorGpuModel mob_model;
+    ActorGpuModel mob_pool[4];
     std::vector<GpuMesh> weapon_models[6]; // real item\w_001..w_006.bin meshes
     float weapon_scale = 1.85f;
     float char_model_scale = 2.0f;
@@ -475,12 +481,21 @@ void InitActorModels(RendererCtx& r, const std::filesystem::path& asset_dir) {
     // Load matched full-body .hel-skinned models + real .sqb Idle/Walk/Attack/Hit frames!
     // Load 4 distinct 3D outfit variants for equip[1] (Suit slot) dynamic appearance swapping!
     UploadPhyModel(r, asset_dir, "n00100h.phy", "n00100h.hel", r.player_model, true, 0);
+    UploadPhyModel(r, asset_dir, "n00200h.phy", "n00200h.hel", r.player_female_model, true, 0);
     r.player_outfits[0] = r.player_model;
     UploadPhyModel(r, asset_dir, "n00300h.phy", "n00300h.hel", r.player_outfits[1], false, 0);
     UploadPhyModel(r, asset_dir, "n00800h.phy", "n00800h.hel", r.player_outfits[2], false, 0);
     UploadPhyModel(r, asset_dir, "n01200h.phy", "n01200h.hel", r.player_outfits[3], false, 0);
     UploadPhyModel(r, asset_dir, "n00300h.phy", "n00300h.hel", r.npc_model, true, 0);
+    r.npc_pool[0] = r.npc_model;
+    UploadPhyModel(r, asset_dir, "n00800h.phy", "n00800h.hel", r.npc_pool[1], false, 0);
+    UploadPhyModel(r, asset_dir, "n00900h.phy", "n00900h.hel", r.npc_pool[2], false, 0);
+    UploadPhyModel(r, asset_dir, "n01100h.phy", "n01100h.hel", r.npc_pool[3], false, 0);
     UploadPhyModel(r, asset_dir, "n00500h.phy", "n00500h.hel", r.mob_model, true, 0);
+    r.mob_pool[0] = r.mob_model;
+    UploadPhyModel(r, asset_dir, "n02300h.phy", "n02300h.hel", r.mob_pool[1], true, 0);
+    UploadPhyModel(r, asset_dir, "n03300h.phy", "n03300h.hel", r.mob_pool[2], true, 0);
+    UploadPhyModel(r, asset_dir, "n05500h.phy", "n05500h.hel", r.mob_pool[3], true, 0);
 }
 
 const char* MapIdToFilename(uint8_t map_id) noexcept {
@@ -536,18 +551,32 @@ const char* MapIdToDisplayName(uint8_t map_id, bool th) noexcept {
     }
 }
 
+bool IsBossEntity(const LiveEntity& e) noexcept {
+    if (e.kind != LiveEntityKind::Monster) return false;
+    if (e.max_hp >= 2000u) return true;
+    static const char* kBossWords[] = {"Boss", "BOSS", "Blood", "Dragon", "King", "Lord", "Titan", "Captain", "General", "Emperor"};
+    for (const char* kw : kBossWords) {
+        if (e.name.find(kw) != std::string::npos) return true;
+    }
+    return false;
+}
+
 const RendererCtx::ActorGpuModel& ResolveEntityModel(RendererCtx& r, const LiveEntity& e) {
     if (e.kind == LiveEntityKind::Player) return r.player_model;
-    const auto& fallback = (e.kind == LiveEntityKind::Npc) ? r.npc_model : r.mob_model;
     if (e.model < r.char_table.size()) {
         auto& cached = r.model_cache[e.model];
         if (!cached.tried) {
             const auto& row = r.char_table[e.model];
-            UploadPhyModel(r, r.asset_dir, row.phy_name, row.hel_name, cached);
+            UploadPhyModel(r, r.asset_dir, row.phy_name, row.hel_name, cached, e.kind == LiveEntityKind::Monster);
         }
         if (!cached.parts.empty()) return cached;
     }
-    return fallback;
+    if (e.kind == LiveEntityKind::Npc) {
+        const auto& np = r.npc_pool[(e.model + e.id) % 4u];
+        return !np.parts.empty() ? np : r.npc_model;
+    }
+    const auto& mp = r.mob_pool[(e.model + (e.id % 4u)) % 4u];
+    return !mp.parts.empty() ? mp : r.mob_model;
 }
 
 void BuildMarkerMesh(RendererCtx& r) {
@@ -619,6 +648,27 @@ void BuildMarkerMesh(RendererCtx& r) {
     D3D11_SUBRESOURCE_DATA sisd{si.data(), 0, 0};
     (void)r.dev->CreateBuffer(&sibd, &sisd, &r.shadow_ib);
     r.shadow_idx_count = static_cast<uint32_t>(si.size());
+
+    // 3D spinning Loot Crystal / Chest octahedron for ground drops!
+    const Vertex3D dv[] = {
+        { 0.0f,  0.55f,  0.0f,  0,  1,  0, 0.5f, 0.0f, 1, 1, 1, 1},
+        { 0.36f, 0.00f,  0.0f,  1,  0,  0, 1.0f, 0.5f, 1, 1, 1, 1},
+        { 0.0f,  0.00f,  0.36f, 0,  0,  1, 0.5f, 0.5f, 1, 1, 1, 1},
+        {-0.36f, 0.00f,  0.0f, -1,  0,  0, 0.0f, 0.5f, 1, 1, 1, 1},
+        { 0.0f,  0.00f, -0.36f, 0,  0, -1, 0.5f, 0.5f, 1, 1, 1, 1},
+        { 0.0f, -0.40f,  0.0f,  0, -1,  0, 0.5f, 1.0f, 1, 1, 1, 1},
+    };
+    const uint32_t di[] = {
+        0,1,2, 0,2,3, 0,3,4, 0,4,1,
+        5,2,1, 5,3,2, 5,4,3, 5,1,4
+    };
+    D3D11_BUFFER_DESC dvbd{sizeof(dv), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER, 0, 0, 0};
+    D3D11_SUBRESOURCE_DATA dvsd{dv, 0, 0};
+    (void)r.dev->CreateBuffer(&dvbd, &dvsd, &r.drop_vb);
+    D3D11_BUFFER_DESC dibd{sizeof(di), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER, 0, 0, 0};
+    D3D11_SUBRESOURCE_DATA disd{di, 0, 0};
+    (void)r.dev->CreateBuffer(&dibd, &disd, &r.drop_ib);
+    r.drop_idx_count = static_cast<uint32_t>(std::size(di));
 
     // Centered unit quad for camera-facing 3D billboard VFX particle bursts!
     const Vertex3D qv[4] = {
@@ -1039,7 +1089,8 @@ void LoadScene(RendererCtx& r, const std::filesystem::path& map_path,
 
 void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size_t& out_tris,
                  const LiveSnapshot* live = nullptr, float hero_atk_swing = 0.0f,
-                 float walk_ring_t = 0.0f, float walk_ring_x = 0.0f, float walk_ring_z = 0.0f) {
+                 float walk_ring_t = 0.0f, float walk_ring_x = 0.0f, float walk_ring_z = 0.0f,
+                 float levelup_vfx_t = 0.0f, float hit_flash_t = 0.0f) {
     out_draws = 0;
     out_tris = 0;
     const float bg[4] = {0.14f, 0.22f, 0.34f, 1.0f}; // daylight sky tint
@@ -1228,12 +1279,43 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
         for (const auto& e : live->entities) {
             const auto& mdl = ResolveEntityModel(r, e);
             const bool mob_dead = (e.kind == LiveEntityKind::Monster && e.max_hp > 0u && e.hp == 0u);
+            const bool boss = IsBossEntity(e);
             if (e.kind == LiveEntityKind::Player)
                 draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.0f, 0.2f, 1.0f, 0.3f);
             else if (e.kind == LiveEntityKind::Npc)
                 draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.0f, 0.2f, 0.85f, 1.0f);
             else
-                draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.05f, 1.0f, 0.2f, 0.2f, 0.0f, mob_dead);
+                draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, boss ? 1.55f : 1.05f,
+                           boss ? 1.0f : 1.0f, boss ? 0.35f : 0.2f, boss ? 0.12f : 0.2f, 0.0f, mob_dead);
+        }
+
+        // Spinning 3D Ground Drops (Gold Coins & Rarity Loot Crystals!)
+        if (r.drop_vb && r.drop_ib && r.drop_idx_count > 0u && !live->ground_drops.empty()) {
+            for (const auto& d : live->ground_drops) {
+                const float bob = 0.65f + std::sin(r.anim_time * 4.2f + static_cast<float>(d.handle % 19u)) * 0.18f;
+                const float spin = r.anim_time * 2.8f + static_cast<float>(d.handle % 31u);
+                const bool is_gold = (d.item_id == 0u);
+                const bool is_rare = (!is_gold && (r.item_body_slot.count(d.item_id) > 0u ||
+                                                   (d.item_id >= 41000u && d.item_id <= 42000u)));
+                const XMMATRIX dw = XMMatrixRotationY(spin) *
+                                    XMMatrixScaling(is_rare ? 1.25f : 1.0f, is_rare ? 1.25f : 1.0f, is_rare ? 1.25f : 1.0f) *
+                                    XMMatrixTranslation(d.x - r.map_half_w, bob, d.z - r.map_half_h);
+                FrameCB dcb{};
+                XMStoreFloat4x4(&dcb.wvp, XMMatrixTranspose(dw * vp_mat));
+                XMStoreFloat4x4(&dcb.world, XMMatrixTranspose(dw));
+                dcb.sun_dir = XMFLOAT4(0.45f, 0.85f, -0.35f, 0.0f);
+                dcb.use_tex = XMFLOAT4(0.0f, 0.0f, 0.0f, 0.0f);
+                dcb.tint = is_gold ? XMFLOAT4(1.0f, 0.85f, 0.18f, 1.0f)
+                                   : (is_rare ? XMFLOAT4(0.85f, 0.35f, 1.0f, 1.0f) : XMFLOAT4(0.28f, 0.90f, 1.0f, 1.0f));
+                dcb.cam_pos = cam_pos4;
+                dcb.fog_color = fog_off;
+                r.ctx->UpdateSubresource(r.cb.Get(), 0, nullptr, &dcb, 0, 0);
+                const UINT stride = sizeof(Vertex3D), offset = 0;
+                r.ctx->IASetVertexBuffers(0, 1, r.drop_vb.GetAddressOf(), &stride, &offset);
+                r.ctx->IASetIndexBuffer(r.drop_ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+                r.ctx->DrawIndexed(r.drop_idx_count, 0, 0);
+                ++out_draws; out_tris += r.drop_idx_count / 3u;
+            }
         }
 
         // Soft contact blob shadows beneath every hero, player, NPC, and monster (grounds actors!).
@@ -1305,6 +1387,26 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                 draw_vfx(1, live->self_x, 2.0f + std::sin(r.anim_time * 4.0f) * 0.3f, live->self_z,
                          2.6f, 0.35f, 0.92f, 1.0f, 0.75f);
             }
+            // Level-Up golden celebration starburst pillar!
+            if (levelup_vfx_t > 0.0f) {
+                const float prog = 1.0f - (levelup_vfx_t / 3.2f);
+                draw_vfx(1, live->self_x, 1.8f + prog * 3.8f, live->self_z, 4.6f + prog * 2.2f, 1.0f, 0.88f, 0.22f, 0.95f);
+                draw_vfx(2, live->self_x, 2.4f, live->self_z, 3.8f + std::sin(r.anim_time * 12.0f) * 0.5f, 1.0f, 0.95f, 0.55f, 0.85f);
+            }
+            // Hit impact sparks directly on target monster!
+            if (hit_flash_t > 0.0f && live->target_id != 0u) {
+                for (const auto& e : live->entities) {
+                    if (e.id != live->target_id) continue;
+                    draw_vfx(0, e.x, 2.3f, e.z, 2.6f + (0.25f - hit_flash_t) * 5.0f, 1.0f, 0.78f, 0.25f, 0.95f);
+                    break;
+                }
+            }
+            // Pulsing Boss aura flame VFX on live Bosses!
+            for (const auto& e : live->entities) {
+                if (IsBossEntity(e) && !(e.max_hp > 0u && e.hp == 0u)) {
+                    draw_vfx(2, e.x, 2.8f + std::sin(r.anim_time * 3.5f) * 0.4f, e.z, 3.6f, 1.0f, 0.26f, 0.12f, 0.65f);
+                }
+            }
             r.ctx->OMSetBlendState(nullptr, bf, 0xFFFFFFFFu);
             r.ctx->OMSetDepthStencilState(nullptr, 0);
         }
@@ -1343,6 +1445,30 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             if (hero_atk_swing > 0.0f) {
                 const float sp = 1.2f + (1.0f - hero_atk_swing / 0.35f) * 2.6f;
                 draw_ring_3d(live->self_x, live->self_z, sp, 1.0f, 0.92f, 0.30f);
+            }
+            // Level-Up expanding twin golden rings!
+            if (levelup_vfx_t > 0.0f) {
+                const float lp = std::fmod(r.anim_time * 2.4f, 1.0f);
+                draw_ring_3d(live->self_x, live->self_z, 1.2f + lp * 4.8f, 1.0f, 0.90f, 0.25f);
+                draw_ring_3d(live->self_x, live->self_z, 1.8f + std::sin(r.anim_time * 8.0f) * 0.3f, 1.0f, 0.75f, 0.15f);
+            }
+            // Glowing loot rings beneath ground drops!
+            for (const auto& d : live->ground_drops) {
+                const bool is_gold = (d.item_id == 0u);
+                const bool is_rare = (!is_gold && (r.item_body_slot.count(d.item_id) > 0u ||
+                                                   (d.item_id >= 41000u && d.item_id <= 42000u)));
+                draw_ring_3d(d.x, d.z, 0.65f + std::sin(r.anim_time * 5.0f) * 0.12f,
+                             is_gold ? 1.0f : (is_rare ? 0.88f : 0.30f),
+                             is_gold ? 0.84f : (is_rare ? 0.35f : 0.92f),
+                             is_gold ? 0.18f : 1.0f);
+            }
+            // Pulsing Boss 3D ground aura rings!
+            for (const auto& e : live->entities) {
+                if (IsBossEntity(e) && !(e.max_hp > 0u && e.hp == 0u)) {
+                    const float bp = 2.6f + std::sin(r.anim_time * 4.5f) * 0.35f;
+                    draw_ring_3d(e.x, e.z, bp, 1.0f, 0.22f, 0.12f);
+                    draw_ring_3d(e.x, e.z, bp * 0.72f, 1.0f, 0.78f, 0.18f);
+                }
             }
             if (live->target_id != 0u) {
                 for (const auto& e : live->entities) {
@@ -1536,6 +1662,8 @@ struct HudFlags {
     bool lang_th = false;
     bool fullscreen = false;
     std::array<uint16_t, 5> quick_items{};
+    float levelup_vfx_t = 0.0f;
+    bool alt_held = false;
 };
 
 inline const char* TrUi(bool th, const char* en, const char* th_txt) noexcept {
@@ -1896,34 +2024,69 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         }
     }
 
-    // Top-center Target Frame (when a target is selected via Tab / F / click)
-    if (snap.target_id != 0u) {
-        const LiveEntity* tgt = nullptr;
+    // Top-center Target Frame / Grand Boss HP Bar!
+    {
+        const LiveEntity* boss_near = nullptr;
         for (const auto& e : snap.entities) {
-            if (e.id == snap.target_id) { tgt = &e; break; }
+            if (!IsBossEntity(e) || (e.max_hp > 0u && e.hp == 0u)) continue;
+            const float dx = e.x - snap.self_x, dz = e.z - snap.self_z;
+            if (e.id == snap.target_id || dx * dx + dz * dz <= 38.0f * 38.0f) { boss_near = &e; break; }
+        }
+        const LiveEntity* tgt = boss_near;
+        if (!tgt && snap.target_id != 0u) {
+            for (const auto& e : snap.entities) {
+                if (e.id == snap.target_id) { tgt = &e; break; }
+            }
         }
         if (tgt != nullptr) {
-            const int tw = 240, th = 50;
+            const bool is_boss = IsBossEntity(*tgt);
+            const int tw = is_boss ? 420 : 250, th = is_boss ? 58 : 50;
             const int tx0 = static_cast<int>(r.width) / 2 - tw / 2;
             const int ty0 = 14;
             RECT tr{tx0, ty0, tx0 + tw, ty0 + th};
-            HBRUSH tbg = ::CreateSolidBrush(RGB(20, 14, 18));
-            HBRUSH tbd = ::CreateSolidBrush(tgt->kind == LiveEntityKind::Monster ? RGB(230, 80, 80) : RGB(90, 210, 255));
+            HBRUSH tbg = ::CreateSolidBrush(is_boss ? RGB(34, 12, 16) : RGB(20, 14, 18));
+            HBRUSH tbd = ::CreateSolidBrush(is_boss ? RGB(255, 198, 60)
+                                                    : (tgt->kind == LiveEntityKind::Monster ? RGB(230, 80, 80) : RGB(90, 210, 255)));
             ::FillRect(hdc, &tr, tbg);
             ::FrameRect(hdc, &tr, tbd);
             ::DeleteObject(tbg); ::DeleteObject(tbd);
             const float dx = tgt->x - snap.self_x, dz = tgt->z - snap.self_z;
             const int dist = static_cast<int>(std::sqrt(dx * dx + dz * dz));
-            const std::string tname = (tgt->name.empty() ? ("#" + std::to_string(tgt->id)) : tgt->name) +
+            const std::string tname = (is_boss ? std::string("[BOSS] ") : std::string("")) +
+                                      (tgt->name.empty() ? ("#" + std::to_string(tgt->id)) : tgt->name) +
                                       "  (" + std::to_string(dist) + "m)";
-            ::SetTextColor(hdc, tgt->kind == LiveEntityKind::Monster ? RGB(255, 130, 130) : RGB(130, 235, 255));
-            DrawTextUtf8Len(hdc, tx0 + 10, ty0 + 6, tname.c_str(), static_cast<int>(tname.size()));
+            ::SetBkMode(hdc, TRANSPARENT);
+            ::SetTextColor(hdc, is_boss ? RGB(255, 224, 96)
+                                        : (tgt->kind == LiveEntityKind::Monster ? RGB(255, 130, 130) : RGB(130, 235, 255)));
+            DrawTextUtf8Len(hdc, tx0 + 12, ty0 + 6, tname.c_str(), static_cast<int>(tname.size()));
+            ::SetBkMode(hdc, OPAQUE);
             const float tgt_hp_frac = tgt->max_hp > 0 ? static_cast<float>(tgt->hp) / static_cast<float>(tgt->max_hp) : 1.0f;
-            fill_bar(tx0 + 10, ty0 + 27, tw - 20, 14, tgt_hp_frac, RGB(225, 48, 48));
+            fill_bar(tx0 + 12, ty0 + 28, tw - 24, is_boss ? 18 : 14, tgt_hp_frac, is_boss ? RGB(220, 38, 52) : RGB(225, 48, 48));
             const std::string htxt = std::to_string(tgt->hp) + " / " + std::to_string(tgt->max_hp);
-            ::SetTextColor(hdc, RGB(255, 240, 240));
-            DrawTextUtf8Len(hdc, tx0 + tw / 2 - 22, ty0 + 26, htxt.c_str(), static_cast<int>(htxt.size()));
+            ::SetBkMode(hdc, TRANSPARENT);
+            ::SetTextColor(hdc, RGB(255, 245, 240));
+            DrawTextUtf8Len(hdc, tx0 + tw / 2 - static_cast<int>(htxt.size()) * 3, ty0 + (is_boss ? 29 : 26),
+                            htxt.c_str(), static_cast<int>(htxt.size()));
+            ::SetBkMode(hdc, OPAQUE);
         }
+    }
+
+    // Center-screen golden LEVEL UP! celebration banner!
+    if (hf.levelup_vfx_t > 0.0f) {
+        HFONT lvf = ::CreateFontW(34, 0, 0, 0, FW_EXTRABOLD, FALSE, FALSE, FALSE, THAI_CHARSET,
+                                  OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+        HGDIOBJ prev_f = ::SelectObject(hdc, lvf);
+        const std::string lvtxt = (hf.lang_th ? "★ เลเวลอัป! Lv." : "★ LEVEL UP! Lv.") + std::to_string(snap.self_lv) + " ★";
+        const int lx = static_cast<int>(r.width) / 2 - 140;
+        const int ly = 96;
+        ::SetBkMode(hdc, TRANSPARENT);
+        ::SetTextColor(hdc, RGB(20, 12, 6));
+        DrawTextUtf8Len(hdc, lx + 2, ly + 2, lvtxt.c_str(), static_cast<int>(lvtxt.size()));
+        ::SetTextColor(hdc, RGB(255, 232, 85));
+        DrawTextUtf8Len(hdc, lx, ly, lvtxt.c_str(), static_cast<int>(lvtxt.size()));
+        ::SetBkMode(hdc, OPAQUE);
+        ::SelectObject(hdc, prev_f);
+        ::DeleteObject(lvf);
     }
 
     auto resolve_item_name = [&](uint16_t id) -> std::string {
@@ -2158,25 +2321,34 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         DrawTextUtf8Len(hdc, px0 + 12, py0 + ph - 21, shint, static_cast<int>(std::strlen(shint)));
     }
 
-    // Ground item & money drops with clickable labels + [Space/G] pickup hint when within 10m!
+    // Ground item & money drops with rarity colors + [Alt] highlight + clickable labels!
     r.drop_label_rects.clear();
     for (const auto& d : snap.ground_drops) {
         int sx = 0, sy = 0;
-        if (!ProjectWorldToScreen(r, d.x - r.map_half_w, 0.8f, d.z - r.map_half_h, sx, sy)) continue;
+        if (!ProjectWorldToScreen(r, d.x - r.map_half_w, 1.05f, d.z - r.map_half_h, sx, sy)) continue;
         const float dx = d.x - snap.self_x, dz = d.z - snap.self_z;
         const bool near_drop = (dx * dx + dz * dz <= 100.0f);
-        const std::string lbl = (d.item_id == 0u ? ("$" + std::to_string(d.money)) : resolve_item_name(d.item_id)) +
-                                (near_drop ? " [Space]" : "");
-        const int lw = std::max(54, static_cast<int>(lbl.size()) * 8 + 10);
+        if (!hf.alt_held && dx * dx + dz * dz > 900.0f) continue;
+        const bool is_gold = (d.item_id == 0u);
+        const bool is_rare = (!is_gold && (r.item_body_slot.count(d.item_id) > 0u ||
+                                           (d.item_id >= 41000u && d.item_id <= 42000u)));
+        const bool is_pot = (!is_gold && r.item_usable.count(d.item_id) > 0u && r.item_usable.at(d.item_id));
+        const std::string lbl = (is_gold ? ("$" + std::to_string(d.money)) : resolve_item_name(d.item_id)) +
+                                ((near_drop || hf.alt_held) ? " [Space]" : "");
+        const int lw = std::max(58, static_cast<int>(lbl.size()) * 8 + 12);
         RECT dr{sx - lw / 2, sy - 2, sx + lw / 2, sy + 18};
         r.drop_label_rects.emplace_back(dr, d.handle);
-        HBRUSH dbg = ::CreateSolidBrush(RGB(16, 20, 30));
-        HBRUSH dbd = ::CreateSolidBrush(d.item_id == 0u ? RGB(240, 200, 65) : RGB(95, 220, 255));
+        const COLORREF bd_col = is_gold ? RGB(245, 205, 65)
+                                        : (is_rare ? RGB(220, 120, 255) : (is_pot ? RGB(105, 235, 130) : RGB(95, 220, 255)));
+        const COLORREF tx_col = is_gold ? RGB(255, 232, 95)
+                                        : (is_rare ? RGB(240, 175, 255) : (is_pot ? RGB(150, 255, 170) : RGB(150, 245, 255)));
+        HBRUSH dbg = ::CreateSolidBrush(hf.alt_held ? RGB(26, 22, 42) : RGB(16, 20, 30));
+        HBRUSH dbd = ::CreateSolidBrush(bd_col);
         ::FillRect(hdc, &dr, dbg); ::FrameRect(hdc, &dr, dbd);
         ::DeleteObject(dbg); ::DeleteObject(dbd);
         ::SetBkMode(hdc, TRANSPARENT);
-        ::SetTextColor(hdc, d.item_id == 0u ? RGB(255, 228, 88) : RGB(145, 245, 255));
-        DrawTextUtf8Len(hdc, dr.left + 5, dr.top + 2, lbl.c_str(), static_cast<int>(lbl.size()));
+        ::SetTextColor(hdc, tx_col);
+        DrawTextUtf8Len(hdc, dr.left + 6, dr.top + 2, lbl.c_str(), static_cast<int>(lbl.size()));
         ::SetBkMode(hdc, OPAQUE);
     }
     ::SetBkColor(hdc, RGB(14, 18, 26));
@@ -2875,6 +3047,8 @@ struct WindowData {
     float hit_flash_t = 0.0f;
     float shake_t = 0.0f;
     float hitstop_t = 0.0f;
+    float levelup_vfx_t = 0.0f;
+    uint16_t last_self_lv = 0;
     float step_sfx_cd = 0.0f;
     float atk_swing_t = 0.0f;
     float walk_ring_t = 0.0f;
@@ -3745,6 +3919,14 @@ int RunD3D11Window(
         } else {
             wd.step_sfx_cd = 0.1f;
         }
+        if (snap.connected && snap.self_lv > 0u) {
+            if (wd.last_self_lv > 0u && snap.self_lv > wd.last_self_lv) {
+                wd.levelup_vfx_t = 3.2f;
+                PlayGameSfx(asset_dir, "14.wav", wd.audio_on);
+            }
+            wd.last_self_lv = snap.self_lv;
+        }
+        if (wd.levelup_vfx_t > 0.0f) wd.levelup_vfx_t = std::max(0.0f, wd.levelup_vfx_t - dt);
         if (wd.hit_flash_t > 0.0f) wd.hit_flash_t = std::max(0.0f, wd.hit_flash_t - dt);
         if (wd.atk_swing_t > 0.0f) wd.atk_swing_t = std::max(0.0f, wd.atk_swing_t - dt);
         if (wd.walk_ring_t > 0.0f) wd.walk_ring_t = std::max(0.0f, wd.walk_ring_t - dt);
@@ -3884,14 +4066,15 @@ int RunD3D11Window(
             wd.cam.y = std::max(3.5f, 2.2f + eff_dist * std::sin(pitch_abs) + std::fabs(shake_j) * 0.35f);
         }
         RenderFrame(r, wd.cam, draws, tris, live ? &snap : nullptr, wd.atk_swing_t,
-                    wd.walk_ring_t, wd.walk_ring_x, wd.walk_ring_z);
+                    wd.walk_ring_t, wd.walk_ring_x, wd.walk_ring_z, wd.levelup_vfx_t, wd.hit_flash_t);
         if (live && snap.connected) {
+            const bool alt_held = (::GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
             const HudFlags hf{wd.typing_chat, wd.show_bag, wd.show_stats, wd.show_skills,
                               wd.show_party, wd.show_bank, wd.show_trade, wd.show_pshop,
                               wd.show_upgrade, wd.show_union, wd.show_esc, wd.show_debug, wd.audio_on,
                               wd.modal_kind, wd.modal_buf, wd.walk_ring_t, wd.walk_ring_x, wd.walk_ring_z,
                               wd.hit_flash_t, wd.hover_mx, wd.hover_my, wd.drag_kind, wd.drag_index, wd.skill_cd,
-                              wd.lang_th, wd.fullscreen, wd.quick_items};
+                              wd.lang_th, wd.fullscreen, wd.quick_items, wd.levelup_vfx_t, alt_held};
             CompositeHudD3D11(r, snap, wd.chat_buf, hf);
         }
         r.swap->Present(1, 0);
@@ -4016,7 +4199,7 @@ RenderTestResult RunD3D11OffscreenTest(
                           show_panels, show_panels, show_panels, show_panels, false, false, true, 0, "",
                           0.5f, live_snap->self_x + 3.0f, live_snap->self_z + 2.0f, 0.2f,
                           show_panels ? 985 : -1, show_panels ? 420 : -1, 0, -1, {0.0f, 1.3f, 0.0f, 0.0f, 0.0f},
-                          lang_th, false, demo_quick};
+                          lang_th, false, demo_quick, 0.0f, true};
         CompositeHudD3D11(r, *live_snap, "", hf);
     }
 
