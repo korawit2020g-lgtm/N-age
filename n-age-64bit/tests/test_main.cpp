@@ -2,6 +2,7 @@
 #include "nage64/boss_rules.hpp"
 #include "nage64/chat_rules.hpp"
 #include "nage64/party_rules.hpp"
+#include "nage64/trade_rules.hpp"
 #include "nage64/warehouse_rules.hpp"
 #include "nage64/buff_manager.hpp"
 #include "nage64/character_store.hpp"
@@ -2277,6 +2278,61 @@ void TestWarehouseRules() {
     Check(back.storage[5][0] == 0xAA && back.bank_money == 12345u, "PlayerInventory round-trips storage & bank_money");
 }
 
+void TestTradeRules() {
+    using namespace nage64;
+    TradeTable tr;
+    PlayerInventory a{}, b{};
+    a.money = 50000u; b.money = 20000u;
+    a.hand[0] = 0x09; a.hand[1] = 0x52; a.hand[6] = 1; // item 21001
+    b.hand[0] = 0x0A; b.hand[1] = 0x52; b.hand[6] = 1; // item 21002
+
+    auto r = tr.Start(1, 2, true, false);
+    Check(!r.notices.empty() && r.notices[0].packet[0] == 0x73 && r.notices[0].packet[2] == kTradeReasonTooFar,
+          "trade rejects out-of-range target");
+    tr.SetAllowTrade(2, false);
+    r = tr.Start(1, 2, true, true);
+    Check(!r.notices.empty() && r.notices[0].packet[2] == kTradeReasonRefused, "trade respects allow flag");
+    tr.SetAllowTrade(2, true);
+    r = tr.Start(1, 2, true, true);
+    Check(tr.InTrade(1) && tr.PeerOf(1) == 2 && r.notices.size() == 2 &&
+          r.notices[0].packet[0] == 0x72 && r.notices[1].packet[0] == 0x6E, "trade starts with 0x2772 + 0x276E");
+
+    r = tr.AddItem(1, a, 0, 1, 2);
+    Check(a.hand[0] == 0 && r.save_a == 1 && r.notices.size() == 2 && r.notices[1].packet.size() == 64u &&
+          r.notices[1].packet[0] == 0x7F && r.notices[1].packet[62] == 1 && r.notices[1].packet[63] == 2,
+          "trade add item moves hand -> staged & notifies peer 0x277F");
+    (void)tr.AttachAck(2, true, 5);
+    r = tr.AddItem(2, b, 0, 0, 0);
+    Check(b.hand[0] == 0 && r.save_a == 2, "peer adds item");
+
+    r = tr.SetMoney(1, a, 100000u);
+    Check(r.notices[0].packet[0] == 0x8C, "trade rejects money > balance");
+    r = tr.SetMoney(1, a, 10000u);
+    Check(r.notices[0].packet[0] == 0x8B && r.notices[1].packet[0] == 0x89, "trade sets money & notifies peer");
+
+    // Overflow guard
+    b.money = kMaxTradeMoney;
+    (void)tr.CheckOn(2, b, a);
+    r = tr.CheckOn(1, a, b);
+    Check(!r.completed && r.notices[0].packet[0] == 0x7B && r.notices[0].packet[2] == kTradeReasonOverflow,
+          "trade refuses money overflow before committing");
+    b.money = 20000u;
+
+    // Atomic swap
+    r = tr.CheckOn(1, a, b);
+    Check(r.completed && !tr.InTrade(1) && a.money == 40000u && b.money == 30000u &&
+          b.bag[5][0] == 0x09 && b.bag[5][1] == 0x52 && a.bag[0][0] == 0x0A && a.bag[0][1] == 0x52,
+          "trade atomically swaps money and items into preferred bag slot");
+
+    // Disconnect returns items cleanly
+    a.hand[0] = 0x0B; a.hand[1] = 0x52;
+    (void)tr.Start(1, 2, true, true);
+    (void)tr.AddItem(1, a, 0, 0, 0);
+    r = tr.Disconnect(2, &b, &a);
+    Check(!tr.InTrade(1) && !tr.InTrade(2) && r.save_b == 1 && a.bag[1][0] == 0x0B && a.bag[1][1] == 0x52,
+          "trade disconnect returns staged items to owner");
+}
+
 int main() {
     TestArchitectureAndWireLayouts();
     TestGeneratedOpcodeRegistry();
@@ -2305,6 +2361,7 @@ int main() {
     TestBossRules();
     TestChatRules();
     TestPartyRules();
+    TestTradeRules();
     TestWarehouseRules();
     TestMapRules();
     TestNpcShop();

@@ -8,6 +8,7 @@
 #include "nage64/party_rules.hpp"
 #include "nage64/player_rules.hpp"
 #include "nage64/spawn_world.hpp"
+#include "nage64/trade_rules.hpp"
 #include "nage64/warehouse_rules.hpp"
 
 #include <winsock2.h>
@@ -62,6 +63,8 @@ uint8_t g_probe_ride_to = 0;      // --ride-to N: take a station trip from curre
 std::string g_probe_chat_to;      // --chat NAME: send local, party, union and whisper packets to NAME
 bool g_probe_party = false;       // --party: invite the other online player, verify 0x0CB5 party chat, leave
 bool g_probe_warehouse = false;   // --warehouse: test bank/ATM deposit/withdraw and TINV put/take
+bool g_probe_trade = false;       // --trade: start trade with other player, swap bag[0] + 10000 money
+bool g_probe_trade_auto = false;  // --trade-auto: in --hold loop, auto-ack and accept incoming trade
 
 constexpr uint16_t kOpAuthRequest = 0xFE10u;
 constexpr uint16_t kOpAuthReply   = 0xFE11u;
@@ -966,6 +969,7 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
     bool got_rep = false;
     int npcs = 0, monsters = 0, players = 0, moves = 0;
     uint32_t monster_id = 0;
+    uint32_t seen_player_id = 0;
     std::map<uint8_t, std::array<uint32_t, 3>> shop_npcs; // role -> id, x, z
     uint16_t monster_x = 0, monster_z = 0;
     int early_buffs = 0;
@@ -978,7 +982,10 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
             mrep = f;
             got_rep = f.size() == 4 && f[2] == 0x01 && f[3] == 0x00;
         } else if (op == nage64::kOpEntityAppear && f.size() == nage64::kEntityAppearSize) {
-            if ((f[13] & 0xF0) == 0) ++players;
+            if ((f[13] & 0xF0) == 0) {
+                ++players;
+                std::memcpy(&seen_player_id, f.data() + 4, 4);
+            }
             else if (f[13] == 0x1F) {
                 ++npcs;
                 std::array<uint32_t, 3> n{};
@@ -1128,7 +1135,7 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
                 mobs[u32(f, 2)] = {u16(f, 12), u16(f, 14)};
             } else if (op == nage64::kOpEntityStop && f.size() == 11 && mobs.contains(u32(f, 2))) {
                 mobs[u32(f, 2)] = {u16(f, 7), u16(f, 9)};
-            } else if (op == nage64::kOpEntityRemove) {
+            } else if (op == nage64::kOpEntityRemove && f.size() >= 6) {
                 mobs.erase(u32(f, 2));
                 if (u32(f, 2) == target) target = 0;
             } else if (op == nage64::kOpSpecialLearned && f.size() == 4) {
@@ -1342,6 +1349,54 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         std::fflush(stdout);
         got_rep = got_rep && wh_pass;
     }
+    if (g_probe_trade) {
+        const auto send = [&](const std::vector<uint8_t>& plain) {
+            std::vector<uint8_t> env;
+            return acli.SealEnvelope(plain, env) && SendFrame(as, env);
+        };
+        const auto wait_op = [&](uint16_t want1, uint16_t want2, std::vector<uint8_t>& out) {
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+            while (std::chrono::steady_clock::now() < end) {
+                if (!RecvOneFrame(as, arx, out)) return false;
+                if (out.size() < 2) continue;
+                const auto op = static_cast<uint16_t>(out[0] | (out[1] << 8));
+                if (op == want1 || op == want2) return true;
+            }
+            return false;
+        };
+        std::vector<uint8_t> f;
+        uint32_t target_id = seen_player_id;
+        const auto scan_end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (target_id == 0 && std::chrono::steady_clock::now() < scan_end) {
+            if (!RecvOneFrame(as, arx, f)) break;
+            if (f.size() == nage64::kEntityAppearSize && f.size() >= 14u &&
+                static_cast<uint16_t>(f[0] | (f[1] << 8)) == nage64::kOpEntityAppear && (f[13] & 0xF0) == 0) {
+                std::memcpy(&target_id, f.data() + 4, 4);
+                break;
+            }
+        }
+        bool ok_start = false, ok_item = false, ok_money = false, ok_done = false;
+        if (target_id != 0) {
+            std::vector<uint8_t> treq{0x71, 0x27, 0, 0, 0, 0};
+            std::memcpy(treq.data() + 2, &target_id, 4);
+            ok_start = send(treq) && wait_op(nage64::kOpTradeStartOk, nage64::kOpTradeStartRej, f) && f[0] == 0x72;
+            const bool ok_det = ok_start && send({0x27, 0x27, 0}) && wait_op(0x2727u + 20u, 0x2727u + 10u, f) && f[0] == 0x3B;
+            ok_item = ok_det && send({0x80, 0x27, 0, 0, 0}) &&
+                      wait_op(nage64::kOpTradeAddItemOk, nage64::kOpTradeAddItemRej, f) && f[0] == 0x81;
+            const uint32_t offer = 10000u;
+            std::vector<uint8_t> mreq{0x8A, 0x27, 0, 0, 0, 0};
+            std::memcpy(mreq.data() + 2, &offer, 4);
+            ok_money = ok_item && send(mreq) &&
+                       wait_op(nage64::kOpTradeSetMoneyOk, nage64::kOpTradeSetMoneyRej, f) && f[0] == 0x8B;
+            ok_done = ok_money && send({0x79, 0x27}) &&
+                      wait_op(nage64::kOpTradeComplete, nage64::kOpTradeCheckOnRej, f) && f[0] == 0x70;
+        }
+        const bool trade_pass = ok_start && ok_item && ok_money && ok_done;
+        std::printf("[LEGACY-PROBE-TRADE] %s start=%d item=%d money=%d done=%d\n",
+                    trade_pass ? "PASS" : "FAIL", ok_start, ok_item, ok_money, ok_done);
+        std::fflush(stdout);
+        got_rep = got_rep && trade_pass;
+    }
     if (g_probe_hold_sec > 0) {
         std::printf("[LEGACY-PROBE-HOLD] staying connected\n");
         std::fflush(stdout);
@@ -1351,14 +1406,14 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         std::map<uint32_t, std::string> others; // players in sight
         while (open && std::chrono::steady_clock::now() < stop) {
             open = RecvOneFrame(as, arx, f);
-            if (!open || f.size() < 6) continue;
+            if (!open || f.size() < 2) continue;
             const auto op = static_cast<uint16_t>(f[0] | (f[1] << 8));
             uint32_t id = 0;
             if (op == nage64::kOpEntityAppear && f.size() == nage64::kEntityAppearSize && (f[13] & 0xF0) == 0) {
                 std::memcpy(&id, f.data() + 4, 4);
                 others[id].assign(reinterpret_cast<const char*>(f.data() + 0x43), std::min<size_t>(f[0x42], 16));
                 std::printf("[LEGACY-PROBE-SEEN] appears %s\n", others[id].c_str());
-            } else if (op == nage64::kOpEntityRemove) {
+            } else if (op == nage64::kOpEntityRemove && f.size() >= 6) {
                 std::memcpy(&id, f.data() + 2, 4);
                 if (others.contains(id)) std::printf("[LEGACY-PROBE-SEEN] leaves %s\n", others[id].c_str());
                 others.erase(id);
@@ -1382,6 +1437,18 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
                 std::printf("[LEGACY-PROBE-PARTY] chat %.*s\n", static_cast<int>(f[6]), reinterpret_cast<const char*>(f.data() + 7));
             } else if (op == nage64::kOpPartyLeft && f.size() == 6u) {
                 std::printf("[LEGACY-PROBE-PARTY] left\n");
+            } else if (g_probe_trade_auto && op == nage64::kOpTradePeerItem && f.size() == 64u) {
+                std::vector<uint8_t> ack{0x87, 0x27, 0}, tenv;
+                if (acli.SealEnvelope(ack, tenv) && SendFrame(as, tenv)) {
+                    std::printf("[LEGACY-PROBE-TRADE] peer_item acked\n");
+                }
+            } else if (g_probe_trade_auto && op == nage64::kOpTradePeerMoney && f.size() == 6u) {
+                std::vector<uint8_t> ok{0x79, 0x27}, tenv;
+                if (acli.SealEnvelope(ok, tenv) && SendFrame(as, tenv)) {
+                    std::printf("[LEGACY-PROBE-TRADE] check_on sent\n");
+                }
+            } else if (g_probe_trade_auto && op == nage64::kOpTradeComplete && f.size() == 2u) {
+                std::printf("[LEGACY-PROBE-TRADE] completed\n");
             }
             std::fflush(stdout);
         }
@@ -1425,6 +1492,8 @@ int main(int argc, char* argv[]) {
         else if (arg == "--chat" && i + 1 < argc) g_probe_chat_to = argv[++i];
         else if (arg == "--party") g_probe_party = true;
         else if (arg == "--warehouse") g_probe_warehouse = true;
+        else if (arg == "--trade") g_probe_trade = true;
+        else if (arg == "--trade-auto") g_probe_trade_auto = true;
         else if (arg == "--state") g_probe_state = true;
         else if (arg == "--keep") g_probe_keep = true;
         else if (arg == "--delete") g_probe_delete = true;

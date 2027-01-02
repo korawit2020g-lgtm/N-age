@@ -8,6 +8,7 @@
 #include "nage64/party_rules.hpp"
 #include "nage64/player_rules.hpp"
 #include "nage64/spawn_world.hpp"
+#include "nage64/trade_rules.hpp"
 #include "nage64/warehouse_rules.hpp"
 
 #include <winsock2.h>
@@ -70,6 +71,7 @@ nage64::ShopTable g_shops;                                             // g_worl
 nage64::CombatTables g_tables;                                         // g_world_mu
 nage64::MapTable g_maps;                                               // g_world_mu
 nage64::PartyTable g_parties;                                          // g_world_mu
+nage64::TradeTable g_trades;                                           // g_world_mu
 nage64::GroundItems g_ground;                                          // g_world_mu
 nage64::Rng g_rng{std::random_device{}()};                             // g_world_mu
 
@@ -1335,6 +1337,107 @@ bool HandleChat(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t
     return true;
 }
 
+// P2P Exchange / Trade (0x276E..0x278C, 0x294E).
+bool HandleTrade(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t> plain) {
+    if (!nage64::IsTradeOpcode(plain)) return false;
+    const Clients clients = OnlineClients();
+    auto find_cli = [&](uint32_t id) -> std::shared_ptr<ActiveClient> {
+        for (const auto& c : clients) if (c->self.id == id) return c;
+        return nullptr;
+    };
+    const uint16_t op = static_cast<uint16_t>(plain[0] | (static_cast<uint16_t>(plain[1]) << 8u));
+    const auto read_u32 = [&](size_t off) -> uint32_t {
+        if (plain.size() < off + 4u) return 0;
+        return static_cast<uint32_t>(plain[off]) | (static_cast<uint32_t>(plain[off + 1]) << 8u) |
+               (static_cast<uint32_t>(plain[off + 2]) << 16u) | (static_cast<uint32_t>(plain[off + 3]) << 24u);
+    };
+    Outbox out;
+    uint32_t save_a = 0, save_b = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_world_mu);
+        const auto& me = ac->self;
+        const auto live = g_chars.find(me.id);
+        if (me.id == 0 || live == g_chars.end() || live->second.owner != ac) return true;
+        nage64::TradeOutcome res;
+        switch (op) {
+        case nage64::kOpTradeFlagReq:
+            if (plain.size() >= 3u) g_trades.SetAllowTrade(me.id, plain[2] != 0);
+            return true;
+        case nage64::kOpTradeStartReq: {
+            const uint32_t target_id = read_u32(2);
+            const auto target_cli = find_cli(target_id);
+            bool in_range = false;
+            if (target_cli) {
+                const auto& t = target_cli->self;
+                const float dx = me.x - t.x, dz = me.z - t.z;
+                in_range = (me.map_id == t.map_id) && ((dx * dx + dz * dz) <= nage64::kTradeRange * nage64::kTradeRange);
+            }
+            res = g_trades.Start(me.id, target_id, target_cli != nullptr, in_range);
+            break;
+        }
+        case nage64::kOpTradeEndReq: {
+            const uint32_t peer_id = g_trades.PeerOf(me.id);
+            const auto pit = peer_id ? g_chars.find(peer_id) : g_chars.end();
+            res = g_trades.Cancel(me.id, &live->second.data.inventory,
+                                  pit != g_chars.end() ? &pit->second.data.inventory : nullptr);
+            break;
+        }
+        case nage64::kOpTradeAddItemReq: {
+            if (plain.size() < 5u) return true;
+            res = g_trades.AddItem(me.id, live->second.data.inventory, plain[2], plain[3], plain[4]);
+            break;
+        }
+        case nage64::kOpTradeAttachOk:
+            res = g_trades.AttachAck(me.id, true, plain.size() >= 3u ? plain[2] : uint8_t{0xFFu});
+            break;
+        case nage64::kOpTradeAttachFail:
+            res = g_trades.AttachAck(me.id, false, 0xFFu);
+            break;
+        case nage64::kOpTradeSetMoneyReq:
+            res = g_trades.SetMoney(me.id, live->second.data.inventory, read_u32(2));
+            break;
+        case nage64::kOpTradeCheckOnReq: {
+            const uint32_t peer_id = g_trades.PeerOf(me.id);
+            const auto pit = peer_id ? g_chars.find(peer_id) : g_chars.end();
+            if (pit == g_chars.end()) {
+                res = g_trades.Cancel(me.id, &live->second.data.inventory, nullptr);
+            } else {
+                res = g_trades.CheckOn(me.id, live->second.data.inventory, pit->second.data.inventory);
+            }
+            break;
+        }
+        case nage64::kOpTradeCheckOffReq:
+            res = g_trades.CheckOff(me.id);
+            break;
+        default:
+            return false;
+        }
+        if (res.save_a) {
+            auto it = g_chars.find(res.save_a);
+            if (it != g_chars.end()) {
+                if (it->second.stored) it->second.dirty = true;
+                if (it->second.owner) SyncSelf(*it->second.owner, it->second);
+            }
+            save_a = res.save_a;
+        }
+        if (res.save_b) {
+            auto it = g_chars.find(res.save_b);
+            if (it != g_chars.end()) {
+                if (it->second.stored) it->second.dirty = true;
+                if (it->second.owner) SyncSelf(*it->second.owner, it->second);
+            }
+            save_b = res.save_b;
+        }
+        for (auto& n : res.notices) {
+            if (auto dest = find_cli(n.to_char_id)) out.To(dest).push_back(std::move(n.packet));
+        }
+    }
+    if (save_a) SaveChar(save_a);
+    if (save_b) SaveChar(save_b);
+    out.Flush();
+    return true;
+}
+
 // Warehouse item slots (0x2872/0x2875) and Bank/ATM money (0x2832..0x284A).
 bool HandleWarehouse(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t> plain) {
     if (!nage64::IsWarehouseOpcode(plain)) return false;
@@ -1857,7 +1960,7 @@ void HandlePlayerClient(SOCKET cli) {
                         }
                         if (g_log_client_ops.load()) LogClientOp(char_id, plain);
                         TrackPlayerMove(*ac, plain);
-                        if (HandleChat(ac, plain) || HandleParty(ac, plain) || HandleTravel(ac, char_id, plain) || HandleCombat(ac, plain) || HandlePlayer(ac, plain) || HandleWarehouse(ac, plain) || HandleShop(ac, plain)) continue;
+                        if (HandleChat(ac, plain) || HandleParty(ac, plain) || HandleTrade(ac, plain) || HandleTravel(ac, char_id, plain) || HandleCombat(ac, plain) || HandlePlayer(ac, plain) || HandleWarehouse(ac, plain) || HandleShop(ac, plain)) continue;
                         if (!SendFrame(up, plain)) {
                             ::shutdown(up, SD_SEND);
                             return;
@@ -1912,10 +2015,27 @@ void HandlePlayerClient(SOCKET cli) {
         {
             const Clients clients = OnlineClients();
             Outbox leave_out;
+            uint32_t trade_save_a = 0, trade_save_b = 0;
             {
                 std::lock_guard<std::mutex> wlock(g_world_mu);
                 const auto it = g_chars.find(char_id);
                 if (it != g_chars.end() && it->second.owner == ac) {
+                    const uint32_t peer_id = g_trades.PeerOf(char_id);
+                    const auto pit = peer_id ? g_chars.find(peer_id) : g_chars.end();
+                    auto tres = g_trades.Disconnect(char_id, &it->second.data.inventory,
+                                                    pit != g_chars.end() ? &pit->second.data.inventory : nullptr);
+                    trade_save_a = tres.save_a;
+                    trade_save_b = tres.save_b;
+                    if (trade_save_a && it->second.stored) it->second.dirty = true;
+                    if (trade_save_b && pit != g_chars.end()) {
+                        if (pit->second.stored) pit->second.dirty = true;
+                        if (pit->second.owner) SyncSelf(*pit->second.owner, pit->second);
+                    }
+                    for (auto& n : tres.notices) {
+                        for (const auto& c : clients) {
+                            if (c->self.id == n.to_char_id) { leave_out.To(c).push_back(std::move(n.packet)); break; }
+                        }
+                    }
                     it->second.owner = nullptr;
                     for (auto& n : g_parties.Leave(char_id, false)) {
                         for (const auto& c : clients) {
@@ -1924,6 +2044,8 @@ void HandlePlayerClient(SOCKET cli) {
                     }
                 }
             }
+            if (trade_save_a) SaveChar(trade_save_a);
+            if (trade_save_b) SaveChar(trade_save_b);
             leave_out.Flush();
         }
         ReleaseChar(char_id);
