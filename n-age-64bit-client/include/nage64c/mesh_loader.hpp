@@ -87,7 +87,8 @@ bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
                            const std::string& phy_name,
                            const std::string& hel_name,
                            BinMesh3D& out, std::string& error,
-                           uint32_t anim_frame = 0xFFFFFFFFu);
+                           uint32_t anim_frame = 0xFFFFFFFFu,
+                           int body_variant = 0);
 
 // Loads real item names (and optional prices / usable flags / body equip slot 1..9) from items.tsv.
 bool LoadItemNameTable(const std::filesystem::path& tsv_path,

@@ -165,6 +165,7 @@ struct RendererCtx {
     TextureImage panel_inven_tex;
     TextureImage panel_skill_tex;
     TextureImage panel_bank_tex;
+    TextureImage panel_main_tex;
     mutable std::vector<RECT> shop_row_rects;
     mutable std::vector<RECT> station_row_rects;
     mutable std::vector<RECT> skill_row_rects;
@@ -220,6 +221,7 @@ struct RendererCtx {
     std::vector<CharacterTableEntry> char_table;
     std::unordered_map<uint8_t, ActorGpuModel> model_cache;
     ActorGpuModel player_model;
+    ActorGpuModel player_outfits[4]; // real equip[1] 3D suit variants!
     ActorGpuModel npc_model;
     ActorGpuModel mob_model;
     std::vector<GpuMesh> weapon_models[6]; // real item\w_001..w_006.bin meshes
@@ -236,14 +238,15 @@ bool UploadMesh(RendererCtx& r, const MeshSubpart& part, const XMMATRIX& world);
 
 void UploadPhyModel(RendererCtx& r, const std::filesystem::path& asset_dir,
                     const std::string& phy_name, const std::string& hel_name,
-                    RendererCtx::ActorGpuModel& dst, bool animate_poses = false) {
+                    RendererCtx::ActorGpuModel& dst, bool animate_poses = false,
+                    int body_variant = 0) {
     dst.tried = true;
     dst.parts.clear();
     dst.poses.clear();
     auto load_pose = [&](uint32_t frame, std::vector<GpuMesh>& out_parts) -> bool {
         BinMesh3D bm;
         std::string err;
-        if (!LoadCharacterPhyModel(asset_dir, phy_name, hel_name, bm, err, frame)) return false;
+        if (!LoadCharacterPhyModel(asset_dir, phy_name, hel_name, bm, err, frame, body_variant)) return false;
         if (out_parts.empty() && dst.poses.empty()) {
             dst.min_y = bm.min_y;
             dst.height = std::max(0.5f, bm.max_y - bm.min_y);
@@ -259,9 +262,9 @@ void UploadPhyModel(RendererCtx& r, const std::filesystem::path& asset_dir,
         return !out_parts.empty();
     };
     if (animate_poses) {
-        // Read real .sqb animation frame ranges and bake 8 smooth skeletal keyframes
-        // (Idle, 4-step Walk stride, 2-step Attack swing, Hit recoil).
-        std::vector<uint32_t> frames = {0u, 8u, 11u, 14u, 17u, 57u, 62u, 78u};
+        // Read real .sqb animation frame ranges and bake 12 smooth skeletal keyframes
+        // (Idle, 6-step Walk stride, 3-step Attack swing, 2-step Hit/Die).
+        std::vector<uint32_t> frames = {0u, 8u, 10u, 12u, 14u, 16u, 18u, 57u, 61u, 65u, 78u, 82u};
         const std::string sqb_name = std::filesystem::path(phy_name).stem().string() + ".sqb";
         std::vector<uint8_t> sbytes;
         std::vector<SqbRange> ranges;
@@ -272,14 +275,13 @@ void UploadPhyModel(RendererCtx& r, const std::filesystem::path& asset_dir,
             };
             frames = {
                 ranges[7].start,
-                lerp_f(ranges[8], 0.00f), lerp_f(ranges[8], 0.33f),
-                lerp_f(ranges[8], 0.66f), lerp_f(ranges[8], 0.95f),
-                lerp_f(ranges[0], 0.25f), lerp_f(ranges[0], 0.70f),
-                ranges[3].start
+                lerp_f(ranges[8], 0.00f), lerp_f(ranges[8], 0.20f), lerp_f(ranges[8], 0.40f),
+                lerp_f(ranges[8], 0.60f), lerp_f(ranges[8], 0.80f), lerp_f(ranges[8], 0.96f),
+                lerp_f(ranges[0], 0.15f), lerp_f(ranges[0], 0.50f), lerp_f(ranges[0], 0.85f),
+                ranges[3].start, lerp_f(ranges[3], 0.70f)
             };
-            std::printf("[CHAR-SQB] %s idle=%u walk=%u,%u,%u,%u atk=%u,%u hit=%u\n",
-                        sqb_name.c_str(), frames[0], frames[1], frames[2], frames[3], frames[4],
-                        frames[5], frames[6], frames[7]);
+            std::printf("[CHAR-SQB] %s idle=%u walk6=%u..%u atk3=%u..%u hit=%u\n",
+                        sqb_name.c_str(), frames[0], frames[1], frames[6], frames[7], frames[9], frames[10]);
             std::fflush(stdout);
         }
         for (uint32_t f : frames) {
@@ -377,6 +379,7 @@ void InitActorModels(RendererCtx& r, const std::filesystem::path& asset_dir) {
     load_atlas("interface\\UI\\Invt\\inven_panel.ntt", r.panel_inven_tex, "inven_panel.ntt");
     load_atlas("interface\\UI\\Info\\Skill\\SkillPanel.ntt", r.panel_skill_tex, "SkillPanel.ntt");
     load_atlas("interface\\UI\\bank_main.ntt", r.panel_bank_tex, "bank_main.ntt");
+    load_atlas("interface\\UI\\Main\\MainPanel.ntt", r.panel_main_tex, "MainPanel.ntt");
     size_t loaded_item_sheets = 0;
     for (int idx = 0; idx < 19; ++idx) {
         char buf1[32]{}, buf2[32]{};
@@ -465,10 +468,14 @@ void InitActorModels(RendererCtx& r, const std::filesystem::path& asset_dir) {
     r.cur_talk = make_ntt_cursor("interface\\UI\\Mouse\\talk00.ntt");
     r.cur_active = r.cur_default;
     // Load matched full-body .hel-skinned models + real .sqb Idle/Walk/Attack/Hit frames!
-    // Hero uses matched n00100h.phy + n00100h.hel (upright skeleton, zero mismatched crouch).
-    UploadPhyModel(r, asset_dir, "n00100h.phy", "n00100h.hel", r.player_model, true);
-    UploadPhyModel(r, asset_dir, "n00300h.phy", "n00300h.hel", r.npc_model, true);
-    UploadPhyModel(r, asset_dir, "n00500h.phy", "n00500h.hel", r.mob_model, true);
+    // Load 4 distinct 3D outfit variants for equip[1] (Suit slot) dynamic appearance swapping!
+    UploadPhyModel(r, asset_dir, "n00100h.phy", "n00100h.hel", r.player_model, true, 0);
+    r.player_outfits[0] = r.player_model;
+    UploadPhyModel(r, asset_dir, "n00300h.phy", "n00300h.hel", r.player_outfits[1], false, 0);
+    UploadPhyModel(r, asset_dir, "n00800h.phy", "n00800h.hel", r.player_outfits[2], false, 0);
+    UploadPhyModel(r, asset_dir, "n01200h.phy", "n01200h.hel", r.player_outfits[3], false, 0);
+    UploadPhyModel(r, asset_dir, "n00300h.phy", "n00300h.hel", r.npc_model, true, 0);
+    UploadPhyModel(r, asset_dir, "n00500h.phy", "n00500h.hel", r.mob_model, true, 0);
 }
 
 const char* MapIdToFilename(uint8_t map_id) noexcept {
@@ -1081,7 +1088,12 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             const float tilt = is_dead ? 1.38f : (swing_t > 0.0f ? 0.34f : (moving ? 0.08f : 0.0f));
             if (!model.parts.empty()) {
                 size_t pose_idx = 0u;
-                if (model.poses.size() >= 8u) {
+                if (model.poses.size() >= 12u) {
+                    if (is_dead) pose_idx = 11u;
+                    else if (swing_t > 0.0f) pose_idx = (swing_t > 0.23f) ? 7u : ((swing_t > 0.11f) ? 8u : 9u);
+                    else if (moving) pose_idx = 1u + (static_cast<uint32_t>(r.anim_time * 12.0f + seed) % 6u);
+                    else pose_idx = 0u;
+                } else if (model.poses.size() >= 8u) {
                     if (is_dead) pose_idx = 7u;
                     else if (swing_t > 0.0f) pose_idx = (swing_t > 0.18f) ? 5u : 6u;
                     else if (moving) pose_idx = 1u + (static_cast<uint32_t>(r.anim_time * 9.0f + seed) % 4u);
@@ -1138,8 +1150,11 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             ++out_draws;
             out_tris += r.marker_idx_count / 3u;
         };
+        const auto& hero_mdl = (live->equip[1].id != 0u && !r.player_outfits[live->equip[1].id % 4u].parts.empty())
+                                   ? r.player_outfits[live->equip[1].id % 4u]
+                                   : r.player_model;
         draw_actor(live->self_x, live->self_z, live->self_dir, live->self_moving, live->self_id,
-                   r.player_model, 1.18f, 1.0f, 0.85f, 0.1f, hero_atk_swing, live->is_dead);
+                   hero_mdl, 1.18f, 1.0f, 0.85f, 0.1f, hero_atk_swing, live->is_dead);
         // Attach real 3D weapon mesh (item\w_001..w_006.bin) to hero's right hand + swing arc!
         {
             const uint16_t wid = live->equip[2].id;
@@ -1672,38 +1687,40 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         else draw_label(e.x, e.z, 4.6f, label, RGB(255, 110, 110), true, e.hp, e.max_hp);
     }
 
-    // Top-left Character Status Card with filled HP / SP / STM bars (clean player view!)
-    RECT card{12, 12, 268, hf.show_debug ? 118 : 98};
-    HBRUSH card_bg = ::CreateSolidBrush(RGB(14, 18, 28));
-    HBRUSH card_border = ::CreateSolidBrush(RGB(215, 175, 65));
-    ::FillRect(hdc, &card, card_bg);
-    ::FrameRect(hdc, &card, card_border);
-    ::DeleteObject(card_bg);
-    ::DeleteObject(card_border);
+    // Top-left Character Status Card skinned with real MainPanel.ntt + HP / SP / STM / EXP bars!
+    RECT card{12, 12, 268, hf.show_debug ? 128 : 108};
+    DrawPanelArtBg(hdc, card, &r.panel_main_tex, RGB(14, 18, 28), RGB(215, 175, 65));
 
     const std::string line1 = snap.self_name + "  Lv." + std::to_string(snap.self_lv) + "  [" + snap.status + "]";
+    ::SetBkMode(hdc, TRANSPARENT);
     ::SetTextColor(hdc, RGB(255, 224, 96));
-    DrawTextUtf8Len(hdc, 22, 18, line1.c_str(), static_cast<int>(line1.size()));
+    DrawTextUtf8Len(hdc, 22, 17, line1.c_str(), static_cast<int>(line1.size()));
+    ::SetBkMode(hdc, OPAQUE);
     const float hp_frac = snap.self_max_hp > 0 ? static_cast<float>(snap.self_hp) / static_cast<float>(snap.self_max_hp) : 1.0f;
-    fill_bar(22, 39, 150, 12, hp_frac, RGB(220, 48, 48));
-    fill_bar(22, 54, 150, 9, std::min(1.0f, static_cast<float>(snap.self_sp) / 300.0f), RGB(50, 130, 235));
-    fill_bar(22, 66, 150, 7, std::min(1.0f, static_cast<float>(snap.self_stm) / 300.0f), RGB(60, 200, 100));
+    fill_bar(22, 38, 150, 12, hp_frac, RGB(220, 48, 48));
+    fill_bar(22, 53, 150, 9, std::min(1.0f, static_cast<float>(snap.self_sp) / 300.0f), RGB(50, 130, 235));
+    fill_bar(22, 65, 150, 7, std::min(1.0f, static_cast<float>(snap.self_stm) / 300.0f), RGB(60, 200, 100));
+    const float exp_frac = static_cast<float>(snap.self_exp % 1000u) / 1000.0f;
+    fill_bar(22, 75, 150, 6, std::max(0.06f, exp_frac), RGB(240, 195, 55));
     const std::string hp_txt = "HP " + std::to_string(snap.self_hp);
     const std::string sp_txt = "SP " + std::to_string(snap.self_sp);
     ::SetTextColor(hdc, RGB(255, 180, 180));
-    DrawTextUtf8Len(hdc, 178, 36, hp_txt.c_str(), static_cast<int>(hp_txt.size()));
+    DrawTextUtf8Len(hdc, 178, 35, hp_txt.c_str(), static_cast<int>(hp_txt.size()));
     ::SetTextColor(hdc, RGB(150, 205, 255));
-    DrawTextUtf8Len(hdc, 178, 52, sp_txt.c_str(), static_cast<int>(sp_txt.size()));
+    DrawTextUtf8Len(hdc, 178, 51, sp_txt.c_str(), static_cast<int>(sp_txt.size()));
+    const std::string exp_txt = "EXP";
+    ::SetTextColor(hdc, RGB(245, 210, 85));
+    DrawTextUtf8Len(hdc, 178, 69, exp_txt.c_str(), 3);
     const std::string line2 = "Gold: " + std::to_string(snap.self_money);
     const std::string line3 = "Map " + std::to_string(snap.self_map) + "  (" +
                               std::to_string(static_cast<int>(snap.self_x)) + ", " +
                               std::to_string(static_cast<int>(snap.self_z)) + ")  Ents: " +
                               std::to_string(snap.entities.size());
     ::SetTextColor(hdc, RGB(255, 216, 105));
-    DrawTextUtf8Len(hdc, 22, 77, line2.c_str(), static_cast<int>(line2.size()));
+    DrawTextUtf8Len(hdc, 22, 86, line2.c_str(), static_cast<int>(line2.size()));
     if (hf.show_debug) {
         ::SetTextColor(hdc, RGB(195, 210, 232));
-        DrawTextUtf8Len(hdc, 22, 96, line3.c_str(), static_cast<int>(line3.size()));
+        DrawTextUtf8Len(hdc, 22, 105, line3.c_str(), static_cast<int>(line3.size()));
     }
 
     // Top-right Live Minimap (real borbon.bmp + gold self / cyan NPC / green player / red monster dots)
@@ -2738,6 +2755,9 @@ struct WindowData {
     bool follow_cam = true;
     float cam_dist = 20.0f;
     float hit_flash_t = 0.0f;
+    float shake_t = 0.0f;
+    float hitstop_t = 0.0f;
+    float step_sfx_cd = 0.0f;
     float atk_swing_t = 0.0f;
     float walk_ring_t = 0.0f;
     float walk_ring_x = 0.0f;
@@ -3402,7 +3422,22 @@ int RunD3D11Window(
         if (snap.hit_events > last_hits) {
             last_hits = snap.hit_events;
             wd.hit_flash_t = 0.25f;
+            wd.shake_t = 0.14f;
+            wd.hitstop_t = 0.04f;
             PlayHitSfx(asset_dir, wd.audio_on);
+        }
+        if (wd.hitstop_t > 0.0f) {
+            wd.hitstop_t = std::max(0.0f, wd.hitstop_t - dt);
+        }
+        if (wd.shake_t > 0.0f) wd.shake_t = std::max(0.0f, wd.shake_t - dt);
+        if (snap.self_moving && !snap.is_dead) {
+            wd.step_sfx_cd -= dt;
+            if (wd.step_sfx_cd <= 0.0f) {
+                PlayGameSfx(asset_dir, "0.wav", wd.audio_on);
+                wd.step_sfx_cd = 0.42f;
+            }
+        } else {
+            wd.step_sfx_cd = 0.1f;
         }
         if (wd.hit_flash_t > 0.0f) wd.hit_flash_t = std::max(0.0f, wd.hit_flash_t - dt);
         if (wd.atk_swing_t > 0.0f) wd.atk_swing_t = std::max(0.0f, wd.atk_swing_t - dt);
@@ -3489,9 +3524,10 @@ int RunD3D11Window(
                 eff_dist -= 1.8f;
             }
             const float hdist = eff_dist * std::cos(pitch_abs);
-            wd.cam.x = px - std::sin(wd.cam.yaw) * hdist;
-            wd.cam.z = pz - std::cos(wd.cam.yaw) * hdist;
-            wd.cam.y = std::max(3.5f, 2.2f + eff_dist * std::sin(pitch_abs));
+            const float shake_j = (wd.shake_t > 0.0f) ? (std::sin(r.anim_time * 95.0f) * 0.24f * (wd.shake_t / 0.14f)) : 0.0f;
+            wd.cam.x = px - std::sin(wd.cam.yaw) * hdist + shake_j;
+            wd.cam.z = pz - std::cos(wd.cam.yaw) * hdist - shake_j * 0.5f;
+            wd.cam.y = std::max(3.5f, 2.2f + eff_dist * std::sin(pitch_abs) + std::fabs(shake_j) * 0.35f);
         }
         RenderFrame(r, wd.cam, draws, tris, live ? &snap : nullptr, wd.atk_swing_t,
                     wd.walk_ring_t, wd.walk_ring_x, wd.walk_ring_z);
@@ -3641,153 +3677,183 @@ RenderTestResult RunD3D11OffscreenTest(
 
 namespace {
 
-struct UiLauncherState {
-    HWND hHost = nullptr, hLPort = nullptr, hAPort = nullptr, hAsset = nullptr;
-    HWND hUser = nullptr, hPass = nullptr, hList = nullptr, hStatus = nullptr;
-    HWND hNewName = nullptr, hClass = nullptr;
-    HWND hSaveId = nullptr;
+struct DxLobbyState {
+    int screen = 0;       // 0=LOGIN, 1=CHARSEL
+    int focus_field = 0;  // 0=user, 1=pass, 2=host, 3=new_name
+    bool show_settings = false;
     bool accepted = false;
+    bool quit = false;
+    bool spin_drag = false;
+    int last_mx = 0;
+    float spin_yaw = 0.35f;
+    int selected_slot = 0; // 0..3
+    int new_class = 0;     // 0=Martial,1=Brandish,2=Chakra,3=Prana
     std::string ini_path;
+    std::string ver_tag;
+    std::string status_msg;
+    std::string user_buf;
+    std::string pass_buf;
+    std::string host_buf;
+    std::string new_name_buf;
     ClientIniConfig ini{};
     ConnectConfig cfg{};
     std::vector<CharSlotSummary> chars;
-    TextureImage banner;
+    // Hitboxes (1280x720 logical coordinates)
+    RECT rc_user{}, rc_pass{}, rc_host{}, rc_saveid{}, rc_lang{}, rc_login{}, rc_settings{}, rc_exit{};
+    RECT rc_slots[4]{};
+    RECT rc_new_name{}, rc_class{}, rc_create{}, rc_delete{}, rc_back{}, rc_play{};
 };
 
-static void RefreshLauncherChars(UiLauncherState* st, HWND hwnd) {
-    char buf[260]{};
-    ::GetWindowTextA(st->hHost, buf, sizeof(buf)); st->cfg.host = buf;
-    ::GetWindowTextA(st->hLPort, buf, sizeof(buf)); st->cfg.login_port = static_cast<uint16_t>(std::clamp(std::atoi(buf), 1, 65535));
-    ::GetWindowTextA(st->hAPort, buf, sizeof(buf)); st->cfg.agent_port = static_cast<uint16_t>(std::clamp(std::atoi(buf), 1, 65535));
-    ::GetWindowTextA(st->hAsset, buf, sizeof(buf)); st->ini.asset_dir = buf;
-    ::GetWindowTextA(st->hUser, buf, sizeof(buf)); st->cfg.user = buf;
-    ::GetWindowTextA(st->hPass, buf, sizeof(buf)); st->cfg.password = buf;
-    ::SecureZeroMemory(buf, sizeof(buf));
-    st->ini.host = st->cfg.host;
-    st->ini.login_port = st->cfg.login_port;
-    st->ini.agent_port = st->cfg.agent_port;
-    st->ini.save_id = (::SendMessageA(st->hSaveId, BM_GETCHECK, 0, 0) == BST_CHECKED);
-    st->ini.last_user = st->cfg.user;
-    SaveClientIni(st->ini_path, st->ini);
-
+static bool DxLobbyFetch(DxLobbyState& st) {
+    st.cfg.host = st.host_buf;
+    st.cfg.login_port = st.ini.login_port;
+    st.cfg.agent_port = st.ini.agent_port;
+    st.cfg.user = st.user_buf;
+    st.cfg.password = st.pass_buf;
+    st.ini.host = st.host_buf;
+    st.ini.last_user = st.user_buf;
+    SaveClientIni(st.ini_path, st.ini);
     std::string err;
-    st->chars.clear();
-    ::SendMessageA(st->hList, LB_RESETCONTENT, 0, 0);
-    if (!LoginFetchChars(st->cfg, st->chars, err)) {
-        ::SetWindowTextA(st->hStatus, ("Error: " + err).c_str());
-        (void)hwnd;
-        return;
+    st.chars.clear();
+    if (!LoginFetchChars(st.cfg, st.chars, err)) {
+        st.status_msg = (st.ini.lang == "th" ? "เชื่อมต่อไม่สำเร็จ: " : "Login error: ") + err;
+        return false;
     }
-    for (uint8_t s = 1; s <= 4; ++s) {
-        std::string row = "Slot " + std::to_string(s) + ": (empty)";
-        for (const auto& c : st->chars) {
-            if (c.slot == s) {
-                row = "Slot " + std::to_string(s) + ": " + c.name + "  Lv." + std::to_string(c.level) +
-                      "  (Map " + std::to_string(c.map_id) + ")";
-                break;
-            }
-        }
-        ::SendMessageA(st->hList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(row.c_str()));
-    }
-    ::SendMessageA(st->hList, LB_SETCURSEL, 0, 0);
-    ::SetWindowTextA(st->hStatus, ("Connected! Found " + std::to_string(st->chars.size()) + " character(s).").c_str());
+    st.status_msg = (st.ini.lang == "th" ? "เชื่อมต่อสำเร็จ! พบตัวละคร " : "Connected! Characters: ") +
+                    std::to_string(st.chars.size());
+    st.screen = 1;
+    st.focus_field = 3;
+    return true;
 }
 
-LRESULT CALLBACK UiLauncherProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-    auto* st = reinterpret_cast<UiLauncherState*>(::GetWindowLongPtrA(hwnd, GWLP_USERDATA));
+LRESULT CALLBACK DxLobbyProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    auto* st = reinterpret_cast<DxLobbyState*>(::GetWindowLongPtrA(hwnd, GWLP_USERDATA));
     switch (msg) {
     case WM_CREATE:
         ::SetWindowLongPtrA(hwnd, GWLP_USERDATA,
                             reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTA*>(lp)->lpCreateParams));
         return 0;
-    case WM_PAINT: {
-        PAINTSTRUCT ps{};
-        HDC hdc = ::BeginPaint(hwnd, &ps);
-        RECT rc{};
-        ::GetClientRect(hwnd, &rc);
-        HBRUSH bg = ::CreateSolidBrush(RGB(18, 22, 32));
-        ::FillRect(hdc, &rc, bg);
-        ::DeleteObject(bg);
-        if (st && !st->banner.bgra32.empty() && st->banner.width > 0 && st->banner.height > 0) {
-            BITMAPINFO bmi{};
-            bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-            bmi.bmiHeader.biWidth = static_cast<LONG>(st->banner.width);
-            bmi.bmiHeader.biHeight = -static_cast<LONG>(st->banner.height);
-            bmi.bmiHeader.biPlanes = 1;
-            bmi.bmiHeader.biBitCount = 32;
-            bmi.bmiHeader.biCompression = BI_RGB;
-            ::SetStretchBltMode(hdc, HALFTONE);
-            ::StretchDIBits(hdc, 0, 0, rc.right, 160,
-                            0, 0, st->banner.width, st->banner.height,
-                            st->banner.bgra32.data(), &bmi, DIB_RGB_COLORS, SRCCOPY);
-        }
-        ::EndPaint(hwnd, &ps);
-        return 0;
-    }
-    case WM_CTLCOLORSTATIC: {
-        HDC hdc = reinterpret_cast<HDC>(wp);
-        ::SetBkColor(hdc, RGB(18, 22, 32));
-        ::SetTextColor(hdc, RGB(225, 232, 244));
-        static HBRUSH dark_br = ::CreateSolidBrush(RGB(18, 22, 32));
-        return reinterpret_cast<LRESULT>(dark_br);
-    }
-    case WM_COMMAND:
+    case WM_LBUTTONDOWN:
         if (!st) return 0;
-        if (LOWORD(wp) == 1002) { // Load Characters
-            RefreshLauncherChars(st, hwnd);
-        } else if (LOWORD(wp) == 1003) { // Create Character
-            char nb[32]{};
-            ::GetWindowTextA(st->hNewName, nb, sizeof(nb));
-            const int sel = static_cast<int>(::SendMessageA(st->hList, LB_GETCURSEL, 0, 0));
-            const uint8_t slot = static_cast<uint8_t>(std::clamp(sel + 1, 1, 4));
-            const int cls = static_cast<int>(::SendMessageA(st->hClass, CB_GETCURSEL, 0, 0));
-            static const uint8_t kSkills[4] = {0u, 2u, 6u, 7u};
-            std::string err;
-            char pw[64]{}; ::GetWindowTextA(st->hPass, pw, sizeof(pw)); st->cfg.password = pw; ::SecureZeroMemory(pw, sizeof(pw));
-            if (LoginCreateChar(st->cfg, slot, nb, static_cast<uint8_t>(cls % 2), kSkills[std::clamp(cls, 0, 3)], err)) {
-                ::SetWindowTextA(st->hNewName, "");
-                RefreshLauncherChars(st, hwnd);
+        {
+            const POINT pt{static_cast<short>(LOWORD(lp)), static_cast<short>(HIWORD(lp))};
+            if (st->screen == 0) {
+                if (::PtInRect(&st->rc_user, pt)) st->focus_field = 0;
+                else if (::PtInRect(&st->rc_pass, pt)) st->focus_field = 1;
+                else if (st->show_settings && ::PtInRect(&st->rc_host, pt)) st->focus_field = 2;
+                else if (::PtInRect(&st->rc_saveid, pt)) {
+                    st->ini.save_id = !st->ini.save_id;
+                    SaveClientIni(st->ini_path, st->ini);
+                } else if (::PtInRect(&st->rc_lang, pt)) {
+                    st->ini.lang = (st->ini.lang == "th") ? "en" : "th";
+                    SaveClientIni(st->ini_path, st->ini);
+                } else if (::PtInRect(&st->rc_settings, pt)) {
+                    st->show_settings = !st->show_settings;
+                } else if (::PtInRect(&st->rc_exit, pt)) {
+                    st->quit = true;
+                    ::PostQuitMessage(0);
+                } else if (::PtInRect(&st->rc_login, pt)) {
+                    if (st->user_buf.empty() || st->pass_buf.empty()) {
+                        st->status_msg = (st->ini.lang == "th") ? "กรุณากรอกชื่อผู้ใช้และรหัสผ่าน" : "Enter Username & Password";
+                    } else {
+                        (void)DxLobbyFetch(*st);
+                    }
+                }
             } else {
-                ::SetWindowTextA(st->hStatus, ("Create fail: " + err).c_str());
+                bool hit_ui = false;
+                for (int i = 0; i < 4; ++i) {
+                    if (::PtInRect(&st->rc_slots[i], pt)) { st->selected_slot = i; hit_ui = true; break; }
+                }
+                if (!hit_ui && ::PtInRect(&st->rc_new_name, pt)) { st->focus_field = 3; hit_ui = true; }
+                else if (!hit_ui && ::PtInRect(&st->rc_class, pt)) { st->new_class = (st->new_class + 1) % 4; hit_ui = true; }
+                else if (!hit_ui && ::PtInRect(&st->rc_create, pt)) {
+                    static const uint8_t kSkills[4] = {0u, 2u, 6u, 7u};
+                    std::string err;
+                    st->cfg.password = st->pass_buf;
+                    if (st->new_name_buf.empty()) {
+                        st->status_msg = (st->ini.lang == "th") ? "พิมพ์ชื่อตัวละครใหม่ก่อน" : "Enter a new character name";
+                    } else if (LoginCreateChar(st->cfg, static_cast<uint8_t>(st->selected_slot + 1),
+                                               st->new_name_buf, static_cast<uint8_t>(st->new_class % 2),
+                                               kSkills[st->new_class], err)) {
+                        st->new_name_buf.clear();
+                        (void)DxLobbyFetch(*st);
+                    } else {
+                        st->status_msg = "Create fail: " + err;
+                    }
+                    hit_ui = true;
+                } else if (!hit_ui && ::PtInRect(&st->rc_delete, pt)) {
+                    const uint8_t slot = static_cast<uint8_t>(st->selected_slot + 1);
+                    if (::MessageBoxA(hwnd, ("Delete Slot " + std::to_string(slot) + "?").c_str(),
+                                      "Confirm Delete", MB_YESNO | MB_ICONWARNING) == IDYES) {
+                        std::string err;
+                        st->cfg.password = st->pass_buf;
+                        if (LoginDeleteChar(st->cfg, slot, err)) (void)DxLobbyFetch(*st);
+                        else st->status_msg = "Delete fail: " + err;
+                    }
+                    hit_ui = true;
+                } else if (!hit_ui && ::PtInRect(&st->rc_back, pt)) {
+                    st->screen = 0; st->focus_field = 1; hit_ui = true;
+                } else if (!hit_ui && ::PtInRect(&st->rc_play, pt)) {
+                    st->cfg.host = st->host_buf;
+                    st->cfg.user = st->user_buf;
+                    st->cfg.password = st->pass_buf;
+                    st->cfg.slot = static_cast<uint8_t>(std::clamp(st->selected_slot + 1, 1, 4));
+                    st->accepted = true;
+                    ::PostQuitMessage(0);
+                    hit_ui = true;
+                }
+                if (!hit_ui && pt.x < 720) {
+                    st->spin_drag = true;
+                    st->last_mx = pt.x;
+                    ::SetCapture(hwnd);
+                }
             }
-        } else if (LOWORD(wp) == 1004) { // Delete Character
-            const int sel = static_cast<int>(::SendMessageA(st->hList, LB_GETCURSEL, 0, 0));
-            const uint8_t slot = static_cast<uint8_t>(std::clamp(sel + 1, 1, 4));
-            if (::MessageBoxA(hwnd, ("Delete character in Slot " + std::to_string(slot) + "?").c_str(),
-                              "Confirm Delete", MB_YESNO | MB_ICONWARNING) == IDYES) {
-                std::string err;
-                char pw[64]{}; ::GetWindowTextA(st->hPass, pw, sizeof(pw)); st->cfg.password = pw; ::SecureZeroMemory(pw, sizeof(pw));
-                if (LoginDeleteChar(st->cfg, slot, err)) RefreshLauncherChars(st, hwnd);
-                else ::SetWindowTextA(st->hStatus, ("Delete fail: " + err).c_str());
+        }
+        return 0;
+    case WM_LBUTTONUP:
+        if (st && st->spin_drag) { st->spin_drag = false; ::ReleaseCapture(); }
+        return 0;
+    case WM_MOUSEMOVE:
+        if (st && st->spin_drag) {
+            const int mx = static_cast<short>(LOWORD(lp));
+            st->spin_yaw += static_cast<float>(mx - st->last_mx) * 0.012f;
+            st->last_mx = mx;
+        }
+        return 0;
+    case WM_CHAR:
+        if (!st) return 0;
+        {
+            std::string* dst = nullptr;
+            size_t max_len = 24u;
+            if (st->screen == 0) {
+                if (st->focus_field == 0) { dst = &st->user_buf; max_len = 20u; }
+                else if (st->focus_field == 1) { dst = &st->pass_buf; max_len = 24u; }
+                else if (st->focus_field == 2 && st->show_settings) { dst = &st->host_buf; max_len = 32u; }
+            } else if (st->focus_field == 3) {
+                dst = &st->new_name_buf; max_len = 16u;
             }
-        } else if (LOWORD(wp) == 1005) { // Toggle TH / EN
-            st->ini.lang = (st->ini.lang == "th") ? "en" : "th";
-            SaveClientIni(st->ini_path, st->ini);
-            ::SetWindowTextA(hwnd, st->ini.lang == "th" ? "N-Age 64-bit Launcher (ภาษาไทย)" : "N-Age 64-bit Launcher (English)");
-            ::SetWindowTextA(st->hStatus, st->ini.lang == "th" ? "Language set: TH (saved to nage64.ini)" : "Language set: EN (saved to nage64.ini)");
-        } else if (LOWORD(wp) == 1001) { // Play Selected
-            char buf[260]{};
-            ::GetWindowTextA(st->hHost, buf, sizeof(buf)); st->cfg.host = buf;
-            ::GetWindowTextA(st->hLPort, buf, sizeof(buf)); st->cfg.login_port = static_cast<uint16_t>(std::clamp(std::atoi(buf), 1, 65535));
-            ::GetWindowTextA(st->hAPort, buf, sizeof(buf)); st->cfg.agent_port = static_cast<uint16_t>(std::clamp(std::atoi(buf), 1, 65535));
-            ::GetWindowTextA(st->hAsset, buf, sizeof(buf)); st->ini.asset_dir = buf;
-            ::GetWindowTextA(st->hUser, buf, sizeof(buf)); st->cfg.user = buf;
-            ::GetWindowTextA(st->hPass, buf, sizeof(buf)); st->cfg.password = buf;
-            ::SecureZeroMemory(buf, sizeof(buf));
-            const int sel = static_cast<int>(::SendMessageA(st->hList, LB_GETCURSEL, 0, 0));
-            st->cfg.slot = static_cast<uint8_t>(std::clamp(sel >= 0 ? sel + 1 : 1, 1, 4));
-            if (st->cfg.user.empty() || st->cfg.password.empty()) {
-                ::SetWindowTextA(st->hStatus, "Enter Username & Password first.");
-                return 0;
+            if (wp == '\t' && st->screen == 0) {
+                st->focus_field = (st->focus_field + 1) % (st->show_settings ? 3 : 2);
+            } else if (wp == '\r') {
+                if (st->screen == 0) {
+                    if (!st->user_buf.empty() && !st->pass_buf.empty()) (void)DxLobbyFetch(*st);
+                } else {
+                    st->cfg.host = st->host_buf;
+                    st->cfg.user = st->user_buf;
+                    st->cfg.password = st->pass_buf;
+                    st->cfg.slot = static_cast<uint8_t>(std::clamp(st->selected_slot + 1, 1, 4));
+                    st->accepted = true;
+                    ::PostQuitMessage(0);
+                }
+            } else if (wp == 27) {
+                if (st->screen == 1) { st->screen = 0; }
+                else if (st->show_settings) { st->show_settings = false; }
+                else { st->quit = true; ::PostQuitMessage(0); }
+            } else if (wp == '\b' && dst) {
+                if (!dst->empty()) dst->pop_back();
+            } else if (wp >= 32 && wp < 127 && dst && dst->size() < max_len) {
+                dst->push_back(static_cast<char>(wp));
             }
-            st->ini.host = st->cfg.host;
-            st->ini.login_port = st->cfg.login_port;
-            st->ini.agent_port = st->cfg.agent_port;
-            st->ini.save_id = (::SendMessageA(st->hSaveId, BM_GETCHECK, 0, 0) == BST_CHECKED);
-            st->ini.last_user = st->cfg.user;
-            SaveClientIni(st->ini_path, st->ini);
-            st->accepted = true;
-            ::DestroyWindow(hwnd);
         }
         return 0;
     case WM_DESTROY:
@@ -3803,103 +3869,316 @@ LRESULT CALLBACK UiLauncherProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
     char exe_buf[MAX_PATH]{};
     ::GetModuleFileNameA(nullptr, exe_buf, MAX_PATH);
-    const std::filesystem::path ini_file = std::filesystem::path(exe_buf).parent_path() / "nage64.ini";
+    const std::filesystem::path exe_dir = std::filesystem::path(exe_buf).parent_path();
+    const std::filesystem::path ini_file = exe_dir / "nage64.ini";
 
-    UiLauncherState st{};
+    DxLobbyState st{};
     st.ini_path = ini_file.string();
     st.ini.asset_dir = asset_dir.empty() ? "C:\\Nage9-Test64" : asset_dir.string();
     LoadClientIni(st.ini_path, st.ini);
     if (!asset_dir.empty()) st.ini.asset_dir = asset_dir.string();
-    const std::string ver_tag = ReadReleaseVersionTag(std::filesystem::path(exe_buf).parent_path());
-    if (!LoadMuralTexture(st.ini.asset_dir, "loading", st.banner)) {
-        std::vector<uint8_t> bytes;
-        std::string berr;
-        for (const auto& rel : {"interface\\loading1.ntb", "interface\\logo1.ntb"}) {
-            const auto bp = std::filesystem::path(st.ini.asset_dir) / rel;
-            std::error_code ec;
-            if (!std::filesystem::exists(bp, ec)) continue;
-            std::ifstream bf(bp, std::ios::binary);
-            if (!bf) continue;
-            bytes.assign(std::istreambuf_iterator<char>(bf), std::istreambuf_iterator<char>());
-            if (ParseNtbFile(bytes, st.banner, berr, true) && !st.banner.bgra32.empty()) break;
-        }
-    }
+    st.ver_tag = ReadReleaseVersionTag(exe_dir);
+    st.user_buf = st.ini.save_id ? st.ini.last_user : "";
+    st.host_buf = st.ini.host;
+    st.focus_field = st.user_buf.empty() ? 0 : 1;
+    st.status_msg = "Ready " + st.ver_tag + " | " + st.ini.host + ":" + std::to_string(st.ini.login_port);
 
     HINSTANCE hi = ::GetModuleHandleA(nullptr);
     WNDCLASSA wc{};
-    wc.lpfnWndProc = UiLauncherProc;
+    wc.lpfnWndProc = DxLobbyProc;
     wc.hInstance = hi;
-    wc.hbrBackground = ::CreateSolidBrush(RGB(18, 22, 32));
     wc.hCursor = ::LoadCursorA(nullptr, IDC_ARROW);
-    wc.lpszClassName = "Nage64UiLauncherCls";
+    wc.lpszClassName = "Nage64DxLobbyCls";
     ::RegisterClassA(&wc);
 
-    while (true) {
+    while (!st.quit) {
         st.accepted = false;
-        HWND hwnd = ::CreateWindowExA(0, wc.lpszClassName, "N-Age 64-bit Launcher (Login & Characters)",
-                                      WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
-                                      CW_USEDEFAULT, CW_USEDEFAULT, 490, 616,
+        RECT wr{0, 0, 1280, 720};
+        ::AdjustWindowRect(&wr, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, FALSE);
+        HWND hwnd = ::CreateWindowExA(0, wc.lpszClassName, "N-Age 64-bit DirectX 11",
+                                      WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_VISIBLE,
+                                      CW_USEDEFAULT, CW_USEDEFAULT, wr.right - wr.left, wr.bottom - wr.top,
                                       nullptr, nullptr, hi, &st);
         if (!hwnd) return 1;
 
-        const int yo = 166;
-        auto mk_lbl = [&](const char* t, int x, int y, int w = 110) {
-            ::CreateWindowExA(0, "STATIC", t, WS_CHILD | WS_VISIBLE, x, y + yo, w, 20, hwnd, nullptr, hi, nullptr);
-        };
-        auto mk_edit = [&](const char* def, int x, int y, int w, DWORD extra = 0) -> HWND {
-            return ::CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", def, WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL | extra,
-                                     x, y + yo, w, 23, hwnd, nullptr, hi, nullptr);
-        };
-        mk_lbl("Server Host:", 20, 16); st.hHost = mk_edit(st.ini.host.c_str(), 125, 14, 145);
-        mk_lbl("LPort:", 278, 16, 40); st.hLPort = mk_edit(std::to_string(st.ini.login_port).c_str(), 316, 14, 46);
-        mk_lbl("APort:", 368, 16, 40); st.hAPort = mk_edit(std::to_string(st.ini.agent_port).c_str(), 406, 14, 46);
-        mk_lbl("Asset Folder:", 20, 46); st.hAsset = mk_edit(st.ini.asset_dir.c_str(), 125, 44, 327);
-        mk_lbl("Username:", 20, 76); st.hUser = mk_edit(st.ini.last_user.c_str(), 125, 74, 155);
-        st.hSaveId = ::CreateWindowExA(0, "BUTTON", "Save ID", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-                                       295, 75 + yo, 72, 20, hwnd, nullptr, hi, nullptr);
-        ::CreateWindowExA(0, "BUTTON", "TH/EN", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
-                          372, 73 + yo, 68, 24, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1005)), hi, nullptr);
-        ::SendMessageA(st.hSaveId, BM_SETCHECK, st.ini.save_id ? BST_CHECKED : BST_UNCHECKED, 0);
-        mk_lbl("Password:", 20, 106); st.hPass = mk_edit("", 125, 104, 155, ES_PASSWORD);
-        ::CreateWindowExA(0, "BUTTON", "Connect / Load", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
-                          295, 103 + yo, 145, 25, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1002)), hi, nullptr);
-
-        mk_lbl("Characters (select slot 1-4):", 20, 138, 220);
-        st.hList = ::CreateWindowExA(WS_EX_CLIENTEDGE, "LISTBOX", "", WS_CHILD | WS_VISIBLE | LBS_NOTIFY | WS_VSCROLL,
-                                     20, 160 + yo, 420, 105, hwnd, nullptr, hi, nullptr);
-        for (int i = 1; i <= 4; ++i) {
-            const std::string s = "Slot " + std::to_string(i) + ": (click Connect / Load)";
-            ::SendMessageA(st.hList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(s.c_str()));
+        RendererCtx r{};
+        std::string derr;
+        if (!InitDevice(r, hwnd, 1280, 720, derr)) {
+            ::DestroyWindow(hwnd);
+            return 1;
         }
-        ::SendMessageA(st.hList, LB_SETCURSEL, 0, 0);
+        InitActorModels(r, st.ini.asset_dir);
 
-        mk_lbl("New Name:", 20, 276, 75); st.hNewName = mk_edit("", 95, 274, 130);
-        st.hClass = ::CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST,
-                                      232, 274 + yo, 110, 120, hwnd, nullptr, hi, nullptr);
-        for (const char* cn : {"Martial", "Brandish", "Chakra", "Prana"}) {
-            ::SendMessageA(st.hClass, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(cn));
-        }
-        ::SendMessageA(st.hClass, CB_SETCURSEL, 0, 0);
-        ::CreateWindowExA(0, "BUTTON", "Create", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
-                          348, 273 + yo, 92, 25, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1003)), hi, nullptr);
+        // Load both full 800x600 murals once on GPU for instant zero-lag switching between Login & 3D CharSelect!
+        auto upload_mural = [&](const char* prefix) -> ComPtr<ID3D11ShaderResourceView> {
+            TextureImage tex{};
+            if (!LoadMuralTexture(st.ini.asset_dir, prefix, tex) || tex.bgra32.empty()) return {};
+            D3D11_TEXTURE2D_DESC td{};
+            td.Width = tex.width; td.Height = tex.height; td.MipLevels = 1; td.ArraySize = 1;
+            td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1;
+            td.Usage = D3D11_USAGE_IMMUTABLE; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            D3D11_SUBRESOURCE_DATA sd{tex.bgra32.data(), static_cast<UINT>(tex.width * 4u), 0};
+            ComPtr<ID3D11Texture2D> gtex;
+            ComPtr<ID3D11ShaderResourceView> srv;
+            if (SUCCEEDED(r.dev->CreateTexture2D(&td, &sd, &gtex)))
+                (void)r.dev->CreateShaderResourceView(gtex.Get(), nullptr, &srv);
+            return srv;
+        };
+        const ComPtr<ID3D11ShaderResourceView> srv_login = upload_mural("loading");
+        const ComPtr<ID3D11ShaderResourceView> srv_charsel = upload_mural("charcreate");
 
-        ::CreateWindowExA(0, "BUTTON", "Delete Selected", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
-                          20, 310 + yo, 135, 32, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1004)), hi, nullptr);
-        ::CreateWindowExA(0, "BUTTON", "PLAY (Enter Game)", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
-                          165, 310 + yo, 275, 32, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1001)), hi, nullptr);
+        BITMAPINFO bmi{};
+        bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bmi.bmiHeader.biWidth = 1280; bmi.bmiHeader.biHeight = -720;
+        bmi.bmiHeader.biPlanes = 1; bmi.bmiHeader.biBitCount = 32; bmi.bmiHeader.biCompression = BI_RGB;
+        void* bits = nullptr;
+        HDC memdc = ::CreateCompatibleDC(nullptr);
+        HBITMAP dib = ::CreateDIBSection(memdc, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
+        HGDIOBJ old_bmp = ::SelectObject(memdc, dib);
+        HFONT f_title = ::CreateFontW(28, 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE, THAI_CHARSET,
+                                      OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
+        HFONT f_body = ::CreateFontW(17, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, THAI_CHARSET,
+                                     OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
 
-        st.hStatus = ::CreateWindowExA(0, "STATIC",
-                                       ("Ready " + ver_tag + " | Lang: " + st.ini.lang + " | Config: nage64.ini").c_str(),
-                                       WS_CHILD | WS_VISIBLE, 20, 356 + yo, 420, 42, hwnd, nullptr, hi, nullptr);
-
+        auto prev = std::chrono::steady_clock::now();
         MSG msg{};
-        while (::GetMessageA(&msg, nullptr, 0, 0) > 0) {
-            if (!::IsDialogMessageA(hwnd, &msg)) {
+        bool running = true;
+        while (running) {
+            while (::PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) {
+                if (msg.message == WM_QUIT) { running = false; break; }
                 ::TranslateMessage(&msg);
                 ::DispatchMessageA(&msg);
             }
+            if (!running) break;
+
+            const auto now = std::chrono::steady_clock::now();
+            const float dt = std::min(0.1f, std::chrono::duration<float>(now - prev).count());
+            prev = now;
+            if (st.screen == 1 && !st.spin_drag) st.spin_yaw += dt * 0.72f;
+
+            const float clear_col[4] = {0.06f, 0.09f, 0.14f, 1.0f};
+            r.ctx->ClearRenderTargetView(r.rtv.Get(), clear_col);
+            r.ctx->ClearDepthStencilView(r.dsv.Get(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+            D3D11_VIEWPORT vp{0.0f, 0.0f, 1280.0f, 720.0f, 0.0f, 1.0f};
+            r.ctx->RSSetViewports(1, &vp);
+            r.ctx->RSSetState(r.rs.Get());
+            r.ctx->OMSetRenderTargets(1, r.rtv.GetAddressOf(), r.dsv.Get());
+
+            // 1. Background 800x600 N-Age mural
+            ID3D11ShaderResourceView* bg_srv = (st.screen == 0) ? srv_login.Get() : srv_charsel.Get();
+            if (bg_srv && r.hud_vs && r.hud_ps && r.hud_dss) {
+                r.ctx->OMSetDepthStencilState(r.hud_dss.Get(), 0);
+                r.ctx->IASetInputLayout(nullptr);
+                r.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+                r.ctx->VSSetShader(r.hud_vs.Get(), nullptr, 0);
+                r.ctx->PSSetShader(r.hud_ps.Get(), nullptr, 0);
+                r.ctx->PSSetShaderResources(0, 1, &bg_srv);
+                r.ctx->PSSetSamplers(0, 1, r.samp.GetAddressOf());
+                r.ctx->Draw(3, 0);
+                r.ctx->OMSetDepthStencilState(nullptr, 0);
+            }
+
+            // 2. Live 3D rotating character on glowing gold pedestal during CharSelect!
+            if (st.screen == 1) {
+                const auto& preview_mdl = !r.player_outfits[st.selected_slot % 4].parts.empty()
+                                              ? r.player_outfits[st.selected_slot % 4]
+                                              : r.player_model;
+                if (!preview_mdl.parts.empty()) {
+                    r.ctx->IASetInputLayout(r.layout.Get());
+                    r.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+                    r.ctx->VSSetShader(r.vs.Get(), nullptr, 0);
+                    r.ctx->PSSetShader(r.ps.Get(), nullptr, 0);
+                    r.ctx->VSSetConstantBuffers(0, 1, r.cb.GetAddressOf());
+                    r.ctx->PSSetConstantBuffers(0, 1, r.cb.GetAddressOf());
+                    r.ctx->PSSetSamplers(0, 1, r.samp.GetAddressOf());
+                    const XMMATRIX view = XMMatrixLookToLH(XMVectorSet(0.0f, 2.3f, -6.5f, 1.0f),
+                                                           XMVectorSet(0.0f, -0.05f, 1.0f, 0.0f),
+                                                           XMVectorSet(0.0f, 1.0f, 0.0f, 0.0f));
+                    const XMMATRIX vp_mat = view * XMMatrixPerspectiveFovLH(XMConvertToRadians(46.0f), 1280.0f / 720.0f, 0.2f, 100.0f);
+                    const float s = r.char_model_scale;
+                    const XMMATRIX w = XMMatrixTranslation(0.0f, -preview_mdl.min_y, 0.0f) *
+                                       XMMatrixRotationY(st.spin_yaw) *
+                                       XMMatrixScaling(s, s, s) *
+                                       XMMatrixTranslation(-1.55f, 0.0f, 0.0f);
+                    for (const auto& part : preview_mdl.parts) {
+                        FrameCB cb{};
+                        XMStoreFloat4x4(&cb.wvp, XMMatrixTranspose(w * vp_mat));
+                        XMStoreFloat4x4(&cb.world, XMMatrixTranspose(w));
+                        cb.sun_dir = XMFLOAT4(0.35f, 0.72f, -0.60f, 0.0f);
+                        cb.use_tex = XMFLOAT4(part.has_tex ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+                        cb.tint = XMFLOAT4(1, 1, 1, 1);
+                        r.ctx->UpdateSubresource(r.cb.Get(), 0, nullptr, &cb, 0, 0);
+                        ID3D11ShaderResourceView* srvs[1] = {part.srv.Get()};
+                        r.ctx->PSSetShaderResources(0, 1, srvs);
+                        const UINT stride = sizeof(Vertex3D), offset = 0;
+                        r.ctx->IASetVertexBuffers(0, 1, part.vb.GetAddressOf(), &stride, &offset);
+                        r.ctx->IASetIndexBuffer(part.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+                        r.ctx->DrawIndexed(part.index_count, 0, 0);
+                    }
+                    if (r.ring_vb && r.ring_ib && r.ring_idx_count > 0u) {
+                        const XMMATRIX rw = XMMatrixScaling(1.55f, 1.0f, 1.55f) * XMMatrixTranslation(-1.55f, 0.0f, 0.0f);
+                        FrameCB rcb{};
+                        XMStoreFloat4x4(&rcb.wvp, XMMatrixTranspose(rw * vp_mat));
+                        XMStoreFloat4x4(&rcb.world, XMMatrixTranspose(rw));
+                        rcb.sun_dir = XMFLOAT4(0, 1, 0, 0);
+                        rcb.tint = XMFLOAT4(1.0f, 0.84f, 0.28f, 1.0f);
+                        r.ctx->UpdateSubresource(r.cb.Get(), 0, nullptr, &rcb, 0, 0);
+                        const UINT stride = sizeof(Vertex3D), offset = 0;
+                        r.ctx->IASetVertexBuffers(0, 1, r.ring_vb.GetAddressOf(), &stride, &offset);
+                        r.ctx->IASetIndexBuffer(r.ring_ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+                        r.ctx->DrawIndexed(r.ring_idx_count, 0, 0);
+                    }
+                }
+            }
+
+            // 3. Crisp Thai/EN UI overlay composited onto DX11 backbuffer
+            std::memset(bits, 0, 1280u * 720u * 4u);
+            const bool th = (st.ini.lang == "th");
+            HGDIOBJ old_f = ::SelectObject(memdc, f_title);
+            ::SetBkMode(memdc, TRANSPARENT);
+            auto box = [&](int x, int y, int w, int h, COLORREF bg, COLORREF bd) -> RECT {
+                RECT rc{x, y, x + w, y + h};
+                HBRUSH b = ::CreateSolidBrush(bg), br = ::CreateSolidBrush(bd);
+                ::FillRect(memdc, &rc, b); ::FrameRect(memdc, &rc, br);
+                ::DeleteObject(b); ::DeleteObject(br);
+                return rc;
+            };
+
+            if (st.screen == 0) {
+                const int cw = 440, ch = st.show_settings ? 430 : 374;
+                const int cx = 640 - cw / 2, cy = 360 - ch / 2 + 24;
+                box(cx, cy, cw, ch, RGB(14, 18, 28), RGB(225, 185, 75));
+                ::SetTextColor(memdc, RGB(255, 224, 96));
+                DrawTextUtf8(memdc, cx + 92, cy + 18, "N-Age 64-bit Login");
+                ::SelectObject(memdc, f_body);
+                ::SetTextColor(memdc, RGB(175, 215, 255));
+                DrawTextUtf8(memdc, cx + 32, cy + 62, th ? "เข้าสู่ระบบ (Username / รหัสผ่าน)" : "Sign In (Username / Password)");
+                st.rc_user = box(cx + 32, cy + 90, cw - 64, 34, RGB(22, 28, 42),
+                                 st.focus_field == 0 ? RGB(255, 220, 95) : RGB(110, 140, 185));
+                ::SetTextColor(memdc, RGB(240, 244, 252));
+                DrawTextUtf8(memdc, cx + 44, cy + 98, st.user_buf + (st.focus_field == 0 ? "_" : ""));
+                st.rc_pass = box(cx + 32, cy + 136, cw - 64, 34, RGB(22, 28, 42),
+                                 st.focus_field == 1 ? RGB(255, 220, 95) : RGB(110, 140, 185));
+                const std::string mask(st.pass_buf.size(), '*');
+                DrawTextUtf8(memdc, cx + 44, cy + 144, mask + (st.focus_field == 1 ? "_" : ""));
+
+                int yoff = cy + 182;
+                if (st.show_settings) {
+                    ::SetTextColor(memdc, RGB(175, 215, 255));
+                    DrawTextUtf8(memdc, cx + 32, yoff, th ? "เซิร์ฟเวอร์ (Host):" : "Server Host:");
+                    st.rc_host = box(cx + 152, yoff - 4, cw - 184, 30, RGB(22, 28, 42),
+                                     st.focus_field == 2 ? RGB(255, 220, 95) : RGB(110, 140, 185));
+                    ::SetTextColor(memdc, RGB(240, 244, 252));
+                    DrawTextUtf8(memdc, cx + 162, yoff + 2, st.host_buf + (st.focus_field == 2 ? "_" : ""));
+                    yoff += 46;
+                }
+                st.rc_saveid = box(cx + 32, yoff, 210, 28, RGB(20, 26, 38), RGB(95, 120, 160));
+                ::SetTextColor(memdc, RGB(210, 225, 245));
+                DrawTextUtf8(memdc, cx + 42, yoff + 5,
+                             std::string(st.ini.save_id ? "[x] " : "[ ] ") + (th ? "จำชื่อผู้ใช้" : "Save ID"));
+                st.rc_lang = box(cx + 256, yoff, cw - 288, 28, RGB(34, 48, 76), RGB(145, 185, 235));
+                DrawTextUtf8(memdc, cx + 278, yoff + 5, th ? "ภาษา: ไทย (TH)" : "Lang: EN");
+
+                st.rc_login = box(cx + 32, yoff + 42, cw - 64, 42, RGB(36, 108, 64), RGB(120, 235, 160));
+                ::SetTextColor(memdc, RGB(255, 255, 255));
+                DrawTextUtf8(memdc, cx + 148, yoff + 53, th ? "เข้าสู่เกม (Login)" : "LOGIN");
+                st.rc_settings = box(cx + 32, yoff + 96, 180, 34, RGB(36, 54, 82), RGB(130, 165, 215));
+                DrawTextUtf8(memdc, cx + 62, yoff + 104, th ? "ตั้งค่าเซิร์ฟเวอร์" : "Settings");
+                st.rc_exit = box(cx + 228, yoff + 96, 180, 34, RGB(112, 38, 42), RGB(220, 115, 115));
+                DrawTextUtf8(memdc, cx + 286, yoff + 104, th ? "ออก (Exit)" : "Exit");
+
+                ::SetTextColor(memdc, RGB(230, 210, 130));
+                DrawTextUtf8(memdc, cx + 32, yoff + 142, st.status_msg);
+            } else {
+                ::SetTextColor(memdc, RGB(255, 224, 96));
+                DrawTextUtf8(memdc, 48, 30, th ? "เลือกตัวละคร 3D (ลากซ้าย-ขวาเพื่อหมุน)" : "3D Character Select (drag to rotate)");
+                ::SelectObject(memdc, f_body);
+                box(736, 74, 510, 578, RGB(12, 16, 26), RGB(95, 128, 175));
+                const int px = 760, pw = 462;
+                for (int i = 0; i < 4; ++i) {
+                    std::string row = "Slot " + std::to_string(i + 1) + (th ? ": (ว่าง - สร้างตัวใหม่)" : ": (empty)");
+                    for (const auto& c : st.chars) {
+                        if (c.slot == static_cast<uint8_t>(i + 1)) {
+                            row = "Slot " + std::to_string(i + 1) + ": " + c.name + "  Lv." + std::to_string(c.level) +
+                                  "  (Map " + std::to_string(c.map_id) + ")";
+                            break;
+                        }
+                    }
+                    const bool sel = (i == st.selected_slot);
+                    st.rc_slots[i] = box(px, 96 + i * 74, pw, 62, sel ? RGB(34, 48, 76) : RGB(18, 22, 32),
+                                         sel ? RGB(240, 200, 88) : RGB(86, 102, 132));
+                    ::SetTextColor(memdc, sel ? RGB(255, 232, 128) : RGB(185, 200, 222));
+                    DrawTextUtf8(memdc, px + 18, 118 + i * 74, row);
+                }
+                static const char* kClsNames[4] = {"Martial", "Brandish", "Chakra", "Prana"};
+                st.rc_new_name = box(px, 404, 210, 34, RGB(22, 28, 42),
+                                     st.focus_field == 3 ? RGB(255, 220, 95) : RGB(105, 130, 170));
+                ::SetTextColor(memdc, RGB(240, 244, 252));
+                DrawTextUtf8(memdc, px + 10, 412, st.new_name_buf.empty()
+                                                      ? (th ? "ชื่อตัวใหม่..." : "New Name...")
+                                                      : (st.new_name_buf + "_"));
+                st.rc_class = box(px + 220, 404, 114, 34, RGB(34, 48, 76), RGB(130, 175, 235));
+                DrawTextUtf8(memdc, px + 236, 412, kClsNames[st.new_class]);
+                st.rc_create = box(px + 344, 404, 118, 34, RGB(34, 96, 132), RGB(115, 205, 245));
+                ::SetTextColor(memdc, RGB(255, 255, 255));
+                DrawTextUtf8(memdc, px + 362, 412, th ? "สร้างตัวละคร" : "Create");
+
+                st.rc_delete = box(px, 454, 224, 40, RGB(122, 42, 46), RGB(230, 115, 115));
+                DrawTextUtf8(memdc, px + 62, 465, th ? "ลบตัวละคร" : "Delete Slot");
+                st.rc_back = box(px + 238, 454, 224, 40, RGB(42, 54, 72), RGB(165, 185, 215));
+                DrawTextUtf8(memdc, px + 318, 465, th ? "ย้อนกลับ" : "Back");
+                st.rc_play = box(px, 508, pw, 52, RGB(36, 114, 68), RGB(130, 245, 168));
+                DrawTextUtf8(memdc, px + 160, 524, th ? "เข้าสู่เกม (PLAY)" : "ENTER GAME (PLAY)");
+
+                ::SetTextColor(memdc, RGB(230, 210, 130));
+                DrawTextUtf8(memdc, px, 578, st.status_msg);
+            }
+            ::SelectObject(memdc, old_f);
+            ::GdiFlush();
+
+            const uint8_t* src_px = static_cast<const uint8_t*>(bits);
+            r.hud_bgra.assign(src_px, src_px + 1280u * 720u * 4u);
+            for (size_t i = 0; i < 1280u * 720u; ++i) {
+                const size_t o = i * 4u;
+                r.hud_bgra[o + 3u] = (r.hud_bgra[o] || r.hud_bgra[o + 1u] || r.hud_bgra[o + 2u]) ? 242u : 0u;
+            }
+            if (r.hud_vs && r.hud_ps && r.hud_blend && r.hud_dss) {
+                if (!r.hud_tex) {
+                    D3D11_TEXTURE2D_DESC td{};
+                    td.Width = 1280u; td.Height = 720u; td.MipLevels = 1; td.ArraySize = 1;
+                    td.Format = DXGI_FORMAT_B8G8R8A8_UNORM; td.SampleDesc.Count = 1;
+                    td.Usage = D3D11_USAGE_DEFAULT; td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+                    (void)r.dev->CreateTexture2D(&td, nullptr, &r.hud_tex);
+                    if (r.hud_tex) (void)r.dev->CreateShaderResourceView(r.hud_tex.Get(), nullptr, &r.hud_srv);
+                }
+                if (r.hud_tex && r.hud_srv) {
+                    r.ctx->UpdateSubresource(r.hud_tex.Get(), 0, nullptr, r.hud_bgra.data(), 1280u * 4u, 0);
+                    r.ctx->OMSetRenderTargets(1, r.rtv.GetAddressOf(), nullptr);
+                    r.ctx->OMSetDepthStencilState(r.hud_dss.Get(), 0);
+                    const float bf[4] = {0, 0, 0, 0};
+                    r.ctx->OMSetBlendState(r.hud_blend.Get(), bf, 0xFFFFFFFFu);
+                    r.ctx->IASetInputLayout(nullptr);
+                    r.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+                    r.ctx->VSSetShader(r.hud_vs.Get(), nullptr, 0);
+                    r.ctx->PSSetShader(r.hud_ps.Get(), nullptr, 0);
+                    ID3D11ShaderResourceView* srvs[1] = {r.hud_srv.Get()};
+                    r.ctx->PSSetShaderResources(0, 1, srvs);
+                    r.ctx->PSSetSamplers(0, 1, r.samp.GetAddressOf());
+                    r.ctx->Draw(3, 0);
+                    r.ctx->OMSetBlendState(nullptr, bf, 0xFFFFFFFFu);
+                    r.ctx->OMSetDepthStencilState(nullptr, 0);
+                }
+            }
+            r.swap->Present(1, 0);
         }
-        if (!st.accepted) return 0;
+
+        ::DeleteObject(f_title); ::DeleteObject(f_body);
+        ::SelectObject(memdc, old_bmp); ::DeleteObject(dib); ::DeleteDC(memdc);
+        ::DestroyWindow(hwnd);
+        if (st.quit || !st.accepted) {
+            if (!st.pass_buf.empty()) ::SecureZeroMemory(st.pass_buf.data(), st.pass_buf.size());
+            return 0;
+        }
 
         const std::filesystem::path chosen_assets = st.ini.asset_dir;
         LiveWorldClient live;
@@ -3908,9 +4187,14 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
         const int rc = RunD3D11Window(chosen_assets, chosen_assets / "map" / "borbon.MAP", {}, &live,
                                       st.ini.lang == "th");
         live.Stop();
-        if (rc != 0) return rc;
-        // Return cleanly to Launcher when game window closes so players can switch char/reconnect!
+        if (rc != 0) {
+            if (!st.pass_buf.empty()) ::SecureZeroMemory(st.pass_buf.data(), st.pass_buf.size());
+            return rc;
+        }
+        // Return cleanly to 3D CharSelect when leaving the world!
     }
+    if (!st.pass_buf.empty()) ::SecureZeroMemory(st.pass_buf.data(), st.pass_buf.size());
+    return 0;
 }
 
 bool RunD3D11ScreenPreview(const std::filesystem::path& asset_dir,

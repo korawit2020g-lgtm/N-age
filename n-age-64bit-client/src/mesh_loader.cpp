@@ -939,7 +939,8 @@ bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
                            const std::string& phy_name,
                            const std::string& hel_name,
                            BinMesh3D& out, std::string& error,
-                           uint32_t anim_frame) {
+                           uint32_t anim_frame,
+                           int body_variant) {
     out = {};
     const auto cdir = asset_dir / "char";
     const auto phy_path = cdir / phy_name;
@@ -949,9 +950,8 @@ bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
     std::string text(reinterpret_cast<const char*>(phy_bytes.data()), phy_bytes.size());
     std::istringstream iss(text);
     std::string line, section, parsed_hel;
-    std::vector<std::string> mes_files;
+    std::vector<std::string> hairs, faces, bodies;
     bool in_high = true;
-    bool got_hair = false, got_face = false, got_body = false;
     while (std::getline(iss, line)) {
         while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) line.pop_back();
         size_t s = 0;
@@ -978,12 +978,15 @@ bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
             parsed_hel = line;
             section.clear();
         } else if (lower.size() > 4 && lower.substr(lower.size() - 4) == ".mes") {
-            // Pick at most one mesh per slot so player .phy files with 90 outfit rows do not overlap.
-            if (section == "hair" && !got_hair) { mes_files.push_back(line); got_hair = true; }
-            else if (section == "face" && !got_face) { mes_files.push_back(line); got_face = true; }
-            else if (section == "body" && !got_body) { mes_files.push_back(line); got_body = true; }
+            if (section == "hair") hairs.push_back(line);
+            else if (section == "face") faces.push_back(line);
+            else if (section == "body") bodies.push_back(line);
         }
     }
+    std::vector<std::string> mes_files;
+    if (!hairs.empty()) mes_files.push_back(hairs[static_cast<size_t>(std::max(0, body_variant)) % hairs.size()]);
+    if (!faces.empty()) mes_files.push_back(faces.front());
+    if (!bodies.empty()) mes_files.push_back(bodies[static_cast<size_t>(std::max(0, body_variant)) % bodies.size()]);
     if (mes_files.empty()) {
         error = ".phy listed no high-quality .mes files";
         return false;
