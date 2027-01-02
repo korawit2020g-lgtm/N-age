@@ -105,6 +105,7 @@ struct Progress {
     bool hero = false;
     std::array<int32_t, 13> skill_exp{};
     std::array<uint8_t, 29> specials{}; // CharInfo.pskill, levels by number - 1
+    std::array<uint8_t, 10> keys{};     // CharInfo.skey, the special on F1..F5 of both pages, 0 = none
     bool operator==(const Progress&) const = default;
 
     static Progress From(const EnterWorldSnapshot& s);

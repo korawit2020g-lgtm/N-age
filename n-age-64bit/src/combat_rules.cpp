@@ -64,6 +64,7 @@ Progress Progress::From(const EnterWorldSnapshot& s) {
     p.hero = s.hero != 0;
     p.skill_exp = s.skill_exp;
     p.specials = s.passive_skills;
+    p.keys = s.skill_keys;
     return p;
 }
 
@@ -82,6 +83,7 @@ void Progress::ApplyTo(EnterWorldSnapshot& s) const {
     s.sk_points = sk_points;
     s.skill_exp = skill_exp;
     s.passive_skills = specials;
+    s.skill_keys = keys;
 }
 
 bool CombatTables::ParseMonsters(std::string_view text, std::string& error) {

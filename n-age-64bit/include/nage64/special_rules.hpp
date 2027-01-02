@@ -19,6 +19,12 @@ inline constexpr uint16_t kOpLearnSpecial     = 0x295Eu; // client -> server, 3B
 inline constexpr uint16_t kOpSpecialLearned   = 0x295Fu; // 4B: number, level; the client takes the point away itself
 inline constexpr uint16_t kOpLearnReject      = 0x2960u; // 4B: reason
 inline constexpr uint16_t kOpSpecialPoints    = 0x295Du; // 4B
+inline constexpr uint16_t kOpSetKey           = 0x2976u; // client -> server, 4B: special (0 = empty), key 1..10
+inline constexpr uint16_t kOpKeySet           = 0x2977u; // 2B
+inline constexpr uint16_t kOpSetKeyReject     = 0x2978u; // 4B: reason
+inline constexpr uint16_t kOpMoveKey          = 0x2979u; // client -> server, 5B: special, old key, new key
+inline constexpr uint16_t kOpKeyMoved         = 0x297Au; // 2B
+inline constexpr uint16_t kOpMoveKeyReject    = 0x297Bu; // 4B: reason
 inline constexpr uint16_t kOpBuffOn           = 0x2898u; // 26B
 inline constexpr uint16_t kOpBuffOff          = 0x2888u; // 13B
 inline constexpr uint16_t kOpAreaReject       = 0x288Eu; // 4B
@@ -86,6 +92,8 @@ bool GrantSpecialPoints(Progress& p) noexcept;
 void CheckSpecialPoints(Progress& p) noexcept;
 // nullopt = some other packet.
 std::optional<std::vector<uint8_t>> HandleLearnSpecial(Progress& p, const CombatTables& t, std::span<const uint8_t> packet);
+// Puts a special on a function key, moves it to another or empties the key.
+std::optional<std::vector<uint8_t>> HandleSpecialKey(Progress& p, std::span<const uint8_t> packet);
 
 int SpecialLevel(const Fighter& f, uint8_t no) noexcept; // 0 = not learned
 int SpecialCost(const Special& s, int level) noexcept;

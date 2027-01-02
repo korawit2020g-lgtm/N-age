@@ -112,6 +112,21 @@ std::optional<Bytes> HandleLearnSpecial(Progress& p, const CombatTables& t, std:
     return Bytes{static_cast<uint8_t>(kOpSpecialLearned & 0xFFu), static_cast<uint8_t>(kOpSpecialLearned >> 8u), no, level};
 }
 
+std::optional<Bytes> HandleSpecialKey(Progress& p, std::span<const uint8_t> packet) {
+    const int op = packet.size() < 4 ? 0 : packet[0] | packet[1] << 8;
+    const bool move = op == kOpMoveKey && packet.size() >= 5;
+    if (op != kOpSetKey && !move) return std::nullopt;
+    const int most = p.job == 0 ? 9 : p.job == 2 ? 10 : p.job == 6 || p.job == 7 ? 29 : 0;
+    const uint8_t no = packet[2];
+    const size_t from = packet[3] - size_t{1}, to = move ? packet[4] - size_t{1} : from;
+    // The original lets key 11 through, which is past the end of its table.
+    if (no > most || from >= p.keys.size() || to >= p.keys.size()) return EncodeWord(move ? kOpMoveKeyReject : kOpSetKeyReject, 3);
+    p.keys[from] = 0;
+    p.keys[to] = no;
+    const uint16_t done = move ? kOpKeyMoved : kOpKeySet;
+    return Bytes{static_cast<uint8_t>(done & 0xFFu), static_cast<uint8_t>(done >> 8u)};
+}
+
 int SpecialLevel(const Fighter& f, uint8_t no) noexcept {
     if (no == 0 || no > f.p.specials.size() || f.p.specials[no - 1u] == 0) return 0;
     return std::max(0, static_cast<int>(f.p.specials[no - 1u] + (f.buffs[kBuffSpecialUp] - f.buffs[kBuffSpecialDown])));

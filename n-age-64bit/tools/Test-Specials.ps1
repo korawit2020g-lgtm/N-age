@@ -58,11 +58,13 @@ try {
         $r = "$($o | Select-String 'PROBE-COMBAT')"; $s = "$($o | Select-String 'PROBE-SPECIAL')"; Write-Host "  $r"; Write-Host "  $s"
         Assert ($r -match 'PASS' -and $s -match 'special_hits=[1-9]') "$($c.what): specials hit and a monster falls"
         Assert ($s -match 'learned=1 ') "$($c.what): special $($c.learn) is learned"
+        Assert ($s -match 'key_set=1 ') "$($c.what): it goes on F2"
         Assert ($s -match 'buffs=[1-9]') "$($c.what): the character has its buff"
         if ($c.marks) { Assert ($s -match 'marks=[1-9]') "$($c.what): the special leaves its mark on the monster" }
         Assert ($s -match 'sp=(\d+)->(\d+)' -and [int]$Matches[2] -lt [int]$Matches[1]) "$($c.what): specials cost SP"
         Start-Sleep -Milliseconds 1500
         Assert ((Get-Column "CAST(SUBSTRING(pskill, $($c.learn), 1) AS int)") -eq 1 -and (Get-Column 'skpoint') -eq 51 - $spent) "$($c.what): what it learned is saved"
+        Assert ((Get-Column 'CAST(SUBSTRING(skey, 2, 1) AS int)') -eq $c.learn) "$($c.what): the key is saved"
         Assert ((Get-Column 'natt') -eq $c.kept) "$($c.what): $($c.kept) buff(s) are saved"
         if ($c.kept) {
             $s = "$(Invoke-Probe '--combat --kills 0' | Select-String 'PROBE-SPECIAL')"

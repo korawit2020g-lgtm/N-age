@@ -909,6 +909,8 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         int learned = 0, buffs = early_buffs, marks = 0, faded = 0, points_told = 0;
         uint32_t sp_now = u16(ew_c32, 0x32);
         if (g_probe_learn != 0) fields({{2, nage64::kOpLearnSpecial}, {1, static_cast<uint32_t>(g_probe_learn)}});
+        bool key_set = false;
+        if (g_probe_learn != 0) fields({{2, nage64::kOpSetKey}, {1, static_cast<uint32_t>(g_probe_learn)}, {1, 2}});
         if (g_probe_self != 0) fields({{2, nage64::kOpClientHit}, {4, char_id}, {2, static_cast<uint32_t>(g_probe_self)}, {4, 0}, {4, 0}, {2, 0}, {1, 0}});
         int hits = 0, misses = 0, kills = 0, hurt = 0, levels = 0, picked = 0, points = 0, refused = 0;
         uint64_t exp = 0;
@@ -947,6 +949,8 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
                 if (u32(f, 2) == target) target = 0;
             } else if (op == nage64::kOpSpecialLearned && f.size() == 4) {
                 learned = f[3];
+            } else if (op == nage64::kOpKeySet) {
+                key_set = true;
             } else if (op == nage64::kOpLearnReject) {
                 learned = -static_cast<int>(u16(f, 2));
             } else if (op == nage64::kOpSpecialPoints) {
@@ -1008,7 +1012,7 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         std::printf("[LEGACY-PROBE-COMBAT] %s kills=%d hits=%d misses=%d hurt=%d exp=%llu levels=%d points=%d picked=%d refused=%d died=%d revived=%d hp=%u\n",
                     won ? "PASS" : "FAIL", kills, hits, misses, hurt, static_cast<unsigned long long>(exp), levels, points, picked, refused,
                     died ? 1 : 0, revived ? 1 : 0, hp);
-        std::printf("[LEGACY-PROBE-SPECIAL] job=%u learned=%d buffs=%d marks=%d faded=%d points_told=%d special_hits=%d sp=%u->%u\n", job, learned, buffs, marks,
+        std::printf("[LEGACY-PROBE-SPECIAL] job=%u learned=%d key_set=%d buffs=%d marks=%d faded=%d points_told=%d special_hits=%d sp=%u->%u\n", job, learned, key_set ? 1 : 0, buffs, marks,
                     faded, points_told, special_hits, u16(ew_c32, 0x32), sp_now);
     }
     got_rep = got_rep && go();

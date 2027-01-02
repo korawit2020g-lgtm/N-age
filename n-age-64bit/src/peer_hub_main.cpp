@@ -1036,6 +1036,8 @@ bool HandlePlayer(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8
             reply = nage64::Packet{static_cast<uint8_t>(nage64::kOpAuraStopped & 0xFFu), static_cast<uint8_t>(nage64::kOpAuraStopped >> 8u)};
         } else if (auto learned = nage64::HandleLearnSpecial(p, g_tables, plain)) {
             reply = std::move(learned);
+        } else if (auto key = nage64::HandleSpecialKey(p, plain)) {
+            reply = std::move(key);
         } else if (auto stat = nage64::HandleAddStat(p, plain)) {
             reply = std::move(stat);
         } else if (auto heal = nage64::HandleHospitalHeal(p, FighterOf(*live).MaxHp(), inv.money, plain)) {

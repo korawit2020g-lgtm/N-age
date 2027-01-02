@@ -1636,6 +1636,15 @@ void TestSpecialRules() {
     CheckSpecialPoints(wrong);
     Check(p.specials[2] == 2 && wrong.specials[2] == 0 && wrong.sk_points == 11, "points that do not add up are given back");
 
+    const auto key = [&](std::vector<uint8_t> f) { return *HandleSpecialKey(p, f); };
+    Check(key({0x76, 0x29, 3, 1}) == Packet{0x77, 0x29} && p.keys[0] == 3 && key({0x79, 0x29, 3, 1, 10}) == Packet{0x7A, 0x29} && p.keys[0] == 0 &&
+          p.keys[9] == 3 && key({0x76, 0x29, 0, 10}) == Packet{0x77, 0x29} && p.keys[9] == 0, "a special goes on a key, moves and comes off");
+    p.keys[1] = 1;
+    Check(key({0x76, 0x29, 11, 2}) == Packet{0x78, 0x29, 3, 0} && key({0x76, 0x29, 1, 0}) == Packet{0x78, 0x29, 3, 0} &&
+          key({0x76, 0x29, 1, 11}) == Packet{0x78, 0x29, 3, 0} && key({0x79, 0x29, 1, 2, 11}) == Packet{0x7B, 0x29, 3, 0} && p.keys[1] == 1 &&
+          !HandleSpecialKey(p, std::vector<uint8_t>{0x79, 0x29, 1, 2}), "wrong keys and specials are refused");
+    p.keys[1] = 0;
+
     Progress q{};
     q.job = 6; q.level = 9; q.hp = 50; q.sk_points = 9; q.skill_exp[6] = 30'000'000;
     const auto learn6 = [&](uint8_t no) { return *HandleLearnSpecial(q, t, std::vector<uint8_t>{0x5E, 0x29, no}); };
