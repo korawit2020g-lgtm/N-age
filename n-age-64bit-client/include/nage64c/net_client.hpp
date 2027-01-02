@@ -148,9 +148,16 @@ struct LiveEntity {
     uint32_t id = 0;
     LiveEntityKind kind = LiveEntityKind::Monster;
     uint8_t model = 0;
+    uint8_t dir = 0;
+    bool moving = false;
+    float speed = 2.0f;
+    uint32_t hp = 0;
+    uint32_t max_hp = 0;
     std::string name;
     float x = 0.0f;
     float z = 0.0f;
+    float tx = 0.0f;
+    float tz = 0.0f;
 };
 
 struct LiveSnapshot {
@@ -159,10 +166,19 @@ struct LiveSnapshot {
     std::string self_name;
     uint16_t self_lv = 0;
     uint8_t self_map = 0;
+    uint8_t self_dir = 0;
     uint32_t self_hp = 0;
+    uint32_t self_max_hp = 0;
+    uint16_t self_sp = 0;
+    uint16_t self_stm = 0;
+    uint64_t self_exp = 0;
     uint32_t self_money = 0;
+    std::array<uint8_t, 11> skill_keys{};
     float self_x = 0.0f;
     float self_z = 0.0f;
+    float self_tx = 0.0f;
+    float self_tz = 0.0f;
+    bool self_moving = false;
     std::vector<LiveEntity> entities;
     std::vector<std::string> recent_chat;
     std::string last_combat;
@@ -188,6 +204,7 @@ public:
     void SendStop(uint8_t dir = 0);
     void SendChat(const std::string& text);
     void SendAttack(uint32_t target_id, uint16_t act_no = 0);
+    void TickMovement(float dt_sec);
     [[nodiscard]] LiveSnapshot Snapshot() const;
 
 private:

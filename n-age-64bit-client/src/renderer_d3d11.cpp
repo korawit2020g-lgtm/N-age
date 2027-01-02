@@ -123,6 +123,10 @@ struct RendererCtx {
     ActorGpuModel npc_model;
     ActorGpuModel mob_model;
     float char_model_scale = 2.0f;
+    float anim_time = 0.0f;
+    std::vector<uint8_t> minimap_bgra;
+    int minimap_w = 0;
+    int minimap_h = 0;
     XMMATRIX last_vp = XMMatrixIdentity();
 };
 
@@ -404,6 +408,20 @@ void LoadScene(RendererCtx& r, const std::filesystem::path& map_path,
             std::error_code ec;
             if (std::filesystem::exists(bmp_path, ec)) {
                 (void)LoadBmpTexture(bmp_path, terrain.texture, berr);
+                if (!terrain.texture.bgra32.empty() && terrain.texture.width > 0 && terrain.texture.height > 0) {
+                    r.minimap_w = 180;
+                    r.minimap_h = 146;
+                    r.minimap_bgra.resize(static_cast<size_t>(r.minimap_w) * r.minimap_h * 4u);
+                    for (int my = 0; my < r.minimap_h; ++my) {
+                        const int sy = (r.minimap_h - 1 - my) * terrain.texture.height / r.minimap_h;
+                        for (int mx = 0; mx < r.minimap_w; ++mx) {
+                            const int sx = mx * terrain.texture.width / r.minimap_w;
+                            const size_t sidx = (static_cast<size_t>(sy) * terrain.texture.width + sx) * 4u;
+                            const size_t didx = (static_cast<size_t>(my) * r.minimap_w + mx) * 4u;
+                            std::memcpy(r.minimap_bgra.data() + didx, terrain.texture.bgra32.data() + sidx, 4u);
+                        }
+                    }
+                }
             }
             UploadMesh(r, terrain, XMMatrixIdentity());
         }
@@ -539,17 +557,25 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
         out_tris += gm.index_count / 3u;
     }
 
-    // Draw live server entities using per-entity CharacterData.tbl .phy + .hel full-body models.
+    // Draw live server entities using per-entity CharacterData.tbl .phy + .hel full-body models,
+    // real facing direction (dir * 2pi/32), and alive idle-breathing / walk-stride motion.
     if (live != nullptr && live->connected) {
-        auto draw_actor = [&](float ex, float ez, const RendererCtx::ActorGpuModel& model,
+        auto draw_actor = [&](float ex, float ez, uint8_t dir, bool moving, uint32_t seed,
+                              const RendererCtx::ActorGpuModel& model,
                               float scale, float cr, float cg, float cb) {
             const float wx = ex - r.map_half_w;
             const float wz = ez - r.map_half_h;
+            const float phase = r.anim_time * (moving ? 9.5f : 2.4f) + static_cast<float>(seed % 17u) * 0.7f;
+            const float bob = moving ? std::fabs(std::sin(phase)) * 0.28f : std::sin(phase) * 0.06f;
+            const float tilt = moving ? 0.08f : 0.0f;
+            const float yaw = static_cast<float>(dir & 31u) * (6.2831853f / 32.0f);
             if (!model.parts.empty()) {
                 const float s = r.char_model_scale * scale;
                 const XMMATRIX w = XMMatrixTranslation(0.0f, -model.min_y, 0.0f) *
+                                   XMMatrixRotationX(tilt) *
+                                   XMMatrixRotationY(yaw) *
                                    XMMatrixScaling(s, s, s) *
-                                   XMMatrixTranslation(wx, 0.0f, wz);
+                                   XMMatrixTranslation(wx, bob, wz);
                 for (const auto& part : model.parts) {
                     FrameCB mcb{};
                     XMStoreFloat4x4(&mcb.wvp, XMMatrixTranspose(w * vp_mat));
@@ -570,7 +596,7 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                 return;
             }
             if (!r.marker_vb || !r.marker_ib) return;
-            const XMMATRIX w = XMMatrixScaling(scale, scale, scale) * XMMatrixTranslation(wx, 0.0f, wz);
+            const XMMATRIX w = XMMatrixScaling(scale, scale, scale) * XMMatrixTranslation(wx, bob, wz);
             FrameCB mcb{};
             XMStoreFloat4x4(&mcb.wvp, XMMatrixTranspose(w * vp_mat));
             XMStoreFloat4x4(&mcb.world, XMMatrixTranspose(w));
@@ -585,12 +611,16 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             ++out_draws;
             out_tris += r.marker_idx_count / 3u;
         };
-        draw_actor(live->self_x, live->self_z, r.player_model, 1.15f, 1.0f, 0.85f, 0.1f);
+        draw_actor(live->self_x, live->self_z, live->self_dir, live->self_moving, live->self_id,
+                   r.player_model, 1.15f, 1.0f, 0.85f, 0.1f);
         for (const auto& e : live->entities) {
             const auto& mdl = ResolveEntityModel(r, e);
-            if (e.kind == LiveEntityKind::Player) draw_actor(e.x, e.z, mdl, 1.0f, 0.2f, 1.0f, 0.3f);
-            else if (e.kind == LiveEntityKind::Npc) draw_actor(e.x, e.z, mdl, 1.0f, 0.2f, 0.85f, 1.0f);
-            else draw_actor(e.x, e.z, mdl, 1.05f, 1.0f, 0.2f, 0.2f);
+            if (e.kind == LiveEntityKind::Player)
+                draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.0f, 0.2f, 1.0f, 0.3f);
+            else if (e.kind == LiveEntityKind::Npc)
+                draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.0f, 0.2f, 0.85f, 1.0f);
+            else
+                draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.05f, 1.0f, 0.2f, 0.2f);
         }
     }
 }
@@ -660,17 +690,36 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
     ::SetBkMode(hdc, OPAQUE);
     ::SetBkColor(hdc, RGB(14, 18, 26));
 
-    auto draw_label = [&](float ex, float ez, float head_h, const std::string& text, COLORREF color) {
+    auto fill_bar = [&](int x, int y, int w, int h, float frac, COLORREF fg) {
+        frac = std::clamp(frac, 0.0f, 1.0f);
+        RECT bg{x, y, x + w, y + h};
+        HBRUSH b_bg = ::CreateSolidBrush(RGB(28, 30, 38));
+        HBRUSH b_fg = ::CreateSolidBrush(fg);
+        HBRUSH b_bd = ::CreateSolidBrush(RGB(80, 90, 110));
+        ::FillRect(hdc, &bg, b_bg);
+        if (frac > 0.01f) {
+            RECT f{x + 1, y + 1, x + 1 + static_cast<int>((w - 2) * frac), y + h - 1};
+            ::FillRect(hdc, &f, b_fg);
+        }
+        ::FrameRect(hdc, &bg, b_bd);
+        ::DeleteObject(b_bg); ::DeleteObject(b_fg); ::DeleteObject(b_bd);
+    };
+
+    auto draw_label = [&](float ex, float ez, float head_h, const std::string& text, COLORREF color,
+                          bool show_hp = false, uint32_t hp = 0, uint32_t max_hp = 0) {
         if (text.empty()) return;
         int sx = 0, sy = 0;
         if (!ProjectWorldToScreen(r, ex - r.map_half_w, head_h, ez - r.map_half_h, sx, sy)) return;
         SIZE sz{};
         ::GetTextExtentPoint32A(hdc, text.c_str(), static_cast<int>(text.size()), &sz);
         const int x = sx - sz.cx / 2;
-        const int y = sy - sz.cy - 4;
+        const int y = sy - sz.cy - 6;
         if (x < -80 || x > static_cast<int>(r.width) || y < -30 || y > static_cast<int>(r.height)) return;
         ::SetTextColor(hdc, color);
         ::TextOutA(hdc, x, y, text.c_str(), static_cast<int>(text.size()));
+        if (show_hp && max_hp > 0u) {
+            fill_bar(sx - 24, y + sz.cy + 1, 48, 5, static_cast<float>(hp) / static_cast<float>(max_hp), RGB(230, 52, 52));
+        }
     };
 
     const float base_h = r.player_model.parts.empty() ? 16.0f : 5.2f;
@@ -683,11 +732,11 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         const float stagger = (e.kind == LiveEntityKind::Npc) ? static_cast<float>((npc_idx++ % 3) * 1.2f) : 0.0f;
         if (e.kind == LiveEntityKind::Player) draw_label(e.x, e.z, 4.8f, label, RGB(100, 255, 120));
         else if (e.kind == LiveEntityKind::Npc) draw_label(e.x, e.z, 4.6f + stagger, label, RGB(90, 230, 255));
-        else draw_label(e.x, e.z, 4.6f, label, RGB(255, 100, 100));
+        else draw_label(e.x, e.z, 4.6f, label, RGB(255, 110, 110), true, e.hp, e.max_hp);
     }
 
-    // Top-left Character Status Card (dark slate + gold border)
-    RECT card{12, 12, 268, 86};
+    // Top-left Character Status Card with filled HP / SP / STM bars
+    RECT card{12, 12, 276, 118};
     HBRUSH card_bg = ::CreateSolidBrush(RGB(14, 18, 28));
     HBRUSH card_border = ::CreateSolidBrush(RGB(215, 175, 65));
     ::FillRect(hdc, &card, card_bg);
@@ -696,17 +745,80 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
     ::DeleteObject(card_border);
 
     const std::string line1 = snap.self_name + "  Lv." + std::to_string(snap.self_lv) + "  [" + snap.status + "]";
-    const std::string line2 = "HP: " + std::to_string(snap.self_hp) + "   Gold: " + std::to_string(snap.self_money);
+    ::SetTextColor(hdc, RGB(255, 224, 96));
+    ::TextOutA(hdc, 22, 18, line1.c_str(), static_cast<int>(line1.size()));
+    const float hp_frac = snap.self_max_hp > 0 ? static_cast<float>(snap.self_hp) / static_cast<float>(snap.self_max_hp) : 1.0f;
+    fill_bar(22, 39, 150, 12, hp_frac, RGB(220, 48, 48));
+    fill_bar(22, 54, 150, 9, std::min(1.0f, static_cast<float>(snap.self_sp) / 300.0f), RGB(50, 130, 235));
+    fill_bar(22, 66, 150, 7, std::min(1.0f, static_cast<float>(snap.self_stm) / 300.0f), RGB(60, 200, 100));
+    const std::string hp_txt = "HP " + std::to_string(snap.self_hp);
+    const std::string sp_txt = "SP " + std::to_string(snap.self_sp);
+    ::SetTextColor(hdc, RGB(255, 180, 180));
+    ::TextOutA(hdc, 178, 36, hp_txt.c_str(), static_cast<int>(hp_txt.size()));
+    ::SetTextColor(hdc, RGB(150, 205, 255));
+    ::TextOutA(hdc, 178, 52, sp_txt.c_str(), static_cast<int>(sp_txt.size()));
+    const std::string line2 = "Gold: " + std::to_string(snap.self_money);
     const std::string line3 = "Map " + std::to_string(snap.self_map) + "  (" +
                               std::to_string(static_cast<int>(snap.self_x)) + ", " +
                               std::to_string(static_cast<int>(snap.self_z)) + ")  Ents: " +
                               std::to_string(snap.entities.size());
-    ::SetTextColor(hdc, RGB(255, 224, 96));
-    ::TextOutA(hdc, 22, 19, line1.c_str(), static_cast<int>(line1.size()));
-    ::SetTextColor(hdc, RGB(120, 240, 160));
-    ::TextOutA(hdc, 22, 40, line2.c_str(), static_cast<int>(line2.size()));
+    ::SetTextColor(hdc, RGB(255, 216, 105));
+    ::TextOutA(hdc, 22, 77, line2.c_str(), static_cast<int>(line2.size()));
     ::SetTextColor(hdc, RGB(195, 210, 232));
-    ::TextOutA(hdc, 22, 60, line3.c_str(), static_cast<int>(line3.size()));
+    ::TextOutA(hdc, 22, 96, line3.c_str(), static_cast<int>(line3.size()));
+
+    // Top-right Live Minimap (real borbon.bmp + gold self / cyan NPC / green player / red monster dots)
+    if (!r.minimap_bgra.empty() && r.minimap_w > 0 && r.minimap_h > 0 && r.map_half_w > 1.0f && r.map_half_h > 1.0f) {
+        const int mx0 = static_cast<int>(r.width) - r.minimap_w - 14;
+        const int my0 = 14;
+        BITMAPINFO bmi{};
+        bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bmi.bmiHeader.biWidth = r.minimap_w;
+        bmi.bmiHeader.biHeight = -r.minimap_h;
+        bmi.bmiHeader.biPlanes = 1;
+        bmi.bmiHeader.biBitCount = 32;
+        bmi.bmiHeader.biCompression = BI_RGB;
+        ::StretchDIBits(hdc, mx0, my0, r.minimap_w, r.minimap_h, 0, 0, r.minimap_w, r.minimap_h,
+                        r.minimap_bgra.data(), &bmi, DIB_RGB_COLORS, SRCCOPY);
+        RECT mframe{mx0 - 1, my0 - 1, mx0 + r.minimap_w + 1, my0 + r.minimap_h + 1};
+        HBRUSH mb = ::CreateSolidBrush(RGB(215, 175, 65));
+        ::FrameRect(hdc, &mframe, mb);
+        ::DeleteObject(mb);
+        auto draw_dot = [&](float wx, float wz, COLORREF col, int rad) {
+            const int px = mx0 + std::clamp(static_cast<int>(wx / (r.map_half_w * 2.0f) * r.minimap_w), 0, r.minimap_w - 1);
+            const int py = my0 + std::clamp(static_cast<int>((1.0f - wz / (r.map_half_h * 2.0f)) * r.minimap_h), 0, r.minimap_h - 1);
+            RECT dr{px - rad, py - rad, px + rad + 1, py + rad + 1};
+            HBRUSH db = ::CreateSolidBrush(col);
+            ::FillRect(hdc, &dr, db);
+            ::DeleteObject(db);
+        };
+        for (const auto& e : snap.entities) {
+            if (e.kind == LiveEntityKind::Npc) draw_dot(e.x, e.z, RGB(80, 235, 255), 2);
+            else if (e.kind == LiveEntityKind::Player) draw_dot(e.x, e.z, RGB(90, 255, 120), 2);
+            else draw_dot(e.x, e.z, RGB(255, 70, 70), 2);
+        }
+        draw_dot(snap.self_x, snap.self_z, RGB(255, 225, 60), 3);
+    }
+
+    // Bottom-center Skill Bar (F1..F5 from real 0x0C32 skill_keys)
+    {
+        const int slot_w = 54, slot_h = 34, gap = 6;
+        const int total_w = 5 * slot_w + 4 * gap;
+        const int bx0 = static_cast<int>(r.width) / 2 - total_w / 2;
+        const int by0 = static_cast<int>(r.height) - slot_h - 14;
+        for (int i = 0; i < 5; ++i) {
+            RECT sr{bx0 + i * (slot_w + gap), by0, bx0 + i * (slot_w + gap) + slot_w, by0 + slot_h};
+            const uint8_t sk = (i < static_cast<int>(snap.skill_keys.size())) ? snap.skill_keys[i] : 0u;
+            HBRUSH sbg = ::CreateSolidBrush(sk ? RGB(30, 50, 82) : RGB(18, 22, 32));
+            HBRUSH sbd = ::CreateSolidBrush(sk ? RGB(230, 190, 80) : RGB(90, 100, 120));
+            ::FillRect(hdc, &sr, sbg);
+            ::FrameRect(hdc, &sr, sbd);
+            ::DeleteObject(sbg); ::DeleteObject(sbd);
+            const std::string lbl = "F" + std::to_string(i + 1) + (sk ? (":" + std::to_string(sk)) : "");
+            ::SetTextColor(hdc, sk ? RGB(255, 232, 130) : RGB(130, 145, 165));
+            ::TextOutA(hdc, sr.left + 6, sr.top + 9, lbl.c_str(), static_cast<int>(lbl.size()));
+        }
+    }
 
     // Bottom-left live chat & combat status panel
     int cy = static_cast<int>(r.height) - 26;
@@ -924,6 +1036,8 @@ int RunD3D11Window(
         const auto now = std::chrono::steady_clock::now();
         const float dt = std::min(0.1f, std::chrono::duration<float>(now - prev).count());
         prev = now;
+        r.anim_time += dt;
+        if (live) live->TickMovement(dt);
         const float spd = wd.cam.move_speed * ((::GetAsyncKeyState(VK_SHIFT) & 0x8000) ? 4.0f : 1.0f) * dt;
         const float sx = std::sin(wd.cam.yaw), cz = std::cos(wd.cam.yaw);
         if (::GetAsyncKeyState('W') & 0x8000) { wd.cam.x += sx * spd; wd.cam.z += cz * spd; }

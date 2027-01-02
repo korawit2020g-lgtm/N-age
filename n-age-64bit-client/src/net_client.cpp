@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <mutex>
 #include <random>
@@ -901,9 +902,39 @@ void LiveWorldClient::SendWalk(float tx, float tz) {
     w.WriteU16(coord(tz));
     w.WriteU16(0u);
     impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
-    impl_->snap.self_x = tx;
-    impl_->snap.self_z = tz;
+    const float dx = tx - impl_->snap.self_x;
+    const float dz = tz - impl_->snap.self_z;
+    if (dx * dx + dz * dz > 0.01f) {
+        const float ang = std::atan2(dx, dz);
+        const int d = static_cast<int>(std::lround(ang * (32.0f / 6.2831853f)));
+        impl_->snap.self_dir = static_cast<uint8_t>((d % 32 + 32) % 32);
+    }
+    impl_->snap.self_tx = tx;
+    impl_->snap.self_tz = tz;
+    impl_->snap.self_moving = true;
     ++impl_->snap.walk_sent;
+}
+
+void LiveWorldClient::TickMovement(float dt_sec) {
+    if (!impl_ || dt_sec <= 0.0f) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    auto step_toward = [dt_sec](float& x, float& z, float tx, float tz, float spd, bool& moving) {
+        if (!moving) return;
+        const float dx = tx - x, dz = tz - z;
+        const float dist = std::sqrt(dx * dx + dz * dz);
+        const float step = std::max(0.5f, spd) * dt_sec;
+        if (dist <= step) { x = tx; z = tz; moving = false; }
+        else { x += (dx / dist) * step; z += (dz / dist) * step; }
+    };
+    step_toward(impl_->snap.self_x, impl_->snap.self_z, impl_->snap.self_tx, impl_->snap.self_tz,
+                6.5f, impl_->snap.self_moving);
+    bool any = false;
+    for (auto& [_, e] : impl_->by_id) {
+        if (!e.moving) continue;
+        step_toward(e.x, e.z, e.tx, e.tz, e.speed, e.moving);
+        any = true;
+    }
+    if (any) impl_->Publish();
 }
 
 void LiveWorldClient::SendStop(uint8_t dir) {
@@ -1083,12 +1114,20 @@ bool LiveWorldClient::Start(ConnectConfig cfg, std::string& error) {
             std::lock_guard<std::mutex> lock(impl_->mu);
             impl_->snap.connected = true;
             impl_->snap.self_id = char_id;
+            impl_->snap.self_dir = pkt[0x06u] & 0x1Fu;
             impl_->snap.self_x = static_cast<float>(ReadU16Le(pkt.data() + 7u)) / 20.0f;
             impl_->snap.self_z = static_cast<float>(ReadU16Le(pkt.data() + 9u)) / 20.0f;
+            impl_->snap.self_tx = impl_->snap.self_x;
+            impl_->snap.self_tz = impl_->snap.self_z;
             impl_->snap.self_map = pkt[0x0Du];
             impl_->snap.self_money = ReadU32Le(pkt.data() + 0x16u);
             impl_->snap.self_lv = ReadU16Le(pkt.data() + 0x1Au);
+            std::memcpy(&impl_->snap.self_exp, pkt.data() + 0x1Cu, 8u);
             impl_->snap.self_hp = ReadU32Le(pkt.data() + 0x2Eu);
+            impl_->snap.self_max_hp = std::max<uint32_t>(impl_->snap.self_hp, 1u);
+            impl_->snap.self_sp = ReadU16Le(pkt.data() + 0x32u);
+            impl_->snap.self_stm = ReadU16Le(pkt.data() + 0x34u);
+            std::memcpy(impl_->snap.skill_keys.data(), pkt.data() + 0xAFu, impl_->snap.skill_keys.size());
             const uint8_t nlen = std::min<uint8_t>(pkt[0x6Fu], 16u);
             impl_->snap.self_name.assign(reinterpret_cast<const char*>(pkt.data() + 0x70u), nlen);
             impl_->snap.status = "LIVE";
@@ -1120,14 +1159,21 @@ bool LiveWorldClient::Start(ConnectConfig cfg, std::string& error) {
             std::lock_guard<std::mutex> lock(impl_->mu);
             if (op == 0x0BE5u && pkt.size() == 135u) {
                 LiveEntity e{};
+                e.moving = (ReadU16Le(pkt.data() + 2u) == 0x0D7Eu);
                 e.id = ReadU32Le(pkt.data() + 4u);
                 e.model = pkt[12u];
                 const uint8_t attr = pkt[13u];
                 e.kind = ((attr & 0xF0u) == 0u) ? LiveEntityKind::Player
                        : (attr == 0x1Fu)        ? LiveEntityKind::Npc
                                                 : LiveEntityKind::Monster;
+                e.dir = pkt[14u] & 0x1Fu;
+                e.speed = std::max(0.5f, static_cast<float>(ReadU16Le(pkt.data() + 16u)) * 0.1f);
                 e.x = static_cast<float>(ReadU16Le(pkt.data() + 18u)) / 20.0f;
                 e.z = static_cast<float>(ReadU16Le(pkt.data() + 20u)) / 20.0f;
+                e.tx = static_cast<float>(ReadU16Le(pkt.data() + 22u)) / 20.0f;
+                e.tz = static_cast<float>(ReadU16Le(pkt.data() + 24u)) / 20.0f;
+                e.hp = ReadU32Le(pkt.data() + 26u);
+                e.max_hp = std::max(e.hp, ReadU32Le(pkt.data() + 30u));
                 const uint8_t nlen = std::min<uint8_t>(pkt[0x42u], 16u);
                 e.name.assign(reinterpret_cast<const char*>(pkt.data() + 0x43u), nlen);
                 impl_->by_id[e.id] = std::move(e);
@@ -1135,13 +1181,35 @@ bool LiveWorldClient::Start(ConnectConfig cfg, std::string& error) {
             } else if (op == 0x0BE6u && pkt.size() >= 6u) {
                 impl_->by_id.erase(ReadU32Le(pkt.data() + 2u));
                 impl_->Publish();
-            } else if ((op == 0x0D7Eu && pkt.size() >= 14u) || (op == 0x0BF5u && pkt.size() >= 10u)) {
+            } else if (op == 0x0D7Eu && pkt.size() >= 16u) {
+                // Exact EncodeEntityWalk offsets: +6 speed*10, +8 x*20, +10 z*20, +12 tx*20, +14 tz*20
                 const uint32_t eid = ReadU32Le(pkt.data() + 2u);
                 auto it = impl_->by_id.find(eid);
                 if (it != impl_->by_id.end()) {
-                    const size_t xoff = (op == 0x0D7Eu) ? 10u : 6u;
-                    it->second.x = static_cast<float>(ReadU16Le(pkt.data() + xoff)) / 20.0f;
-                    it->second.z = static_cast<float>(ReadU16Le(pkt.data() + xoff + 2u)) / 20.0f;
+                    it->second.speed = std::max(0.5f, static_cast<float>(ReadU16Le(pkt.data() + 6u)) * 0.1f);
+                    it->second.x = static_cast<float>(ReadU16Le(pkt.data() + 8u)) / 20.0f;
+                    it->second.z = static_cast<float>(ReadU16Le(pkt.data() + 10u)) / 20.0f;
+                    it->second.tx = static_cast<float>(ReadU16Le(pkt.data() + 12u)) / 20.0f;
+                    it->second.tz = static_cast<float>(ReadU16Le(pkt.data() + 14u)) / 20.0f;
+                    it->second.moving = true;
+                    const float dx = it->second.tx - it->second.x, dz = it->second.tz - it->second.z;
+                    if (dx * dx + dz * dz > 0.01f) {
+                        const int d = static_cast<int>(std::lround(std::atan2(dx, dz) * (32.0f / 6.2831853f)));
+                        it->second.dir = static_cast<uint8_t>((d % 32 + 32) % 32);
+                    }
+                    impl_->Publish();
+                }
+            } else if (op == 0x0BF5u && pkt.size() >= 11u) {
+                // Exact EncodeEntityStop offsets: +6 dir, +7 x*20, +9 z*20
+                const uint32_t eid = ReadU32Le(pkt.data() + 2u);
+                auto it = impl_->by_id.find(eid);
+                if (it != impl_->by_id.end()) {
+                    it->second.dir = pkt[6u] & 0x1Fu;
+                    it->second.x = static_cast<float>(ReadU16Le(pkt.data() + 7u)) / 20.0f;
+                    it->second.z = static_cast<float>(ReadU16Le(pkt.data() + 9u)) / 20.0f;
+                    it->second.tx = it->second.x;
+                    it->second.tz = it->second.z;
+                    it->second.moving = false;
                     impl_->Publish();
                 }
             } else if (op == 0x0BF9u && pkt.size() >= 7u) {
@@ -1155,8 +1223,13 @@ bool LiveWorldClient::Start(ConnectConfig cfg, std::string& error) {
                     impl_->PushChat(who + ": " + msg);
                 }
             } else if (op == 0x291Cu && pkt.size() >= 26u) {
+                const uint32_t tid = ReadU32Le(pkt.data() + 2u);
                 const uint32_t rem_hp = ReadU32Le(pkt.data() + 17u);
                 const bool crit = (pkt[25u] != 0u);
+                if (auto it = impl_->by_id.find(tid); it != impl_->by_id.end()) {
+                    it->second.hp = rem_hp;
+                    impl_->Publish();
+                }
                 impl_->snap.last_combat = "HIT hp=" + std::to_string(rem_hp) + (crit ? " CRIT!" : "");
             } else if (op == 0x291Du) {
                 impl_->snap.last_combat = "MISS";

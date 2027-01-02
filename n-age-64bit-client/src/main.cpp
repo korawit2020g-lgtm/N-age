@@ -375,6 +375,7 @@ int main(int argc, char** argv) {
                     live.SendWalk(215.5f, 514.9f);
                     for (int w = 0; w < 10; ++w) {
                         ::Sleep(300);
+                        live.TickMovement(2.5f);
                         snap = live.Snapshot();
                         uint32_t mob_id = 0;
                         for (const auto& e : snap.entities) {
@@ -387,6 +388,7 @@ int main(int argc, char** argv) {
                     }
                 } else {
                     live.SendWalk(snap.self_x + 2.0f, snap.self_z);
+                    live.TickMovement(0.5f);
                 }
                 live.SendChat("Hello from nage64 native x64 D3D11 client!");
                 ::Sleep(800);
