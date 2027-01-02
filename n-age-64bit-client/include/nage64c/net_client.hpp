@@ -192,8 +192,37 @@ struct GroundDropView {
     float z = 0.0f;
 };
 
+struct StationDestView {
+    uint8_t target_map = 0;
+    float x = 0.0f;
+    float z = 0.0f;
+    uint32_t cost = 0;
+    uint8_t need_trade = 0;
+    uint16_t need_level = 0;
+};
+
+struct BuffView {
+    uint8_t kind = 0;
+    uint8_t skill = 0;
+    uint8_t no = 0;
+    uint8_t level = 0;
+    float value = 0.0f;
+    int32_t left_ms = 0;
+};
+
+struct PartyMemberView {
+    uint32_t char_id = 0;
+    uint16_t level = 0;
+    std::string name;
+    uint8_t map_id = 1;
+    uint32_t hp = 0;
+    bool dead = false;
+};
+
 struct LiveSnapshot {
     bool connected = false;
+    bool is_dead = false;
+    uint64_t death_exp_lost = 0;
     uint32_t self_id = 0;
     std::string self_name;
     uint16_t self_lv = 0;
@@ -215,9 +244,15 @@ struct LiveSnapshot {
     uint16_t self_stm = 0;
     uint64_t self_exp = 0;
     uint32_t self_money = 0;
+    uint32_t bank_money = 0;
     std::array<uint8_t, 11> skill_keys{};
     std::array<ItemSlotView, 9> equip{};
     std::array<ItemSlotView, 18> bag{};
+    std::array<ItemSlotView, 12> storage{};
+    std::vector<BuffView> active_buffs;
+    uint32_t party_leader_id = 0;
+    uint32_t party_invite_from = 0;
+    std::vector<PartyMemberView> party_members;
     float self_x = 0.0f;
     float self_z = 0.0f;
     float self_tx = 0.0f;
@@ -228,7 +263,14 @@ struct LiveSnapshot {
     std::string shop_npc_name;
     std::vector<ShopItemView> shop_items;
     int shop_selected = 0;
+    uint32_t station_npc_id = 0;
+    std::string station_npc_name;
+    std::vector<StationDestView> station_dests;
+    int station_selected = 0;
+    uint8_t pending_travel_ready_op = 0; // 0=none, 1=portal(0x2828), 2=station(0x2938), 3=revive(0x29C0)
     int bag_selected = 0;
+    int storage_selected = 0;
+    int skill_selected = 0;
     std::vector<GroundDropView> ground_drops;
     std::vector<FloatingText> floats;
     std::vector<LiveEntity> entities;
@@ -241,10 +283,9 @@ struct LiveSnapshot {
     std::string status;
 };
 
-// Connects asynchronously to n-age-64bit (login -> agent -> 0x0C32 enter-world) and tracks
-// live AOI entities (0x0BE5 appear, 0x0D7E walk, 0x0BF5 stop, 0x0BE6 remove), ground drops
-// (0x0C05/0x0C07/0x0C37/0x0C38), local chat (0x0BF9), combat (0x291C/0x291D/0x291F),
-// progression (0x28A3/0x0BFD), and NPC shops (0x27DD/0x28EB/0x274D/0x274E/0x2722).
+// Connects asynchronously to n-age-64bit (login -> agent -> 0x0C32 enter-world) and implements
+// PC-client parity across AOI, ground loot, combat, death/revive, portals, stations, skills/buffs,
+// party, multi-channel chat, equip/unequip, NPC shop buy/sell, warehouse/bank, and upgrade.
 class LiveWorldClient {
 public:
     LiveWorldClient() = default;
@@ -256,16 +297,40 @@ public:
     void Stop();
     void SendWalk(float tx, float tz);
     void SendStop(uint8_t dir = 0);
-    void SendChat(const std::string& text);
+    void SendChat(const std::string& text); // Supports /p party, /w name msg whisper, /g union
     void SendAttack(uint32_t target_id, uint16_t act_no = 0);
     void SendAddStat(uint8_t which); // 0=STR, 1=DEX, 2=ESP, 3=SPT
     void SendOpenShop(uint32_t npc_id);
     void SendBuyItem(size_t shop_idx, uint8_t count = 1);
     void SendSellBagSlot(uint8_t bag_slot, uint8_t count = 1);
     void SendUseBagSlot(uint8_t bag_slot);
+    void SendEquipBagSlot(uint8_t bag_slot, uint8_t body_slot_1to9);
+    void SendUnequipBodySlot(uint8_t body_slot_1to9);
     void SendPickUpNearest();
+    void SendRevive();
+    void SendUsePortal(uint8_t box_no);
+    void SendMapReady(); // Sends 0x2828 / 0x2938 / 0x29C0 after loading new map
+    void SendOpenStation(uint32_t npc_id);
+    void SendStationTravel(uint8_t row);
+    void CloseStation();
+    void SendLearnSpecial(uint8_t special_no);
+    void SendSetSkillKey(uint8_t special_no, uint8_t key_1to5);
+    void SendStopAura();
+    void SendPartyInvite(uint32_t target_id);
+    void SendPartyAccept();
+    void SendPartyReject();
+    void SendPartyLeave();
+    void SendBankRefresh();
+    void SendBankDeposit(uint32_t amount);
+    void SendBankWithdraw(uint32_t amount);
+    void SendWarehousePut(uint8_t bag_slot, uint8_t storage_slot);
+    void SendWarehouseTake(uint8_t storage_slot, uint8_t bag_slot);
+    void SendUpgradeItem(uint32_t npc_id, uint8_t target_bag_slot, uint8_t stone_bag_slot);
     void SelectShopIndex(int delta, bool absolute = false);
+    void SelectStationIndex(int delta, bool absolute = false);
     void SelectBagIndex(int delta, bool absolute = false);
+    void SelectStorageIndex(int delta, bool absolute = false);
+    void SelectSkillIndex(int delta, bool absolute = false);
     void SendHospitalHeal();
     void CloseShop();
     void SelectTarget(uint32_t target_id);

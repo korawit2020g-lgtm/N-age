@@ -81,11 +81,49 @@ bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
                            BinMesh3D& out, std::string& error,
                            uint32_t anim_frame = 0xFFFFFFFFu);
 
-// Loads real item names (and optional prices / usable flags) from items.tsv.
+// Loads real item names (and optional prices / usable flags / body equip slot 1..9) from items.tsv.
 bool LoadItemNameTable(const std::filesystem::path& tsv_path,
                        std::unordered_map<uint16_t, std::string>& out_names,
                        std::unordered_map<uint16_t, uint32_t>* out_prices = nullptr,
-                       std::unordered_map<uint16_t, bool>* out_usable = nullptr);
+                       std::unordered_map<uint16_t, bool>* out_usable = nullptr,
+                       std::unordered_map<uint16_t, uint8_t>* out_body_slot = nullptr);
+
+struct PortalBox {
+    uint8_t map = 0;
+    uint8_t no = 0;
+    uint8_t target = 0;
+    uint8_t arrival = 0;
+    float x = 0.0f;
+    float z = 0.0f;
+    float min_x = 0.0f;
+    float min_z = 0.0f;
+    float max_x = 0.0f;
+    float max_z = 0.0f;
+};
+
+struct StationDef {
+    std::string npc;
+    uint8_t map = 0;
+    uint8_t target = 0;
+    float x = 0.0f;
+    float z = 0.0f;
+    uint32_t cost = 0;
+    uint8_t need_trade = 0;
+    uint16_t need_level = 0;
+};
+
+struct SpecialDef {
+    uint8_t skill = 0;
+    uint8_t no = 0;
+    uint16_t need_level = 0;
+    uint8_t max_level = 0;
+    uint16_t sp = 0;
+    uint8_t kind = 0; // 0=atk/buff, 4=aura
+};
+
+bool LoadPortalsTable(const std::filesystem::path& tsv_path, std::vector<PortalBox>& out);
+bool LoadStationsTable(const std::filesystem::path& tsv_path, std::vector<StationDef>& out);
+bool LoadSpecialsTable(const std::filesystem::path& tsv_path, std::vector<SpecialDef>& out);
 
 struct CharacterTableEntry {
     std::string phy_name;

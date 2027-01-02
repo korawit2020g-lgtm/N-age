@@ -113,8 +113,29 @@ struct RendererCtx {
     std::unordered_map<uint16_t, std::string> item_names;
     std::unordered_map<uint16_t, uint32_t> item_prices;
     std::unordered_map<uint16_t, bool> item_usable;
+    std::unordered_map<uint16_t, uint8_t> item_body_slot;
+    std::vector<PortalBox> portals;
+    std::vector<StationDef> stations;
+    std::vector<SpecialDef> specials;
     mutable std::vector<RECT> shop_row_rects;
+    mutable std::vector<RECT> station_row_rects;
+    mutable std::vector<RECT> skill_row_rects;
+    mutable std::vector<uint8_t> skill_row_nos;
     mutable std::array<RECT, 18> bag_row_rects{};
+    mutable std::array<RECT, 9> equip_row_rects{};
+    mutable std::array<RECT, 12> storage_row_rects{};
+    mutable std::array<RECT, 8> menu_rects{};
+    mutable RECT btn_revive{};
+    mutable RECT btn_party_invite{};
+    mutable RECT btn_party_accept{};
+    mutable RECT btn_party_reject{};
+    mutable RECT btn_party_leave{};
+    mutable RECT btn_bank_dep{};
+    mutable RECT btn_bank_wdr{};
+    mutable RECT btn_wh_put{};
+    mutable RECT btn_esc_resume{};
+    mutable RECT btn_esc_bgm{};
+    mutable RECT btn_esc_exit{};
     bool using_warp = false;
     uint32_t width = 1280;
     uint32_t height = 720;
@@ -197,15 +218,22 @@ void InitActorModels(RendererCtx& r, const std::filesystem::path& asset_dir) {
         std::printf("[CHAR-TABLE] loaded %zu entries from CharacterData.tbl\n", r.char_table.size());
         std::fflush(stdout);
     }
-    // Load real item names from sibling n-age-64bit\dist\data\items.tsv (18,711 items) for Inventory UI!
+    // Load real item names/prices/usable/equip-slots & world TSV tables from sibling n-age-64bit\dist\data\!
     for (const auto& cand : {
              std::filesystem::path("C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\n-age-64bit\\dist\\data\\items.tsv"),
              asset_dir / "items.tsv",
              asset_dir.parent_path() / "data" / "items.tsv"}) {
         std::error_code ec;
-        if (std::filesystem::exists(cand, ec) && LoadItemNameTable(cand, r.item_names, &r.item_prices, &r.item_usable)) {
-            std::printf("[ITEM-TABLE] loaded %zu names & %zu prices from %s\n",
-                        r.item_names.size(), r.item_prices.size(), cand.string().c_str());
+        if (std::filesystem::exists(cand, ec) &&
+            LoadItemNameTable(cand, r.item_names, &r.item_prices, &r.item_usable, &r.item_body_slot)) {
+            std::printf("[ITEM-TABLE] loaded %zu names, %zu prices, %zu equip slots from %s\n",
+                        r.item_names.size(), r.item_prices.size(), r.item_body_slot.size(), cand.string().c_str());
+            const auto ddir = cand.parent_path();
+            LoadPortalsTable(ddir / "portals.tsv", r.portals);
+            LoadStationsTable(ddir / "stations.tsv", r.stations);
+            LoadSpecialsTable(ddir / "specials.tsv", r.specials);
+            std::printf("[WORLD-TSV] portals=%zu stations=%zu specials=%zu\n",
+                        r.portals.size(), r.stations.size(), r.specials.size());
             std::fflush(stdout);
             break;
         }
@@ -818,9 +846,19 @@ void PlayHitSfx(const std::filesystem::path& asset_dir, bool enabled) {
     }
 }
 
+struct HudFlags {
+    bool typing = false;
+    bool show_bag = false;
+    bool show_stats = false;
+    bool show_skills = false;
+    bool show_party = false;
+    bool show_bank = false;
+    bool show_esc = false;
+    bool audio_on = true;
+};
+
 void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const std::string& chat_input,
-                 bool typing, bool show_bag, bool show_stats, bool follow_cam) {
-    (void)follow_cam;
+                 const HudFlags& hf) {
     if (!snap.connected) return;
     HFONT font = ::CreateFontA(15, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
                                DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
@@ -981,8 +1019,8 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
                                       "  (" + std::to_string(dist) + "m)";
             ::SetTextColor(hdc, tgt->kind == LiveEntityKind::Monster ? RGB(255, 130, 130) : RGB(130, 235, 255));
             ::TextOutA(hdc, tx0 + 10, ty0 + 6, tname.c_str(), static_cast<int>(tname.size()));
-            const float hf = tgt->max_hp > 0 ? static_cast<float>(tgt->hp) / static_cast<float>(tgt->max_hp) : 1.0f;
-            fill_bar(tx0 + 10, ty0 + 27, tw - 20, 14, hf, RGB(225, 48, 48));
+            const float tgt_hp_frac = tgt->max_hp > 0 ? static_cast<float>(tgt->hp) / static_cast<float>(tgt->max_hp) : 1.0f;
+            fill_bar(tx0 + 10, ty0 + 27, tw - 20, 14, tgt_hp_frac, RGB(225, 48, 48));
             const std::string htxt = std::to_string(tgt->hp) + " / " + std::to_string(tgt->max_hp);
             ::SetTextColor(hdc, RGB(255, 240, 240));
             ::TextOutA(hdc, tx0 + tw / 2 - 22, ty0 + 26, htxt.c_str(), static_cast<int>(htxt.size()));
@@ -1001,9 +1039,10 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         return static_cast<uint32_t>(static_cast<uint64_t>(it->second) * buy_pct / 100u);
     };
 
-    // Inventory Panel (toggle I): 9 Equipped + 18 Bag slots with real items.tsv names & interactive Use/Sell!
+    // Inventory Panel (toggle I): 9 Equipped + 18 Bag slots with real items.tsv names & interactive Equip/Use/Sell!
     r.bag_row_rects.fill(RECT{0, 0, 0, 0});
-    if (show_bag) {
+    r.equip_row_rects.fill(RECT{0, 0, 0, 0});
+    if (hf.show_bag) {
         const int pw = 320, ph = 420;
         const int px0 = static_cast<int>(r.width) - pw - 14;
         const int py0 = 174;
@@ -1019,11 +1058,12 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         int y = py0 + 30;
         static const char* kEqNames[9] = {"Head", "Suit", "Weapon", "Pants", "Shoes", "Glove", "Acc1", "Acc2", "Wing"};
         ::SetTextColor(hdc, RGB(140, 215, 255));
-        ::TextOutA(hdc, px0 + 10, y, "-- Equipment --", 15);
+        ::TextOutA(hdc, px0 + 10, y, "-- Equipment (click unequip) --", 31);
         y += 16;
         int shown = 0;
         for (size_t i = 0; i < 9u; ++i) {
             if (snap.equip[i].id == 0u) continue;
+            r.equip_row_rects[i] = RECT{px0 + 8, y, px0 + pw - 8, y + 15};
             const std::string line = std::string(kEqNames[i]) + ": " + resolve_item_name(snap.equip[i].id);
             ::SetTextColor(hdc, RGB(230, 238, 250));
             ::TextOutA(hdc, px0 + 14, y, line.c_str(), static_cast<int>(line.size()));
@@ -1054,24 +1094,45 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             if (sl.id != 0u) {
                 r.bag_row_rects[i] = rr;
                 const bool us = r.item_usable.count(sl.id) && r.item_usable.at(sl.id);
+                const bool eq = r.item_body_slot.count(sl.id) > 0u;
+                const std::string tag = eq ? " [EQ]" : (us ? " [R]" : "");
                 const std::string line = (sel ? "> " : "  ") + std::to_string(i + 1) + ". " +
                                          resolve_item_name(sl.id) +
-                                         (sl.count > 1 ? (" x" + std::to_string(sl.count)) : "") +
-                                         (us ? " [R]" : "");
+                                         (sl.count > 1 ? (" x" + std::to_string(sl.count)) : "") + tag;
                 ::SetTextColor(hdc, sel ? RGB(255, 240, 130) : RGB(240, 240, 210));
                 ::TextOutA(hdc, px0 + 12, y, line.c_str(), static_cast<int>(line.size()));
             }
             y += 15;
         }
         ::SetBkColor(hdc, RGB(14, 18, 28));
-        const std::string hint = (snap.shop_npc_id != 0u) ? "[ / ] Sel | Click/[R] Use | [X] Sell"
-                                                          : "[ / ] Sel | Click/[R] Use Item";
+        const std::string hint = (snap.shop_npc_id != 0u) ? "[ / ] Sel | Click/[R] Use/Eq | [X] Sell"
+                                                          : "[ / ] Sel | Click/[R] Use or Equip";
         ::SetTextColor(hdc, RGB(150, 200, 255));
         ::TextOutA(hdc, px0 + 12, py0 + ph - 21, hint.c_str(), static_cast<int>(hint.size()));
     }
 
+    // Active Buff Badges directly below top-left status card (click card to stop aura)
+    if (!snap.active_buffs.empty()) {
+        int bx = 12, by = 114;
+        for (const auto& bv : snap.active_buffs) {
+            const int secs = std::max(0, bv.left_ms / 1000);
+            const std::string bl = "B" + std::to_string(bv.no) + " " + std::to_string(secs) + "s";
+            RECT br{bx, by, bx + 62, by + 18};
+            HBRUSH bb = ::CreateSolidBrush(RGB(28, 62, 74));
+            HBRUSH bd = ::CreateSolidBrush(RGB(90, 225, 255));
+            ::FillRect(hdc, &br, bb); ::FrameRect(hdc, &br, bd);
+            ::DeleteObject(bb); ::DeleteObject(bd);
+            ::SetBkColor(hdc, RGB(28, 62, 74));
+            ::SetTextColor(hdc, RGB(200, 250, 255));
+            ::TextOutA(hdc, bx + 5, by + 2, bl.c_str(), static_cast<int>(bl.size()));
+            bx += 66;
+            if (bx > 260) break;
+        }
+        ::SetBkColor(hdc, RGB(14, 18, 26));
+    }
+
     // Character Stats Panel (toggle C) with live +STR/+DEX/+ESP/+SPT allocation hints!
-    if (show_stats) {
+    if (hf.show_stats) {
         const int pw = 250, ph = 224;
         const int px0 = 12, py0 = 132;
         RECT pr{px0, py0, px0 + pw, py0 + ph};
@@ -1190,16 +1251,237 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::DeleteObject(float_font);
     }
 
-    // Bottom-left live chat & combat status panel
+    // Train Station Panel (open with T near Gate Railman)
+    r.station_row_rects.clear();
+    if (snap.station_npc_id != 0u) {
+        const int pw = 320, ph = 250;
+        const int px0 = static_cast<int>(r.width) / 2 - pw / 2;
+        const int py0 = 110;
+        RECT pr{px0, py0, px0 + pw, py0 + ph};
+        HBRUSH pbg = ::CreateSolidBrush(RGB(14, 24, 30));
+        HBRUSH pbd = ::CreateSolidBrush(RGB(100, 240, 175));
+        ::FillRect(hdc, &pr, pbg); ::FrameRect(hdc, &pr, pbd);
+        ::DeleteObject(pbg); ::DeleteObject(pbd);
+        const std::string hdr = "Station: " + snap.station_npc_name + " [T close]";
+        ::SetTextColor(hdc, RGB(120, 255, 190));
+        ::TextOutA(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
+        int sy = py0 + 30;
+        for (size_t i = 0; i < snap.station_dests.size() && sy + 18 < py0 + ph - 24; ++i) {
+            const auto& st = snap.station_dests[i];
+            const bool sel = (static_cast<int>(i) == snap.station_selected);
+            RECT rr{px0 + 8, sy, px0 + pw - 8, sy + 16};
+            r.station_row_rects.push_back(rr);
+            const std::string ln = (sel ? "> " : "  ") + std::string(MapIdToFilename(st.target_map)) +
+                                   "  $" + std::to_string(st.cost) + " (Lv" + std::to_string(st.need_level) + ")";
+            ::SetTextColor(hdc, sel ? RGB(255, 240, 130) : RGB(220, 245, 230));
+            ::TextOutA(hdc, px0 + 10, sy, ln.c_str(), static_cast<int>(ln.size()));
+            sy += 17;
+        }
+        ::SetTextColor(hdc, RGB(140, 240, 190));
+        ::TextOutA(hdc, px0 + 12, py0 + ph - 20, "Click destination to board train", 32);
+    }
+
+    // Skill Window Panel (toggle K): Learn & bind F1-F5!
+    r.skill_row_rects.clear();
+    r.skill_row_nos.clear();
+    if (hf.show_skills) {
+        const int pw = 290, ph = 270;
+        const int px0 = 14, py0 = 370;
+        RECT pr{px0, py0, px0 + pw, py0 + ph};
+        HBRUSH pbg = ::CreateSolidBrush(RGB(18, 16, 30));
+        HBRUSH pbd = ::CreateSolidBrush(RGB(185, 135, 255));
+        ::FillRect(hdc, &pr, pbg); ::FrameRect(hdc, &pr, pbd);
+        ::DeleteObject(pbg); ::DeleteObject(pbd);
+        const std::string hdr = "Skills [K]  (Skill Pts: " + std::to_string(snap.sk_points) + ")";
+        ::SetTextColor(hdc, RGB(215, 175, 255));
+        ::TextOutA(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
+        int sy = py0 + 30;
+        for (const auto& sp : r.specials) {
+            if (sp.skill != snap.base_skill || sy + 16 > py0 + ph - 24) continue;
+            const RECT rr{px0 + 8, sy, px0 + pw - 8, sy + 15};
+            r.skill_row_rects.push_back(rr);
+            r.skill_row_nos.push_back(sp.no);
+            const std::string ln = "Skill #" + std::to_string(sp.no) + " (Lv" + std::to_string(sp.need_level) +
+                                   " SP:" + std::to_string(sp.sp) + (sp.kind == 4 ? " AURA" : "") + ")";
+            ::SetTextColor(hdc, RGB(230, 220, 255));
+            ::TextOutA(hdc, px0 + 12, sy, ln.c_str(), static_cast<int>(ln.size()));
+            sy += 16;
+        }
+        ::SetTextColor(hdc, RGB(190, 170, 240));
+        ::TextOutA(hdc, px0 + 10, py0 + ph - 20, "Click=Learn | Bind last to F1-F5", 32);
+    }
+
+    // Party Panel (toggle P)
+    r.btn_party_invite = r.btn_party_accept = r.btn_party_reject = r.btn_party_leave = RECT{0, 0, 0, 0};
+    if (hf.show_party) {
+        const int pw = 250, ph = 180;
+        const int px0 = 280, py0 = 132;
+        RECT pr{px0, py0, px0 + pw, py0 + ph};
+        HBRUSH pbg = ::CreateSolidBrush(RGB(14, 22, 26));
+        HBRUSH pbd = ::CreateSolidBrush(RGB(90, 230, 140));
+        ::FillRect(hdc, &pr, pbg); ::FrameRect(hdc, &pr, pbd);
+        ::DeleteObject(pbg); ::DeleteObject(pbd);
+        ::SetTextColor(hdc, RGB(120, 255, 160));
+        ::TextOutA(hdc, px0 + 10, py0 + 8, "Party [P]", 9);
+        int py = py0 + 28;
+        if (snap.party_members.empty()) {
+            ::SetTextColor(hdc, RGB(170, 190, 185));
+            ::TextOutA(hdc, px0 + 12, py, "(solo - no party)", 17);
+            py += 18;
+        } else {
+            for (const auto& m : snap.party_members) {
+                const std::string ln = (m.char_id == snap.party_leader_id ? "* " : "  ") + m.name +
+                                       " Lv." + std::to_string(m.level) + (m.dead ? " [DEAD]" : "");
+                ::SetTextColor(hdc, m.dead ? RGB(255, 110, 110) : RGB(220, 255, 230));
+                ::TextOutA(hdc, px0 + 10, py, ln.c_str(), static_cast<int>(ln.size()));
+                py += 17;
+            }
+        }
+        auto draw_btn = [&](RECT& rc, int bx, int by, int bw, int bh, const char* txt, COLORREF bg) {
+            rc = RECT{bx, by, bx + bw, by + bh};
+            HBRUSH b = ::CreateSolidBrush(bg);
+            HBRUSH bd = ::CreateSolidBrush(RGB(200, 220, 220));
+            ::FillRect(hdc, &rc, b); ::FrameRect(hdc, &rc, bd);
+            ::DeleteObject(b); ::DeleteObject(bd);
+            ::SetBkColor(hdc, bg);
+            ::SetTextColor(hdc, RGB(255, 255, 255));
+            ::TextOutA(hdc, bx + 6, by + 3, txt, static_cast<int>(std::strlen(txt)));
+            ::SetBkColor(hdc, RGB(14, 18, 26));
+        };
+        if (snap.party_invite_from != 0u) {
+            draw_btn(r.btn_party_accept, px0 + 10, py0 + ph - 52, 85, 21, "Accept", RGB(35, 120, 65));
+            draw_btn(r.btn_party_reject, px0 + 105, py0 + ph - 52, 85, 21, "Reject", RGB(130, 45, 45));
+        }
+        draw_btn(r.btn_party_invite, px0 + 10, py0 + ph - 27, 105, 21, "Invite Target", RGB(35, 95, 130));
+        draw_btn(r.btn_party_leave, px0 + 125, py0 + ph - 27, 90, 21, "Leave", RGB(120, 50, 50));
+    }
+
+    // Warehouse & Bank Panel (toggle O)
+    r.storage_row_rects.fill(RECT{0, 0, 0, 0});
+    r.btn_bank_dep = r.btn_bank_wdr = r.btn_wh_put = RECT{0, 0, 0, 0};
+    if (hf.show_bank) {
+        const int pw = 300, ph = 290;
+        const int px0 = static_cast<int>(r.width) - pw - 348;
+        const int py0 = 174;
+        RECT pr{px0, py0, px0 + pw, py0 + ph};
+        HBRUSH pbg = ::CreateSolidBrush(RGB(22, 20, 14));
+        HBRUSH pbd = ::CreateSolidBrush(RGB(235, 195, 85));
+        ::FillRect(hdc, &pr, pbg); ::FrameRect(hdc, &pr, pbd);
+        ::DeleteObject(pbg); ::DeleteObject(pbd);
+        const std::string hdr = "Bank/Vault [O]  Bank: $" + std::to_string(snap.bank_money);
+        ::SetTextColor(hdc, RGB(255, 224, 110));
+        ::TextOutA(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
+        int sy = py0 + 30;
+        for (size_t i = 0; i < 12u && sy + 16 < py0 + ph - 32; ++i) {
+            const auto& sl = snap.storage[i];
+            if (sl.id == 0u) continue;
+            r.storage_row_rects[i] = RECT{px0 + 8, sy, px0 + pw - 8, sy + 15};
+            const std::string ln = std::to_string(i + 1) + ". " + resolve_item_name(sl.id) + " (click take)";
+            ::SetTextColor(hdc, RGB(245, 235, 195));
+            ::TextOutA(hdc, px0 + 12, sy, ln.c_str(), static_cast<int>(ln.size()));
+            sy += 16;
+        }
+        auto draw_b = [&](RECT& rc, int bx, int by, int bw, int bh, const char* txt, COLORREF bg) {
+            rc = RECT{bx, by, bx + bw, by + bh};
+            HBRUSH b = ::CreateSolidBrush(bg);
+            HBRUSH bd = ::CreateSolidBrush(RGB(230, 200, 120));
+            ::FillRect(hdc, &rc, b); ::FrameRect(hdc, &rc, bd);
+            ::DeleteObject(b); ::DeleteObject(bd);
+            ::SetBkColor(hdc, bg);
+            ::SetTextColor(hdc, RGB(255, 255, 255));
+            ::TextOutA(hdc, bx + 6, by + 3, txt, static_cast<int>(std::strlen(txt)));
+            ::SetBkColor(hdc, RGB(14, 18, 26));
+        };
+        draw_b(r.btn_bank_dep, px0 + 10, py0 + ph - 27, 82, 21, "+$1000", RGB(40, 110, 65));
+        draw_b(r.btn_bank_wdr, px0 + 98, py0 + ph - 27, 82, 21, "-$1000", RGB(125, 85, 35));
+        draw_b(r.btn_wh_put, px0 + 186, py0 + ph - 27, 102, 21, "Put Bag Sel", RGB(45, 78, 120));
+    }
+
+    // Death & Revive Overlay
+    r.btn_revive = RECT{0, 0, 0, 0};
+    if (snap.is_dead) {
+        const int dw = 340, dh = 128;
+        const int dx0 = static_cast<int>(r.width) / 2 - dw / 2;
+        const int dy0 = static_cast<int>(r.height) / 2 - dh / 2;
+        RECT dr{dx0, dy0, dx0 + dw, dy0 + dh};
+        HBRUSH dbg = ::CreateSolidBrush(RGB(36, 12, 16));
+        HBRUSH dbd = ::CreateSolidBrush(RGB(255, 85, 85));
+        ::FillRect(hdc, &dr, dbg); ::FrameRect(hdc, &dr, dbd);
+        ::DeleteObject(dbg); ::DeleteObject(dbd);
+        ::SetBkColor(hdc, RGB(36, 12, 16));
+        ::SetTextColor(hdc, RGB(255, 110, 110));
+        ::TextOutA(hdc, dx0 + 125, dy0 + 18, "YOU DIED", 8);
+        const std::string dl = "EXP penalty: " + std::to_string(snap.death_exp_lost) + " | Revive costs 5% gold";
+        ::SetTextColor(hdc, RGB(240, 220, 220));
+        ::TextOutA(hdc, dx0 + 38, dy0 + 46, dl.c_str(), static_cast<int>(dl.size()));
+        r.btn_revive = RECT{dx0 + 70, dy0 + 80, dx0 + dw - 70, dy0 + 110};
+        HBRUSH rb = ::CreateSolidBrush(RGB(145, 38, 48));
+        ::FillRect(hdc, &r.btn_revive, rb); ::FrameRect(hdc, &r.btn_revive, dbd);
+        ::DeleteObject(rb);
+        ::SetBkColor(hdc, RGB(145, 38, 48));
+        ::SetTextColor(hdc, RGB(255, 250, 250));
+        ::TextOutA(hdc, dx0 + 102, dy0 + 87, "Revive in Town [Space]", 22);
+        ::SetBkColor(hdc, RGB(14, 18, 26));
+    }
+
+    // Esc System Menu
+    r.btn_esc_resume = r.btn_esc_bgm = r.btn_esc_exit = RECT{0, 0, 0, 0};
+    if (hf.show_esc) {
+        const int mw = 220, mh = 138;
+        const int mx0 = static_cast<int>(r.width) / 2 - mw / 2;
+        const int my0 = static_cast<int>(r.height) / 2 - mh / 2;
+        RECT mr{mx0, my0, mx0 + mw, my0 + mh};
+        HBRUSH mbg = ::CreateSolidBrush(RGB(18, 22, 34));
+        HBRUSH mbd = ::CreateSolidBrush(RGB(215, 175, 65));
+        ::FillRect(hdc, &mr, mbg); ::FrameRect(hdc, &mr, mbd);
+        ::DeleteObject(mbg); ::DeleteObject(mbd);
+        auto mbtn = [&](RECT& rc, int by, const char* txt) {
+            rc = RECT{mx0 + 24, by, mx0 + mw - 24, by + 28};
+            HBRUSH b = ::CreateSolidBrush(RGB(38, 48, 72));
+            ::FillRect(hdc, &rc, b); ::FrameRect(hdc, &rc, mbd);
+            ::DeleteObject(b);
+            ::SetBkColor(hdc, RGB(38, 48, 72));
+            ::SetTextColor(hdc, RGB(255, 240, 190));
+            ::TextOutA(hdc, mx0 + 48, by + 6, txt, static_cast<int>(std::strlen(txt)));
+        };
+        mbtn(r.btn_esc_resume, my0 + 16, "Resume Game");
+        mbtn(r.btn_esc_bgm, my0 + 54, hf.audio_on ? "BGM: ON (mute)" : "BGM: OFF (play)");
+        mbtn(r.btn_esc_exit, my0 + 92, "Exit Client");
+        ::SetBkColor(hdc, RGB(14, 18, 26));
+    }
+
+    // Bottom-Right PC-Style Clickable Menu Toolbar
+    static const char* kMenuLabels[8] = {"[I]Bag", "[C]Stat", "[K]Skill", "[P]Party", "[O]Bank", "[N]Shop", "[T]Rail", "[M]BGM"};
+    int mx = static_cast<int>(r.width) - 8 * 58 - 10;
+    const int my = static_cast<int>(r.height) - 34;
+    for (size_t i = 0; i < 8u; ++i) {
+        r.menu_rects[i] = RECT{mx, my, mx + 54, my + 24};
+        HBRUSH mb = ::CreateSolidBrush(RGB(22, 28, 42));
+        HBRUSH bd = ::CreateSolidBrush(RGB(120, 150, 200));
+        ::FillRect(hdc, &r.menu_rects[i], mb); ::FrameRect(hdc, &r.menu_rects[i], bd);
+        ::DeleteObject(mb); ::DeleteObject(bd);
+        ::SetBkColor(hdc, RGB(22, 28, 42));
+        ::SetTextColor(hdc, RGB(230, 238, 255));
+        ::TextOutA(hdc, mx + 4, my + 4, kMenuLabels[i], static_cast<int>(std::strlen(kMenuLabels[i])));
+        mx += 58;
+    }
+    ::SetBkColor(hdc, RGB(14, 18, 26));
+
+    // Bottom-left live chat & combat status panel (multi-channel colors!)
     int cy = static_cast<int>(r.height) - 26;
-    const std::string footer = typing ? ("> " + chat_input + "_")
-                                      : ("LMB=Walk F=Atk G=Loot N=Shop I=Bag C=Stat M=BGM" +
-                                         (snap.last_combat.empty() ? std::string("") : (" | " + snap.last_combat)));
-    ::SetTextColor(hdc, typing ? RGB(255, 240, 120) : RGB(210, 220, 235));
+    const std::string footer = hf.typing ? ("> " + chat_input + "_")
+                                         : ("LMB=Walk F=Atk G=Loot /p /w /g Chat" +
+                                            (snap.last_combat.empty() ? std::string("") : (" | " + snap.last_combat)));
+    ::SetTextColor(hdc, hf.typing ? RGB(255, 240, 120) : RGB(210, 220, 235));
     ::TextOutA(hdc, 12, cy, footer.c_str(), static_cast<int>(footer.size()));
     cy -= 19;
     for (auto it = snap.recent_chat.rbegin(); it != snap.recent_chat.rend(); ++it) {
-        ::SetTextColor(hdc, RGB(240, 245, 255));
+        COLORREF cc = RGB(240, 245, 255);
+        if (it->rfind("[P]", 0) == 0) cc = RGB(120, 255, 145);
+        else if (it->rfind("[W", 0) == 0) cc = RGB(255, 145, 255);
+        else if (it->rfind("[G]", 0) == 0) cc = RGB(110, 235, 255);
+        else if (it->rfind("[map]", 0) == 0 || it->rfind("[party]", 0) == 0) cc = RGB(255, 220, 110);
+        ::SetTextColor(hdc, cc);
         ::TextOutA(hdc, 12, cy, it->c_str(), static_cast<int>(it->size()));
         cy -= 18;
     }
@@ -1209,8 +1491,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
 }
 
 void RenderHudToBgra(const RendererCtx& r, const LiveSnapshot& snap, const std::string& chat_input,
-                     bool typing, bool show_bag, bool show_stats, bool follow_cam,
-                     std::vector<uint8_t>& out_bgra, bool chroma_transparent) {
+                     const HudFlags& hf, std::vector<uint8_t>& out_bgra, bool chroma_transparent) {
     out_bgra.resize(static_cast<size_t>(r.width) * r.height * 4u);
     BITMAPINFO bmi{};
     bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -1235,7 +1516,7 @@ void RenderHudToBgra(const RendererCtx& r, const LiveSnapshot& snap, const std::
         std::memcpy(bits, out_bgra.data(), out_bgra.size());
     }
     HGDIOBJ old = ::SelectObject(memdc, bmp);
-    DrawHudToDC(memdc, r, snap, chat_input, typing, show_bag, show_stats, follow_cam);
+    DrawHudToDC(memdc, r, snap, chat_input, hf);
     ::GdiFlush();
     if (chroma_transparent) {
         const uint32_t* src = static_cast<const uint32_t*>(bits);
@@ -1253,8 +1534,7 @@ void RenderHudToBgra(const RendererCtx& r, const LiveSnapshot& snap, const std::
     ::DeleteDC(memdc);
 }
 
-void CompositeHudD3D11(RendererCtx& r, const LiveSnapshot& snap, const std::string& chat_input,
-                       bool typing, bool show_bag, bool show_stats, bool follow_cam) {
+void CompositeHudD3D11(RendererCtx& r, const LiveSnapshot& snap, const std::string& chat_input, const HudFlags& hf) {
     if (!snap.connected || !r.hud_vs || !r.hud_ps || !r.hud_blend || !r.hud_dss) return;
     if (!r.hud_tex) {
         D3D11_TEXTURE2D_DESC td{};
@@ -1272,7 +1552,7 @@ void CompositeHudD3D11(RendererCtx& r, const LiveSnapshot& snap, const std::stri
             return;
         }
     }
-    RenderHudToBgra(r, snap, chat_input, typing, show_bag, show_stats, follow_cam, r.hud_bgra, true);
+    RenderHudToBgra(r, snap, chat_input, hf, r.hud_bgra, true);
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (SUCCEEDED(r.ctx->Map(r.hud_tex.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
         for (uint32_t y = 0; y < r.height; ++y) {
@@ -1307,8 +1587,13 @@ struct WindowData {
     bool typing_chat = false;
     bool show_bag = false;
     bool show_stats = false;
+    bool show_skills = false;
+    bool show_party = false;
+    bool show_bank = false;
+    bool show_esc = false;
     bool follow_cam = false;
     bool audio_on = true;
+    uint8_t last_learned_skill = 0;
     std::string chat_buf;
     POINT last_pt{};
     CameraState cam{};
@@ -1353,35 +1638,129 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             POINT pt{mx, my};
             bool handled = false;
             const auto snap = wd->live->Snapshot();
-            if (wd->r && snap.shop_npc_id != 0u) {
+            auto open_nearest_npc = [&](bool station) {
+                uint32_t best = 0; float best_d2 = 1e9f;
+                for (const auto& e : snap.entities) {
+                    if (e.kind != LiveEntityKind::Npc) continue;
+                    const float dx = e.x - snap.self_x, dz = e.z - snap.self_z;
+                    if (dx * dx + dz * dz < best_d2) { best_d2 = dx * dx + dz * dz; best = e.id; }
+                }
+                if (best != 0u) {
+                    if (station) wd->live->SendOpenStation(best);
+                    else wd->live->SendOpenShop(best);
+                }
+            };
+            if (wd->r && snap.is_dead && ::PtInRect(&wd->r->btn_revive, pt)) {
+                wd->live->SendRevive(); handled = true;
+            }
+            if (!handled && wd->r && wd->show_esc) {
+                if (::PtInRect(&wd->r->btn_esc_resume, pt)) { wd->show_esc = false; handled = true; }
+                else if (::PtInRect(&wd->r->btn_esc_bgm, pt)) {
+                    wd->audio_on = !wd->audio_on;
+                    StartMapBgm(wd->r->asset_dir, wd->r->loaded_map_id, wd->audio_on);
+                    handled = true;
+                } else if (::PtInRect(&wd->r->btn_esc_exit, pt)) { ::PostQuitMessage(0); handled = true; }
+            }
+            if (!handled && wd->r) {
+                for (size_t i = 0; i < 8u; ++i) {
+                    if (::PtInRect(&wd->r->menu_rects[i], pt)) {
+                        if (i == 0) wd->show_bag = !wd->show_bag;
+                        else if (i == 1) wd->show_stats = !wd->show_stats;
+                        else if (i == 2) wd->show_skills = !wd->show_skills;
+                        else if (i == 3) wd->show_party = !wd->show_party;
+                        else if (i == 4) { wd->show_bank = !wd->show_bank; if (wd->show_bank) wd->live->SendBankRefresh(); }
+                        else if (i == 5) { if (snap.shop_npc_id) wd->live->CloseShop(); else open_nearest_npc(false); }
+                        else if (i == 6) { if (snap.station_npc_id) wd->live->CloseStation(); else open_nearest_npc(true); }
+                        else if (i == 7) { wd->audio_on = !wd->audio_on; StartMapBgm(wd->r->asset_dir, wd->r->loaded_map_id, wd->audio_on); }
+                        handled = true; break;
+                    }
+                }
+            }
+            if (!handled && wd->r && snap.shop_npc_id != 0u) {
                 for (size_t i = 0; i < wd->r->shop_row_rects.size(); ++i) {
                     if (::PtInRect(&wd->r->shop_row_rects[i], pt)) {
                         wd->live->SelectShopIndex(static_cast<int>(i), true);
                         wd->live->SendBuyItem(i, 1u);
-                        handled = true;
-                        break;
+                        handled = true; break;
+                    }
+                }
+            }
+            if (!handled && wd->r && snap.station_npc_id != 0u) {
+                for (size_t i = 0; i < wd->r->station_row_rects.size(); ++i) {
+                    if (::PtInRect(&wd->r->station_row_rects[i], pt)) {
+                        wd->live->SendStationTravel(static_cast<uint8_t>(i));
+                        handled = true; break;
+                    }
+                }
+            }
+            if (!handled && wd->r && wd->show_skills) {
+                for (size_t i = 0; i < wd->r->skill_row_rects.size(); ++i) {
+                    if (::PtInRect(&wd->r->skill_row_rects[i], pt)) {
+                        wd->last_learned_skill = wd->r->skill_row_nos[i];
+                        wd->live->SendLearnSpecial(wd->last_learned_skill);
+                        handled = true; break;
+                    }
+                }
+            }
+            if (!handled && wd->r && wd->show_party) {
+                if (::PtInRect(&wd->r->btn_party_accept, pt)) { wd->live->SendPartyAccept(); handled = true; }
+                else if (::PtInRect(&wd->r->btn_party_reject, pt)) { wd->live->SendPartyReject(); handled = true; }
+                else if (::PtInRect(&wd->r->btn_party_leave, pt)) { wd->live->SendPartyLeave(); handled = true; }
+                else if (::PtInRect(&wd->r->btn_party_invite, pt)) {
+                    uint32_t target = snap.target_id;
+                    if (target == 0u) {
+                        for (const auto& e : snap.entities) {
+                            if (e.kind == LiveEntityKind::Player) { target = e.id; break; }
+                        }
+                    }
+                    if (target != 0u) wd->live->SendPartyInvite(target);
+                    handled = true;
+                }
+            }
+            if (!handled && wd->r && wd->show_bank) {
+                if (::PtInRect(&wd->r->btn_bank_dep, pt)) { wd->live->SendBankDeposit(1000u); handled = true; }
+                else if (::PtInRect(&wd->r->btn_bank_wdr, pt)) { wd->live->SendBankWithdraw(1000u); handled = true; }
+                else if (::PtInRect(&wd->r->btn_wh_put, pt)) {
+                    for (uint8_t s = 0; s < 12u; ++s) {
+                        if (snap.storage[s].id == 0u) {
+                            wd->live->SendWarehousePut(static_cast<uint8_t>(std::clamp(snap.bag_selected, 0, 17)), s);
+                            break;
+                        }
+                    }
+                    handled = true;
+                } else {
+                    for (uint8_t s = 0; s < 12u; ++s) {
+                        if (::PtInRect(&wd->r->storage_row_rects[s], pt)) {
+                            for (uint8_t b = 0; b < 18u; ++b) {
+                                if (snap.bag[b].id == 0u) { wd->live->SendWarehouseTake(s, b); break; }
+                            }
+                            handled = true; break;
+                        }
                     }
                 }
             }
             if (!handled && wd->r && wd->show_bag) {
-                for (size_t i = 0; i < wd->r->bag_row_rects.size(); ++i) {
+                for (uint8_t eq = 0; eq < 9u; ++eq) {
+                    if (::PtInRect(&wd->r->equip_row_rects[eq], pt)) {
+                        wd->live->SendUnequipBodySlot(static_cast<uint8_t>(eq + 1u));
+                        handled = true; break;
+                    }
+                }
+                for (size_t i = 0; !handled && i < wd->r->bag_row_rects.size(); ++i) {
                     if (::PtInRect(&wd->r->bag_row_rects[i], pt)) {
                         wd->live->SelectBagIndex(static_cast<int>(i), true);
-                        if (snap.shop_npc_id != 0u) {
-                            wd->live->SendSellBagSlot(static_cast<uint8_t>(i), 1u);
-                        } else {
-                            wd->live->SendUseBagSlot(static_cast<uint8_t>(i));
-                        }
-                        handled = true;
-                        break;
+                        const uint16_t iid = snap.bag[i].id;
+                        if (snap.shop_npc_id != 0u) wd->live->SendSellBagSlot(static_cast<uint8_t>(i), 1u);
+                        else if (auto it = wd->r->item_body_slot.find(iid); it != wd->r->item_body_slot.end())
+                            wd->live->SendEquipBagSlot(static_cast<uint8_t>(i), it->second);
+                        else wd->live->SendUseBagSlot(static_cast<uint8_t>(i));
+                        handled = true; break;
                     }
                 }
             }
-            if (!handled) {
+            if (!handled && !snap.is_dead) {
                 float wx = 0.0f, wz = 0.0f;
-                if (ScreenPointToGround(*wd, mx, my, wx, wz)) {
-                    wd->live->SendWalk(wx, wz);
-                }
+                if (ScreenPointToGround(*wd, mx, my, wx, wz)) wd->live->SendWalk(wx, wz);
             }
         }
         return 0;
@@ -1419,14 +1798,34 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (wd && wd->typing_chat) { wd->typing_chat = false; wd->chat_buf.clear(); }
             else if (wd && wd->show_bag) wd->show_bag = false;
             else if (wd && wd->show_stats) wd->show_stats = false;
-            else ::PostQuitMessage(0);
+            else if (wd && wd->show_skills) wd->show_skills = false;
+            else if (wd && wd->show_party) wd->show_party = false;
+            else if (wd && wd->show_bank) wd->show_bank = false;
+            else if (wd) wd->show_esc = !wd->show_esc;
+        } else if (wp == VK_SPACE && wd && wd->live) {
+            if (wd->live->Snapshot().is_dead) wd->live->SendRevive();
         } else if (wp == VK_RETURN && wd && wd->live && !wd->typing_chat) {
             wd->typing_chat = true;
             wd->chat_buf.clear();
         } else if (wd && wd->live && !wd->typing_chat) {
             if (wp == 'I') wd->show_bag = !wd->show_bag;
             else if (wp == 'C') wd->show_stats = !wd->show_stats;
-            else if (wp == 'V') wd->follow_cam = !wd->follow_cam;
+            else if (wp == 'K' && !wd->show_stats) wd->show_skills = !wd->show_skills;
+            else if (wp == 'P') wd->show_party = !wd->show_party;
+            else if (wp == 'O') { wd->show_bank = !wd->show_bank; if (wd->show_bank) wd->live->SendBankRefresh(); }
+            else if (wp == 'T') {
+                const auto snap = wd->live->Snapshot();
+                if (snap.station_npc_id != 0u) wd->live->CloseStation();
+                else {
+                    uint32_t best = 0; float best_d2 = 1e9f;
+                    for (const auto& e : snap.entities) {
+                        if (e.kind != LiveEntityKind::Npc) continue;
+                        const float dx = e.x - snap.self_x, dz = e.z - snap.self_z;
+                        if (dx * dx + dz * dz < best_d2) { best_d2 = dx * dx + dz * dz; best = e.id; }
+                    }
+                    if (best != 0u) wd->live->SendOpenStation(best);
+                }
+            } else if (wp == 'V') wd->follow_cam = !wd->follow_cam;
             else if (wp == 'M' && wd->r) {
                 wd->audio_on = !wd->audio_on;
                 StartMapBgm(wd->r->asset_dir, wd->r->loaded_map_id, wd->audio_on);
@@ -1439,9 +1838,13 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (snap.shop_npc_id != 0u && !snap.shop_items.empty()) {
                     wd->live->SendBuyItem(static_cast<size_t>(std::max(0, snap.shop_selected)), 1u);
                 }
-            } else if (wp == 'R' && wd->show_bag) {
+            } else if (wp == 'R' && wd->show_bag && wd->r) {
                 const auto snap = wd->live->Snapshot();
-                wd->live->SendUseBagSlot(static_cast<uint8_t>(std::clamp(snap.bag_selected, 0, 17)));
+                const uint8_t b = static_cast<uint8_t>(std::clamp(snap.bag_selected, 0, 17));
+                const uint16_t iid = snap.bag[b].id;
+                if (auto it = wd->r->item_body_slot.find(iid); it != wd->r->item_body_slot.end())
+                    wd->live->SendEquipBagSlot(b, it->second);
+                else wd->live->SendUseBagSlot(b);
             } else if (wp == 'X' && wd->show_bag) {
                 const auto snap = wd->live->Snapshot();
                 if (snap.shop_npc_id != 0u) {
@@ -1450,9 +1853,11 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             } else if (wp == VK_UP) {
                 const auto snap = wd->live->Snapshot();
                 if (snap.shop_npc_id != 0u) wd->live->SelectShopIndex(-1);
+                else if (snap.station_npc_id != 0u) wd->live->SelectStationIndex(-1);
             } else if (wp == VK_DOWN) {
                 const auto snap = wd->live->Snapshot();
                 if (snap.shop_npc_id != 0u) wd->live->SelectShopIndex(1);
+                else if (snap.station_npc_id != 0u) wd->live->SelectStationIndex(1);
             } else if (wp == VK_OEM_4 && wd->show_bag) { // '['
                 wd->live->SelectBagIndex(-1);
             } else if (wp == VK_OEM_6 && wd->show_bag) { // ']'
@@ -1492,9 +1897,13 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 if (next_id != 0u) wd->live->SelectTarget(next_id);
             } else if (wp >= '1' && wp <= '5') {
-                wd->live->CastSkillSlot(static_cast<int>(wp - '0'));
+                if (wd->show_skills && wd->last_learned_skill != 0u)
+                    wd->live->SendSetSkillKey(wd->last_learned_skill, static_cast<uint8_t>(wp - '0'));
+                else wd->live->CastSkillSlot(static_cast<int>(wp - '0'));
             } else if (wp >= VK_F1 && wp <= VK_F5) {
-                wd->live->CastSkillSlot(static_cast<int>(wp - VK_F1 + 1));
+                if (wd->show_skills && wd->last_learned_skill != 0u)
+                    wd->live->SendSetSkillKey(wd->last_learned_skill, static_cast<uint8_t>(wp - VK_F1 + 1));
+                else wd->live->CastSkillSlot(static_cast<int>(wp - VK_F1 + 1));
             } else if (wp == 'F') {
                 const auto snap = wd->live->Snapshot();
                 uint32_t best = snap.target_id;
@@ -1611,6 +2020,21 @@ int RunD3D11Window(
                 StartMapBgm(asset_dir, r.loaded_map_id, wd.audio_on);
                 cam_snapped = false;
             }
+            if (snap.pending_travel_ready_op != 0u) live->SendMapReady();
+        }
+        // Auto-trigger portal box when player walks inside it (2s cooldown).
+        static auto last_portal_t = std::chrono::steady_clock::now() - std::chrono::seconds(5);
+        if (live && snap.connected && !snap.is_dead &&
+            std::chrono::duration<float>(now - last_portal_t).count() > 2.5f) {
+            for (const auto& pb : r.portals) {
+                if (pb.map == snap.self_map &&
+                    snap.self_x >= pb.min_x && snap.self_x <= pb.max_x &&
+                    snap.self_z >= pb.min_z && snap.self_z <= pb.max_z) {
+                    last_portal_t = now;
+                    live->SendUsePortal(pb.no);
+                    break;
+                }
+            }
         }
         if (live && snap.connected && (!cam_snapped || wd.follow_cam)) {
             cam_snapped = true;
@@ -1624,7 +2048,9 @@ int RunD3D11Window(
         }
         RenderFrame(r, wd.cam, draws, tris, live ? &snap : nullptr);
         if (live && snap.connected) {
-            CompositeHudD3D11(r, snap, wd.chat_buf, wd.typing_chat, wd.show_bag, wd.show_stats, wd.follow_cam);
+            const HudFlags hf{wd.typing_chat, wd.show_bag, wd.show_stats, wd.show_skills,
+                              wd.show_party, wd.show_bank, wd.show_esc, wd.audio_on};
+            CompositeHudD3D11(r, snap, wd.chat_buf, hf);
         }
         r.swap->Present(1, 0);
         ++frames;
@@ -1700,7 +2126,8 @@ RenderTestResult RunD3D11OffscreenTest(
     }
     RenderFrame(r, cam, res.draw_calls, res.triangles, live_snap);
     if (live_snap != nullptr && live_snap->connected) {
-        CompositeHudD3D11(r, *live_snap, "", false, show_panels, show_panels, true);
+        const HudFlags hf{false, show_panels, show_panels, show_panels, show_panels, show_panels, false, true};
+        CompositeHudD3D11(r, *live_snap, "", hf);
     }
 
     D3D11_TEXTURE2D_DESC sd{};

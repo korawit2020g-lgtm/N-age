@@ -1006,10 +1006,12 @@ bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
 bool LoadItemNameTable(const std::filesystem::path& tsv_path,
                        std::unordered_map<uint16_t, std::string>& out_names,
                        std::unordered_map<uint16_t, uint32_t>* out_prices,
-                       std::unordered_map<uint16_t, bool>* out_usable) {
+                       std::unordered_map<uint16_t, bool>* out_usable,
+                       std::unordered_map<uint16_t, uint8_t>* out_body_slot) {
     out_names.clear();
     if (out_prices) out_prices->clear();
     if (out_usable) out_usable->clear();
+    if (out_body_slot) out_body_slot->clear();
     std::ifstream f(tsv_path);
     if (!f) return false;
     std::string line;
@@ -1034,12 +1036,97 @@ bool LoadItemNameTable(const std::filesystem::path& tsv_path,
             if (out_prices && cols.size() >= 3u) {
                 (*out_prices)[uid] = static_cast<uint32_t>(std::strtoul(std::string(cols[2]).c_str(), nullptr, 10));
             }
+            if (out_body_slot && cols.size() >= 5u) {
+                const int bs = std::atoi(std::string(cols[4]).c_str());
+                if (bs >= 1 && bs <= 9) (*out_body_slot)[uid] = static_cast<uint8_t>(bs);
+            }
             if (out_usable && cols.size() >= 7u) {
                 (*out_usable)[uid] = (!cols[6].empty() && cols[6][0] == '1');
             }
         }
     }
     return !out_names.empty();
+}
+
+static std::vector<std::string> SplitTsvLine(const std::string& line) {
+    std::vector<std::string> cols;
+    size_t pos = 0;
+    while (pos <= line.size()) {
+        const size_t tab = line.find('\t', pos);
+        if (tab == std::string::npos) { cols.push_back(line.substr(pos)); break; }
+        cols.push_back(line.substr(pos, tab - pos));
+        pos = tab + 1u;
+    }
+    return cols;
+}
+
+bool LoadPortalsTable(const std::filesystem::path& tsv_path, std::vector<PortalBox>& out) {
+    out.clear();
+    std::ifstream f(tsv_path);
+    if (!f) return false;
+    std::string line;
+    if (!std::getline(f, line)) return false;
+    while (std::getline(f, line)) {
+        const auto c = SplitTsvLine(line);
+        if (c.size() < 10u) continue;
+        PortalBox p{};
+        p.map = static_cast<uint8_t>(std::atoi(c[0].c_str()));
+        p.no = static_cast<uint8_t>(std::atoi(c[1].c_str()));
+        p.target = static_cast<uint8_t>(std::atoi(c[2].c_str()));
+        p.arrival = static_cast<uint8_t>(std::atoi(c[3].c_str()));
+        p.x = static_cast<float>(std::atof(c[4].c_str()));
+        p.z = static_cast<float>(std::atof(c[5].c_str()));
+        p.min_x = static_cast<float>(std::atof(c[6].c_str()));
+        p.min_z = static_cast<float>(std::atof(c[7].c_str()));
+        p.max_x = static_cast<float>(std::atof(c[8].c_str()));
+        p.max_z = static_cast<float>(std::atof(c[9].c_str()));
+        if (p.map != 0u && p.no != 0u && p.target != 0u) out.push_back(p);
+    }
+    return !out.empty();
+}
+
+bool LoadStationsTable(const std::filesystem::path& tsv_path, std::vector<StationDef>& out) {
+    out.clear();
+    std::ifstream f(tsv_path);
+    if (!f) return false;
+    std::string line;
+    if (!std::getline(f, line)) return false;
+    while (std::getline(f, line)) {
+        const auto c = SplitTsvLine(line);
+        if (c.size() < 8u) continue;
+        StationDef s{};
+        s.npc = c[0];
+        s.map = static_cast<uint8_t>(std::atoi(c[1].c_str()));
+        s.target = static_cast<uint8_t>(std::atoi(c[2].c_str()));
+        s.x = static_cast<float>(std::atof(c[3].c_str()));
+        s.z = static_cast<float>(std::atof(c[4].c_str()));
+        s.cost = static_cast<uint32_t>(std::strtoul(c[5].c_str(), nullptr, 10));
+        s.need_trade = static_cast<uint8_t>(std::atoi(c[6].c_str()));
+        s.need_level = static_cast<uint16_t>(std::atoi(c[7].c_str()));
+        if (!s.npc.empty() && s.map != 0u) out.push_back(std::move(s));
+    }
+    return !out.empty();
+}
+
+bool LoadSpecialsTable(const std::filesystem::path& tsv_path, std::vector<SpecialDef>& out) {
+    out.clear();
+    std::ifstream f(tsv_path);
+    if (!f) return false;
+    std::string line;
+    if (!std::getline(f, line)) return false;
+    while (std::getline(f, line)) {
+        const auto c = SplitTsvLine(line);
+        if (c.size() < 17u) continue;
+        SpecialDef s{};
+        s.skill = static_cast<uint8_t>(std::atoi(c[0].c_str()));
+        s.no = static_cast<uint8_t>(std::atoi(c[1].c_str()));
+        s.kind = static_cast<uint8_t>(std::atoi(c[2].c_str()));
+        s.need_level = static_cast<uint16_t>(std::atoi(c[6].c_str()));
+        s.max_level = static_cast<uint8_t>(std::atoi(c[9].c_str()));
+        s.sp = static_cast<uint16_t>(std::atoi(c[16].c_str()));
+        if (s.no != 0u) out.push_back(s);
+    }
+    return !out.empty();
 }
 
 bool LoadCharacterTable(const std::filesystem::path& asset_dir, std::vector<CharacterTableEntry>& out) {

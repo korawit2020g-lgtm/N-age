@@ -857,6 +857,14 @@ struct LiveWorldClient::Impl {
     struct PendingSell { uint8_t slot = 0; uint8_t count = 0; };
     struct PendingUse { uint8_t slot = 0; };
     struct PendingLoot { bool is_money = false; uint32_t money = 0; uint8_t slot = 0; };
+    struct HandStep {
+        std::vector<uint8_t> pkt;
+        uint16_t ok_op = 0;
+        uint16_t rej_op = 0;
+        uint8_t kind = 0; // 1=detach_bag,2=attach_body,3=detach_body,4=attach_bag,5=swap_body,6=wh_put,7=wh_take
+        uint8_t a = 0;
+        uint8_t b = 0;
+    };
 
     std::atomic<bool> stop{false};
     std::thread worker;
@@ -869,7 +877,18 @@ struct LiveWorldClient::Impl {
     std::vector<PendingSell> pending_sells;
     std::vector<PendingUse> pending_uses;
     std::vector<PendingLoot> pending_loots;
+    std::vector<HandStep> hand_queue;
+    bool hand_inflight = false;
+    ItemSlotView hand_item{};
+    uint32_t pending_bank_delta = 0;
+    int8_t pending_bank_sign = 0;
     std::vector<std::vector<uint8_t>> tx_queue;
+
+    void KickHandQueue() {
+        if (hand_inflight || hand_queue.empty()) return;
+        tx_queue.push_back(hand_queue.front().pkt);
+        hand_inflight = true;
+    }
 
     void Publish() {
         snap.entities.clear();
@@ -1077,20 +1096,270 @@ void LiveWorldClient::SendPickUpNearest() {
     }
 }
 
+void LiveWorldClient::SendEquipBagSlot(uint8_t bag_slot, uint8_t body_slot_1to9) {
+    if (!impl_ || bag_slot >= 18u || body_slot_1to9 < 1u || body_slot_1to9 > 9u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.bag[bag_slot].id == 0u || impl_->hand_inflight) return;
+    const bool occupied = (impl_->snap.equip[body_slot_1to9 - 1u].id != 0u);
+    {
+        PacketWriter w(3); w.WriteU16(0x2727u); w.WriteU8(bag_slot);
+        impl_->hand_queue.push_back({{w.payload().begin(), w.payload().end()}, 0x273Bu, 0x2731u, 1, bag_slot, 0});
+    }
+    if (occupied) {
+        PacketWriter w(4); w.WriteU16(0x2914u); w.WriteU8(0u); w.WriteU8(body_slot_1to9);
+        impl_->hand_queue.push_back({{w.payload().begin(), w.payload().end()}, 0x2915u, 0x2916u, 5, body_slot_1to9, 0});
+        PacketWriter w2(3); w2.WriteU16(0x2726u); w2.WriteU8(bag_slot);
+        impl_->hand_queue.push_back({{w2.payload().begin(), w2.payload().end()}, 0x273Au, 0x2730u, 4, bag_slot, 0});
+    } else {
+        PacketWriter w(3); w.WriteU16(0x2728u); w.WriteU8(body_slot_1to9);
+        impl_->hand_queue.push_back({{w.payload().begin(), w.payload().end()}, 0x273Cu, 0x2732u, 2, body_slot_1to9, 0});
+    }
+    impl_->KickHandQueue();
+}
+
+void LiveWorldClient::SendUnequipBodySlot(uint8_t body_slot_1to9) {
+    if (!impl_ || body_slot_1to9 < 1u || body_slot_1to9 > 9u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.equip[body_slot_1to9 - 1u].id == 0u || impl_->hand_inflight) return;
+    int empty = -1;
+    for (int i = 0; i < 18; ++i) {
+        if (impl_->snap.bag[static_cast<size_t>(i)].id == 0u) { empty = i; break; }
+    }
+    if (empty < 0) {
+        impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "BAG FULL", 0xFF8060u);
+        return;
+    }
+    {
+        PacketWriter w(3); w.WriteU16(0x2729u); w.WriteU8(body_slot_1to9);
+        impl_->hand_queue.push_back({{w.payload().begin(), w.payload().end()}, 0x273Du, 0x2733u, 3, body_slot_1to9, 0});
+    }
+    {
+        PacketWriter w(3); w.WriteU16(0x2726u); w.WriteU8(static_cast<uint8_t>(empty));
+        impl_->hand_queue.push_back({{w.payload().begin(), w.payload().end()}, 0x273Au, 0x2730u, 4, static_cast<uint8_t>(empty), 0});
+    }
+    impl_->KickHandQueue();
+}
+
+void LiveWorldClient::SendRevive() {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    PacketWriter w(2); w.WriteU16(0x2740u);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendUsePortal(uint8_t box_no) {
+    if (!impl_ || box_no == 0u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.is_dead) return;
+    auto c = [](float v) -> uint16_t { return static_cast<uint16_t>(std::clamp(v * 20.0f, 0.0f, 65535.0f)); };
+    PacketWriter w(7);
+    w.WriteU16(0x2825u);
+    w.WriteU8(box_no);
+    w.WriteU16(c(impl_->snap.self_x));
+    w.WriteU16(c(impl_->snap.self_z));
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendMapReady() {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.pending_travel_ready_op == 0u) return;
+    uint16_t op = (impl_->snap.pending_travel_ready_op == 1u) ? 0x2828u
+                : (impl_->snap.pending_travel_ready_op == 2u) ? 0x2938u : 0x29C0u;
+    impl_->snap.pending_travel_ready_op = 0u;
+    PacketWriter w(2); w.WriteU16(op);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendOpenStation(uint32_t npc_id) {
+    if (!impl_ || npc_id == 0u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    impl_->snap.station_npc_id = npc_id;
+    impl_->snap.station_dests.clear();
+    impl_->snap.station_selected = 0;
+    if (auto it = impl_->by_id.find(npc_id); it != impl_->by_id.end()) impl_->snap.station_npc_name = it->second.name;
+    else impl_->snap.station_npc_name = "Station";
+    PacketWriter w(6); w.WriteU16(0x2931u); w.WriteU32(npc_id);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendStationTravel(uint8_t row) {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.station_npc_id == 0u) return;
+    PacketWriter w(7); w.WriteU16(0x2934u); w.WriteU32(impl_->snap.station_npc_id); w.WriteU8(row);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::CloseStation() {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    impl_->snap.station_npc_id = 0u;
+    impl_->snap.station_dests.clear();
+}
+
+void LiveWorldClient::SendLearnSpecial(uint8_t special_no) {
+    if (!impl_ || special_no == 0u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    PacketWriter w(3); w.WriteU16(0x295Eu); w.WriteU8(special_no);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendSetSkillKey(uint8_t special_no, uint8_t key_1to5) {
+    if (!impl_ || key_1to5 < 1u || key_1to5 > 10u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    PacketWriter w(4); w.WriteU16(0x2976u); w.WriteU8(special_no); w.WriteU8(key_1to5);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+    impl_->snap.skill_keys[static_cast<size_t>(key_1to5 - 1u)] = special_no;
+}
+
+void LiveWorldClient::SendStopAura() {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    PacketWriter w(2); w.WriteU16(0x2A1Eu);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendPartyInvite(uint32_t target_id) {
+    if (!impl_ || target_id == 0u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    PacketWriter w(6); w.WriteU16(0x27A5u); w.WriteU32(target_id);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+    impl_->PushChat("[party] invited #" + std::to_string(target_id));
+}
+
+void LiveWorldClient::SendPartyAccept() {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.party_invite_from == 0u) return;
+    PacketWriter w(6); w.WriteU16(0x27A8u); w.WriteU32(impl_->snap.party_invite_from);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+    impl_->snap.party_invite_from = 0u;
+}
+
+void LiveWorldClient::SendPartyReject() {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.party_invite_from == 0u) return;
+    PacketWriter w(6); w.WriteU16(0x27ACu); w.WriteU32(impl_->snap.party_invite_from);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+    impl_->snap.party_invite_from = 0u;
+}
+
+void LiveWorldClient::SendPartyLeave() {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    PacketWriter w(2); w.WriteU16(0x27AFu);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendBankRefresh() {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    PacketWriter w(2); w.WriteU16(0x2832u);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendBankDeposit(uint32_t amount) {
+    if (!impl_ || amount == 0u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.self_money < amount) return;
+    PacketWriter w(6); w.WriteU16(0x2838u); w.WriteU32(amount);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+    impl_->pending_bank_delta = amount;
+    impl_->pending_bank_sign = 1;
+}
+
+void LiveWorldClient::SendBankWithdraw(uint32_t amount) {
+    if (!impl_ || amount == 0u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.bank_money < amount) return;
+    PacketWriter w(6); w.WriteU16(0x2835u); w.WriteU32(amount);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+    impl_->pending_bank_delta = amount;
+    impl_->pending_bank_sign = -1;
+}
+
+void LiveWorldClient::SendWarehousePut(uint8_t bag_slot, uint8_t storage_slot) {
+    if (!impl_ || bag_slot >= 18u || storage_slot >= 12u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.bag[bag_slot].id == 0u ||
+        impl_->snap.storage[storage_slot].id != 0u || impl_->hand_inflight) return;
+    {
+        PacketWriter w(3); w.WriteU16(0x2727u); w.WriteU8(bag_slot);
+        impl_->hand_queue.push_back({{w.payload().begin(), w.payload().end()}, 0x273Bu, 0x2731u, 1, bag_slot, 0});
+    }
+    {
+        PacketWriter w(3); w.WriteU16(0x2872u); w.WriteU8(storage_slot);
+        impl_->hand_queue.push_back({{w.payload().begin(), w.payload().end()}, 0x2873u, 0x2874u, 6, storage_slot, 0});
+    }
+    impl_->KickHandQueue();
+}
+
+void LiveWorldClient::SendWarehouseTake(uint8_t storage_slot, uint8_t bag_slot) {
+    if (!impl_ || storage_slot >= 12u || bag_slot >= 18u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.storage[storage_slot].id == 0u ||
+        impl_->snap.bag[bag_slot].id != 0u || impl_->hand_inflight) return;
+    {
+        PacketWriter w(3); w.WriteU16(0x2875u); w.WriteU8(storage_slot);
+        impl_->hand_queue.push_back({{w.payload().begin(), w.payload().end()}, 0x2876u, 0x2877u, 7, storage_slot, 0});
+    }
+    {
+        PacketWriter w(3); w.WriteU16(0x2726u); w.WriteU8(bag_slot);
+        impl_->hand_queue.push_back({{w.payload().begin(), w.payload().end()}, 0x273Au, 0x2730u, 4, bag_slot, 0});
+    }
+    impl_->KickHandQueue();
+}
+
+void LiveWorldClient::SendUpgradeItem(uint32_t npc_id, uint8_t target_bag_slot, uint8_t stone_bag_slot) {
+    if (!impl_ || npc_id == 0u || target_bag_slot >= 18u || stone_bag_slot >= 18u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    PacketWriter w(8); w.WriteU16(0x29B2u); w.WriteU32(npc_id); w.WriteU8(target_bag_slot); w.WriteU8(stone_bag_slot);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
 void LiveWorldClient::SelectShopIndex(int delta, bool absolute) {
     if (!impl_) return;
     std::lock_guard<std::mutex> lock(impl_->mu);
     const int n = static_cast<int>(impl_->snap.shop_items.size());
     if (n <= 0) { impl_->snap.shop_selected = 0; return; }
-    const int next = absolute ? delta : (impl_->snap.shop_selected + delta);
-    impl_->snap.shop_selected = std::clamp(next, 0, n - 1);
+    impl_->snap.shop_selected = std::clamp(absolute ? delta : (impl_->snap.shop_selected + delta), 0, n - 1);
+}
+
+void LiveWorldClient::SelectStationIndex(int delta, bool absolute) {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    const int n = static_cast<int>(impl_->snap.station_dests.size());
+    if (n <= 0) { impl_->snap.station_selected = 0; return; }
+    impl_->snap.station_selected = std::clamp(absolute ? delta : (impl_->snap.station_selected + delta), 0, n - 1);
 }
 
 void LiveWorldClient::SelectBagIndex(int delta, bool absolute) {
     if (!impl_) return;
     std::lock_guard<std::mutex> lock(impl_->mu);
-    const int next = absolute ? delta : (impl_->snap.bag_selected + delta);
-    impl_->snap.bag_selected = std::clamp(next, 0, 17);
+    impl_->snap.bag_selected = std::clamp(absolute ? delta : (impl_->snap.bag_selected + delta), 0, 17);
+}
+
+void LiveWorldClient::SelectStorageIndex(int delta, bool absolute) {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    impl_->snap.storage_selected = std::clamp(absolute ? delta : (impl_->snap.storage_selected + delta), 0, 11);
+}
+
+void LiveWorldClient::SelectSkillIndex(int delta, bool absolute) {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    impl_->snap.skill_selected = std::clamp(absolute ? delta : (impl_->snap.skill_selected + delta), 0, 29);
 }
 
 void LiveWorldClient::SendHospitalHeal() {
@@ -1181,14 +1450,42 @@ void LiveWorldClient::SendChat(const std::string& text) {
     if (!impl_ || text.empty()) return;
     std::lock_guard<std::mutex> lock(impl_->mu);
     if (!impl_->snap.connected) return;
-    const size_t n = std::min<size_t>(text.size(), 120u);
-    PacketWriter w(3u + n);
-    w.WriteU16(0x0BF9u);
-    w.WriteU8(static_cast<uint8_t>(n));
-    w.WriteBytes(std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), n));
-    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+    if (text.size() > 3u && text.compare(0, 3, "/p ") == 0) {
+        const std::string msg = text.substr(3);
+        const size_t n = std::min<size_t>(msg.size(), 120u);
+        PacketWriter w(3u + n); w.WriteU16(0x0CB5u); w.WriteU8(static_cast<uint8_t>(n));
+        w.WriteBytes(std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(msg.data()), n));
+        impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+        impl_->PushChat("[P][you] " + msg.substr(0, n));
+    } else if (text.size() > 3u && text.compare(0, 3, "/g ") == 0) {
+        const std::string msg = text.substr(3);
+        const size_t n = std::min<size_t>(msg.size(), 120u);
+        PacketWriter w(3u + n); w.WriteU16(0x2A0Au); w.WriteU8(static_cast<uint8_t>(n));
+        w.WriteBytes(std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(msg.data()), n));
+        impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+        impl_->PushChat("[G][you] " + msg.substr(0, n));
+    } else if (text.size() > 3u && text.compare(0, 3, "/w ") == 0) {
+        const size_t sp = text.find(' ', 3);
+        if (sp == std::string::npos || sp <= 3u || sp + 1u >= text.size()) return;
+        const std::string target = text.substr(3, std::min<size_t>(sp - 3u, 16u));
+        const std::string msg = text.substr(sp + 1u, 120u);
+        PacketWriter w(20u + msg.size()); w.WriteU16(0x2744u);
+        w.WriteU8(static_cast<uint8_t>(target.size()));
+        w.WriteU8(static_cast<uint8_t>(msg.size()));
+        w.WriteFixedString(target, 16);
+        w.WriteBytes(std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(msg.data()), msg.size()));
+        impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+        impl_->PushChat("[W->" + target + "] " + msg);
+    } else {
+        const size_t n = std::min<size_t>(text.size(), 120u);
+        PacketWriter w(3u + n);
+        w.WriteU16(0x0BF9u);
+        w.WriteU8(static_cast<uint8_t>(n));
+        w.WriteBytes(std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), n));
+        impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+        impl_->PushChat("[you] " + text.substr(0, n));
+    }
     ++impl_->snap.chat_sent;
-    impl_->PushChat("[you] " + text.substr(0, n));
 }
 
 void LiveWorldClient::SendAttack(uint32_t target_id, uint16_t act_no) {
@@ -1371,6 +1668,7 @@ bool LiveWorldClient::Start(ConnectConfig cfg, std::string& error) {
             };
             for (size_t i = 0; i < 9u; ++i) impl_->snap.equip[i] = parse_slot(0xBBu + i * 60u);
             for (size_t i = 0; i < 18u; ++i) impl_->snap.bag[i] = parse_slot(0x2E7u + i * 60u);
+            for (size_t i = 0; i < 12u; ++i) impl_->snap.storage[i] = parse_slot(0x71Fu + i * 60u);
             const uint8_t nlen = std::min<uint8_t>(pkt[0x6Fu], 16u);
             impl_->snap.self_name.assign(reinterpret_cast<const char*>(pkt.data() + 0x70u), nlen);
             impl_->snap.status = "LIVE";
@@ -1485,13 +1783,221 @@ bool LiveWorldClient::Start(ConnectConfig cfg, std::string& error) {
             } else if (op == 0x291Du) {
                 impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "MISS", 0xC8C8C8u);
                 impl_->snap.last_combat = "MISS";
-            } else if (op == 0x291Fu && pkt.size() >= 12u) {
-                const uint32_t hp_left = ReadU32Le(pkt.data() + 8u);
+            } else if (op == 0x291Fu && pkt.size() >= 13u) {
+                const uint32_t hp_left = ReadU32Le(pkt.data() + 9u);
                 if (hp_left < impl_->snap.self_hp) {
                     impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z,
                                      "-" + std::to_string(impl_->snap.self_hp - hp_left), 0xFF4040u);
                 }
                 impl_->snap.self_hp = hp_left;
+            } else if (op == 0x0C04u && pkt.size() >= 14u) {
+                impl_->snap.is_dead = true;
+                impl_->snap.self_hp = 0u;
+                std::memcpy(&impl_->snap.death_exp_lost, pkt.data() + 6u, 8u);
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "YOU DIED", 0xFF3030u);
+            } else if (op == 0x0C03u && pkt.size() >= 6u) {
+                if (auto it = impl_->by_id.find(ReadU32Le(pkt.data() + 2u)); it != impl_->by_id.end()) {
+                    it->second.hp = 0u; impl_->Publish();
+                }
+            } else if (op == 0x0BE1u && pkt.size() >= 14u) {
+                impl_->snap.is_dead = false;
+                impl_->snap.self_x = static_cast<float>(ReadU16Le(pkt.data() + 2u)) / 20.0f;
+                impl_->snap.self_z = static_cast<float>(ReadU16Le(pkt.data() + 4u)) / 20.0f;
+                impl_->snap.self_tx = impl_->snap.self_x; impl_->snap.self_tz = impl_->snap.self_z;
+                impl_->snap.self_moving = false;
+                impl_->snap.self_hp = ReadU32Le(pkt.data() + 6u);
+                const uint32_t lost = ReadU32Le(pkt.data() + 10u);
+                impl_->snap.self_money = (impl_->snap.self_money > lost) ? (impl_->snap.self_money - lost) : 0u;
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "REVIVED!", 0x80FF90u);
+            } else if (op == 0x0003u && pkt.size() >= 7u) {
+                impl_->snap.self_dir = pkt[2u] & 0x1Fu;
+                impl_->snap.self_x = static_cast<float>(ReadU16Le(pkt.data() + 3u)) / 20.0f;
+                impl_->snap.self_z = static_cast<float>(ReadU16Le(pkt.data() + 5u)) / 20.0f;
+                impl_->snap.self_tx = impl_->snap.self_x; impl_->snap.self_tz = impl_->snap.self_z;
+                impl_->snap.self_moving = false;
+            } else if (op == 0x29BCu && pkt.size() >= 11u) {
+                impl_->snap.is_dead = false;
+                impl_->snap.self_map = pkt[2u];
+                impl_->snap.self_x = static_cast<float>(ReadU16Le(pkt.data() + 3u)) / 20.0f;
+                impl_->snap.self_z = static_cast<float>(ReadU16Le(pkt.data() + 5u)) / 20.0f;
+                impl_->snap.self_tx = impl_->snap.self_x; impl_->snap.self_tz = impl_->snap.self_z;
+                impl_->snap.self_moving = false;
+                impl_->snap.self_hp = std::max<uint32_t>(1u, impl_->snap.self_max_hp / 10u);
+                const uint32_t lost = ReadU32Le(pkt.data() + 7u);
+                impl_->snap.self_money = (impl_->snap.self_money > lost) ? (impl_->snap.self_money - lost) : 0u;
+                impl_->by_id.clear(); impl_->Publish();
+                impl_->drops_by_handle.clear(); impl_->PublishDrops();
+                impl_->snap.pending_travel_ready_op = 3u;
+            } else if (op == 0x282Cu && pkt.size() >= 4u) {
+                impl_->snap.self_map = pkt[2u];
+                impl_->by_id.clear(); impl_->Publish();
+                impl_->drops_by_handle.clear(); impl_->PublishDrops();
+                impl_->snap.pending_travel_ready_op = 1u;
+                impl_->PushChat("[map] warping to map " + std::to_string(pkt[2u]));
+            } else if (op == 0x2824u) {
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "WARP BLOCKED", 0xFF9060u);
+            } else if (op == 0x2932u && pkt.size() >= 3u) {
+                impl_->snap.station_dests.clear();
+                const uint8_t cnt = pkt[2u];
+                for (uint8_t i = 0; i < cnt && 3u + static_cast<size_t>(i + 1u) * 12u <= pkt.size(); ++i) {
+                    const size_t o = 3u + static_cast<size_t>(i) * 12u;
+                    StationDestView st{};
+                    st.target_map = pkt[o];
+                    st.x = static_cast<float>(ReadU16Le(pkt.data() + o + 1u)) / 20.0f;
+                    st.z = static_cast<float>(ReadU16Le(pkt.data() + o + 3u)) / 20.0f;
+                    st.cost = ReadU32Le(pkt.data() + o + 5u);
+                    st.need_trade = pkt[o + 9u];
+                    st.need_level = ReadU16Le(pkt.data() + o + 10u);
+                    impl_->snap.station_dests.push_back(st);
+                }
+            } else if (op == 0x2937u && pkt.size() >= 7u) {
+                impl_->snap.station_npc_id = 0u;
+                impl_->snap.station_dests.clear();
+                impl_->snap.self_map = pkt[2u];
+                impl_->snap.self_x = static_cast<float>(ReadU16Le(pkt.data() + 3u)) / 20.0f;
+                impl_->snap.self_z = static_cast<float>(ReadU16Le(pkt.data() + 5u)) / 20.0f;
+                impl_->snap.self_tx = impl_->snap.self_x; impl_->snap.self_tz = impl_->snap.self_z;
+                impl_->snap.self_moving = false;
+                impl_->by_id.clear(); impl_->Publish();
+                impl_->drops_by_handle.clear(); impl_->PublishDrops();
+                impl_->snap.pending_travel_ready_op = 2u;
+            } else if (op == 0x2933u || op == 0x2935u) {
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "STATION FAIL", 0xFF9060u);
+            } else if (op == 0x2985u && pkt.size() >= 8u) {
+                impl_->snap.self_hp = ReadU32Le(pkt.data() + 2u);
+                impl_->snap.self_sp = ReadU16Le(pkt.data() + 6u);
+            } else if (op == 0x2898u && pkt.size() >= 26u) {
+                const uint32_t target = ReadU32Le(pkt.data() + 6u);
+                if (target == impl_->snap.self_id) {
+                    BuffView bv{};
+                    bv.kind = pkt[10u];
+                    bv.skill = pkt[11u];
+                    bv.no = pkt[12u];
+                    std::memcpy(&bv.value, pkt.data() + 13u, 4u);
+                    std::memcpy(&bv.left_ms, pkt.data() + 17u, 4u);
+                    bv.level = pkt[25u];
+                    auto& bs = impl_->snap.active_buffs;
+                    auto it = std::find_if(bs.begin(), bs.end(), [&](const BuffView& x) { return x.kind == bv.kind && x.no == bv.no; });
+                    if (it != bs.end()) *it = bv;
+                    else bs.push_back(bv);
+                }
+            } else if (op == 0x2888u && pkt.size() >= 10u) {
+                const uint32_t target = ReadU32Le(pkt.data() + 2u);
+                if (target == impl_->snap.self_id) {
+                    const uint8_t kind = pkt[6u], no = pkt[8u];
+                    auto& bs = impl_->snap.active_buffs;
+                    std::erase_if(bs, [&](const BuffView& x) { return x.kind == kind && x.no == no; });
+                }
+            } else if (op == 0x295Fu && pkt.size() >= 4u) {
+                if (impl_->snap.sk_points > 0u) --impl_->snap.sk_points;
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "SKILL #" + std::to_string(pkt[2u]) + " Lv" + std::to_string(pkt[3u]), 0x80F0FFu);
+            } else if (op == 0x2960u) {
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "LEARN FAIL", 0xFF9060u);
+            } else if (op == 0x0CB5u && pkt.size() >= 7u) {
+                const uint32_t sid = ReadU32Le(pkt.data() + 2u);
+                const uint8_t mlen = pkt[6u];
+                if (7u + mlen <= pkt.size()) {
+                    std::string who = (sid == impl_->snap.self_id) ? impl_->snap.self_name : std::to_string(sid);
+                    if (auto it = impl_->by_id.find(sid); it != impl_->by_id.end() && !it->second.name.empty()) who = it->second.name;
+                    impl_->PushChat("[P] " + who + ": " + std::string(reinterpret_cast<const char*>(pkt.data() + 7u), mlen));
+                }
+            } else if (op == 0x2743u && pkt.size() >= 24u) {
+                const uint8_t nlen = std::min<uint8_t>(pkt[6u], 16u), mlen = pkt[7u];
+                if (24u + mlen <= pkt.size()) {
+                    std::string who(reinterpret_cast<const char*>(pkt.data() + 8u), nlen);
+                    impl_->PushChat("[W] " + who + ": " + std::string(reinterpret_cast<const char*>(pkt.data() + 24u), mlen));
+                }
+            } else if (op == 0x2A0Du && pkt.size() >= 20u) {
+                const uint8_t nlen = std::min<uint8_t>(pkt[2u], 16u), mlen = pkt[19u];
+                if (20u + mlen <= pkt.size()) {
+                    std::string who(reinterpret_cast<const char*>(pkt.data() + 3u), nlen);
+                    impl_->PushChat("[G] " + who + ": " + std::string(reinterpret_cast<const char*>(pkt.data() + 20u), mlen));
+                }
+            } else if (op == 0x27A7u && pkt.size() >= 6u) {
+                impl_->snap.party_invite_from = ReadU32Le(pkt.data() + 2u);
+                impl_->PushChat("[party] invite from #" + std::to_string(impl_->snap.party_invite_from) + " (press P)");
+            } else if ((op == 0x27A4u || op == 0x27A9u) && pkt.size() >= 31u) {
+                PartyMemberView m{};
+                m.char_id = ReadU32Le(pkt.data() + 2u);
+                m.level = ReadU16Le(pkt.data() + 7u);
+                const uint8_t nlen = std::min<uint8_t>(pkt[9u], 16u);
+                m.name.assign(reinterpret_cast<const char*>(pkt.data() + 10u), nlen);
+                m.map_id = pkt[30u];
+                auto& pm = impl_->snap.party_members;
+                if (std::none_of(pm.begin(), pm.end(), [&](const PartyMemberView& x) { return x.char_id == m.char_id; })) pm.push_back(std::move(m));
+            } else if (op == 0x27AAu && pkt.size() >= 7u) {
+                impl_->snap.party_leader_id = ReadU32Le(pkt.data() + 2u);
+                const uint8_t cnt = pkt[6u];
+                impl_->snap.party_members.clear();
+                for (uint8_t i = 0; i < cnt && 7u + static_cast<size_t>(i + 1u) * 35u <= pkt.size(); ++i) {
+                    const size_t o = 7u + static_cast<size_t>(i) * 35u;
+                    PartyMemberView m{};
+                    m.char_id = ReadU32Le(pkt.data() + o);
+                    m.level = ReadU16Le(pkt.data() + o + 5u);
+                    const uint8_t nlen = std::min<uint8_t>(pkt[o + 7u], 16u);
+                    m.name.assign(reinterpret_cast<const char*>(pkt.data() + o + 8u), nlen);
+                    m.map_id = pkt[o + 28u];
+                    impl_->snap.party_members.push_back(std::move(m));
+                }
+            } else if (op == 0x27AEu && pkt.size() >= 6u) {
+                const uint32_t lid = ReadU32Le(pkt.data() + 2u);
+                std::erase_if(impl_->snap.party_members, [&](const PartyMemberView& x) { return x.char_id == lid; });
+            } else if (op == 0x27B0u) {
+                impl_->snap.party_members.clear();
+                impl_->snap.party_leader_id = 0u;
+                impl_->PushChat("[party] left party");
+            } else if (op == 0x27BEu && pkt.size() >= 38u) {
+                const uint8_t st = pkt[2u];
+                const uint32_t cid = ReadU32Le(pkt.data() + 3u);
+                for (auto& m : impl_->snap.party_members) {
+                    if (m.char_id == cid) { m.dead = (st == 1u); m.map_id = pkt[31u]; }
+                }
+            } else if (op == 0x2833u && pkt.size() >= 6u) {
+                impl_->snap.bank_money = ReadU32Le(pkt.data() + 2u);
+            } else if (op == 0x2839u || op == 0x2836u) {
+                if (impl_->pending_bank_sign > 0) {
+                    impl_->snap.self_money -= impl_->pending_bank_delta;
+                    impl_->snap.bank_money += impl_->pending_bank_delta;
+                    impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "DEPOSITED!", 0x80FF90u);
+                } else if (impl_->pending_bank_sign < 0) {
+                    impl_->snap.bank_money -= impl_->pending_bank_delta;
+                    impl_->snap.self_money += impl_->pending_bank_delta;
+                    impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "WITHDRAWN!", 0xFFD840u);
+                }
+                impl_->pending_bank_sign = 0;
+            } else if (op == 0x283Au || op == 0x2837u) {
+                impl_->pending_bank_sign = 0;
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "BANK FAIL", 0xFF9060u);
+            } else if (op == 0x29B3u && pkt.size() >= 68u) {
+                const uint8_t res = pkt[2u], slot = pkt[3u];
+                impl_->snap.self_money = ReadU32Le(pkt.data() + 64u);
+                if (slot < 18u) {
+                    impl_->snap.bag[slot].id = ReadU16Le(pkt.data() + 4u);
+                    impl_->snap.bag[slot].serial = ReadU32Le(pkt.data() + 6u);
+                    impl_->snap.bag[slot].count = 1u;
+                }
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, res == 0u ? "UPGRADE +1!" : "UPGRADE SAME", res == 0u ? 0xFFE840u : 0xC8C8C8u);
+            } else if (op == 0x29B4u && pkt.size() >= 8u) {
+                impl_->snap.self_money = ReadU32Le(pkt.data() + 4u);
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "UPGRADE FAIL", 0xFF6040u);
+            } else if (impl_->hand_inflight && !impl_->hand_queue.empty() &&
+                       (op == impl_->hand_queue.front().ok_op || op == impl_->hand_queue.front().rej_op)) {
+                const auto st = impl_->hand_queue.front();
+                impl_->hand_queue.erase(impl_->hand_queue.begin());
+                impl_->hand_inflight = false;
+                if (op == st.ok_op) {
+                    if (st.kind == 1 && st.a < 18u) { impl_->hand_item = impl_->snap.bag[st.a]; impl_->snap.bag[st.a] = {}; }
+                    else if (st.kind == 2 && st.a >= 1u && st.a <= 9u) { impl_->snap.equip[st.a - 1u] = impl_->hand_item; impl_->hand_item = {}; impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "EQUIPPED!", 0x80FF90u); }
+                    else if (st.kind == 3 && st.a >= 1u && st.a <= 9u) { impl_->hand_item = impl_->snap.equip[st.a - 1u]; impl_->snap.equip[st.a - 1u] = {}; }
+                    else if (st.kind == 4 && st.a < 18u) { impl_->snap.bag[st.a] = impl_->hand_item; impl_->hand_item = {}; }
+                    else if (st.kind == 5 && st.a >= 1u && st.a <= 9u) { std::swap(impl_->hand_item, impl_->snap.equip[st.a - 1u]); impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "SWAPPED!", 0x80FF90u); }
+                    else if (st.kind == 6 && st.a < 12u) { impl_->snap.storage[st.a] = impl_->hand_item; impl_->hand_item = {}; impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "STORED!", 0x80F0FFu); }
+                    else if (st.kind == 7 && st.a < 12u) { impl_->hand_item = impl_->snap.storage[st.a]; impl_->snap.storage[st.a] = {}; }
+                    impl_->KickHandQueue();
+                } else {
+                    impl_->hand_queue.clear();
+                    impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "MOVE FAIL", 0xFF9060u);
+                }
             } else if (op == 0x28A3u && pkt.size() >= 10u) {
                 uint64_t gain = 0;
                 std::memcpy(&gain, pkt.data() + 2u, 8u);
