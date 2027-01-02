@@ -118,7 +118,7 @@ struct RendererCtx {
     std::vector<StationDef> stations;
     std::vector<SpecialDef> specials;
     TextureImage skill_icon_atlas;
-    TextureImage item_icon_atlas;
+    std::array<TextureImage, 19> item_icon_sheets;
     mutable std::vector<RECT> shop_row_rects;
     mutable std::vector<RECT> station_row_rects;
     mutable std::vector<RECT> skill_row_rects;
@@ -140,6 +140,7 @@ struct RendererCtx {
     mutable RECT btn_upgrade_go{};
     mutable RECT btn_union_create{};
     mutable RECT btn_union_leave{};
+    mutable RECT btn_union_notice{};
     mutable RECT btn_union_refresh{};
     mutable RECT btn_revive{};
     mutable RECT btn_party_invite{};
@@ -270,7 +271,19 @@ void InitActorModels(RendererCtx& r, const std::filesystem::path& asset_dir) {
         }
     };
     load_atlas("interface\\UI\\Info\\Skill\\skill_icon.ntt", r.skill_icon_atlas, "skill_icon.ntt");
-    load_atlas("item\\item00.ntt", r.item_icon_atlas, "item00.ntt");
+    size_t loaded_item_sheets = 0;
+    for (int idx = 0; idx < 19; ++idx) {
+        char buf1[32]{}, buf2[32]{};
+        std::snprintf(buf1, sizeof(buf1), "item\\item%02d.ntt", idx);
+        std::snprintf(buf2, sizeof(buf2), "item\\Item%02d.ntt", idx);
+        load_atlas(buf1, r.item_icon_sheets[static_cast<size_t>(idx)], buf1);
+        if (r.item_icon_sheets[static_cast<size_t>(idx)].bgra32.empty()) {
+            load_atlas(buf2, r.item_icon_sheets[static_cast<size_t>(idx)], buf2);
+        }
+        if (!r.item_icon_sheets[static_cast<size_t>(idx)].bgra32.empty()) ++loaded_item_sheets;
+    }
+    std::printf("[ICONS] loaded %zu/19 item icon sheets\n", loaded_item_sheets);
+    std::fflush(stdout);
     // Load full-body .hel-skinned default models (with real animated keyframes on hero/NPC/mob!).
     UploadPhyModel(r, asset_dir, "n03300h.phy", "n00900h.hel", r.player_model, true);
     if (r.player_model.parts.empty()) UploadPhyModel(r, asset_dir, "n04700h.phy", "n04700h.hel", r.player_model, true);
@@ -586,7 +599,12 @@ void LoadScene(RendererCtx& r, const std::filesystem::path& map_path,
                             const int sx = mx * terrain.texture.width / r.minimap_w;
                             const size_t sidx = (static_cast<size_t>(sy) * terrain.texture.width + sx) * 4u;
                             const size_t didx = (static_cast<size_t>(my) * r.minimap_w + mx) * 4u;
-                            std::memcpy(r.minimap_bgra.data() + didx, terrain.texture.bgra32.data() + sidx, 4u);
+                            uint8_t* dst = r.minimap_bgra.data() + didx;
+                            std::memcpy(dst, terrain.texture.bgra32.data() + sidx, 4u);
+                            // Soften harsh baked-in red-X placeholder tiles in original borbon.bmp.
+                            if (dst[2] > 200u && dst[1] < 45u && dst[0] < 45u) {
+                                dst[0] = 52u; dst[1] = 44u; dst[2] = 38u; dst[3] = 255u;
+                            }
                         }
                     }
                 }
@@ -877,6 +895,23 @@ void PlayHitSfx(const std::filesystem::path& asset_dir, bool enabled) {
     if (std::filesystem::exists(wav, ec)) {
         ::PlaySoundA(wav.string().c_str(), nullptr, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
     }
+}
+
+void DrawTextUtf8(HDC hdc, int x, int y, const std::string& s) {
+    if (s.empty()) return;
+    int wlen = ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.data(), static_cast<int>(s.size()), nullptr, 0);
+    UINT cp = CP_UTF8;
+    if (wlen <= 0) {
+        cp = 874u; // Fallback to Thai Windows-874 for legacy game strings
+        wlen = ::MultiByteToWideChar(cp, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+    }
+    if (wlen <= 0) {
+        ::TextOutA(hdc, x, y, s.c_str(), static_cast<int>(s.size()));
+        return;
+    }
+    std::wstring ws(static_cast<size_t>(wlen), L'\0');
+    ::MultiByteToWideChar(cp, 0, s.data(), static_cast<int>(s.size()), ws.data(), wlen);
+    ::TextOutW(hdc, x, y, ws.c_str(), wlen);
 }
 
 void BlitIconCell(HDC hdc, const TextureImage& atlas, int cell_idx, int dx, int dy, int dst_size) {
@@ -1180,7 +1215,9 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             }
             if (sl.id != 0u) {
                 r.bag_row_rects[i] = rr;
-                BlitIconCell(hdc, r.item_icon_atlas, static_cast<int>(sl.id % 64u), px0 + 10, y + 1, 13);
+                const size_t sheet_idx = static_cast<size_t>((sl.id / 64u) % 19u);
+                const auto& sheet = r.item_icon_sheets[sheet_idx].bgra32.empty() ? r.item_icon_sheets[0] : r.item_icon_sheets[sheet_idx];
+                BlitIconCell(hdc, sheet, static_cast<int>(sl.id % 64u), px0 + 10, y + 1, 13);
                 const bool us = r.item_usable.count(sl.id) && r.item_usable.at(sl.id);
                 const bool eq = r.item_body_slot.count(sl.id) > 0u;
                 const std::string tag = eq ? " [EQ]" : (us ? " [R]" : "");
@@ -1517,12 +1554,13 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
 
     // Modal Input Prompt (custom gold / shop title / price / union name)
     if (hf.modal_kind != 0) {
-        static const char* kTitles[7] = {
+        static const char* kTitles[8] = {
             "", "Bank Deposit Amount:", "Bank Withdraw Amount:",
             "Trade Gold Amount:", "Personal Shop Title:",
-            "Personal Shop Price:", "New Union / Guild Name:"
+            "Personal Shop Price:", "New Union / Guild Name:",
+            "Union Notice Message:"
         };
-        const char* title = (hf.modal_kind >= 1 && hf.modal_kind <= 6) ? kTitles[hf.modal_kind] : "Enter value:";
+        const char* title = (hf.modal_kind >= 1 && hf.modal_kind <= 7) ? kTitles[hf.modal_kind] : "Enter value:";
         const int iw = 320, ih = 88;
         const int ix0 = static_cast<int>(r.width) / 2 - iw / 2;
         const int iy0 = static_cast<int>(r.height) / 2 - ih / 2;
@@ -1699,7 +1737,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
     }
 
     // Union / Guild Panel
-    r.btn_union_create = r.btn_union_leave = r.btn_union_refresh = RECT{0, 0, 0, 0};
+    r.btn_union_create = r.btn_union_leave = r.btn_union_notice = r.btn_union_refresh = RECT{0, 0, 0, 0};
     if (hf.show_union) {
         const int pw = 300, ph = 180;
         const int px0 = static_cast<int>(r.width) - pw - 348;
@@ -1735,9 +1773,10 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             ::TextOutA(hdc, bx + 6, by + 3, txt, static_cast<int>(std::strlen(txt)));
             ::SetBkColor(hdc, RGB(14, 18, 26));
         };
-        ubtn(r.btn_union_create, px0 + 10, py0 + ph - 28, 86, "Create", RGB(45, 95, 145));
-        ubtn(r.btn_union_leave, px0 + 102, py0 + ph - 28, 82, "Leave", RGB(130, 48, 48));
-        ubtn(r.btn_union_refresh, px0 + 190, py0 + ph - 28, 96, "Refresh", RGB(50, 80, 120));
+        ubtn(r.btn_union_create, px0 + 10, py0 + ph - 28, 64, "Create", RGB(45, 95, 145));
+        ubtn(r.btn_union_leave, px0 + 79, py0 + ph - 28, 62, "Leave", RGB(130, 48, 48));
+        ubtn(r.btn_union_notice, px0 + 146, py0 + ph - 28, 66, "Notice", RGB(95, 75, 140));
+        ubtn(r.btn_union_refresh, px0 + 217, py0 + ph - 28, 72, "Refresh", RGB(50, 80, 120));
     }
 
     // Bottom-Right PC-Style Clickable Menu Toolbar (2 neat rows!)
@@ -1777,7 +1816,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
                                          : ("LMB=Walk F=Atk G=Loot /p /w /g Chat" +
                                             (snap.last_combat.empty() ? std::string("") : (" | " + snap.last_combat)));
     ::SetTextColor(hdc, hf.typing ? RGB(255, 240, 120) : RGB(210, 220, 235));
-    ::TextOutA(hdc, 12, cy, footer.c_str(), static_cast<int>(footer.size()));
+    DrawTextUtf8(hdc, 12, cy, footer);
     cy -= 19;
     for (auto it = snap.recent_chat.rbegin(); it != snap.recent_chat.rend(); ++it) {
         COLORREF cc = RGB(240, 245, 255);
@@ -1786,7 +1825,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         else if (it->rfind("[G]", 0) == 0) cc = RGB(110, 235, 255);
         else if (it->rfind("[map]", 0) == 0 || it->rfind("[party]", 0) == 0) cc = RGB(255, 220, 110);
         ::SetTextColor(hdc, cc);
-        ::TextOutA(hdc, 12, cy, it->c_str(), static_cast<int>(it->size()));
+        DrawTextUtf8(hdc, 12, cy, *it);
         cy -= 18;
     }
 
@@ -1899,7 +1938,9 @@ struct WindowData {
     bool show_upgrade = false;
     bool show_union = false;
     bool show_esc = false;
-    bool follow_cam = false;
+    bool follow_cam = true;
+    float cam_dist = 38.0f;
+    float hit_flash_t = 0.0f;
     bool audio_on = true;
     uint8_t last_learned_skill = 0;
     int modal_kind = 0;
@@ -2035,6 +2076,7 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (!handled && wd->r && wd->show_union) {
                 if (::PtInRect(&wd->r->btn_union_create, pt)) { wd->modal_kind = 6; wd->modal_buf = "Nage64"; handled = true; }
                 else if (::PtInRect(&wd->r->btn_union_leave, pt)) { wd->live->SendUnionLeave(); handled = true; }
+                else if (::PtInRect(&wd->r->btn_union_notice, pt)) { wd->modal_kind = 7; wd->modal_buf = ""; handled = true; }
                 else if (::PtInRect(&wd->r->btn_union_refresh, pt)) { wd->live->SendUnionRefresh(); handled = true; }
             }
             if (!handled && wd->r) {
@@ -2134,10 +2176,46 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     }
                 }
             }
+            // 3D screen-space entity ray-pick (click monster=target/attack, NPC=shop/station, player=target)!
+            if (!handled && wd->r && !snap.is_dead) {
+                uint32_t picked = 0;
+                LiveEntityKind pkind = LiveEntityKind::Monster;
+                std::string pname;
+                int best_d2 = 34 * 34;
+                for (const auto& e : snap.entities) {
+                    int sx = 0, sy = 0;
+                    if (!ProjectWorldToScreen(*wd->r, e.x - wd->r->map_half_w, 2.2f, e.z - wd->r->map_half_h, sx, sy)) continue;
+                    const int dx = mx - sx, dy = my - sy;
+                    const int d2 = dx * dx + dy * dy;
+                    if (d2 < best_d2) { best_d2 = d2; picked = e.id; pkind = e.kind; pname = e.name; }
+                }
+                if (picked != 0u) {
+                    if (pkind == LiveEntityKind::Monster) {
+                        if (snap.target_id == picked) wd->live->SendAttack(picked);
+                        else wd->live->SelectTarget(picked);
+                    } else if (pkind == LiveEntityKind::Npc) {
+                        bool is_station = false;
+                        for (const auto& st : wd->r->stations) {
+                            if (st.map == snap.self_map && st.npc == pname) { is_station = true; break; }
+                        }
+                        if (is_station) wd->live->SendOpenStation(picked);
+                        else wd->live->SendOpenShop(picked);
+                    } else {
+                        wd->live->SelectTarget(picked);
+                    }
+                    handled = true;
+                }
+            }
             if (!handled && !snap.is_dead) {
                 float wx = 0.0f, wz = 0.0f;
                 if (ScreenPointToGround(*wd, mx, my, wx, wz)) wd->live->SendWalk(wx, wz);
             }
+        }
+        return 0;
+    case WM_MOUSEWHEEL:
+        if (wd) {
+            const int delta = GET_WHEEL_DELTA_WPARAM(wp);
+            wd->cam_dist = std::clamp(wd->cam_dist - static_cast<float>(delta) * 0.04f, 12.0f, 92.0f);
         }
         return 0;
     case WM_RBUTTONDOWN:
@@ -2174,6 +2252,9 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         wd->modal_kind = 0;
                     } else if (wd->modal_kind == 6 && !wd->modal_buf.empty()) {
                         wd->live->SendUnionCreate(wd->modal_buf);
+                        wd->modal_kind = 0;
+                    } else if (wd->modal_kind == 7 && !wd->modal_buf.empty()) {
+                        wd->live->SendUnionNotice(wd->modal_buf);
                         wd->modal_kind = 0;
                     } else { wd->modal_kind = 0; }
                 } else { wd->modal_kind = 0; }
@@ -2414,8 +2495,10 @@ int RunD3D11Window(
         const LiveSnapshot snap = live ? live->Snapshot() : LiveSnapshot{};
         if (snap.hit_events > last_hits) {
             last_hits = snap.hit_events;
+            wd.hit_flash_t = 0.25f;
             PlayHitSfx(asset_dir, wd.audio_on);
         }
+        if (wd.hit_flash_t > 0.0f) wd.hit_flash_t = std::max(0.0f, wd.hit_flash_t - dt);
         if (live && snap.connected && snap.self_map != 0u && snap.self_map != r.loaded_map_id) {
             const auto new_map = asset_dir / "map" / MapIdToFilename(snap.self_map);
             std::error_code ec;
@@ -2447,11 +2530,11 @@ int RunD3D11Window(
             cam_snapped = true;
             const float px = snap.self_x - r.map_half_w;
             const float pz = snap.self_z - r.map_half_h;
-            wd.cam.x = px - 22.0f;
-            wd.cam.y = 18.0f;
-            wd.cam.z = pz - 32.0f;
-            wd.cam.yaw = std::atan2(px - wd.cam.x, pz - wd.cam.z);
-            wd.cam.pitch = -0.34f;
+            const float pitch_abs = std::clamp(-wd.cam.pitch, 0.15f, 1.25f);
+            const float hdist = wd.cam_dist * std::cos(pitch_abs);
+            wd.cam.x = px - std::sin(wd.cam.yaw) * hdist;
+            wd.cam.z = pz - std::cos(wd.cam.yaw) * hdist;
+            wd.cam.y = std::max(3.5f, 2.2f + wd.cam_dist * std::sin(pitch_abs));
         }
         RenderFrame(r, wd.cam, draws, tris, live ? &snap : nullptr);
         if (live && snap.connected) {
