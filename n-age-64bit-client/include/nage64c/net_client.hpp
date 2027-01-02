@@ -152,6 +152,9 @@ struct ClientIniConfig {
     std::string lang = "en"; // en | th
     float cam_dist = 20.0f;
     int time_mode = 0;       // 0=Auto, 1=Day, 2=Dusk, 3=Night
+    bool shadows_on = true;
+    bool bloom_on = true;
+    int bgm_volume = 350;    // 0..1000 MCI volume
     std::array<uint16_t, 5> quick_items{};
 };
 

@@ -96,12 +96,12 @@ float SampleShadowPCF(float4 lpos) {
 float4 PSMain(PSIn i) : SV_TARGET {
     float4 base = i.col * gTint;
     if (gUseTex.y > 0.5f) {
-        // Additive/alpha textured 3D particle VFX sprite (no lighting or fog dimming)
+        // Additive/alpha textured 3D particle VFX sprite (true HDR >1.0 for Bloom glow!)
         float4 t = gTex.Sample(gSamp, i.uv);
         float lum = max(t.r, max(t.g, t.b));
         float a = saturate(lum * gTint.a);
         if (a < 0.05f) discard;
-        return float4(saturate(t.rgb * gTint.rgb * 1.35f), a);
+        return float4(t.rgb * gTint.rgb * 1.95f, a);
     }
     float3 n = normalize(i.nrm);
     float3 sunL = normalize(gSunDir.xyz);
@@ -128,21 +128,21 @@ float4 PSMain(PSIn i) : SV_TARGET {
             light += float3(1.0f, 0.78f, 0.42f) * (att * ldot);
         }
     }
-    float3 rgb = saturate(base.rgb * light);
-    // Crisp Blinn-Phong specular highlight on skyscraper glass, armor & weapons!
+    float3 rgb = max(0.0f, base.rgb * light);
+    // Crisp Blinn-Phong specular highlight on skyscraper glass, armor & weapons (HDR glint!)
     if (gShadowParams.w > 0.01f && ndl > 0.04f) {
         float3 viewDir = normalize(gCamPos.xyz - i.wpos);
         float3 halfVec = normalize(sunL + viewDir);
         float sp = pow(saturate(dot(n, halfVec)), max(4.0f, gShadowParams.z)) * gShadowParams.w * sh * smoothstep(0.04f, 0.24f, ndl);
-        rgb = saturate(rgb + gSunColor.rgb * sp);
+        rgb += gSunColor.rgb * sp * 1.25f;
     }
-    // Warm golden emissive city skyscraper windows at dusk & night (gSunDir.w = night_factor)!
+    // Warm golden HDR emissive city skyscraper windows at dusk & night (blooms softly!)
     if (gSunDir.w > 0.15f && gUseTex.x > 0.5f && abs(n.y) < 0.35f && i.wpos.y > 4.2f) {
         float lum = dot(base.rgb, float3(0.299f, 0.587f, 0.114f));
         float win_mask = smoothstep(0.36f, 0.74f, lum) * smoothstep(0.15f, 0.65f, gSunDir.w);
         // Subtle floor-band grid modulation so skyscraper windows sparkle like a living city!
         float band = step(0.25f, frac(i.wpos.y * 0.32f));
-        rgb = saturate(rgb + float3(1.0f, 0.80f, 0.44f) * (win_mask * band * 0.62f));
+        rgb += float3(1.55f, 1.12f, 0.48f) * (win_mask * band * 0.85f);
     }
     if (gFogColor.w > 0.5f) {
         float dist = distance(i.wpos, gCamPos.xyz);
@@ -172,6 +172,10 @@ struct SkyCB {
     XMFLOAT4 sky_params{};  // x = cam_yaw, y = cam_pitch, z = anim_time, w = night_factor
     XMFLOAT4 zenith_col{};  // rgb = top sky tint, w = has_sky_tex
     XMFLOAT4 horizon_col{}; // rgb = horizon/sunset tint, w = sunset_factor
+};
+
+struct PostCB {
+    XMFLOAT4 params{}; // x = blur_dx, y = blur_dy, z = bloom_strength, w = exposure
 };
 
 struct GpuMesh {
@@ -215,6 +219,23 @@ struct RendererCtx {
     ComPtr<ID3D11PixelShader> hud_ps;
     ComPtr<ID3D11PixelShader> sky_ps;
     ComPtr<ID3D11Buffer> sky_cb;
+    // HDR Offscreen Render Target + Quarter-Res Separable Bloom + ACES Filmic Tone-Mapping!
+    ComPtr<ID3D11Texture2D> hdr_tex;
+    ComPtr<ID3D11RenderTargetView> hdr_rtv;
+    ComPtr<ID3D11ShaderResourceView> hdr_srv;
+    ComPtr<ID3D11Texture2D> bloom_tex[2];
+    ComPtr<ID3D11RenderTargetView> bloom_rtv[2];
+    ComPtr<ID3D11ShaderResourceView> bloom_srv[2];
+    uint32_t bloom_w = 320;
+    uint32_t bloom_h = 180;
+    ComPtr<ID3D11PixelShader> bloom_bright_ps;
+    ComPtr<ID3D11PixelShader> bloom_blur_ps;
+    ComPtr<ID3D11PixelShader> tonemap_ps;
+    ComPtr<ID3D11Buffer> post_cb;
+    ComPtr<ID3D11SamplerState> clamp_samp;
+    bool shadows_enabled = true;
+    bool bloom_enabled = true;
+    int bgm_volume = 350;
     ComPtr<ID3D11ShaderResourceView> sky_srv;      // Real N-Age char\source\skybox-bor.ntb clouds!
     ComPtr<ID3D11ShaderResourceView> sky_air_srv;  // Real N-Age char\source\skybox-air.ntb clouds!
     struct LampLight { float wx = 0.0f, wy = 6.5f, wz = 0.0f; };
@@ -331,8 +352,14 @@ struct RendererCtx {
     mutable RECT btn_esc_resume{};
     mutable RECT btn_esc_fullscreen{};
     mutable RECT btn_esc_bgm{};
+    mutable RECT btn_esc_vol_dn{};
+    mutable RECT btn_esc_vol_up{};
+    mutable RECT btn_esc_shadows{};
+    mutable RECT btn_esc_bloom{};
     mutable RECT btn_esc_lang{};
     mutable RECT btn_esc_exit{};
+    struct WorldPoi { std::string label; float x = 0.0f; float z = 0.0f; };
+    mutable std::vector<std::pair<RECT, WorldPoi>> worldmap_poi_rects;
     bool using_warp = false;
     uint32_t width = 1280;
     uint32_t height = 720;
@@ -1147,10 +1174,10 @@ float4 SkyPS(VSOut i) : SV_TARGET {
             float dot_star = exp(-dot(f, f) * 34.0f);
             float tw = 0.55f + 0.45f * sin(gSkyParams.z * 3.5f + rnd * 90.0f);
             float mask = (1.0f - smoothstep(0.38f, 0.62f, i.uv.y)) * smoothstep(0.42f, 0.80f, gSkyParams.w);
-            sky += float3(0.92f, 0.95f, 1.0f) * (dot_star * tw * mask * 1.15f);
+            sky += float3(1.35f, 1.42f, 1.65f) * (dot_star * tw * mask * 1.45f);
         }
     }
-    return float4(saturate(sky), 1.0f);
+    return float4(max(0.0f, sky), 1.0f);
 }
 )";
     ComPtr<ID3DBlob> sps;
@@ -1163,6 +1190,81 @@ float4 SkyPS(VSOut i) : SV_TARGET {
     scbd.Usage = D3D11_USAGE_DEFAULT;
     scbd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     (void)r.dev->CreateBuffer(&scbd, nullptr, &r.sky_cb);
+
+    // HDR Bloom (Bright Pass + 9-Tap Separable Gaussian Blur) + ACES Filmic Tone-Mapping Post-Processing!
+    static constexpr const char* kPostHlsl = R"(
+cbuffer PostCB : register(b0) {
+    float4 gPost; // x = dx, y = dy, z = bloom_strength, w = exposure
+};
+Texture2D gSrc : register(t0);
+Texture2D gBloom : register(t1);
+SamplerState gClamp : register(s0);
+struct VSOut { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
+
+float4 BloomBrightPS(VSOut i) : SV_TARGET {
+    float3 c = gSrc.Sample(gClamp, i.uv).rgb;
+    float lum = max(c.r, max(c.g, c.b));
+    // Soft knee extraction above 0.90 so only glowing lights, windows, stars & VFX bloom!
+    float knee = smoothstep(0.88f, 1.45f, lum);
+    return float4(c * knee, 1.0f);
+}
+
+float4 BloomBlurPS(VSOut i) : SV_TARGET {
+    static const float w[5] = { 0.227027f, 0.194595f, 0.121622f, 0.054054f, 0.016216f };
+    float2 step_uv = gPost.xy;
+    float3 acc = gSrc.Sample(gClamp, i.uv).rgb * w[0];
+    [unroll]
+    for (int k = 1; k < 5; ++k) {
+        float2 off = step_uv * (float)k;
+        acc += gSrc.Sample(gClamp, i.uv + off).rgb * w[k];
+        acc += gSrc.Sample(gClamp, i.uv - off).rgb * w[k];
+    }
+    return float4(acc, 1.0f);
+}
+
+float3 AcesFilm(float3 x) {
+    // Crisp filmic curve preserving vivid daytime colors while rolling off HDR emissives smoothly!
+    const float a = 2.51f;
+    const float b = 0.03f;
+    const float c = 2.43f;
+    const float d = 0.59f;
+    const float e = 0.14f;
+    return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
+}
+
+float4 ToneMapPS(VSOut i) : SV_TARGET {
+    float3 hdr = gSrc.Sample(gClamp, i.uv).rgb;
+    float3 blm = (gPost.z > 0.001f) ? gBloom.Sample(gClamp, i.uv).rgb : float3(0.0f, 0.0f, 0.0f);
+    float3 col = (hdr + blm * gPost.z) * gPost.w;
+    float3 mapped = AcesFilm(col);
+    // Blend 65% ACES filmic + 35% soft-clamped linear so midtones stay crisp & true to N-Age art!
+    float3 out_c = lerp(saturate(col), mapped, 0.65f);
+    return float4(out_c, 1.0f);
+}
+)";
+    ComPtr<ID3DBlob> bbp, blp, tmp;
+    if (SUCCEEDED(::D3DCompile(kPostHlsl, std::strlen(kPostHlsl), "nage64_post.hlsl", nullptr, nullptr,
+                               "BloomBrightPS", "ps_4_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &bbp, &err))) {
+        (void)r.dev->CreatePixelShader(bbp->GetBufferPointer(), bbp->GetBufferSize(), nullptr, &r.bloom_bright_ps);
+    }
+    if (SUCCEEDED(::D3DCompile(kPostHlsl, std::strlen(kPostHlsl), "nage64_post.hlsl", nullptr, nullptr,
+                               "BloomBlurPS", "ps_4_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &blp, &err))) {
+        (void)r.dev->CreatePixelShader(blp->GetBufferPointer(), blp->GetBufferSize(), nullptr, &r.bloom_blur_ps);
+    }
+    if (SUCCEEDED(::D3DCompile(kPostHlsl, std::strlen(kPostHlsl), "nage64_post.hlsl", nullptr, nullptr,
+                               "ToneMapPS", "ps_4_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &tmp, &err))) {
+        (void)r.dev->CreatePixelShader(tmp->GetBufferPointer(), tmp->GetBufferSize(), nullptr, &r.tonemap_ps);
+    }
+    D3D11_BUFFER_DESC pcbd{};
+    pcbd.ByteWidth = sizeof(PostCB);
+    pcbd.Usage = D3D11_USAGE_DEFAULT;
+    pcbd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    (void)r.dev->CreateBuffer(&pcbd, nullptr, &r.post_cb);
+    D3D11_SAMPLER_DESC csd{};
+    csd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    csd.AddressU = csd.AddressV = csd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    csd.MaxLOD = D3D11_FLOAT32_MAX;
+    (void)r.dev->CreateSamplerState(&csd, &r.clamp_samp);
     D3D11_BLEND_DESC bd{};
     bd.RenderTarget[0].BlendEnable = TRUE;
     bd.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
@@ -1193,6 +1295,10 @@ bool CreateDepthAndTargets(RendererCtx& r, bool offscreen, std::string& error) {
     r.dsv.Reset();
     r.depth_tex.Reset();
     r.color_tex.Reset();
+    r.hdr_tex.Reset(); r.hdr_rtv.Reset(); r.hdr_srv.Reset();
+    for (int i = 0; i < 2; ++i) {
+        r.bloom_tex[i].Reset(); r.bloom_rtv[i].Reset(); r.bloom_srv[i].Reset();
+    }
 
     if (offscreen) {
         D3D11_TEXTURE2D_DESC td{};
@@ -1230,6 +1336,28 @@ bool CreateDepthAndTargets(RendererCtx& r, bool offscreen, std::string& error) {
         FAILED(r.dev->CreateDepthStencilView(r.depth_tex.Get(), nullptr, &r.dsv))) {
         error = "Create DSV failed";
         return false;
+    }
+    // Create HDR R16G16B16A16_FLOAT scene target + Quarter-Res Ping-Pong Bloom targets!
+    {
+        D3D11_TEXTURE2D_DESC htd{};
+        htd.Width = r.width; htd.Height = r.height; htd.MipLevels = 1; htd.ArraySize = 1;
+        htd.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+        htd.SampleDesc.Count = 1;
+        htd.Usage = D3D11_USAGE_DEFAULT;
+        htd.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+        if (SUCCEEDED(r.dev->CreateTexture2D(&htd, nullptr, &r.hdr_tex))) {
+            (void)r.dev->CreateRenderTargetView(r.hdr_tex.Get(), nullptr, &r.hdr_rtv);
+            (void)r.dev->CreateShaderResourceView(r.hdr_tex.Get(), nullptr, &r.hdr_srv);
+        }
+        r.bloom_w = std::max(64u, r.width / 4u);
+        r.bloom_h = std::max(64u, r.height / 4u);
+        htd.Width = r.bloom_w; htd.Height = r.bloom_h;
+        for (int i = 0; i < 2; ++i) {
+            if (SUCCEEDED(r.dev->CreateTexture2D(&htd, nullptr, &r.bloom_tex[i]))) {
+                (void)r.dev->CreateRenderTargetView(r.bloom_tex[i].Get(), nullptr, &r.bloom_rtv[i]);
+                (void)r.dev->CreateShaderResourceView(r.bloom_tex[i].Get(), nullptr, &r.bloom_srv[i]);
+            }
+        }
     }
     return true;
 }
@@ -1530,7 +1658,9 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                  float hero_stride_phase = 0.0f,
                  const std::unordered_map<uint32_t, EntityAnimState>* ent_anims = nullptr,
                  const HeroBlendAnim* hero_blend = nullptr,
-                 float skill_vfx_t = 0.0f, int skill_vfx_kind = 0) {
+                 float skill_vfx_t = 0.0f, int skill_vfx_kind = 0,
+                 float upgrade_vfx_t = 0.0f,
+                 bool nav_active = false, float nav_x = 0.0f, float nav_z = 0.0f) {
     out_draws = 0;
     out_tris = 0;
 
@@ -1588,7 +1718,7 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
     XMMATRIX light_vp = XMMatrixIdentity();
     bool has_shadow_map = false;
     const float sh_strength = mix3(0.24f, 0.48f, day_f);
-    if (r.shadow_vs && r.shadow_map_dsv && r.shadow_map_srv && r.shadow_samp && r.shadow_rs) {
+    if (r.shadows_enabled && r.shadow_vs && r.shadow_map_dsv && r.shadow_map_srv && r.shadow_samp && r.shadow_rs) {
         const float ortho_size = 176.0f;
         const float texel_world = ortho_size / 2048.0f;
         const float raw_fx = (live && live->connected) ? (live->self_x - r.map_half_w) : (cam.x + std::sin(cam.yaw) * 44.0f);
@@ -1664,14 +1794,16 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
         for (int k = 0; k < 4; ++k) cb.lamp_pos[k] = near_lamps[k];
     };
 
+    const bool use_hdr = (r.hdr_rtv && r.hdr_srv && r.hud_vs && r.tonemap_ps && r.post_cb && r.clamp_samp);
+    ID3D11RenderTargetView* scene_rtv = use_hdr ? r.hdr_rtv.Get() : r.rtv.Get();
     const float bg[4] = {fog_on.x, fog_on.y, fog_on.z, 1.0f};
-    r.ctx->ClearRenderTargetView(r.rtv.Get(), bg);
+    r.ctx->ClearRenderTargetView(scene_rtv, bg);
     r.ctx->ClearDepthStencilView(r.dsv.Get(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
 
     D3D11_VIEWPORT vp{0.0f, 0.0f, static_cast<float>(r.width), static_cast<float>(r.height), 0.0f, 1.0f};
     r.ctx->RSSetViewports(1, &vp);
     r.ctx->RSSetState(r.rs.Get());
-    r.ctx->OMSetRenderTargets(1, r.rtv.GetAddressOf(), r.dsv.Get());
+    r.ctx->OMSetRenderTargets(1, &scene_rtv, r.dsv.Get());
     // Paint live N-Age Skybox Cloud Dome with dynamic Day/Sunset/Night & twinkling stars!
     if (r.hud_vs && r.sky_ps && r.hud_dss && r.sky_cb) {
         ID3D11ShaderResourceView* active_sky = (r.loaded_map_id == 2u && r.sky_air_srv) ? r.sky_air_srv.Get() : r.sky_srv.Get();
@@ -1927,6 +2059,9 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                                    ? std::clamp(hero_mdl.pose_min_y[hero_pose_idx] - hero_mdl.min_y, 0.0f, 0.45f)
                                    : 0.0f;
         }
+        bool hero_wp_glow_ok = false;
+        XMFLOAT3 hero_wp_base{}, hero_wp_tip{};
+        int hero_wp_tier = 1; // 1=+4..6 Cyan, 2=+7..8 Gold, 3=+9..10 Mythic Crimson-Violet!
         // Attach real 3D weapon mesh (item\w_001..w_006.bin) directly to live 60 FPS bone[29] (rhand)!
         if (hero_armed && !live->is_dead) {
             const uint16_t wid = live->equip[2].id;
@@ -1944,6 +2079,10 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                                     XMMatrixRotationX(-0.35f) *
                                     hand_m *
                                     hero_world;
+                XMStoreFloat3(&hero_wp_base, XMVector3TransformCoord(XMVectorSet(0.0f, 0.35f, 0.0f, 1.0f), ww));
+                XMStoreFloat3(&hero_wp_tip, XMVector3TransformCoord(XMVectorSet(0.0f, 1.15f, 0.0f, 1.0f), ww));
+                hero_wp_glow_ok = true;
+                hero_wp_tier = (upgrade_vfx_t > 0.0f || wid >= 16000u) ? 3 : ((wid >= 12000u || (wid % 3u) == 2u) ? 2 : 1);
                 for (const auto& wp : wparts) {
                     FrameCB wcb{};
                     XMStoreFloat4x4(&wcb.wvp, XMMatrixTranspose(ww * vp_mat));
@@ -2183,6 +2322,30 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                     }
                 }
             }
+            // Weapon Upgrade Aura (+4..+6 Cyan / +7..+8 Solar Gold / +9..+10 Mythic Crimson-Violet) attached to live blade!
+            if (hero_wp_glow_ok) {
+                float ar = 0.28f, ag = 0.90f, ab = 1.0f;
+                if (hero_wp_tier == 2) { ar = 1.0f; ag = 0.84f; ab = 0.22f; }
+                else if (hero_wp_tier >= 3) { ar = 1.0f; ag = 0.30f; ab = 0.88f; }
+                const float pulse = 0.85f + std::sin(r.anim_time * 7.5f) * 0.20f;
+                draw_vfx(0, hero_wp_tip.x + r.map_half_w, hero_wp_tip.y, hero_wp_tip.z + r.map_half_h,
+                         1.15f * pulse, ar, ag, ab, 0.85f);
+                draw_vfx(1, hero_wp_base.x + r.map_half_w, hero_wp_base.y, hero_wp_base.z + r.map_half_h,
+                         0.95f * pulse, ar, ag, ab, 0.62f);
+            }
+            // Upgrade Success / Forging Celebration Burst!
+            if (upgrade_vfx_t > 0.0f) {
+                const float up = std::clamp(1.0f - (upgrade_vfx_t / 2.2f), 0.0f, 1.0f);
+                const float ua = std::clamp(upgrade_vfx_t / 0.8f, 0.0f, 1.0f);
+                draw_vfx(1, live->self_x, 1.8f + up * 4.2f, live->self_z, 3.8f + up * 3.0f, 1.0f, 0.45f, 0.95f, ua * 0.95f);
+                draw_vfx(2, live->self_x, 2.5f, live->self_z, 3.2f + std::sin(r.anim_time * 16.0f) * 0.6f, 1.0f, 0.88f, 0.28f, ua * 0.90f);
+            }
+            // Smart Auto-Navigator 3D Destination Beacon Pillar!
+            if (nav_active) {
+                const float np = 2.0f + std::sin(r.anim_time * 5.0f) * 0.45f;
+                draw_vfx(1, nav_x, 2.2f, nav_z, np, 0.25f, 0.95f, 1.0f, 0.82f);
+                draw_vfx(0, nav_x, 4.4f + std::sin(r.anim_time * 4.0f) * 0.5f, nav_z, 1.8f, 0.65f, 1.0f, 1.0f, 0.88f);
+            }
             // Crisp 3D click-to-move light pin at destination while walking!
             if (walk_ring_t > 0.0f) {
                 const float wa = std::clamp(walk_ring_t / 0.8f, 0.0f, 1.0f);
@@ -2252,6 +2415,10 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                 const float rad = 0.8f + (1.0f - walk_ring_t / 0.8f) * 1.4f;
                 draw_ring_3d(walk_ring_x, walk_ring_z, rad, 0.35f, 0.95f, 1.0f);
             }
+            if (nav_active) {
+                const float nrad = 1.6f + std::sin(r.anim_time * 6.0f) * 0.35f;
+                draw_ring_3d(nav_x, nav_z, nrad, 0.22f, 0.95f, 1.0f);
+            }
             // Hero gold footing ring (always visible so the player pops in crowded fights!)
             draw_ring_3d(live->self_x, live->self_z, 1.15f, 1.0f, 0.84f, 0.25f);
             // Active buff cyan aura ring around hero
@@ -2309,10 +2476,68 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             }
         }
     }
-    // Unbind shadow SRV cleanly after frame so next frame's shadow DSV write has zero D3D11 hazard!
+    // Unbind shadow SRV cleanly after 3D scene pass
     if (has_shadow_map) {
         ID3D11ShaderResourceView* null_srvs[2] = {nullptr, nullptr};
         r.ctx->PSSetShaderResources(0, 2, null_srvs);
+    }
+    // HDR Separable Bloom + ACES Filmic Tone-Mapping Post-Processing Pass -> Backbuffer (r.rtv)!
+    if (use_hdr) {
+        ID3D11ShaderResourceView* null2[2] = {nullptr, nullptr};
+        r.ctx->PSSetShaderResources(0, 2, null2);
+        r.ctx->OMSetDepthStencilState(r.hud_dss.Get(), 0);
+        r.ctx->IASetInputLayout(nullptr);
+        r.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        r.ctx->VSSetShader(r.hud_vs.Get(), nullptr, 0);
+        r.ctx->PSSetSamplers(0, 1, r.clamp_samp.GetAddressOf());
+        r.ctx->PSSetConstantBuffers(0, 1, r.post_cb.GetAddressOf());
+
+        bool ran_bloom = false;
+        if (r.bloom_enabled && r.bloom_bright_ps && r.bloom_blur_ps &&
+            r.bloom_rtv[0] && r.bloom_srv[0] && r.bloom_rtv[1] && r.bloom_srv[1]) {
+            D3D11_VIEWPORT bvp{0.0f, 0.0f, static_cast<float>(r.bloom_w), static_cast<float>(r.bloom_h), 0.0f, 1.0f};
+            r.ctx->RSSetViewports(1, &bvp);
+            // Pass 1: Bright extraction (full HDR -> quarter-res bloom[0])
+            r.ctx->OMSetRenderTargets(1, r.bloom_rtv[0].GetAddressOf(), nullptr);
+            r.ctx->PSSetShader(r.bloom_bright_ps.Get(), nullptr, 0);
+            ID3D11ShaderResourceView* s0[1] = {r.hdr_srv.Get()};
+            r.ctx->PSSetShaderResources(0, 1, s0);
+            r.ctx->Draw(3, 0);
+            r.ctx->PSSetShaderResources(0, 2, null2);
+            // Pass 2: Horizontal 9-tap Gaussian blur (bloom[0] -> bloom[1])
+            PostCB pcb{};
+            pcb.params = XMFLOAT4(1.45f / static_cast<float>(r.bloom_w), 0.0f, 0.0f, 1.0f);
+            r.ctx->UpdateSubresource(r.post_cb.Get(), 0, nullptr, &pcb, 0, 0);
+            r.ctx->OMSetRenderTargets(1, r.bloom_rtv[1].GetAddressOf(), nullptr);
+            r.ctx->PSSetShader(r.bloom_blur_ps.Get(), nullptr, 0);
+            ID3D11ShaderResourceView* s1[1] = {r.bloom_srv[0].Get()};
+            r.ctx->PSSetShaderResources(0, 1, s1);
+            r.ctx->Draw(3, 0);
+            r.ctx->PSSetShaderResources(0, 2, null2);
+            // Pass 3: Vertical 9-tap Gaussian blur (bloom[1] -> bloom[0])
+            pcb.params = XMFLOAT4(0.0f, 1.45f / static_cast<float>(r.bloom_h), 0.0f, 1.0f);
+            r.ctx->UpdateSubresource(r.post_cb.Get(), 0, nullptr, &pcb, 0, 0);
+            r.ctx->OMSetRenderTargets(1, r.bloom_rtv[0].GetAddressOf(), nullptr);
+            ID3D11ShaderResourceView* s2[1] = {r.bloom_srv[1].Get()};
+            r.ctx->PSSetShaderResources(0, 1, s2);
+            r.ctx->Draw(3, 0);
+            r.ctx->PSSetShaderResources(0, 2, null2);
+            ran_bloom = true;
+        }
+        // Final Pass: Combine HDR + Bloom + ACES Filmic Tone-Mapping -> Main Backbuffer!
+        r.ctx->RSSetViewports(1, &vp);
+        r.ctx->OMSetRenderTargets(1, r.rtv.GetAddressOf(), nullptr);
+        PostCB fcb{};
+        const float bloom_str = ran_bloom ? mix3(0.58f, 0.28f, day_f) : 0.0f;
+        fcb.params = XMFLOAT4(0.0f, 0.0f, bloom_str, 1.08f);
+        r.ctx->UpdateSubresource(r.post_cb.Get(), 0, nullptr, &fcb, 0, 0);
+        r.ctx->PSSetShader(r.tonemap_ps.Get(), nullptr, 0);
+        ID3D11ShaderResourceView* fsrc[2] = {r.hdr_srv.Get(), ran_bloom ? r.bloom_srv[0].Get() : nullptr};
+        r.ctx->PSSetShaderResources(0, 2, fsrc);
+        r.ctx->Draw(3, 0);
+        r.ctx->PSSetShaderResources(0, 2, null2);
+        r.ctx->OMSetDepthStencilState(nullptr, 0);
+        r.ctx->OMSetRenderTargets(1, r.rtv.GetAddressOf(), r.dsv.Get());
     }
 }
 
@@ -2372,7 +2597,13 @@ bool ProjectWorldToScreen(const RendererCtx& r, float wx, float wy, float wz, in
     return true;
 }
 
-void StartMapBgm(const std::filesystem::path& asset_dir, uint8_t map_id, bool enabled) {
+void SetBgmVolume(int volume) {
+    const int v = std::clamp(volume, 0, 1000);
+    const std::string cmd = "setaudio nage_bgm volume to " + std::to_string(v);
+    ::mciSendStringA(cmd.c_str(), nullptr, 0, nullptr);
+}
+
+void StartMapBgm(const std::filesystem::path& asset_dir, uint8_t map_id, bool enabled, int volume = 350) {
     ::mciSendStringA("close nage_bgm", nullptr, 0, nullptr);
     if (!enabled || asset_dir.empty()) return;
     const char* mp3 = (map_id == 5 || map_id == 6) ? "LostCity_loop_master.mp3"
@@ -2383,7 +2614,7 @@ void StartMapBgm(const std::filesystem::path& asset_dir, uint8_t map_id, bool en
     if (!std::filesystem::exists(p, ec)) return;
     const std::string open_cmd = "open \"" + p.string() + "\" type mpegvideo alias nage_bgm";
     if (::mciSendStringA(open_cmd.c_str(), nullptr, 0, nullptr) == 0) {
-        ::mciSendStringA("setaudio nage_bgm volume to 350", nullptr, 0, nullptr);
+        SetBgmVolume(volume);
         ::mciSendStringA("play nage_bgm repeat", nullptr, 0, nullptr);
     }
 }
@@ -2499,7 +2730,45 @@ struct HudFlags {
     int chat_tab = 0; // 0=All, 1=Party, 2=Guild, 3=System
     std::vector<std::pair<std::string, std::string>> chat_bubbles; // (speaker_name, text)
     bool auto_hunt = false;
+    bool nav_active = false;
+    float nav_x = 0.0f;
+    float nav_z = 0.0f;
+    std::string nav_label;
 };
+
+void ClassifyNpcRole(const RendererCtx& r, uint8_t map_id, const std::string& name, bool lang_th,
+                     std::string& out_badge, COLORREF& out_col) {
+    for (const auto& st : r.stations) {
+        if (st.map == map_id && !name.empty() && st.npc == name) {
+            out_badge = lang_th ? "[สถานีรถไฟ]" : "[TRAIN]";
+            out_col = RGB(85, 245, 255);
+            return;
+        }
+    }
+    std::string lo = name;
+    for (char& c : lo) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (lo.find("station") != std::string::npos || lo.find("rail") != std::string::npos ||
+        lo.find("train") != std::string::npos || lo.find("subway") != std::string::npos) {
+        out_badge = lang_th ? "[สถานีรถไฟ]" : "[TRAIN]";
+        out_col = RGB(85, 245, 255);
+    } else if (lo.find("bank") != std::string::npos || lo.find("ware") != std::string::npos ||
+               lo.find("safe") != std::string::npos || lo.find("locker") != std::string::npos) {
+        out_badge = lang_th ? "[คลัง/ธนาคาร]" : "[BANK]";
+        out_col = RGB(255, 220, 88);
+    } else if (lo.find("smith") != std::string::npos || lo.find("upgr") != std::string::npos ||
+               lo.find("forge") != std::string::npos || lo.find("repair") != std::string::npos) {
+        out_badge = lang_th ? "[ตีบวก]" : "[UPG]";
+        out_col = RGB(215, 140, 255);
+    } else if (lo.find("hosp") != std::string::npos || lo.find("nurse") != std::string::npos ||
+               lo.find("doc") != std::string::npos || lo.find("clinic") != std::string::npos ||
+               lo.find("heal") != std::string::npos) {
+        out_badge = lang_th ? "[โรงพยาบาล]" : "[HEAL]";
+        out_col = RGB(115, 255, 160);
+    } else {
+        out_badge = lang_th ? "[ร้านค้า]" : "[SHOP]";
+        out_col = RGB(140, 228, 255);
+    }
+}
 
 inline const char* TrUi(bool th, const char* en, const char* th_txt) noexcept {
     return th ? th_txt : en;
@@ -2683,8 +2952,13 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         const std::string label = e.name.empty() ? ("#" + std::to_string(e.id)) : e.name;
         const float stagger = (e.kind == LiveEntityKind::Npc) ? static_cast<float>((npc_idx++ % 3) * 1.1f) : 0.0f;
         if (e.kind == LiveEntityKind::Player) draw_label(e.x, e.z, 4.8f, label, RGB(100, 255, 120));
-        else if (e.kind == LiveEntityKind::Npc) draw_label(e.x, e.z, 4.6f + stagger, label, RGB(90, 230, 255));
-        else draw_label(e.x, e.z, 4.6f, label, RGB(255, 110, 110), true, e.hp, e.max_hp);
+        else if (e.kind == LiveEntityKind::Npc) {
+            std::string badge;
+            COLORREF bcol = RGB(90, 230, 255);
+            ClassifyNpcRole(r, snap.self_map, e.name, hf.lang_th, badge, bcol);
+            draw_label(e.x, e.z, 5.45f + stagger, badge, bcol);
+            draw_label(e.x, e.z, 4.55f + stagger, label, RGB(215, 245, 255));
+        } else draw_label(e.x, e.z, 4.6f, label, RGB(255, 110, 110), true, e.hp, e.max_hp);
     }
 
     // Top-left Character Status Card skinned with real MainPanel.ntt + HP / SP / STM / EXP bars!
@@ -2771,12 +3045,50 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             if (pb.map != snap.self_map) continue;
             draw_dot((pb.min_x + pb.max_x) * 0.5f, (pb.min_z + pb.max_z) * 0.5f, RGB(195, 110, 255), 3);
         }
+        // Auto-Nav glowing guide line on Minimap!
+        if (hf.nav_active) {
+            const int x1 = mx0 + std::clamp(static_cast<int>(snap.self_x / (r.map_half_w * 2.0f) * r.minimap_w), 0, r.minimap_w - 1);
+            const int y1 = my0 + std::clamp(static_cast<int>((1.0f - snap.self_z / (r.map_half_h * 2.0f)) * r.minimap_h), 0, r.minimap_h - 1);
+            const int x2 = mx0 + std::clamp(static_cast<int>(hf.nav_x / (r.map_half_w * 2.0f) * r.minimap_w), 0, r.minimap_w - 1);
+            const int y2 = my0 + std::clamp(static_cast<int>((1.0f - hf.nav_z / (r.map_half_h * 2.0f)) * r.minimap_h), 0, r.minimap_h - 1);
+            HPEN np = ::CreatePen(PS_DOT, 1, RGB(80, 245, 255));
+            HGDIOBJ op = ::SelectObject(hdc, np);
+            ::MoveToEx(hdc, x1, y1, nullptr); ::LineTo(hdc, x2, y2);
+            ::SelectObject(hdc, op); ::DeleteObject(np);
+            draw_dot(hf.nav_x, hf.nav_z, RGB(80, 245, 255), 3);
+        }
         for (const auto& e : snap.entities) {
             if (e.kind == LiveEntityKind::Npc) draw_dot(e.x, e.z, RGB(80, 235, 255), 2);
-            else if (e.kind == LiveEntityKind::Player) draw_dot(e.x, e.z, RGB(90, 255, 120), 2);
-            else draw_dot(e.x, e.z, RGB(255, 70, 70), 2);
+            else if (e.kind == LiveEntityKind::Player) {
+                bool is_party = false;
+                for (const auto& pm : snap.party_members) if (pm.char_id == e.id) { is_party = true; break; }
+                draw_dot(e.x, e.z, is_party ? RGB(70, 255, 130) : RGB(150, 255, 170), is_party ? 3 : 2);
+            } else {
+                const bool is_b = IsBossEntity(e);
+                draw_dot(e.x, e.z, is_b ? RGB(255, 175, 45) : RGB(255, 70, 70), is_b ? 3 : 2);
+            }
         }
         draw_dot(snap.self_x, snap.self_z, RGB(255, 225, 60), 3);
+    }
+
+    // Active Smart Auto-Navigator status pill below Target Frame
+    if (hf.nav_active && !hf.nav_label.empty()) {
+        const float dx = hf.nav_x - snap.self_x, dz = hf.nav_z - snap.self_z;
+        const int dist = static_cast<int>(std::sqrt(dx * dx + dz * dz));
+        const std::string ntxt = std::string(hf.lang_th ? "นำทางอัตโนมัติ -> " : "Auto-Nav -> ") +
+                                 hf.nav_label + " (" + std::to_string(dist) + "m)";
+        const int nw = std::clamp(static_cast<int>(ntxt.size()) * 7 + 28, 190, 380);
+        const int nx0 = static_cast<int>(r.width) / 2 - nw / 2;
+        const int ny0 = 78;
+        RECT nr{nx0, ny0, nx0 + nw, ny0 + 24};
+        HBRUSH nbg = ::CreateSolidBrush(RGB(14, 34, 48));
+        HBRUSH nbd = ::CreateSolidBrush(RGB(80, 235, 255));
+        ::FillRect(hdc, &nr, nbg); ::FrameRect(hdc, &nr, nbd);
+        ::DeleteObject(nbg); ::DeleteObject(nbd);
+        ::SetBkMode(hdc, TRANSPARENT);
+        ::SetTextColor(hdc, RGB(155, 248, 255));
+        DrawTextUtf8Len(hdc, nx0 + 10, ny0 + 4, ntxt.c_str(), static_cast<int>(ntxt.size()));
+        ::SetBkMode(hdc, OPAQUE);
     }
 
     // Bottom-center Potion/Item Quickbar (1..5) + Skill Bar (F1..F5) with real icons & counts!
@@ -3353,9 +3665,10 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         DrawTextUtf8Len(hdc, px0 + 12, py0 + ph - 21, sthint, static_cast<int>(std::strlen(sthint)));
     }
 
-    // Interactive World Map Overlay (click Minimap header or press Shift+M / F9)
+    // Interactive World Map Overlay (click Minimap header or press M / F9) with Clickable Quick-Navigate POIs!
     r.worldmap_canvas_rect = RECT{0, 0, 0, 0};
     r.btn_worldmap_close = RECT{0, 0, 0, 0};
+    r.worldmap_poi_rects.clear();
     if (hf.show_worldmap && !r.minimap_bgra.empty() && r.minimap_w > 0 && r.minimap_h > 0) {
         const int ww = 680, wh = 440;
         const int wx0 = static_cast<int>(r.width) / 2 - ww / 2;
@@ -3414,26 +3727,57 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             else if (e.kind == LiveEntityKind::Player) draw_wdot(e.x, e.z, RGB(105, 255, 130), 3);
             else draw_wdot(e.x, e.z, IsBossEntity(e) ? RGB(255, 165, 45) : RGB(255, 75, 75), IsBossEntity(e) ? 5 : 2);
         }
+        if (hf.nav_active) {
+            const int x1 = cx0 + std::clamp(static_cast<int>(snap.self_x / (r.map_half_w * 2.0f) * cw), 2, cw - 3);
+            const int y1 = cy0 + std::clamp(static_cast<int>((1.0f - snap.self_z / (r.map_half_h * 2.0f)) * ch), 2, ch - 3);
+            const int x2 = cx0 + std::clamp(static_cast<int>(hf.nav_x / (r.map_half_w * 2.0f) * cw), 2, cw - 3);
+            const int y2 = cy0 + std::clamp(static_cast<int>((1.0f - hf.nav_z / (r.map_half_h * 2.0f)) * ch), 2, ch - 3);
+            HPEN np = ::CreatePen(PS_DASH, 2, RGB(80, 245, 255));
+            HGDIOBJ op = ::SelectObject(hdc, np);
+            ::MoveToEx(hdc, x1, y1, nullptr); ::LineTo(hdc, x2, y2);
+            ::SelectObject(hdc, op); ::DeleteObject(np);
+            draw_wdot(hf.nav_x, hf.nav_z, RGB(80, 245, 255), 5, hf.nav_label);
+        }
         draw_wdot(snap.self_x, snap.self_z, RGB(255, 228, 70), 5, snap.self_name);
 
-        // Right-side N-Age World Directory + Current Map Portals Legend
+        // Right-side Clickable Quick-Navigate POIs (Portals + NPCs) for Current Map!
         const int rx0 = cx0 + cw + 14;
+        const int rw = wx0 + ww - rx0 - 12;
         int ry = cy0;
         ::SetBkMode(hdc, TRANSPARENT);
-        ::SetTextColor(hdc, RGB(150, 215, 255));
-        const char* dlbl = TrUi(hf.lang_th, "N-Age World Cities:", "รายชื่อเมืองในโลก N-Age:");
+        ::SetTextColor(hdc, RGB(120, 235, 255));
+        const char* dlbl = TrUi(hf.lang_th, "Quick Navigate (Click):", "นำทางด่วน (คลิกเพื่อวิ่งไป):");
         DrawTextUtf8Len(hdc, rx0, ry, dlbl, static_cast<int>(std::strlen(dlbl)));
         ry += 22;
-        static const uint8_t kWorldCities[] = {1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 19, 30, 31};
-        for (uint8_t mid : kWorldCities) {
-            const bool here = (mid == snap.self_map);
-            const std::string cl = (here ? "★ " : "• ") + std::to_string(mid) + ". " + MapIdToDisplayName(mid, hf.lang_th);
-            ::SetTextColor(hdc, here ? RGB(255, 228, 85) : RGB(195, 210, 232));
-            DrawTextUtf8Len(hdc, rx0 + 4, ry, cl.c_str(), static_cast<int>(cl.size()));
-            ry += 19;
-            if (ry > cy0 + ch - 46) break;
+        auto add_poi_row = [&](const std::string& label, float px, float pz, COLORREF col) {
+            if (ry + 21 > cy0 + ch - 26) return;
+            RECT pr{rx0, ry, rx0 + rw, ry + 20};
+            r.worldmap_poi_rects.push_back({pr, RendererCtx::WorldPoi{label, px, pz}});
+            HBRUSH pbg = ::CreateSolidBrush(RGB(20, 28, 44));
+            HBRUSH pbd = ::CreateSolidBrush(RGB(68, 92, 130));
+            ::FillRect(hdc, &pr, pbg); ::FrameRect(hdc, &pr, pbd);
+            ::DeleteObject(pbg); ::DeleteObject(pbd);
+            ::SetTextColor(hdc, col);
+            std::string disp = label;
+            if (disp.size() > 28u) disp = disp.substr(0, 25u) + "...";
+            DrawTextUtf8Len(hdc, rx0 + 6, ry + 2, disp.c_str(), static_cast<int>(disp.size()));
+            ry += 22;
+        };
+        for (const auto& pb : r.portals) {
+            if (pb.map != snap.self_map) continue;
+            add_poi_row(std::string(hf.lang_th ? "[วาร์ป] " : "[Warp] ") + MapIdToDisplayName(pb.target, hf.lang_th),
+                        (pb.min_x + pb.max_x) * 0.5f, (pb.min_z + pb.max_z) * 0.5f, RGB(215, 145, 255));
         }
-        ::SetTextColor(hdc, RGB(210, 150, 255));
+        int npc_poi_cnt = 0;
+        for (const auto& e : snap.entities) {
+            if (e.kind != LiveEntityKind::Npc || npc_poi_cnt >= 10) continue;
+            std::string badge; COLORREF bcol = RGB(115, 235, 255);
+            ClassifyNpcRole(r, snap.self_map, e.name, hf.lang_th, badge, bcol);
+            const std::string nm = e.name.empty() ? ("NPC #" + std::to_string(e.id)) : e.name;
+            add_poi_row(badge + " " + nm, e.x, e.z, bcol);
+            ++npc_poi_cnt;
+        }
+        ::SetTextColor(hdc, RGB(210, 175, 255));
         const char* lgd = TrUi(hf.lang_th, "Purple=Warp | Cyan=NPC | Gold=You", "ม่วง=วาร์ป | ฟ้า=NPC | ทอง=คุณ");
         DrawTextUtf8Len(hdc, rx0, cy0 + ch - 20, lgd, static_cast<int>(std::strlen(lgd)));
         ::SetBkMode(hdc, OPAQUE);
@@ -3644,14 +3988,15 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::SetBkColor(hdc, RGB(14, 18, 26));
     }
 
-    // Esc System Menu (Resume / Borderless Fullscreen / BGM / Lang TH-EN / CharSelect)
-    r.btn_esc_resume = r.btn_esc_fullscreen = r.btn_esc_bgm = r.btn_esc_lang = r.btn_esc_exit = RECT{0, 0, 0, 0};
+    // Esc System Menu (Resume / Fullscreen / BGM + Volume / Dynamic Shadows / HDR Bloom / Lang / Exit)
+    r.btn_esc_resume = r.btn_esc_fullscreen = r.btn_esc_bgm = r.btn_esc_vol_dn = r.btn_esc_vol_up =
+        r.btn_esc_shadows = r.btn_esc_bloom = r.btn_esc_lang = r.btn_esc_exit = RECT{0, 0, 0, 0};
     if (hf.show_esc) {
-        const int mw = 270, mh = 220;
+        const int mw = 296, mh = 334;
         const int mx0 = static_cast<int>(r.width) / 2 - mw / 2;
         const int my0 = static_cast<int>(r.height) / 2 - mh / 2;
         RECT mr{mx0, my0, mx0 + mw, my0 + mh};
-        HBRUSH mbg = ::CreateSolidBrush(RGB(16, 20, 32));
+        HBRUSH mbg = ::CreateSolidBrush(RGB(14, 18, 30));
         HBRUSH mbd = ::CreateSolidBrush(RGB(225, 185, 75));
         ::FillRect(hdc, &mr, mbg); ::FrameRect(hdc, &mr, mbd);
         ::DeleteObject(mbg);
@@ -3662,7 +4007,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             ::DeleteObject(b);
             ::SetBkMode(hdc, TRANSPARENT);
             ::SetTextColor(hdc, RGB(255, 244, 210));
-            DrawTextUtf8Len(hdc, mx0 + 34, by + 6, txt, static_cast<int>(std::strlen(txt)));
+            DrawTextUtf8Len(hdc, mx0 + 32, by + 6, txt, static_cast<int>(std::strlen(txt)));
             ::SetBkMode(hdc, OPAQUE);
         };
         mbtn(r.btn_esc_resume, my0 + 16, TrUi(hf.lang_th, "Resume Game [Esc]", "เล่นต่อ [Esc]"), RGB(34, 96, 60));
@@ -3674,10 +4019,39 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
              hf.audio_on ? TrUi(hf.lang_th, "Sound & BGM: ON", "เสียงและเพลง: เปิด")
                          : TrUi(hf.lang_th, "Sound & BGM: OFF", "เสียงและเพลง: ปิด"),
              RGB(38, 48, 72));
-        mbtn(r.btn_esc_lang, my0 + 130,
+        // BGM Volume row (- / XX% / +)
+        {
+            const int vy = my0 + 130;
+            r.btn_esc_vol_dn = RECT{mx0 + 20, vy, mx0 + 62, vy + 30};
+            r.btn_esc_vol_up = RECT{mx0 + mw - 62, vy, mx0 + mw - 20, vy + 30};
+            RECT mid{mx0 + 66, vy, mx0 + mw - 66, vy + 30};
+            HBRUSH vb = ::CreateSolidBrush(RGB(34, 44, 68));
+            HBRUSH mb2 = ::CreateSolidBrush(RGB(20, 26, 42));
+            ::FillRect(hdc, &r.btn_esc_vol_dn, vb); ::FrameRect(hdc, &r.btn_esc_vol_dn, mbd);
+            ::FillRect(hdc, &r.btn_esc_vol_up, vb); ::FrameRect(hdc, &r.btn_esc_vol_up, mbd);
+            ::FillRect(hdc, &mid, mb2); ::FrameRect(hdc, &mid, mbd);
+            ::DeleteObject(vb); ::DeleteObject(mb2);
+            ::SetBkMode(hdc, TRANSPARENT);
+            ::SetTextColor(hdc, RGB(255, 240, 185));
+            DrawTextUtf8Len(hdc, r.btn_esc_vol_dn.left + 16, vy + 6, "-", 1);
+            DrawTextUtf8Len(hdc, r.btn_esc_vol_up.left + 15, vy + 6, "+", 1);
+            const std::string vtxt = std::string(hf.lang_th ? "ระดับเพลง: " : "BGM Vol: ") +
+                                     std::to_string(r.bgm_volume / 10) + "%";
+            DrawTextUtf8Len(hdc, mid.left + 22, vy + 6, vtxt.c_str(), static_cast<int>(vtxt.size()));
+            ::SetBkMode(hdc, OPAQUE);
+        }
+        mbtn(r.btn_esc_shadows, my0 + 168,
+             r.shadows_enabled ? TrUi(hf.lang_th, "Dynamic Shadows (PCF): ON", "เงาตึกเรียลไทม์ (PCF): เปิด")
+                               : TrUi(hf.lang_th, "Dynamic Shadows (PCF): OFF", "เงาตึกเรียลไทม์ (PCF): ปิด"),
+             r.shadows_enabled ? RGB(34, 72, 62) : RGB(48, 42, 56));
+        mbtn(r.btn_esc_bloom, my0 + 206,
+             r.bloom_enabled ? TrUi(hf.lang_th, "HDR Bloom & ACES: ON", "แสงเรืองฟุ้ง HDR Bloom: เปิด")
+                             : TrUi(hf.lang_th, "HDR Bloom & ACES: OFF", "แสงเรืองฟุ้ง HDR Bloom: ปิด"),
+             r.bloom_enabled ? RGB(42, 64, 92) : RGB(48, 42, 56));
+        mbtn(r.btn_esc_lang, my0 + 244,
              hf.lang_th ? "ภาษาเมนู: ไทย (สลับ EN)" : "Language: EN (Switch TH)",
              RGB(44, 52, 80));
-        mbtn(r.btn_esc_exit, my0 + 168, TrUi(hf.lang_th, "Character Select / Exit", "กลับหน้าเลือกตัวละคร"), RGB(122, 42, 46));
+        mbtn(r.btn_esc_exit, my0 + 282, TrUi(hf.lang_th, "Character Select / Exit", "กลับหน้าเลือกตัวละคร"), RGB(122, 42, 46));
         ::DeleteObject(mbd);
         ::SetBkColor(hdc, RGB(14, 18, 26));
     }
@@ -4137,6 +4511,12 @@ struct WindowData {
     float cam_dist_target = 20.0f;
     float skill_vfx_t = 0.0f;
     int skill_vfx_kind = 0;
+    float upgrade_vfx_t = 0.0f;
+    bool nav_active = false;
+    float nav_x = 0.0f;
+    float nav_z = 0.0f;
+    std::string nav_label;
+    float nav_walk_cd = 0.0f;
     uint32_t last_self_hp = 0;
     float hit_flash_t = 0.0f;
     float shake_t = 0.0f;
@@ -4326,7 +4706,25 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     handled = true;
                 } else if (::PtInRect(&wd->r->btn_esc_bgm, pt)) {
                     wd->audio_on = !wd->audio_on;
-                    StartMapBgm(wd->r->asset_dir, wd->r->loaded_map_id, wd->audio_on);
+                    StartMapBgm(wd->r->asset_dir, wd->r->loaded_map_id, wd->audio_on, wd->r->bgm_volume);
+                    handled = true;
+                } else if (::PtInRect(&wd->r->btn_esc_vol_dn, pt)) {
+                    wd->r->bgm_volume = std::max(0, wd->r->bgm_volume - 100);
+                    SetBgmVolume(wd->r->bgm_volume);
+                    PlayGameSfx(wd->r->asset_dir, "11.wav", wd->audio_on);
+                    handled = true;
+                } else if (::PtInRect(&wd->r->btn_esc_vol_up, pt)) {
+                    wd->r->bgm_volume = std::min(1000, wd->r->bgm_volume + 100);
+                    SetBgmVolume(wd->r->bgm_volume);
+                    PlayGameSfx(wd->r->asset_dir, "11.wav", wd->audio_on);
+                    handled = true;
+                } else if (::PtInRect(&wd->r->btn_esc_shadows, pt)) {
+                    wd->r->shadows_enabled = !wd->r->shadows_enabled;
+                    PlayGameSfx(wd->r->asset_dir, "11.wav", wd->audio_on);
+                    handled = true;
+                } else if (::PtInRect(&wd->r->btn_esc_bloom, pt)) {
+                    wd->r->bloom_enabled = !wd->r->bloom_enabled;
+                    PlayGameSfx(wd->r->asset_dir, "11.wav", wd->audio_on);
                     handled = true;
                 } else if (::PtInRect(&wd->r->btn_esc_lang, pt)) {
                     wd->lang_th = !wd->lang_th;
@@ -4355,8 +4753,27 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     wd->interact_npc_id = 0u;
                     wd->interact_pickup_pending = false;
                     wd->walk_ring_x = wx; wd->walk_ring_z = wz; wd->walk_ring_t = 0.8f;
+                    wd->nav_active = true; wd->nav_x = wx; wd->nav_z = wz;
+                    wd->nav_label = wd->lang_th ? "จุดหมายบนแผนที่" : "Map Waypoint";
+                    wd->nav_walk_cd = 0.0f;
                     wd->live->SendWalk(wx, wz);
                     handled = true;
+                } else if (!snap.is_dead) {
+                    for (const auto& [prc, poi] : wd->r->worldmap_poi_rects) {
+                        if (::PtInRect(&prc, pt)) {
+                            wd->chase_target_id = 0u;
+                            wd->interact_npc_id = 0u;
+                            wd->interact_pickup_pending = false;
+                            wd->nav_active = true;
+                            wd->nav_x = poi.x; wd->nav_z = poi.z;
+                            wd->nav_label = poi.label;
+                            wd->nav_walk_cd = 0.0f;
+                            wd->show_worldmap = false;
+                            wd->live->SendWalk(poi.x, poi.z);
+                            PlayGameSfx(wd->r->asset_dir, "11.wav", wd->audio_on);
+                            handled = true; break;
+                        }
+                    }
                 }
             }
             // Clickable [+] Stat allocation buttons & Hospital Heal button in Stats panel
@@ -4525,7 +4942,8 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 if (npc != 0u) {
                     wd->live->SendUpgradeItem(npc, tgt, stone);
-                    PlayGameSfx(wd->r->asset_dir, "13.wav", wd->audio_on);
+                    wd->upgrade_vfx_t = 2.2f;
+                    PlayGameSfx(wd->r->asset_dir, "14.wav", wd->audio_on);
                 }
                 handled = true;
             }
@@ -4701,6 +5119,7 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     wd->chase_target_id = 0u;
                     wd->interact_npc_id = 0u;
                     wd->interact_pickup_pending = false;
+                    wd->nav_active = false;
                     wd->lmb_held = true;
                     wd->lmb_mx = mx; wd->lmb_my = my; wd->lmb_walk_cd = 0.16f;
                     wd->walk_ring_x = wx; wd->walk_ring_z = wz; wd->walk_ring_t = 0.8f;
@@ -5111,6 +5530,9 @@ int RunD3D11Window(
         ClientIniConfig init_ini{};
         if (LoadClientIni(live_ini_path, init_ini)) {
             wd.audio_on = init_ini.bgm_on;
+            r.bgm_volume = std::clamp(init_ini.bgm_volume, 0, 1000);
+            r.shadows_enabled = init_ini.shadows_on;
+            r.bloom_enabled = init_ini.bloom_on;
             wd.cam_dist = std::clamp(init_ini.cam_dist, 11.0f, 92.0f);
             wd.cam_dist_target = wd.cam_dist;
             r.time_mode = std::clamp(init_ini.time_mode, 0, 3);
@@ -5125,7 +5547,7 @@ int RunD3D11Window(
             if (has_saved_qb) wd.quick_items_seeded = true;
         }
     }
-    StartMapBgm(asset_dir, r.loaded_map_id, wd.audio_on);
+    StartMapBgm(asset_dir, r.loaded_map_id, wd.audio_on, r.bgm_volume);
 
     auto prev = std::chrono::steady_clock::now();
     auto fps_t = prev;
@@ -5183,6 +5605,21 @@ int RunD3D11Window(
         }
         if (wd.shake_t > 0.0f) wd.shake_t = std::max(0.0f, wd.shake_t - dt);
         if (wd.skill_vfx_t > 0.0f) wd.skill_vfx_t = std::max(0.0f, wd.skill_vfx_t - dt);
+        if (wd.upgrade_vfx_t > 0.0f) wd.upgrade_vfx_t = std::max(0.0f, wd.upgrade_vfx_t - dt);
+        // Smart Auto-Navigator loop: steers cleanly to chosen POI / Portal / NPC until within 5.5m!
+        if (live && snap.connected && !snap.is_dead && wd.nav_active) {
+            const float ndx = wd.nav_x - snap.self_x, ndz = wd.nav_z - snap.self_z;
+            if (ndx * ndx + ndz * ndz <= 30.25f) {
+                wd.nav_active = false;
+                PlayGameSfx(asset_dir, "11.wav", wd.audio_on);
+            } else {
+                wd.nav_walk_cd -= dt;
+                if (wd.nav_walk_cd <= 0.0f) {
+                    live->SendWalk(wd.nav_x, wd.nav_z);
+                    wd.nav_walk_cd = 0.85f;
+                }
+            }
+        }
         // Smooth damped mouse-wheel zoom!
         wd.cam_dist += (wd.cam_dist_target - wd.cam_dist) * std::min(1.0f, dt * 11.0f);
         const bool hero_took_hit = (wd.last_self_hp > 0u && snap.self_hp < wd.last_self_hp);
@@ -5416,7 +5853,7 @@ int RunD3D11Window(
                 r.minimap_bgra.clear();
                 LoadScene(r, new_map, {});
                 r.loaded_map_id = snap.self_map;
-                StartMapBgm(asset_dir, r.loaded_map_id, wd.audio_on);
+                StartMapBgm(asset_dir, r.loaded_map_id, wd.audio_on, r.bgm_volume);
                 cam_snapped = false;
             }
             if (snap.pending_travel_ready_op != 0u) live->SendMapReady();
@@ -5635,7 +6072,7 @@ int RunD3D11Window(
         RenderFrame(r, wd.cam, draws, tris, live ? &snap : nullptr, wd.atk_swing_t,
                     wd.walk_ring_t, wd.walk_ring_x, wd.walk_ring_z, wd.levelup_vfx_t, wd.hit_flash_t,
                     wd.smooth_yaw_init, wd.smooth_yaw, wd.hero_stride_phase, &wd.entity_anims, &hero_blend,
-                    wd.skill_vfx_t, wd.skill_vfx_kind);
+                    wd.skill_vfx_t, wd.skill_vfx_kind, wd.upgrade_vfx_t, wd.nav_active, wd.nav_x, wd.nav_z);
         if (live && snap.connected) {
             const bool alt_held = (::GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
             std::vector<std::pair<std::string, std::string>> active_bubbles;
@@ -5647,7 +6084,8 @@ int RunD3D11Window(
                               wd.modal_kind, wd.modal_buf, wd.walk_ring_t, wd.walk_ring_x, wd.walk_ring_z,
                               wd.hit_flash_t, wd.hover_mx, wd.hover_my, wd.drag_kind, wd.drag_index, wd.skill_cd,
                               wd.lang_th, wd.fullscreen, wd.quick_items, wd.levelup_vfx_t, alt_held, wd.show_worldmap,
-                              wd.chat_tab, std::move(active_bubbles), wd.auto_hunt};
+                              wd.chat_tab, std::move(active_bubbles), wd.auto_hunt,
+                              wd.nav_active, wd.nav_x, wd.nav_z, wd.nav_label};
             CompositeHudD3D11(r, snap, wd.chat_buf, hf);
         }
         r.swap->Present(1, 0);
@@ -5689,6 +6127,9 @@ int RunD3D11Window(
         ClientIniConfig save_ini{};
         LoadClientIni(live_ini_path, save_ini);
         save_ini.bgm_on = wd.audio_on;
+        save_ini.bgm_volume = r.bgm_volume;
+        save_ini.shadows_on = r.shadows_enabled;
+        save_ini.bloom_on = r.bloom_enabled;
         save_ini.lang = wd.lang_th ? "th" : "en";
         save_ini.cam_dist = wd.cam_dist_target;
         save_ini.time_mode = r.time_mode;

@@ -41,6 +41,9 @@ bool LoadClientIni(const std::string& path, ClientIniConfig& out) {
         else if (k == "lang" && (v == "en" || v == "th")) out.lang = v;
         else if (k == "cam_dist") out.cam_dist = std::clamp(static_cast<float>(std::atof(v.c_str())), 11.0f, 92.0f);
         else if (k == "time_mode") out.time_mode = std::clamp(std::atoi(v.c_str()), 0, 3);
+        else if (k == "shadows_on") out.shadows_on = (v != "0");
+        else if (k == "bloom_on") out.bloom_on = (v != "0");
+        else if (k == "bgm_volume") out.bgm_volume = std::clamp(std::atoi(v.c_str()), 0, 1000);
         else if (k.size() == 6u && k.rfind("quick", 0) == 0 && k[5] >= '1' && k[5] <= '5') {
             out.quick_items[static_cast<size_t>(k[5] - '1')] =
                 static_cast<uint16_t>(std::clamp(std::atoi(v.c_str()), 0, 65535));
@@ -63,6 +66,9 @@ bool SaveClientIni(const std::string& path, const ClientIniConfig& cfg) {
       << "lang=" << cfg.lang << "\n"
       << "cam_dist=" << cfg.cam_dist << "\n"
       << "time_mode=" << cfg.time_mode << "\n"
+      << "shadows_on=" << (cfg.shadows_on ? 1 : 0) << "\n"
+      << "bloom_on=" << (cfg.bloom_on ? 1 : 0) << "\n"
+      << "bgm_volume=" << cfg.bgm_volume << "\n"
       << "quick1=" << cfg.quick_items[0] << "\n"
       << "quick2=" << cfg.quick_items[1] << "\n"
       << "quick3=" << cfg.quick_items[2] << "\n"
