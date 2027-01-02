@@ -189,6 +189,7 @@ struct RendererCtx {
     mutable std::array<RECT, 12> storage_row_rects{};
     mutable std::array<RECT, 8> menu_rects{};
     mutable std::array<RECT, 4> menu2_rects{};
+    mutable std::array<RECT, 4> chat_tab_rects{};
     mutable std::vector<RECT> pshop_row_rects;
     mutable RECT btn_trade_start{};
     mutable RECT btn_trade_add{};
@@ -1672,6 +1673,8 @@ struct HudFlags {
     float levelup_vfx_t = 0.0f;
     bool alt_held = false;
     bool show_worldmap = false;
+    int chat_tab = 0; // 0=All, 1=Party, 2=Guild, 3=System
+    std::vector<std::pair<std::string, std::string>> chat_bubbles; // (speaker_name, text)
 };
 
 inline const char* TrUi(bool th, const char* en, const char* th_txt) noexcept {
@@ -3060,24 +3063,85 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::SetBkMode(hdc, OPAQUE);
     }
 
-    // Bottom-left live chat & combat status panel (multi-channel colors!)
+    // Floating 3D Overhead Chat Bubbles above hero & players!
+    for (const auto& [speaker, btext] : hf.chat_bubbles) {
+        if (btext.empty()) continue;
+        float bx = 0.0f, bz = 0.0f;
+        bool found = false;
+        if (speaker == "__self__" || speaker == snap.self_name) {
+            bx = snap.self_x; bz = snap.self_z; found = true;
+        } else {
+            for (const auto& e : snap.entities) {
+                if (e.kind == LiveEntityKind::Player && e.name == speaker) {
+                    bx = e.x; bz = e.z; found = true; break;
+                }
+            }
+        }
+        if (!found) continue;
+        int sx = 0, sy = 0;
+        if (!ProjectWorldToScreen(r, bx - r.map_half_w, 6.4f, bz - r.map_half_h, sx, sy)) continue;
+        std::string clipped = btext;
+        if (clipped.size() > 64u) clipped = clipped.substr(0, 61u) + "...";
+        const int bw = std::clamp(static_cast<int>(clipped.size()) * 7 + 18, 68, 280);
+        const int bh = 24;
+        RECT br{sx - bw / 2, sy - bh - 6, sx + bw / 2, sy - 6};
+        HBRUSH bbg = ::CreateSolidBrush(RGB(18, 24, 38));
+        HBRUSH bbd = ::CreateSolidBrush(RGB(240, 210, 110));
+        ::FillRect(hdc, &br, bbg); ::FrameRect(hdc, &br, bbd);
+        ::DeleteObject(bbg); ::DeleteObject(bbd);
+        ::SetBkMode(hdc, TRANSPARENT);
+        ::SetTextColor(hdc, RGB(255, 250, 225));
+        DrawTextUtf8Len(hdc, br.left + 8, br.top + 4, clipped.c_str(), static_cast<int>(clipped.size()));
+        ::SetBkMode(hdc, OPAQUE);
+    }
+
+    // Bottom-left live chat box with clickable channel tabs & Thai Unicode IME input!
+    {
+        const char* kTabsEn[4] = {"All", "Party", "Guild", "Sys"};
+        const char* kTabsTh[4] = {"ทั้งหมด", "ปาร์ตี้", "กิลด์", "ระบบ"};
+        const int tab_y = static_cast<int>(r.height) - 166;
+        int tx = 12;
+        for (int t = 0; t < 4; ++t) {
+            const char* lbl = hf.lang_th ? kTabsTh[t] : kTabsEn[t];
+            r.chat_tab_rects[static_cast<size_t>(t)] = RECT{tx, tab_y, tx + 64, tab_y + 20};
+            const bool active = (hf.chat_tab == t);
+            HBRUSH tb = ::CreateSolidBrush(active ? RGB(38, 62, 98) : RGB(18, 22, 32));
+            HBRUSH tbd = ::CreateSolidBrush(active ? RGB(240, 200, 88) : RGB(86, 100, 128));
+            ::FillRect(hdc, &r.chat_tab_rects[static_cast<size_t>(t)], tb);
+            ::FrameRect(hdc, &r.chat_tab_rects[static_cast<size_t>(t)], tbd);
+            ::DeleteObject(tb); ::DeleteObject(tbd);
+            ::SetBkMode(hdc, TRANSPARENT);
+            ::SetTextColor(hdc, active ? RGB(255, 235, 130) : RGB(180, 195, 220));
+            DrawTextUtf8Len(hdc, tx + 8, tab_y + 2, lbl, static_cast<int>(std::strlen(lbl)));
+            ::SetBkMode(hdc, OPAQUE);
+            tx += 68;
+        }
+    }
     int cy = static_cast<int>(r.height) - 26;
     const std::string footer = hf.typing ? ("> " + chat_input + "_")
-                                         : (std::string(TrUi(hf.lang_th, "Click=Move/Atk | RMB=Cam | Wheel=Zoom",
-                                                             "คลิก=เดิน/ตี | คลิกขวา=กล้อง | ลูกกลิ้ง=ซูม")) +
+                                         : (std::string(TrUi(hf.lang_th, "[Enter] Chat | [Space] Loot | [M] Map | [Alt+Enter] Full",
+                                                             "[Enter] แชทไทย | [Space] เก็บของ | [M] แผนที่ | [Alt+Enter] เต็มจอ")) +
                                             (snap.last_combat.empty() ? std::string("") : (" | " + snap.last_combat)));
     ::SetTextColor(hdc, hf.typing ? RGB(255, 240, 120) : RGB(210, 220, 235));
     DrawTextUtf8(hdc, 12, cy, footer);
     cy -= 19;
-    for (auto it = snap.recent_chat.rbegin(); it != snap.recent_chat.rend(); ++it) {
+    int shown_lines = 0;
+    for (auto it = snap.recent_chat.rbegin(); it != snap.recent_chat.rend() && shown_lines < 6; ++it) {
+        const bool is_p = (it->rfind("[P]", 0) == 0 || it->rfind("[party]", 0) == 0);
+        const bool is_g = (it->rfind("[G]", 0) == 0 || it->rfind("[union]", 0) == 0);
+        const bool is_s = (it->rfind("[map]", 0) == 0 || it->rfind("[sys]", 0) == 0 || it->rfind("[BOSS]", 0) == 0);
+        if (hf.chat_tab == 1 && !is_p) continue;
+        if (hf.chat_tab == 2 && !is_g) continue;
+        if (hf.chat_tab == 3 && !is_s) continue;
         COLORREF cc = RGB(240, 245, 255);
-        if (it->rfind("[P]", 0) == 0) cc = RGB(120, 255, 145);
+        if (is_p) cc = RGB(120, 255, 145);
         else if (it->rfind("[W", 0) == 0) cc = RGB(255, 145, 255);
-        else if (it->rfind("[G]", 0) == 0) cc = RGB(110, 235, 255);
-        else if (it->rfind("[map]", 0) == 0 || it->rfind("[party]", 0) == 0) cc = RGB(255, 220, 110);
+        else if (is_g) cc = RGB(110, 235, 255);
+        else if (is_s) cc = RGB(255, 220, 110);
         ::SetTextColor(hdc, cc);
         DrawTextUtf8(hdc, 12, cy, *it);
         cy -= 18;
+        ++shown_lines;
     }
 
     ::SelectObject(hdc, old_font);
@@ -3232,6 +3296,12 @@ struct WindowData {
     std::string modal_buf;
     std::string pending_pshop_title;
     std::string chat_buf;
+    int chat_tab = 0;
+    struct ChatBubbleEntry { std::string text; float ttl = 5.0f; };
+    std::unordered_map<std::string, ChatBubbleEntry> bubbles;
+    std::string last_seen_chat;
+    uint32_t last_target_hp = 0;
+    uint32_t last_target_id = 0;
     POINT last_pt{};
     CameraState cam{};
 };
@@ -3299,12 +3369,29 @@ bool ScreenPointToGround(const WindowData& wd, int mx, int my, float& out_x, flo
     return std::isfinite(out_x) && std::isfinite(out_z);
 }
 
+void AppendWideCharUtf8(std::string& dst, wchar_t wc, size_t max_bytes) {
+    if (wc < 32) return;
+    char utf8[8]{};
+    const int n = ::WideCharToMultiByte(CP_UTF8, 0, &wc, 1, utf8, static_cast<int>(sizeof(utf8)), nullptr, nullptr);
+    if (n > 0 && dst.size() + static_cast<size_t>(n) <= max_bytes) {
+        dst.append(utf8, static_cast<size_t>(n));
+    }
+}
+
+void PopUtf8Char(std::string& dst) {
+    if (dst.empty()) return;
+    while (!dst.empty() && (static_cast<unsigned char>(dst.back()) & 0xC0u) == 0x80u) {
+        dst.pop_back();
+    }
+    if (!dst.empty()) dst.pop_back();
+}
+
 LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
-    auto* wd = reinterpret_cast<WindowData*>(::GetWindowLongPtrA(hwnd, GWLP_USERDATA));
+    auto* wd = reinterpret_cast<WindowData*>(::GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     switch (msg) {
     case WM_CREATE:
-        ::SetWindowLongPtrA(hwnd, GWLP_USERDATA,
-                            reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTA*>(lp)->lpCreateParams));
+        ::SetWindowLongPtrW(hwnd, GWLP_USERDATA,
+                            reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTW*>(lp)->lpCreateParams));
         return 0;
     case WM_SIZE:
         if (wd) {
@@ -3450,6 +3537,16 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     }
                 }
             }
+            // Chat channel tabs (All / Party / Guild / Sys)
+            if (!handled && wd->r) {
+                for (int t = 0; t < 4; ++t) {
+                    if (::PtInRect(&wd->r->chat_tab_rects[static_cast<size_t>(t)], pt)) {
+                        wd->chat_tab = t;
+                        PlayGameSfx(wd->r->asset_dir, "11.wav", wd->audio_on);
+                        handled = true; break;
+                    }
+                }
+            }
             if (!handled && wd->r) {
                 for (size_t i = 0; i < 4u; ++i) {
                     if (::PtInRect(&wd->r->menu2_rects[i], pt)) {
@@ -3457,6 +3554,7 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         else if (i == 1) wd->show_pshop = !wd->show_pshop;
                         else if (i == 2) wd->show_upgrade = !wd->show_upgrade;
                         else if (i == 3) { wd->show_union = !wd->show_union; if (wd->show_union) wd->live->SendUnionRefresh(); }
+                        PlayGameSfx(wd->r->asset_dir, "11.wav", wd->audio_on);
                         handled = true; break;
                     }
                 }
@@ -3507,7 +3605,10 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 for (uint8_t i = 0; i < 18u; ++i) {
                     if (i != tgt && snap.bag[i].id >= 41000u && snap.bag[i].id <= 42000u) { stone = i; break; }
                 }
-                if (npc != 0u) wd->live->SendUpgradeItem(npc, tgt, stone);
+                if (npc != 0u) {
+                    wd->live->SendUpgradeItem(npc, tgt, stone);
+                    PlayGameSfx(wd->r->asset_dir, "13.wav", wd->audio_on);
+                }
                 handled = true;
             }
             if (!handled && wd->r && wd->show_union) {
@@ -3769,7 +3870,7 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             ::SetCursor(wd->r->cur_active);
             return TRUE;
         }
-        return ::DefWindowProcA(hwnd, msg, wp, lp);
+        return ::DefWindowProcW(hwnd, msg, wp, lp);
     case WM_MOUSEMOVE:
         if (wd) {
             wd->hover_mx = static_cast<short>(LOWORD(lp));
@@ -3832,23 +3933,27 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     } else { wd->modal_kind = 0; }
                 } else { wd->modal_kind = 0; }
             } else if (wp == '\b') {
-                if (!wd->modal_buf.empty()) wd->modal_buf.pop_back();
+                PopUtf8Char(wd->modal_buf);
             } else if (wp == 27) { // Esc
                 wd->modal_kind = 0;
-            } else if (wp >= 32 && wp < 127 && wd->modal_buf.size() < 40u) {
-                wd->modal_buf.push_back(static_cast<char>(wp));
+            } else if (wp >= 32) {
+                AppendWideCharUtf8(wd->modal_buf, static_cast<wchar_t>(wp), 80u);
             }
             return 0;
         }
         if (wd && wd->typing_chat) {
             if (wp == '\r') {
-                if (!wd->chat_buf.empty() && wd->live) wd->live->SendChat(wd->chat_buf);
+                if (!wd->chat_buf.empty() && wd->live) {
+                    wd->live->SendChat(wd->chat_buf);
+                    wd->bubbles["__self__"] = {wd->chat_buf, 5.0f};
+                    if (wd->r) PlayGameSfx(wd->r->asset_dir, "13.wav", wd->audio_on);
+                }
                 wd->chat_buf.clear();
                 wd->typing_chat = false;
             } else if (wp == '\b') {
-                if (!wd->chat_buf.empty()) wd->chat_buf.pop_back();
-            } else if (wp >= 32 && wp < 127 && wd->chat_buf.size() < 100u) {
-                wd->chat_buf.push_back(static_cast<char>(wp));
+                PopUtf8Char(wd->chat_buf);
+            } else if (wp >= 32) {
+                AppendWideCharUtf8(wd->chat_buf, static_cast<wchar_t>(wp), 118u);
             }
             return 0;
         }
@@ -3858,7 +3963,7 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             ToggleBorderlessFullscreen(hwnd, *wd);
             return 0;
         }
-        return ::DefWindowProcA(hwnd, msg, wp, lp);
+        return ::DefWindowProcW(hwnd, msg, wp, lp);
     case WM_KEYDOWN:
         if (wp == VK_F12 && wd) {
             wd->show_debug = !wd->show_debug;
@@ -4017,13 +4122,13 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         ::PostQuitMessage(0);
         return 0;
     default:
-        return ::DefWindowProcA(hwnd, msg, wp, lp);
+        return ::DefWindowProcW(hwnd, msg, wp, lp);
     }
 }
 
 void DrainQuitMessages() {
     MSG qm{};
-    while (::PeekMessageA(&qm, nullptr, WM_QUIT, WM_QUIT, PM_REMOVE)) {}
+    while (::PeekMessageW(&qm, nullptr, WM_QUIT, WM_QUIT, PM_REMOVE)) {}
 }
 
 } // namespace
@@ -4037,14 +4142,14 @@ int RunD3D11Window(
 ) {
     DrainQuitMessages();
     WindowData wd{};
-    WNDCLASSA wc{};
+    WNDCLASSW wc{};
     wc.lpfnWndProc = D3DWndProc;
-    wc.hInstance = ::GetModuleHandleA(nullptr);
-    wc.hCursor = ::LoadCursorA(nullptr, IDC_ARROW);
-    wc.lpszClassName = "Nage64D3D11Class";
-    ::RegisterClassA(&wc);
+    wc.hInstance = ::GetModuleHandleW(nullptr);
+    wc.hCursor = ::LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
+    wc.lpszClassName = L"Nage64D3D11ClassW";
+    ::RegisterClassW(&wc);
 
-    HWND hwnd = ::CreateWindowExA(0, wc.lpszClassName, "N-Age 64-bit Client (D3D11)",
+    HWND hwnd = ::CreateWindowExW(0, wc.lpszClassName, L"N-Age Online 64-bit",
                                   WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT,
                                   1280, 720, nullptr, nullptr, wc.hInstance, &wd);
     if (!hwnd) return 1;
@@ -4072,10 +4177,10 @@ int RunD3D11Window(
     MSG msg{};
     bool running = true;
     while (running) {
-        while (::PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) {
+        while (::PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
             if (msg.message == WM_QUIT) { running = false; break; }
             ::TranslateMessage(&msg);
-            ::DispatchMessageA(&msg);
+            ::DispatchMessageW(&msg);
         }
         if (!running) break;
 
@@ -4136,6 +4241,40 @@ int RunD3D11Window(
             wd.last_self_lv = snap.self_lv;
         }
         if (wd.levelup_vfx_t > 0.0f) wd.levelup_vfx_t = std::max(0.0f, wd.levelup_vfx_t - dt);
+        // Track monster kill SFX (17.wav) when targeted monster HP drops to 0!
+        if (snap.target_id != 0u) {
+            for (const auto& e : snap.entities) {
+                if (e.id != snap.target_id) continue;
+                if (wd.last_target_id == e.id && wd.last_target_hp > 0u && e.hp == 0u && e.kind == LiveEntityKind::Monster) {
+                    PlayGameSfx(asset_dir, "17.wav", wd.audio_on);
+                }
+                wd.last_target_id = e.id;
+                wd.last_target_hp = e.hp;
+                break;
+            }
+        } else {
+            wd.last_target_id = 0u;
+            wd.last_target_hp = 0u;
+        }
+        // Update 3D overhead chat bubbles from incoming chat messages
+        if (!snap.recent_chat.empty() && snap.recent_chat.back() != wd.last_seen_chat) {
+            wd.last_seen_chat = snap.recent_chat.back();
+            const std::string& line = wd.last_seen_chat;
+            if (line.rfind("[you] ", 0) == 0) {
+                wd.bubbles["__self__"] = {line.substr(6), 5.0f};
+            } else if (!line.empty() && line[0] != '[') {
+                const size_t col = line.find(": ");
+                if (col != std::string::npos && col > 0 && col < 24u) {
+                    wd.bubbles[line.substr(0, col)] = {line.substr(col + 2), 5.0f};
+                    PlayGameSfx(asset_dir, "13.wav", wd.audio_on);
+                }
+            }
+        }
+        for (auto it = wd.bubbles.begin(); it != wd.bubbles.end(); ) {
+            it->second.ttl -= dt;
+            if (it->second.ttl <= 0.0f) it = wd.bubbles.erase(it);
+            else ++it;
+        }
         if (wd.hit_flash_t > 0.0f) wd.hit_flash_t = std::max(0.0f, wd.hit_flash_t - dt);
         if (wd.atk_swing_t > 0.0f) wd.atk_swing_t = std::max(0.0f, wd.atk_swing_t - dt);
         if (wd.walk_ring_t > 0.0f) wd.walk_ring_t = std::max(0.0f, wd.walk_ring_t - dt);
@@ -4278,12 +4417,16 @@ int RunD3D11Window(
                     wd.walk_ring_t, wd.walk_ring_x, wd.walk_ring_z, wd.levelup_vfx_t, wd.hit_flash_t);
         if (live && snap.connected) {
             const bool alt_held = (::GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
+            std::vector<std::pair<std::string, std::string>> active_bubbles;
+            active_bubbles.reserve(wd.bubbles.size());
+            for (const auto& [spk, be] : wd.bubbles) active_bubbles.emplace_back(spk, be.text);
             const HudFlags hf{wd.typing_chat, wd.show_bag, wd.show_stats, wd.show_skills,
                               wd.show_party, wd.show_bank, wd.show_trade, wd.show_pshop,
                               wd.show_upgrade, wd.show_union, wd.show_esc, wd.show_debug, wd.audio_on,
                               wd.modal_kind, wd.modal_buf, wd.walk_ring_t, wd.walk_ring_x, wd.walk_ring_z,
                               wd.hit_flash_t, wd.hover_mx, wd.hover_my, wd.drag_kind, wd.drag_index, wd.skill_cd,
-                              wd.lang_th, wd.fullscreen, wd.quick_items, wd.levelup_vfx_t, alt_held, wd.show_worldmap};
+                              wd.lang_th, wd.fullscreen, wd.quick_items, wd.levelup_vfx_t, alt_held, wd.show_worldmap,
+                              wd.chat_tab, std::move(active_bubbles)};
             CompositeHudD3D11(r, snap, wd.chat_buf, hf);
         }
         r.swap->Present(1, 0);
@@ -4408,7 +4551,7 @@ RenderTestResult RunD3D11OffscreenTest(
                           show_panels, show_panels, show_panels, show_panels, false, false, true, 0, "",
                           0.5f, live_snap->self_x + 3.0f, live_snap->self_z + 2.0f, 0.2f,
                           show_panels ? 985 : -1, show_panels ? 420 : -1, 0, -1, {0.0f, 1.3f, 0.0f, 0.0f, 0.0f},
-                          lang_th, false, demo_quick, 0.0f, true, false};
+                          lang_th, false, demo_quick, 0.0f, true, false, 0, {}};
         CompositeHudD3D11(r, *live_snap, "", hf);
     }
 
