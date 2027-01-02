@@ -696,7 +696,7 @@ void LoadScene(RendererCtx& r, const std::filesystem::path& map_path,
 }
 
 void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size_t& out_tris,
-                 const LiveSnapshot* live = nullptr) {
+                 const LiveSnapshot* live = nullptr, float hero_atk_swing = 0.0f) {
     out_draws = 0;
     out_tris = 0;
     const float bg[4] = {0.14f, 0.22f, 0.34f, 1.0f}; // daylight sky tint
@@ -748,13 +748,15 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
     if (live != nullptr && live->connected) {
         auto draw_actor = [&](float ex, float ez, uint8_t dir, bool moving, uint32_t seed,
                               const RendererCtx::ActorGpuModel& model,
-                              float scale, float cr, float cg, float cb) {
-            const float wx = ex - r.map_half_w;
-            const float wz = ez - r.map_half_h;
-            const float phase = r.anim_time * (moving ? 9.5f : 2.4f) + static_cast<float>(seed % 17u) * 0.7f;
-            const float bob = moving ? std::fabs(std::sin(phase)) * 0.28f : std::sin(phase) * 0.06f;
-            const float tilt = moving ? 0.08f : 0.0f;
+                              float scale, float cr, float cg, float cb,
+                              float swing_t = 0.0f, bool is_dead = false) {
             const float yaw = static_cast<float>(dir & 31u) * (6.2831853f / 32.0f);
+            const float lunge = (swing_t > 0.0f) ? std::sin(swing_t * 14.0f) * 0.75f : 0.0f;
+            const float wx = ex - r.map_half_w + std::sin(yaw) * lunge;
+            const float wz = ez - r.map_half_h + std::cos(yaw) * lunge;
+            const float phase = r.anim_time * (moving ? 9.5f : 2.4f) + static_cast<float>(seed % 17u) * 0.7f;
+            const float bob = is_dead ? -1.1f : (moving ? std::fabs(std::sin(phase)) * 0.28f : std::sin(phase) * 0.06f);
+            const float tilt = is_dead ? 1.38f : (swing_t > 0.0f ? 0.34f : (moving ? 0.08f : 0.0f));
             if (!model.parts.empty()) {
                 const auto& pose_parts = (!model.poses.empty() && model.poses.size() > 1u)
                                              ? model.poses[static_cast<size_t>(
@@ -803,15 +805,16 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             out_tris += r.marker_idx_count / 3u;
         };
         draw_actor(live->self_x, live->self_z, live->self_dir, live->self_moving, live->self_id,
-                   r.player_model, 1.15f, 1.0f, 0.85f, 0.1f);
+                   r.player_model, 1.15f, 1.0f, 0.85f, 0.1f, hero_atk_swing, live->is_dead);
         for (const auto& e : live->entities) {
             const auto& mdl = ResolveEntityModel(r, e);
+            const bool mob_dead = (e.kind == LiveEntityKind::Monster && e.max_hp > 0u && e.hp == 0u);
             if (e.kind == LiveEntityKind::Player)
                 draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.0f, 0.2f, 1.0f, 0.3f);
             else if (e.kind == LiveEntityKind::Npc)
                 draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.0f, 0.2f, 0.85f, 1.0f);
             else
-                draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.05f, 1.0f, 0.2f, 0.2f);
+                draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.05f, 1.0f, 0.2f, 0.2f, 0.0f, mob_dead);
         }
     }
 }
@@ -974,6 +977,10 @@ struct HudFlags {
     bool audio_on = true;
     int modal_kind = 0; // 0=none,1=BankDep,2=BankWdr,3=TradeGold,4=PShopTitle,5=PShopPrice,6=UnionCreate
     std::string modal_buf;
+    float walk_ring_t = 0.0f;
+    float walk_ring_x = 0.0f;
+    float walk_ring_z = 0.0f;
+    float hit_flash_t = 0.0f;
 };
 
 void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const std::string& chat_input,
@@ -1810,10 +1817,47 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
     }
     ::SetBkColor(hdc, RGB(14, 18, 26));
 
+    // Ground selection ring under targeted entity & click-to-walk destination ring (real N-Age feel!)
+    auto draw_ground_ring = [&](float wx, float wz, float rad_x, float rad_y, COLORREF col, int pen_w) {
+        int sx = 0, sy = 0;
+        if (!ProjectWorldToScreen(r, wx - r.map_half_w, 0.15f, wz - r.map_half_h, sx, sy)) return;
+        HPEN pen = ::CreatePen(PS_SOLID, pen_w, col);
+        HGDIOBJ op = ::SelectObject(hdc, pen);
+        HGDIOBJ ob = ::SelectObject(hdc, ::GetStockObject(NULL_BRUSH));
+        ::Ellipse(hdc, sx - static_cast<int>(rad_x), sy - static_cast<int>(rad_y),
+                  sx + static_cast<int>(rad_x), sy + static_cast<int>(rad_y));
+        ::SelectObject(hdc, ob);
+        ::SelectObject(hdc, op);
+        ::DeleteObject(pen);
+    };
+    if (hf.walk_ring_t > 0.0f) {
+        const float expand = (1.0f - hf.walk_ring_t / 0.8f) * 18.0f + 10.0f;
+        draw_ground_ring(hf.walk_ring_x, hf.walk_ring_z, expand, expand * 0.48f, RGB(95, 240, 255), 2);
+    }
+    if (snap.target_id != 0u) {
+        for (const auto& e : snap.entities) {
+            if (e.id != snap.target_id) continue;
+            const float pulse = 26.0f + std::sin(r.anim_time * 7.0f) * 3.0f;
+            const COLORREF rc = (e.kind == LiveEntityKind::Monster) ? RGB(255, 72, 72) : RGB(80, 225, 255);
+            draw_ground_ring(e.x, e.z, pulse, pulse * 0.46f, rc, 2);
+            if (hf.hit_flash_t > 0.0f) {
+                int sx = 0, sy = 0;
+                if (ProjectWorldToScreen(r, e.x - r.map_half_w, 2.4f, e.z - r.map_half_h, sx, sy)) {
+                    HPEN hp = ::CreatePen(PS_SOLID, 3, RGB(255, 235, 95));
+                    HGDIOBJ op = ::SelectObject(hdc, hp);
+                    ::MoveToEx(hdc, sx - 16, sy - 16, nullptr); ::LineTo(hdc, sx + 16, sy + 16);
+                    ::MoveToEx(hdc, sx + 16, sy - 16, nullptr); ::LineTo(hdc, sx - 16, sy + 16);
+                    ::SelectObject(hdc, op); ::DeleteObject(hp);
+                }
+            }
+            break;
+        }
+    }
+
     // Bottom-left live chat & combat status panel (multi-channel colors!)
     int cy = static_cast<int>(r.height) - 26;
     const std::string footer = hf.typing ? ("> " + chat_input + "_")
-                                         : ("LMB=Walk F=Atk G=Loot /p /w /g Chat" +
+                                         : ("Click=Move/Atk | RMB=Cam | Wheel=Zoom" +
                                             (snap.last_combat.empty() ? std::string("") : (" | " + snap.last_combat)));
     ::SetTextColor(hdc, hf.typing ? RGB(255, 240, 120) : RGB(210, 220, 235));
     DrawTextUtf8(hdc, 12, cy, footer);
@@ -1941,6 +1985,17 @@ struct WindowData {
     bool follow_cam = true;
     float cam_dist = 38.0f;
     float hit_flash_t = 0.0f;
+    float atk_swing_t = 0.0f;
+    float walk_ring_t = 0.0f;
+    float walk_ring_x = 0.0f;
+    float walk_ring_z = 0.0f;
+    uint32_t chase_target_id = 0;
+    float chase_walk_cd = 0.0f;
+    float auto_atk_cd = 0.0f;
+    bool lmb_held = false;
+    float lmb_walk_cd = 0.0f;
+    int lmb_mx = 0;
+    int lmb_my = 0;
     bool audio_on = true;
     uint8_t last_learned_skill = 0;
     int modal_kind = 0;
@@ -2191,9 +2246,12 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 if (picked != 0u) {
                     if (pkind == LiveEntityKind::Monster) {
-                        if (snap.target_id == picked) wd->live->SendAttack(picked);
-                        else wd->live->SelectTarget(picked);
+                        wd->live->SelectTarget(picked);
+                        wd->chase_target_id = picked;
+                        wd->auto_atk_cd = 0.0f;
+                        wd->chase_walk_cd = 0.0f;
                     } else if (pkind == LiveEntityKind::Npc) {
+                        wd->chase_target_id = 0u;
                         bool is_station = false;
                         for (const auto& st : wd->r->stations) {
                             if (st.map == snap.self_map && st.npc == pname) { is_station = true; break; }
@@ -2201,6 +2259,7 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                         if (is_station) wd->live->SendOpenStation(picked);
                         else wd->live->SendOpenShop(picked);
                     } else {
+                        wd->chase_target_id = 0u;
                         wd->live->SelectTarget(picked);
                     }
                     handled = true;
@@ -2208,9 +2267,20 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             if (!handled && !snap.is_dead) {
                 float wx = 0.0f, wz = 0.0f;
-                if (ScreenPointToGround(*wd, mx, my, wx, wz)) wd->live->SendWalk(wx, wz);
+                if (ScreenPointToGround(*wd, mx, my, wx, wz)) {
+                    wx = std::clamp(wx, 4.0f, wd->r->map_half_w * 2.0f - 4.0f);
+                    wz = std::clamp(wz, 4.0f, wd->r->map_half_h * 2.0f - 4.0f);
+                    wd->chase_target_id = 0u;
+                    wd->lmb_held = true;
+                    wd->lmb_mx = mx; wd->lmb_my = my; wd->lmb_walk_cd = 0.16f;
+                    wd->walk_ring_x = wx; wd->walk_ring_z = wz; wd->walk_ring_t = 0.8f;
+                    wd->live->SendWalk(wx, wz);
+                }
             }
         }
+        return 0;
+    case WM_LBUTTONUP:
+        if (wd) wd->lmb_held = false;
         return 0;
     case WM_MOUSEWHEEL:
         if (wd) {
@@ -2225,6 +2295,10 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (wd) { wd->dragging = false; ::ReleaseCapture(); }
         return 0;
     case WM_MOUSEMOVE:
+        if (wd && wd->lmb_held) {
+            wd->lmb_mx = static_cast<short>(LOWORD(lp));
+            wd->lmb_my = static_cast<short>(HIWORD(lp));
+        }
         if (wd && wd->dragging) {
             POINT pt{};
             ::GetCursorPos(&pt);
@@ -2499,6 +2573,49 @@ int RunD3D11Window(
             PlayHitSfx(asset_dir, wd.audio_on);
         }
         if (wd.hit_flash_t > 0.0f) wd.hit_flash_t = std::max(0.0f, wd.hit_flash_t - dt);
+        if (wd.atk_swing_t > 0.0f) wd.atk_swing_t = std::max(0.0f, wd.atk_swing_t - dt);
+        if (wd.walk_ring_t > 0.0f) wd.walk_ring_t = std::max(0.0f, wd.walk_ring_t - dt);
+        // Hold-LMB continuous smooth ground steering
+        if (live && snap.connected && !snap.is_dead && wd.lmb_held) {
+            wd.lmb_walk_cd -= dt;
+            if (wd.lmb_walk_cd <= 0.0f) {
+                float wx = 0.0f, wz = 0.0f;
+                if (ScreenPointToGround(wd, wd.lmb_mx, wd.lmb_my, wx, wz)) {
+                    wx = std::clamp(wx, 4.0f, r.map_half_w * 2.0f - 4.0f);
+                    wz = std::clamp(wz, 4.0f, r.map_half_h * 2.0f - 4.0f);
+                    wd.walk_ring_x = wx; wd.walk_ring_z = wz; wd.walk_ring_t = 0.8f;
+                    live->SendWalk(wx, wz);
+                }
+                wd.lmb_walk_cd = 0.16f;
+            }
+        }
+        // Real N-Age click-to-chase & auto-attack loop
+        if (live && snap.connected && !snap.is_dead && wd.chase_target_id != 0u) {
+            const LiveEntity* tgt = nullptr;
+            for (const auto& e : snap.entities) {
+                if (e.id == wd.chase_target_id && e.kind == LiveEntityKind::Monster) { tgt = &e; break; }
+            }
+            if (!tgt || (tgt->max_hp > 0u && tgt->hp == 0u)) {
+                wd.chase_target_id = 0u;
+            } else {
+                const float dx = tgt->x - snap.self_x, dz = tgt->z - snap.self_z;
+                const float dist = std::sqrt(dx * dx + dz * dz);
+                if (dist > 3.8f) {
+                    wd.chase_walk_cd -= dt;
+                    if (wd.chase_walk_cd <= 0.0f) {
+                        live->SendWalk(tgt->x, tgt->z);
+                        wd.chase_walk_cd = 0.45f;
+                    }
+                } else {
+                    wd.auto_atk_cd -= dt;
+                    if (wd.auto_atk_cd <= 0.0f) {
+                        wd.atk_swing_t = 0.35f;
+                        live->SendAttack(wd.chase_target_id);
+                        wd.auto_atk_cd = 0.95f;
+                    }
+                }
+            }
+        }
         if (live && snap.connected && snap.self_map != 0u && snap.self_map != r.loaded_map_id) {
             const auto new_map = asset_dir / "map" / MapIdToFilename(snap.self_map);
             std::error_code ec;
@@ -2536,12 +2653,12 @@ int RunD3D11Window(
             wd.cam.z = pz - std::cos(wd.cam.yaw) * hdist;
             wd.cam.y = std::max(3.5f, 2.2f + wd.cam_dist * std::sin(pitch_abs));
         }
-        RenderFrame(r, wd.cam, draws, tris, live ? &snap : nullptr);
+        RenderFrame(r, wd.cam, draws, tris, live ? &snap : nullptr, wd.atk_swing_t);
         if (live && snap.connected) {
             const HudFlags hf{wd.typing_chat, wd.show_bag, wd.show_stats, wd.show_skills,
                               wd.show_party, wd.show_bank, wd.show_trade, wd.show_pshop,
                               wd.show_upgrade, wd.show_union, wd.show_esc, wd.audio_on,
-                              wd.modal_kind, wd.modal_buf};
+                              wd.modal_kind, wd.modal_buf, wd.walk_ring_t, wd.walk_ring_x, wd.walk_ring_z, wd.hit_flash_t};
             CompositeHudD3D11(r, snap, wd.chat_buf, hf);
         }
         r.swap->Present(1, 0);
@@ -2619,7 +2736,8 @@ RenderTestResult RunD3D11OffscreenTest(
     RenderFrame(r, cam, res.draw_calls, res.triangles, live_snap);
     if (live_snap != nullptr && live_snap->connected) {
         const HudFlags hf{false, show_panels, show_panels, show_panels, show_panels, show_panels,
-                          show_panels, show_panels, show_panels, show_panels, false, true, 0, ""};
+                          show_panels, show_panels, show_panels, show_panels, false, true, 0, "",
+                          0.5f, live_snap->self_x + 3.0f, live_snap->self_z + 2.0f, 0.2f};
         CompositeHudD3D11(r, *live_snap, "", hf);
     }
 
@@ -2667,6 +2785,7 @@ struct UiLauncherState {
     ClientIniConfig ini{};
     ConnectConfig cfg{};
     std::vector<CharSlotSummary> chars;
+    TextureImage banner;
 };
 
 static void RefreshLauncherChars(UiLauncherState* st, HWND hwnd) {
@@ -2715,6 +2834,37 @@ LRESULT CALLBACK UiLauncherProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         ::SetWindowLongPtrA(hwnd, GWLP_USERDATA,
                             reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCTA*>(lp)->lpCreateParams));
         return 0;
+    case WM_PAINT: {
+        PAINTSTRUCT ps{};
+        HDC hdc = ::BeginPaint(hwnd, &ps);
+        RECT rc{};
+        ::GetClientRect(hwnd, &rc);
+        HBRUSH bg = ::CreateSolidBrush(RGB(18, 22, 32));
+        ::FillRect(hdc, &rc, bg);
+        ::DeleteObject(bg);
+        if (st && !st->banner.bgra32.empty() && st->banner.width > 0 && st->banner.height > 0) {
+            BITMAPINFO bmi{};
+            bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+            bmi.bmiHeader.biWidth = static_cast<LONG>(st->banner.width);
+            bmi.bmiHeader.biHeight = -static_cast<LONG>(st->banner.height);
+            bmi.bmiHeader.biPlanes = 1;
+            bmi.bmiHeader.biBitCount = 32;
+            bmi.bmiHeader.biCompression = BI_RGB;
+            ::SetStretchBltMode(hdc, HALFTONE);
+            ::StretchDIBits(hdc, 0, 0, rc.right, 160,
+                            0, 0, st->banner.width, st->banner.height,
+                            st->banner.bgra32.data(), &bmi, DIB_RGB_COLORS, SRCCOPY);
+        }
+        ::EndPaint(hwnd, &ps);
+        return 0;
+    }
+    case WM_CTLCOLORSTATIC: {
+        HDC hdc = reinterpret_cast<HDC>(wp);
+        ::SetBkColor(hdc, RGB(18, 22, 32));
+        ::SetTextColor(hdc, RGB(225, 232, 244));
+        static HBRUSH dark_br = ::CreateSolidBrush(RGB(18, 22, 32));
+        return reinterpret_cast<LRESULT>(dark_br);
+    }
     case WM_COMMAND:
         if (!st) return 0;
         if (LOWORD(wp) == 1002) { // Load Characters
@@ -2789,12 +2939,25 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
     st.ini.asset_dir = asset_dir.empty() ? "C:\\Nage9-Test64" : asset_dir.string();
     LoadClientIni(st.ini_path, st.ini);
     if (!asset_dir.empty()) st.ini.asset_dir = asset_dir.string();
+    {
+        std::vector<uint8_t> bytes;
+        std::string berr;
+        for (const auto& rel : {"interface\\loading1.ntb", "interface\\logo1.ntb"}) {
+            const auto bp = std::filesystem::path(st.ini.asset_dir) / rel;
+            std::error_code ec;
+            if (!std::filesystem::exists(bp, ec)) continue;
+            std::ifstream bf(bp, std::ios::binary);
+            if (!bf) continue;
+            bytes.assign(std::istreambuf_iterator<char>(bf), std::istreambuf_iterator<char>());
+            if (ParseNtbFile(bytes, st.banner, berr, true) && !st.banner.bgra32.empty()) break;
+        }
+    }
 
     HINSTANCE hi = ::GetModuleHandleA(nullptr);
     WNDCLASSA wc{};
     wc.lpfnWndProc = UiLauncherProc;
     wc.hInstance = hi;
-    wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
+    wc.hbrBackground = ::CreateSolidBrush(RGB(18, 22, 32));
     wc.hCursor = ::LoadCursorA(nullptr, IDC_ARROW);
     wc.lpszClassName = "Nage64UiLauncherCls";
     ::RegisterClassA(&wc);
@@ -2803,16 +2966,17 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
         st.accepted = false;
         HWND hwnd = ::CreateWindowExA(0, wc.lpszClassName, "N-Age 64-bit Launcher (Login & Characters)",
                                       WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_VISIBLE,
-                                      CW_USEDEFAULT, CW_USEDEFAULT, 490, 456,
+                                      CW_USEDEFAULT, CW_USEDEFAULT, 490, 616,
                                       nullptr, nullptr, hi, &st);
         if (!hwnd) return 1;
 
+        const int yo = 166;
         auto mk_lbl = [&](const char* t, int x, int y, int w = 110) {
-            ::CreateWindowExA(0, "STATIC", t, WS_CHILD | WS_VISIBLE, x, y, w, 20, hwnd, nullptr, hi, nullptr);
+            ::CreateWindowExA(0, "STATIC", t, WS_CHILD | WS_VISIBLE, x, y + yo, w, 20, hwnd, nullptr, hi, nullptr);
         };
         auto mk_edit = [&](const char* def, int x, int y, int w, DWORD extra = 0) -> HWND {
             return ::CreateWindowExA(WS_EX_CLIENTEDGE, "EDIT", def, WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL | extra,
-                                     x, y, w, 23, hwnd, nullptr, hi, nullptr);
+                                     x, y + yo, w, 23, hwnd, nullptr, hi, nullptr);
         };
         mk_lbl("Server Host:", 20, 16); st.hHost = mk_edit(st.ini.host.c_str(), 125, 14, 145);
         mk_lbl("LPort:", 278, 16, 40); st.hLPort = mk_edit(std::to_string(st.ini.login_port).c_str(), 316, 14, 46);
@@ -2820,15 +2984,15 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
         mk_lbl("Asset Folder:", 20, 46); st.hAsset = mk_edit(st.ini.asset_dir.c_str(), 125, 44, 327);
         mk_lbl("Username:", 20, 76); st.hUser = mk_edit(st.ini.last_user.c_str(), 125, 74, 155);
         st.hSaveId = ::CreateWindowExA(0, "BUTTON", "Save ID", WS_CHILD | WS_VISIBLE | BS_AUTOCHECKBOX,
-                                       295, 75, 80, 20, hwnd, nullptr, hi, nullptr);
+                                       295, 75 + yo, 80, 20, hwnd, nullptr, hi, nullptr);
         ::SendMessageA(st.hSaveId, BM_SETCHECK, st.ini.save_id ? BST_CHECKED : BST_UNCHECKED, 0);
         mk_lbl("Password:", 20, 106); st.hPass = mk_edit("", 125, 104, 155, ES_PASSWORD);
         ::CreateWindowExA(0, "BUTTON", "Connect / Load", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
-                          295, 103, 145, 25, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1002)), hi, nullptr);
+                          295, 103 + yo, 145, 25, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1002)), hi, nullptr);
 
         mk_lbl("Characters (select slot 1-4):", 20, 138, 220);
         st.hList = ::CreateWindowExA(WS_EX_CLIENTEDGE, "LISTBOX", "", WS_CHILD | WS_VISIBLE | LBS_NOTIFY | WS_VSCROLL,
-                                     20, 160, 420, 105, hwnd, nullptr, hi, nullptr);
+                                     20, 160 + yo, 420, 105, hwnd, nullptr, hi, nullptr);
         for (int i = 1; i <= 4; ++i) {
             const std::string s = "Slot " + std::to_string(i) + ": (click Connect / Load)";
             ::SendMessageA(st.hList, LB_ADDSTRING, 0, reinterpret_cast<LPARAM>(s.c_str()));
@@ -2837,21 +3001,21 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
 
         mk_lbl("New Name:", 20, 276, 75); st.hNewName = mk_edit("", 95, 274, 130);
         st.hClass = ::CreateWindowExA(0, "COMBOBOX", "", WS_CHILD | WS_VISIBLE | CBS_DROPDOWNLIST,
-                                      232, 274, 110, 120, hwnd, nullptr, hi, nullptr);
+                                      232, 274 + yo, 110, 120, hwnd, nullptr, hi, nullptr);
         for (const char* cn : {"Martial", "Brandish", "Chakra", "Prana"}) {
             ::SendMessageA(st.hClass, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(cn));
         }
         ::SendMessageA(st.hClass, CB_SETCURSEL, 0, 0);
         ::CreateWindowExA(0, "BUTTON", "Create", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
-                          348, 273, 92, 25, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1003)), hi, nullptr);
+                          348, 273 + yo, 92, 25, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1003)), hi, nullptr);
 
         ::CreateWindowExA(0, "BUTTON", "Delete Selected", WS_CHILD | WS_VISIBLE | WS_TABSTOP,
-                          20, 310, 135, 32, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1004)), hi, nullptr);
+                          20, 310 + yo, 135, 32, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1004)), hi, nullptr);
         ::CreateWindowExA(0, "BUTTON", "PLAY (Enter Game)", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
-                          165, 310, 275, 32, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1001)), hi, nullptr);
+                          165, 310 + yo, 275, 32, hwnd, reinterpret_cast<HMENU>(static_cast<UINT_PTR>(1001)), hi, nullptr);
 
         st.hStatus = ::CreateWindowExA(0, "STATIC", "Ready. Config saved to nage64.ini (passwords never saved).",
-                                       WS_CHILD | WS_VISIBLE, 20, 356, 420, 42, hwnd, nullptr, hi, nullptr);
+                                       WS_CHILD | WS_VISIBLE, 20, 356 + yo, 420, 42, hwnd, nullptr, hi, nullptr);
 
         MSG msg{};
         while (::GetMessageA(&msg, nullptr, 0, 0) > 0) {
