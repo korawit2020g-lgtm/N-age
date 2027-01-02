@@ -1,0 +1,131 @@
+# N-Age 9.0 Client Asset Format Specification
+
+Verified read-only against `C:\Nage9-Test64\` (`2027-01-02`). All multi-byte integers and IEEE-754 floats are little-endian unless noted otherwise.
+
+---
+
+## Summary of Real Asset Verification (`C:\Nage9-Test64\`)
+
+| Asset Type | Total Files | Parsed / Verified | Skipped | Parse Errors | Notes |
+| :--- | ---: | ---: | ---: | ---: | :--- |
+| String `.tbl` (root) | 7 | 7 | 0 | 0 | `BinFileList`, `CharacterData`, `CharacterInfobyMap`, `espcesact`, `esppesact`, `LookList`, `WeaponSkinList` |
+| `ItemTable/*.tbl` | 88 | 88 | 0 | 0 | `ITCnt.tbl` (`27277`), `TblFileNameCount.tbl` (`84`), `TblFileNameList.tbl` (`336B`), 85 × `ItemDevide*.tbl` (`27,283` records) |
+| `.MAP` Terrain | 34 | 34 | 0 | 0 | `0x134 + w * h * 192` exact byte match on all 34 maps |
+| `.fif` Field / Floor | 38 | 38 | 0 | 0 | 35 Legacy path-headed + 3 `CDFF` (`cv_f03.fif`, `cv_f04.fif`, `twallb3.fif`) |
+| `.ntb` Textures | 2,213 | 2,213 | 0 | 0 | 69 × 8bpp, 2,141 × 24bpp, 3 × 32bpp |
+| `.ntt` Textures | 1,130 | 1,130 | 0 | 0 | 1,121 × 32bpp (4B/px), 6 × 24bpp (4B/px RGBA), 3 × 24bpp (3B/px RGB) |
+| `.bin` Meshes & Non-Mesh | 2,049 | 2,043 | 6 | 0 | Mesh dirs: `map/` (774), `char/` (62), `itme/` (2), `item/` (1,205); 6 non-mesh files skipped |
+
+---
+
+## 1. String Table Files (`.tbl` — Root Directory)
+
+Applies to the 7 root string tables:
+`BinFileList.tbl`, `CharacterData.tbl`, `CharacterInfobyMap.tbl`, `espcesact.tbl`, `esppesact.tbl`, `LookList.tbl`, `WeaponSkinList.tbl`.
+
+- **Header (`8 bytes`)**:
+  - `+0x00` `int32 cols`
+  - `+0x04` `int32 rows` (number of **data** rows; row `0` in the file is the column header row)
+- **Body**:
+  - Total cells = `cols * (rows + 1)` in row-major order.
+  - Each cell:
+    - `uint8 len`
+    - `uint8 encoded[len]`
+  - **Decoding rule**: `decoded[i] = static_cast<uint8_t>(encoded[i] - 0x64)` (wrapping modulo 256). Decoded bytes are CP949/EUC-KR or ASCII text.
+
+Example (`WeaponSkinList.tbl`): `cols = 3, rows = 8` -> `27` cells (`191 bytes` total), header row `ViewID | ItemID | SkinName`.
+
+---
+
+## 2. Item Tables (`ItemTable/*.tbl`)
+
+`ItemTable/` uses a distinct binary layout (NOT `-0x64` encoded string cells):
+
+- **`ITCnt.tbl` (`4 bytes`)**: `uint32 total_item_count` (`27277`).
+- **`TblFileNameCount.tbl` (`4 bytes`)**: `uint32 file_count` (`84`).
+- **`TblFileNameList.tbl` (`336 bytes`)**: `84 × uint32` item-category IDs (`file_count * 4`).
+- **`ItemDevide<N>.tbl` (85 files)**:
+  - Packed array of fixed **`376`-byte** item records (`file_size % 376 == 0`, `file_size > 0`).
+  - Record count = `file_size / 376` (e.g. `ItemDevide102.tbl` = `7,520B` = `20` records; `ItemDevide103.tbl` = `187,624B` = `499` records).
+  - Across all 85 `ItemDevide*.tbl` files: `27,283` records total.
+
+---
+
+## 3. Terrain Map Files (`.MAP`)
+
+- **Header (`0x134 = 308 bytes`)**:
+  - `+0x00..0x7F` (`128 bytes`): map metadata/padding (zeroed in inspected maps)
+  - `+0x80` `uint16 width` (tile columns, e.g. `110` for `borbon.MAP`)
+  - `+0x82` `uint16 height` (tile rows, e.g. `90` for `borbon.MAP`)
+  - `+0x84` `float tile_size` (world units per tile, e.g. `8.0f`)
+  - `+0x88` `float` secondary scale / tile_size copy
+  - `+0x8C..0x133`: remaining header block
+- **Tile Geometry (`width * height * 144 bytes`, starting at `0x134`)**:
+  - Each tile has `6` vertices (2 triangles) × `24` bytes = `144` bytes:
+    - `+0x00` `float nx, ny, nz` (surface normal)
+    - `+0x0C` `uint32 pad`
+    - `+0x10` `float u, v` (texture coordinates)
+- **Tile Attributes (`width * height * 48 bytes`, starting at `0x134 + width * height * 144`)**:
+  - `48` bytes per tile (walkability flags, height/collision attributes, texture/layer indices).
+- **Exact size formula**:
+  $$\text{file\_size} = \text{0x134} + \text{width} \times \text{height} \times 192$$
+  Verified with `0` mismatches across all `34` `.MAP` files in `C:\Nage9-Test64\map\`.
+
+---
+
+## 4. Field / Floor Collision Files (`.fif`)
+
+Two verified format variants exist in `C:\Nage9-Test64\map\`:
+
+1. **Legacy Path-Headed Variant (35 files)**:
+   - `+0x00..0x7F` (`128 bytes`): null-terminated source path string (some tools/older exports zero-pad or occupy up to `260` bytes; real `C:\Nage9-Test64\map\*.fif` place `count_a` at `+0x80` = `128`).
+   - `+0x80` `uint32 count_a`
+   - `+0x84` `count_a × 32`-byte entity/area placement records (`[u8 flag][3B pad][7 × float/u32]`).
+   - Followed by floor polygon (`56B` per triangle) and spatial-grid sections through EOF.
+2. **`CDFF` Compressed/Structured Variant (3 files: `cv_f03.fif`, `cv_f04.fif`, `twallb3.fif`)**:
+   - `+0x00..0x03`: 4-byte ASCII magic `"CDFF"` (`0x46464443` LE).
+   - `+0x04` `uint32 field_a` (e.g. `0x00040000` / `0x00080000`).
+   - `+0x08` `uint32 field_b` (e.g. `0x1000000C`).
+   - `+0x0C..EOF`: structured/packed field payload.
+
+---
+
+## 5. Texture Files (`.ntb` & `.ntt`)
+
+Both `.ntb` and `.ntt` share the same **6-byte header**:
+- `+0x00` `uint8 flag`
+- `+0x01` `uint16 width`
+- `+0x03` `uint16 height`
+- `+0x05` `uint8 bpp`
+
+### `.ntb` Layout (2,213 files verified, 0 errors)
+- `bpp == 8` (69 files): `6 + 1024 (256 × 4B BGRA palette) + width * height` bytes.
+- `bpp == 24` (2,141 files): `6 + width * height * 3` bytes (BGR24 pixel rows).
+- `bpp == 32` (3 files): `6 + width * height * 4` bytes (BGRA32 pixel rows).
+
+### `.ntt` Layout (1,130 files verified, 0 errors)
+- `bpp == 32` (1,121 files): `6 + width * height * 4` bytes (BGRA32/RGBA32 with alpha).
+- `bpp == 24` (9 files):
+  - `6` files store `32`-bit RGBA/BGRA payload (`6 + width * height * 4` bytes) despite `bpp == 24` in header.
+  - `3` files store `24`-bit RGB/BGR payload (`6 + width * height * 3` bytes).
+
+---
+
+## 6. Mesh & Non-Mesh `.bin` Files
+
+### Non-Mesh `.bin` Files (6 files, skipped by mesh parser)
+- `data.bin` (`12B` config/flag)
+- `nagesys.bin` (`4B` system flag)
+- `char/filter.bin` (`4,000B` chat/name filter table)
+- `char/nfilter.bin` (`4,000B` extended filter table)
+- `char/rj.bin` (`0B` empty placeholder)
+- `char/skell.bin` (`12B` skeleton config)
+
+### Mesh `.bin` Files (2,043 files verified across `map/`, `char/`, `itme/`, `item/`, 0 errors)
+- **Header (`16 bytes`)**:
+  - `+0x00` `int32 submesh_count` (verified range `1..4095`)
+  - `+0x04` `int32 part_or_frame_count` (verified range `0..65535`)
+  - `+0x08` `int32 reserved`
+  - `+0x0C` `int32 version` (`> 0`)
+- **Observed valid `version` values in `C:\Nage9-Test64\`**:
+  `6`, `8`, `13`, `17`, `18`, `21`, `23`, `31`, `37`, `41`, `51`, `61`, `81`, `93`, `101` (1,955 files), `105`, `108`, `128`, `1001`, `3001`, `3096`, `3117`, `3201`, `3301`.

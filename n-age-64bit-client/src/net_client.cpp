@@ -1,0 +1,849 @@
+#include "nage64c/net_client.hpp"
+
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <random>
+
+namespace nage64c {
+namespace {
+
+inline uint16_t ReadU16Le(const uint8_t* p) noexcept {
+    return static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8u);
+}
+
+inline uint32_t ReadU32Le(const uint8_t* p) noexcept {
+    uint32_t v = 0;
+    std::memcpy(&v, p, sizeof(v));
+    return v;
+}
+
+inline void WriteU32Le(uint8_t* p, uint32_t v) noexcept {
+    std::memcpy(p, &v, sizeof(v));
+}
+
+inline uint8_t KeyByte(uint32_t word, size_t idx) noexcept {
+    return static_cast<uint8_t>((word >> (idx * 8u)) & 0xFFu);
+}
+
+enum class AluOp { Xor, Add, Sub };
+
+inline uint32_t ApplyDword(uint32_t value, uint32_t key, AluOp op) noexcept {
+    switch (op) {
+        case AluOp::Xor: return value ^ key;
+        case AluOp::Add: return value + key;
+        case AluOp::Sub: return value - key;
+    }
+    return value;
+}
+
+inline uint8_t ApplyByte(uint8_t value, uint8_t key, AluOp op) noexcept {
+    switch (op) {
+        case AluOp::Xor: return static_cast<uint8_t>(value ^ key);
+        case AluOp::Add: return static_cast<uint8_t>(value + key);
+        case AluOp::Sub: return static_cast<uint8_t>(value - key);
+    }
+    return value;
+}
+
+struct PassOps {
+    AluOp dword_enc;
+    AluOp dword_dec;
+    AluOp byte_enc;
+    AluOp byte_dec;
+};
+
+PassOps GetPassOps(uint32_t variant, int pass_index) noexcept {
+    switch (variant & 0xF0u) {
+        case 0x10u: return {AluOp::Xor, AluOp::Xor, AluOp::Xor, AluOp::Xor};
+        case 0x20u: return {AluOp::Add, AluOp::Sub, AluOp::Add, AluOp::Sub};
+        case 0x40u: return {AluOp::Sub, AluOp::Add, AluOp::Sub, AluOp::Add};
+        case 0x80u:
+            if (pass_index == 1) return {AluOp::Sub, AluOp::Add, AluOp::Xor, AluOp::Xor};
+            if (pass_index == 2) return {AluOp::Add, AluOp::Sub, AluOp::Xor, AluOp::Xor};
+            return {AluOp::Xor, AluOp::Xor, AluOp::Add, AluOp::Sub};
+        default: return {AluOp::Xor, AluOp::Xor, AluOp::Xor, AluOp::Xor};
+    }
+}
+
+void XorSwapDwords(uint8_t* base, size_t a, size_t b) noexcept {
+    if (a == b) return;
+    uint32_t va = ReadU32Le(base + a * 4u);
+    uint32_t vb = ReadU32Le(base + b * 4u);
+    va ^= vb;
+    vb ^= va;
+    va ^= vb;
+    WriteU32Le(base + a * 4u, va);
+    WriteU32Le(base + b * 4u, vb);
+}
+
+std::array<size_t, 12> ComputeShuffleIndices(const std::array<uint32_t, 4>& state, size_t mod) noexcept {
+    std::array<size_t, 12> idx{};
+    const uint32_t m = static_cast<uint32_t>(mod);
+    for (size_t w = 0; w < 3u; ++w) {
+        const uint32_t s = state[w];
+        idx[w * 4u + 0u] = ((s >> 0u) & 0x0Fu) % m;
+        idx[w * 4u + 1u] = ((s >> 8u) & 0x0Fu) % m;
+        idx[w * 4u + 2u] = ((s >> 16u) & 0x0Fu) % m;
+        idx[w * 4u + 3u] = ((s >> 24u) & 0x0Fu) % m;
+    }
+    return idx;
+}
+
+class WsaScope {
+public:
+    WsaScope() noexcept {
+        WSADATA wsa{};
+        ok_ = (::WSAStartup(MAKEWORD(2, 2), &wsa) == 0);
+    }
+    ~WsaScope() {
+        if (ok_) ::WSACleanup();
+    }
+    WsaScope(const WsaScope&) = delete;
+    WsaScope& operator=(const WsaScope&) = delete;
+    [[nodiscard]] bool ok() const noexcept { return ok_; }
+private:
+    bool ok_ = false;
+};
+
+class SocketHandle {
+public:
+    SocketHandle() = default;
+    explicit SocketHandle(SOCKET s) noexcept : s_(s) {}
+    ~SocketHandle() { Reset(); }
+    SocketHandle(const SocketHandle&) = delete;
+    SocketHandle& operator=(const SocketHandle&) = delete;
+
+    void Reset(SOCKET s = INVALID_SOCKET) noexcept {
+        if (s_ != INVALID_SOCKET) {
+            ::closesocket(s_);
+        }
+        s_ = s;
+    }
+    [[nodiscard]] SOCKET get() const noexcept { return s_; }
+    [[nodiscard]] bool valid() const noexcept { return s_ != INVALID_SOCKET; }
+
+private:
+    SOCKET s_ = INVALID_SOCKET;
+};
+
+bool ConnectTcp(const std::string& host, uint16_t port, SocketHandle& out_sock, std::string& error) {
+    addrinfo hints{};
+    hints.ai_family = AF_INET;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_protocol = IPPROTO_TCP;
+
+    addrinfo* res = nullptr;
+    const std::string port_str = std::to_string(port);
+    if (::getaddrinfo(host.c_str(), port_str.c_str(), &hints, &res) != 0 || res == nullptr) {
+        error = "failed to resolve host " + host;
+        return false;
+    }
+
+    SOCKET s = ::socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+    if (s == INVALID_SOCKET) {
+        ::freeaddrinfo(res);
+        error = "socket() failed";
+        return false;
+    }
+    if (::connect(s, res->ai_addr, static_cast<int>(res->ai_addrlen)) != 0) {
+        const int wsa_err = ::WSAGetLastError();
+        ::closesocket(s);
+        ::freeaddrinfo(res);
+        error = "connect(" + host + ":" + port_str + ") failed WSA=" + std::to_string(wsa_err);
+        return false;
+    }
+    ::freeaddrinfo(res);
+    out_sock.Reset(s);
+    return true;
+}
+
+bool SendAll(SOCKET s, std::span<const uint8_t> bytes) noexcept {
+    size_t sent = 0;
+    while (sent < bytes.size()) {
+        const int n = ::send(
+            s,
+            reinterpret_cast<const char*>(bytes.data() + sent),
+            static_cast<int>(bytes.size() - sent),
+            0
+        );
+        if (n <= 0) return false;
+        sent += static_cast<size_t>(n);
+    }
+    return true;
+}
+
+bool SendFramedPayload(SOCKET s, std::span<const uint8_t> payload) {
+    if (payload.size() > 0xFFFFu) return false;
+    std::vector<uint8_t> frame;
+    frame.reserve(2u + payload.size());
+    const uint16_t len = static_cast<uint16_t>(payload.size());
+    frame.push_back(static_cast<uint8_t>(len & 0xFFu));
+    frame.push_back(static_cast<uint8_t>((len >> 8u) & 0xFFu));
+    frame.insert(frame.end(), payload.begin(), payload.end());
+    return SendAll(s, frame);
+}
+
+bool RecvOneFrame(SOCKET s, std::vector<uint8_t>& rx, std::vector<uint8_t>& out_payload, int timeout_ms) {
+    uint8_t tmp[4096]{};
+    PacketView views[1]{};
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+
+    for (;;) {
+        if (!rx.empty()) {
+            const auto ex = ExtractFrames(rx, views, true);
+            if (ex.packet_count > 0u) {
+                out_payload.assign(views[0].payload, views[0].payload + views[0].payload_size);
+                rx.erase(rx.begin(), rx.begin() + static_cast<std::ptrdiff_t>(ex.consumed_bytes));
+                return true;
+            }
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline) return false;
+
+        const auto rem_ms = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count();
+        const long wait_ms = static_cast<long>(std::min<long long>(rem_ms, 100LL));
+
+        fd_set fds{};
+        FD_ZERO(&fds);
+        FD_SET(s, &fds);
+        timeval tv{wait_ms / 1000L, (wait_ms % 1000L) * 1000L};
+        const int sel = ::select(0, &fds, nullptr, nullptr, &tv);
+        if (sel < 0) return false;
+        if (sel == 0) continue;
+
+        const int n = ::recv(s, reinterpret_cast<char*>(tmp), sizeof(tmp), 0);
+        if (n <= 0) return false;
+        rx.insert(rx.end(), tmp, tmp + n);
+    }
+}
+
+bool SealAndSend(SOCKET s, LegacyClientCrypto& crypto, std::span<const uint8_t> plaintext) {
+    std::vector<uint8_t> env;
+    if (!crypto.SealEnvelope(plaintext, env)) return false;
+    return SendFramedPayload(s, env);
+}
+
+} // namespace
+
+FrameExtractResult ExtractFrames(
+    std::span<const uint8_t> buffer,
+    std::span<PacketView> out_packets,
+    bool preserve_legacy_gt2_quirk
+) noexcept {
+    FrameExtractResult res{};
+    size_t consumed = 0;
+    size_t remaining = buffer.size();
+
+    while (res.packet_count < out_packets.size()) {
+        if (preserve_legacy_gt2_quirk) {
+            if (remaining <= 2u) break;
+        } else {
+            if (remaining < 2u) break;
+        }
+
+        const uint16_t payload_size = static_cast<uint16_t>(buffer[consumed]) |
+            static_cast<uint16_t>(static_cast<uint16_t>(buffer[consumed + 1u]) << 8u);
+        if (remaining - 2u < payload_size) break;
+
+        out_packets[res.packet_count].payload_size = payload_size;
+        out_packets[res.packet_count].payload = buffer.data() + consumed + 2u;
+
+        const size_t frame_bytes = static_cast<size_t>(payload_size) + 2u;
+        res.payload_bytes += payload_size;
+        consumed += frame_bytes;
+        remaining -= frame_bytes;
+        ++res.packet_count;
+    }
+
+    res.consumed_bytes = consumed;
+    return res;
+}
+
+PacketWriter::PacketWriter(size_t reserve_bytes) {
+    buf_.reserve(reserve_bytes);
+}
+
+void PacketWriter::WriteU8(uint8_t v) {
+    buf_.push_back(v);
+}
+
+void PacketWriter::WriteU16(uint16_t v) {
+    buf_.push_back(static_cast<uint8_t>(v & 0xFFu));
+    buf_.push_back(static_cast<uint8_t>((v >> 8u) & 0xFFu));
+}
+
+void PacketWriter::WriteU32(uint32_t v) {
+    buf_.push_back(static_cast<uint8_t>(v & 0xFFu));
+    buf_.push_back(static_cast<uint8_t>((v >> 8u) & 0xFFu));
+    buf_.push_back(static_cast<uint8_t>((v >> 16u) & 0xFFu));
+    buf_.push_back(static_cast<uint8_t>((v >> 24u) & 0xFFu));
+}
+
+void PacketWriter::WriteBytes(std::span<const uint8_t> bytes) {
+    buf_.insert(buf_.end(), bytes.begin(), bytes.end());
+}
+
+void PacketWriter::WriteFixedString(const std::string& text, size_t fixed_len) {
+    const size_t copy_len = std::min(text.size(), fixed_len);
+    const size_t old_size = buf_.size();
+    buf_.resize(old_size + fixed_len, 0u);
+    if (copy_len > 0u) {
+        std::memcpy(buf_.data() + old_size, text.data(), copy_len);
+    }
+}
+
+bool PacketWriter::BuildFrame(std::vector<uint8_t>& out_frame) const {
+    if (buf_.size() > 0xFFFFu) return false;
+    const uint16_t len = static_cast<uint16_t>(buf_.size());
+    out_frame.clear();
+    out_frame.reserve(2u + buf_.size());
+    out_frame.push_back(static_cast<uint8_t>(len & 0xFFu));
+    out_frame.push_back(static_cast<uint8_t>((len >> 8u) & 0xFFu));
+    out_frame.insert(out_frame.end(), buf_.begin(), buf_.end());
+    return true;
+}
+
+bool LegacyClientCrypto::Init(
+    uint32_t mode,
+    uint32_t variant,
+    uint32_t shuffle_flag,
+    const std::array<uint32_t, 12>& key
+) noexcept {
+    const uint32_t m = mode & 0x0Fu;
+    if (m != 1u && m != 3u) return false;
+    const uint32_t v = variant & 0xF0u;
+    if (v != 0x10u && v != 0x20u && v != 0x40u && v != 0x80u) return false;
+    const uint32_t sh = shuffle_flag & 0xF00u;
+    if (sh != 0u && sh != 0x100u) return false;
+
+    mode_ = m;
+    variant_ = v;
+    shuffle_flag_ = sh;
+    for (size_t i = 0; i < 4u; ++i) {
+        state_[i] = key[i];
+        mul_[i] = key[4u + i];
+        add_[i] = key[8u + i];
+    }
+    checksum_ = 0;
+    initialized_ = true;
+    return true;
+}
+
+bool LegacyClientCrypto::InitFromDescriptor(std::span<const uint8_t> descriptor_64b) noexcept {
+    if (descriptor_64b.size() < kDescriptorBytes) return false;
+    const uint32_t mode = ReadU32Le(descriptor_64b.data() + 0u);
+    const uint32_t variant = ReadU32Le(descriptor_64b.data() + 4u);
+    const uint32_t shuffle = ReadU32Le(descriptor_64b.data() + 8u);
+    const uint32_t keymode = ReadU32Le(descriptor_64b.data() + 12u);
+    if ((keymode & 0xF000u) != kKeyModeExplicit) return false;
+
+    std::array<uint32_t, 12> key{};
+    for (size_t i = 0; i < 12u; ++i) {
+        key[i] = ReadU32Le(descriptor_64b.data() + 16u + i * 4u);
+    }
+    return Init(mode, variant, shuffle, key);
+}
+
+bool LegacyClientCrypto::InitServerRandom(uint32_t seed, uint32_t fixed_variant, bool enable_shuffle) noexcept {
+    std::mt19937 rng(seed);
+    uint32_t variant = fixed_variant & 0xF0u;
+    if (variant == 0u) {
+        static constexpr std::array<uint32_t, 4> kVariants = {0x10u, 0x20u, 0x40u, 0x80u};
+        variant = kVariants[rng() & 3u];
+    }
+    std::array<uint32_t, 12> key{};
+    for (size_t i = 0; i < 4u; ++i) {
+        const uint32_t a = (rng() % 34000u) + 0x2810u;
+        const uint32_t b = (rng() % 30000u) + 0x2810u;
+        key[i] = a * b + 5u;
+    }
+    for (size_t i = 0; i < 4u; ++i) {
+        const uint32_t a = (rng() % 15000u) + 0x200u;
+        const uint32_t b = (rng() % 10000u) + 0x100u;
+        key[4u + i] = a * b * 2u + 1u;
+    }
+    for (size_t i = 0; i < 4u; ++i) {
+        const uint32_t a = (rng() % 5000u) + 0x200u;
+        const uint32_t b = (rng() % 1000u) + 0x100u;
+        key[8u + i] = a * b * 2u + 1u;
+    }
+    return Init(3u, variant, enable_shuffle ? kShuffleEnabled : kShuffleDisabled, key);
+}
+
+std::array<uint8_t, LegacyClientCrypto::kDescriptorBytes> LegacyClientCrypto::ExportDescriptor() const noexcept {
+    std::array<uint8_t, kDescriptorBytes> out{};
+    WriteU32Le(out.data() + 0u, mode_);
+    WriteU32Le(out.data() + 4u, variant_);
+    WriteU32Le(out.data() + 8u, shuffle_flag_);
+    WriteU32Le(out.data() + 12u, kKeyModeExplicit);
+    for (size_t i = 0; i < 4u; ++i) {
+        WriteU32Le(out.data() + 16u + i * 4u, state_[i]);
+        WriteU32Le(out.data() + 32u + i * 4u, mul_[i]);
+        WriteU32Le(out.data() + 48u + i * 4u, add_[i]);
+    }
+    return out;
+}
+
+std::array<uint8_t, LegacyClientCrypto::kHandshakeBytes> LegacyClientCrypto::BuildHandshakePacket() const noexcept {
+    std::array<uint8_t, kHandshakeBytes> pkt{};
+    pkt[0] = static_cast<uint8_t>(kHandshakeOpcode & 0xFFu);
+    pkt[1] = static_cast<uint8_t>((kHandshakeOpcode >> 8u) & 0xFFu);
+    const auto desc = ExportDescriptor();
+    std::memcpy(pkt.data() + 2u, desc.data(), desc.size());
+    return pkt;
+}
+
+void LegacyClientCrypto::AdvanceLcg() noexcept {
+    for (size_t i = 0; i < 4u; ++i) {
+        state_[i] = mul_[i] * state_[i] + add_[i];
+    }
+}
+
+void LegacyClientCrypto::UpdateChecksumFold(std::span<const uint8_t> ciphertext) noexcept {
+    const size_t dwords = ciphertext.size() / 4u;
+    const size_t tail = ciphertext.size() & 3u;
+    const size_t tail_off = dwords * 4u;
+    uint32_t acc = 0;
+    for (size_t i = 0; i < dwords; ++i) {
+        acc ^= ReadU32Le(ciphertext.data() + i * 4u);
+    }
+    for (size_t i = 0; i < tail; ++i) {
+        const int8_t sb = static_cast<int8_t>(ciphertext[tail_off + i]);
+        acc ^= static_cast<uint32_t>(static_cast<int32_t>(sb));
+    }
+    checksum_ = acc;
+}
+
+uint8_t LegacyClientCrypto::LastCrc8() const noexcept {
+    return static_cast<uint8_t>(
+        ((checksum_ >> 24u) & 0xFFu) ^
+        ((checksum_ >> 16u) & 0xFFu) ^
+        ((checksum_ >> 8u) & 0xFFu) ^
+        (checksum_ & 0xFFu)
+    );
+}
+
+void LegacyClientCrypto::ShuffleForward(std::span<uint8_t> buf) const noexcept {
+    if (shuffle_flag_ != kShuffleEnabled) return;
+    const size_t dwords = buf.size() / 4u;
+    if (dwords < 5u) return;
+    const auto idx = ComputeShuffleIndices(state_, dwords - 1u);
+    static constexpr std::array<std::pair<size_t, size_t>, 8> kPairs = {{
+        {0, 4}, {4, 8}, {1, 5}, {5, 9}, {2, 6}, {6, 10}, {3, 7}, {7, 11}
+    }};
+    for (const auto [a, b] : kPairs) {
+        XorSwapDwords(buf.data(), idx[a], idx[b]);
+    }
+}
+
+void LegacyClientCrypto::ShuffleReverse(std::span<uint8_t> buf) const noexcept {
+    if (shuffle_flag_ != kShuffleEnabled) return;
+    const size_t dwords = buf.size() / 4u;
+    if (dwords < 5u) return;
+    const auto idx = ComputeShuffleIndices(state_, dwords - 1u);
+    static constexpr std::array<std::pair<size_t, size_t>, 8> kPairsRev = {{
+        {7, 11}, {3, 7}, {6, 10}, {2, 6}, {5, 9}, {1, 5}, {4, 8}, {0, 4}
+    }};
+    for (const auto [a, b] : kPairsRev) {
+        XorSwapDwords(buf.data(), idx[a], idx[b]);
+    }
+}
+
+void LegacyClientCrypto::ApplyPass1Encrypt(std::span<uint8_t> buf) const noexcept {
+    const PassOps ops = GetPassOps(variant_, 1);
+    const size_t dwords = buf.size() / 4u;
+    const size_t tail = buf.size() & 3u;
+    const size_t tail_off = dwords * 4u;
+    uint32_t chain = state_[0];
+    for (size_t i = 0; i < dwords; ++i) {
+        const uint32_t v = ReadU32Le(buf.data() + i * 4u);
+        const uint32_t out = ApplyDword(v, chain, ops.dword_enc);
+        WriteU32Le(buf.data() + i * 4u, out);
+        chain = out;
+    }
+    for (size_t j = 0; j < tail; ++j) {
+        const size_t key_idx = tail - j;
+        buf[tail_off + j] = ApplyByte(buf[tail_off + j], KeyByte(state_[0], key_idx), ops.byte_enc);
+    }
+}
+
+void LegacyClientCrypto::ApplyPass1Decrypt(std::span<uint8_t> buf) const noexcept {
+    const PassOps ops = GetPassOps(variant_, 1);
+    const size_t dwords = buf.size() / 4u;
+    const size_t tail = buf.size() & 3u;
+    const size_t tail_off = dwords * 4u;
+    if (dwords > 1u) {
+        for (size_t i = dwords - 1u; i >= 1u; --i) {
+            const uint32_t prev = ReadU32Le(buf.data() + (i - 1u) * 4u);
+            const uint32_t cur = ReadU32Le(buf.data() + i * 4u);
+            WriteU32Le(buf.data() + i * 4u, ApplyDword(cur, prev, ops.dword_dec));
+        }
+    }
+    if (dwords >= 1u) {
+        const uint32_t cur = ReadU32Le(buf.data());
+        WriteU32Le(buf.data(), ApplyDword(cur, state_[0], ops.dword_dec));
+    }
+    for (size_t j = 0; j < tail; ++j) {
+        const size_t key_idx = tail - j;
+        buf[tail_off + j] = ApplyByte(buf[tail_off + j], KeyByte(state_[0], key_idx), ops.byte_dec);
+    }
+}
+
+void LegacyClientCrypto::ApplyPass2Encrypt(std::span<uint8_t> buf) const noexcept {
+    const PassOps ops = GetPassOps(variant_, 2);
+    const size_t dwords = buf.size() / 4u;
+    const size_t tail = buf.size() & 3u;
+    uint32_t chain = state_[1];
+    for (size_t i = 0; i < dwords; ++i) {
+        uint8_t* p = buf.data() + buf.size() - 4u - i * 4u;
+        const uint32_t v = ReadU32Le(p);
+        const uint32_t out = ApplyDword(v, chain, ops.dword_enc);
+        WriteU32Le(p, out);
+        chain = out;
+    }
+    for (size_t k = tail; k > 0u; --k) {
+        const size_t idx = k - 1u;
+        buf[idx] = ApplyByte(buf[idx], KeyByte(state_[1], idx), ops.byte_enc);
+    }
+}
+
+void LegacyClientCrypto::ApplyPass2Decrypt(std::span<uint8_t> buf) const noexcept {
+    const PassOps ops = GetPassOps(variant_, 2);
+    const size_t dwords = buf.size() / 4u;
+    const size_t tail = buf.size() & 3u;
+    uint8_t* p = buf.data() + tail;
+    if (dwords > 1u) {
+        for (size_t i = 0; i < dwords - 1u; ++i) {
+            const uint32_t cur = ReadU32Le(p + i * 4u);
+            const uint32_t next = ReadU32Le(p + (i + 1u) * 4u);
+            WriteU32Le(p + i * 4u, ApplyDword(cur, next, ops.dword_dec));
+        }
+    }
+    if (dwords >= 1u) {
+        uint8_t* last = p + (dwords - 1u) * 4u;
+        const uint32_t cur = ReadU32Le(last);
+        WriteU32Le(last, ApplyDword(cur, state_[1], ops.dword_dec));
+    }
+    for (size_t k = tail; k > 0u; --k) {
+        const size_t idx = k - 1u;
+        buf[idx] = ApplyByte(buf[idx], KeyByte(state_[1], idx), ops.byte_dec);
+    }
+}
+
+void LegacyClientCrypto::ApplyPass3Encrypt(std::span<uint8_t> buf) const noexcept {
+    const PassOps ops = GetPassOps(variant_, 3);
+    const size_t dwords = buf.size() / 4u;
+    const size_t tail = buf.size() & 3u;
+    const size_t tail_off = dwords * 4u;
+    for (size_t i = 0; i < dwords; ++i) {
+        const uint32_t v = ReadU32Le(buf.data() + i * 4u);
+        WriteU32Le(buf.data() + i * 4u, ApplyDword(v, state_[2], ops.dword_enc));
+    }
+    for (size_t j = 0; j < tail; ++j) {
+        const size_t key_idx = tail - j;
+        buf[tail_off + j] = ApplyByte(buf[tail_off + j], KeyByte(state_[2], key_idx), ops.byte_enc);
+    }
+}
+
+void LegacyClientCrypto::ApplyPass3Decrypt(std::span<uint8_t> buf) const noexcept {
+    const PassOps ops = GetPassOps(variant_, 3);
+    const size_t dwords = buf.size() / 4u;
+    const size_t tail = buf.size() & 3u;
+    const size_t tail_off = dwords * 4u;
+    for (size_t i = 0; i < dwords; ++i) {
+        const uint32_t v = ReadU32Le(buf.data() + i * 4u);
+        WriteU32Le(buf.data() + i * 4u, ApplyDword(v, state_[2], ops.dword_dec));
+    }
+    for (size_t j = 0; j < tail; ++j) {
+        const size_t key_idx = tail - j;
+        buf[tail_off + j] = ApplyByte(buf[tail_off + j], KeyByte(state_[2], key_idx), ops.byte_dec);
+    }
+}
+
+bool LegacyClientCrypto::Encrypt(std::span<uint8_t> buf) noexcept {
+    if (!initialized_ || buf.empty()) return false;
+    ShuffleForward(buf);
+    if (mode_ == 1u) {
+        ApplyPass1Encrypt(buf);
+    } else {
+        ApplyPass1Encrypt(buf);
+        ApplyPass2Encrypt(buf);
+        ApplyPass3Encrypt(buf);
+    }
+    AdvanceLcg();
+    UpdateChecksumFold(buf);
+    return true;
+}
+
+bool LegacyClientCrypto::Decrypt(std::span<uint8_t> buf) noexcept {
+    if (!initialized_ || buf.empty()) return false;
+    UpdateChecksumFold(buf);
+    if (mode_ == 1u) {
+        ApplyPass1Decrypt(buf);
+    } else {
+        ApplyPass3Decrypt(buf);
+        ApplyPass2Decrypt(buf);
+        ApplyPass1Decrypt(buf);
+    }
+    ShuffleReverse(buf);
+    AdvanceLcg();
+    return true;
+}
+
+bool LegacyClientCrypto::SealEnvelope(
+    std::span<const uint8_t> plaintext,
+    std::vector<uint8_t>& out_envelope
+) noexcept {
+    if (!initialized_ || plaintext.empty() || plaintext.size() > 0x2800u) return false;
+    out_envelope.resize(3u + plaintext.size());
+    std::memcpy(out_envelope.data() + 3u, plaintext.data(), plaintext.size());
+    std::span<uint8_t> enc_span(out_envelope.data() + 3u, plaintext.size());
+    if (!Encrypt(enc_span)) return false;
+    out_envelope[0] = LastCrc8();
+    const uint16_t len = static_cast<uint16_t>(plaintext.size());
+    out_envelope[1] = static_cast<uint8_t>(len & 0xFFu);
+    out_envelope[2] = static_cast<uint8_t>((len >> 8u) & 0xFFu);
+    return true;
+}
+
+bool LegacyClientCrypto::OpenEnvelope(
+    std::span<const uint8_t> envelope,
+    std::vector<uint8_t>& out_plaintext
+) noexcept {
+    if (!initialized_ || envelope.size() < 4u || envelope.size() > 0x2803u) return false;
+    const uint8_t wire_crc = envelope[0];
+    const uint16_t wire_len = static_cast<uint16_t>(envelope[1]) |
+                              (static_cast<uint16_t>(envelope[2]) << 8u);
+    if (wire_len == 0u || static_cast<size_t>(wire_len) != envelope.size() - 3u) return false;
+    out_plaintext.assign(envelope.begin() + 3, envelope.end());
+    if (!Decrypt(out_plaintext)) return false;
+    return LastCrc8() == wire_crc;
+}
+
+bool RunConnectTest(ConnectConfig& cfg, ConnectResult& out) {
+    out = ConnectResult{};
+    auto scrub_password = [&]() {
+        if (!cfg.password.empty()) {
+            ::SecureZeroMemory(cfg.password.data(), cfg.password.size());
+            cfg.password.clear();
+        }
+    };
+
+    if (cfg.user.empty() || cfg.user.size() > 16u || cfg.password.empty() || cfg.password.size() > 16u) {
+        scrub_password();
+        out.error = "username and password must be 1..16 bytes";
+        return false;
+    }
+
+    WsaScope wsa;
+    if (!wsa.ok()) {
+        scrub_password();
+        out.error = "WSAStartup failed";
+        return false;
+    }
+
+    // --- Phase 1: Login Server ---
+    SocketHandle login_sock;
+    if (!ConnectTcp(cfg.host, cfg.login_port, login_sock, out.error)) {
+        scrub_password();
+        return false;
+    }
+
+    std::vector<uint8_t> rx, pkt;
+    if (!RecvOneFrame(login_sock.get(), rx, pkt, cfg.timeout_ms) ||
+        pkt.size() != LegacyClientCrypto::kHandshakeBytes ||
+        ReadU16Le(pkt.data()) != 0x292Bu) {
+        scrub_password();
+        out.error = "expected 66B 0x292B login handshake";
+        return false;
+    }
+
+    LegacyClientCrypto login_crypto;
+    if (!login_crypto.InitFromDescriptor(std::span<const uint8_t>(pkt.data() + 2u, 64u))) {
+        scrub_password();
+        out.error = "failed to initialize login crypto from 0x292B";
+        return false;
+    }
+    out.login_variant = login_crypto.variant();
+
+    // Build and seal 0x2711 LOGIN_REQ, then immediately wipe both plaintext and cfg.password.
+    std::array<uint8_t, 36> login_req{};
+    login_req[0] = 0x11u;
+    login_req[1] = 0x27u;
+    login_req[2] = static_cast<uint8_t>(cfg.user.size());
+    login_req[3] = static_cast<uint8_t>(cfg.password.size());
+    std::memcpy(login_req.data() + 4u, cfg.user.data(), cfg.user.size());
+    std::memcpy(login_req.data() + 20u, cfg.password.data(), cfg.password.size());
+
+    const bool sent_login = SealAndSend(login_sock.get(), login_crypto, login_req);
+    ::SecureZeroMemory(login_req.data(), login_req.size());
+    scrub_password();
+    if (!sent_login) {
+        out.error = "failed to send encrypted 0x2711 login request";
+        return false;
+    }
+
+    if (!RecvOneFrame(login_sock.get(), rx, pkt, cfg.timeout_ms) || pkt.size() < 2u) {
+        out.error = "timeout waiting for 0x2712 login reply";
+        return false;
+    }
+    const uint16_t login_op = ReadU16Le(pkt.data());
+    if (login_op == 0x2713u) {
+        const uint16_t code = pkt.size() >= 4u ? ReadU16Le(pkt.data() + 2u) : 0u;
+        out.error = "login rejected (0x2713) code=" + std::to_string(code);
+        return false;
+    }
+    if (login_op != 0x2712u || pkt.size() < 8u) {
+        out.error = "expected 0x2712 login ok packet";
+        return false;
+    }
+    out.prop_id = ReadU32Le(pkt.data() + 3u);
+    out.char_count = pkt[7];
+
+    // Expect 0x0009 version check
+    if (!RecvOneFrame(login_sock.get(), rx, pkt, cfg.timeout_ms) ||
+        pkt.size() != 6u || ReadU16Le(pkt.data()) != 0x0009u) {
+        out.error = "expected 6B 0x0009 version check";
+        return false;
+    }
+    out.server_version = ReadU32Le(pkt.data() + 2u);
+
+    // Send encrypted 0x000A (version OK) + encrypted 0x2717 (select slot)
+    const std::array<uint8_t, 2> ver_ok{0x0Au, 0x00u};
+    const std::array<uint8_t, 3> sel_req{0x17u, 0x27u, cfg.slot};
+    if (!SealAndSend(login_sock.get(), login_crypto, ver_ok) ||
+        !SealAndSend(login_sock.get(), login_crypto, sel_req)) {
+        out.error = "failed to send 0x000A / 0x2717";
+        return false;
+    }
+
+    if (!RecvOneFrame(login_sock.get(), rx, pkt, cfg.timeout_ms) || pkt.size() < 2u) {
+        out.error = "timeout waiting for 0x271A map selection";
+        return false;
+    }
+    if (ReadU16Le(pkt.data()) == 0x2719u) {
+        const uint16_t code = pkt.size() >= 4u ? ReadU16Le(pkt.data() + 2u) : 0u;
+        out.error = "character select rejected (0x2719) code=" + std::to_string(code);
+        return false;
+    }
+    if (ReadU16Le(pkt.data()) != 0x271Au || pkt.size() != 3u) {
+        out.error = "expected 3B 0x271A map packet";
+        return false;
+    }
+    out.selected_map = pkt[2];
+
+    // Send encrypted 0x0BBC (enter game request) -> receive 0x0BBD (37B agent ticket)
+    const std::array<uint8_t, 3> enter_req{0xBCu, 0x0Bu, 0x02u};
+    if (!SealAndSend(login_sock.get(), login_crypto, enter_req)) {
+        out.error = "failed to send 0x0BBC enter-game request";
+        return false;
+    }
+    if (!RecvOneFrame(login_sock.get(), rx, pkt, cfg.timeout_ms) || pkt.size() < 2u) {
+        out.error = "timeout waiting for 0x0BBD agent ticket";
+        return false;
+    }
+    if (ReadU16Le(pkt.data()) == 0x0BBEu) {
+        const uint16_t code = pkt.size() >= 4u ? ReadU16Le(pkt.data() + 2u) : 0u;
+        out.error = "enter-game rejected (0x0BBE) code=" + std::to_string(code);
+        return false;
+    }
+    if (ReadU16Le(pkt.data()) != 0x0BBDu || pkt.size() != 37u) {
+        out.error = "expected 37B 0x0BBD agent ticket";
+        return false;
+    }
+
+    out.char_id = ReadU32Le(pkt.data() + 2u);
+    std::array<uint32_t, 4> handoff_keys{};
+    for (size_t i = 0; i < 4u; ++i) {
+        handoff_keys[i] = ReadU32Le(pkt.data() + 6u + i * 4u);
+    }
+    out.agent_ip.assign(reinterpret_cast<const char*>(pkt.data() + 22u), 15u);
+    while (!out.agent_ip.empty() && out.agent_ip.back() == '\0') {
+        out.agent_ip.pop_back();
+    }
+    login_sock.Reset();
+
+    // --- Phase 2: Agent / Peer Hub -> Map Server ---
+    const std::string& target_agent_host = out.agent_ip.empty() ? cfg.host : out.agent_ip;
+    SocketHandle agent_sock;
+    if (!ConnectTcp(target_agent_host, cfg.agent_port, agent_sock, out.error)) {
+        return false;
+    }
+
+    PacketWriter bc2(22);
+    bc2.WriteU16(0x0BC2u);
+    bc2.WriteU32(out.char_id);
+    for (uint32_t k : handoff_keys) {
+        bc2.WriteU32(k);
+    }
+    if (!SendFramedPayload(agent_sock.get(), bc2.payload())) {
+        out.error = "failed to send 0x0BC2 agent handoff";
+        return false;
+    }
+
+    std::vector<uint8_t> arx;
+    if (!RecvOneFrame(agent_sock.get(), arx, pkt, cfg.timeout_ms) ||
+        pkt.size() != LegacyClientCrypto::kHandshakeBytes ||
+        ReadU16Le(pkt.data()) != 0x0BC3u) {
+        out.error = "expected 66B 0x0BC3 agent crypto handshake";
+        return false;
+    }
+
+    LegacyClientCrypto agent_crypto;
+    if (!agent_crypto.InitFromDescriptor(std::span<const uint8_t>(pkt.data() + 2u, 64u))) {
+        out.error = "failed to initialize agent crypto from 0x0BC3";
+        return false;
+    }
+    out.agent_variant = agent_crypto.variant();
+
+    // Expect 0x0C32 (2760B) Enter World
+    constexpr size_t kEnterWorldSize = 2760u;
+    if (!RecvOneFrame(agent_sock.get(), arx, pkt, cfg.timeout_ms) ||
+        pkt.size() != kEnterWorldSize ||
+        ReadU16Le(pkt.data()) != 0x0C32u) {
+        out.error = "expected 2760B 0x0C32 enter-world packet";
+        return false;
+    }
+
+    out.enter_x = static_cast<float>(ReadU16Le(pkt.data() + 7u)) / 20.0f;
+    out.enter_z = static_cast<float>(ReadU16Le(pkt.data() + 9u)) / 20.0f;
+    out.enter_map = pkt[0x0Du];
+    out.enter_money = ReadU32Le(pkt.data() + 0x16u);
+    out.char_level = ReadU16Le(pkt.data() + 0x1Au);
+    out.enter_hp = ReadU32Le(pkt.data() + 0x2Eu);
+    const uint8_t name_len = std::min<uint8_t>(pkt[0x6Fu], 16u);
+    out.char_name.assign(reinterpret_cast<const char*>(pkt.data() + 0x70u), name_len);
+
+    // Send encrypted 0x0C20 keepalive ping and observe ack + initial AOI/presence packets
+    PacketWriter ping(6);
+    ping.WriteU16(0x0C20u);
+    ping.WriteU32(0u);
+    if (!SealAndSend(agent_sock.get(), agent_crypto, ping.payload())) {
+        out.error = "failed to send encrypted 0x0C20 ping";
+        return false;
+    }
+
+    const auto wait_end = std::chrono::steady_clock::now() + std::chrono::milliseconds(std::min(cfg.timeout_ms, 3000));
+    while (std::chrono::steady_clock::now() < wait_end) {
+        if (!RecvOneFrame(agent_sock.get(), arx, pkt, 300)) {
+            if (out.ping_acked) break;
+            continue;
+        }
+        ++out.world_frames_seen;
+        if (pkt.size() >= 2u && ReadU16Le(pkt.data()) == 0x0C20u) {
+            out.ping_acked = (pkt.size() == 4u && pkt[2] == 0x01u && pkt[3] == 0x00u);
+            break;
+        }
+    }
+
+    agent_sock.Reset();
+    out.ok = true;
+    return true;
+}
+
+} // namespace nage64c

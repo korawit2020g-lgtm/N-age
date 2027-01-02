@@ -1,0 +1,141 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace nage64c {
+
+struct PacketView {
+    uint16_t payload_size = 0;
+    const uint8_t* payload = nullptr;
+};
+
+struct FrameExtractResult {
+    size_t consumed_bytes = 0;
+    size_t payload_bytes = 0;
+    size_t packet_count = 0;
+};
+
+FrameExtractResult ExtractFrames(
+    std::span<const uint8_t> buffer,
+    std::span<PacketView> out_packets,
+    bool preserve_legacy_gt2_quirk = true
+) noexcept;
+
+class PacketWriter {
+public:
+    explicit PacketWriter(size_t reserve_bytes = 64);
+
+    void WriteU8(uint8_t v);
+    void WriteU16(uint16_t v);
+    void WriteU32(uint32_t v);
+    void WriteBytes(std::span<const uint8_t> bytes);
+    void WriteFixedString(const std::string& text, size_t fixed_len);
+
+    [[nodiscard]] std::span<const uint8_t> payload() const noexcept { return buf_; }
+    bool BuildFrame(std::vector<uint8_t>& out_frame) const;
+
+private:
+    std::vector<uint8_t> buf_;
+};
+
+// Native x64 implementation of N-Age 9.0 LegacyClientCrypto (mode 1/3, variants 0x10/0x20/0x40/0x80,
+// dword shuffle, LCG state progression, signed-tail XOR fold CRC).
+class LegacyClientCrypto {
+public:
+    static constexpr uint16_t kHandshakeOpcode = 0x292Bu;
+    static constexpr size_t   kDescriptorBytes = 64;
+    static constexpr size_t   kHandshakeBytes  = 2 + kDescriptorBytes;
+    static constexpr uint32_t kKeyModeExplicit = 0x1000u;
+    static constexpr uint32_t kShuffleEnabled  = 0x0000u;
+    static constexpr uint32_t kShuffleDisabled = 0x0100u;
+
+    bool Init(
+        uint32_t mode,
+        uint32_t variant,
+        uint32_t shuffle_flag,
+        const std::array<uint32_t, 12>& key
+    ) noexcept;
+
+    bool InitFromDescriptor(std::span<const uint8_t> descriptor_64b) noexcept;
+    bool InitServerRandom(uint32_t seed, uint32_t fixed_variant = 0, bool enable_shuffle = true) noexcept;
+
+    [[nodiscard]] std::array<uint8_t, kDescriptorBytes> ExportDescriptor() const noexcept;
+    [[nodiscard]] std::array<uint8_t, kHandshakeBytes> BuildHandshakePacket() const noexcept;
+
+    bool Encrypt(std::span<uint8_t> buf) noexcept;
+    bool Decrypt(std::span<uint8_t> buf) noexcept;
+    [[nodiscard]] uint8_t LastCrc8() const noexcept;
+
+    bool SealEnvelope(std::span<const uint8_t> plaintext, std::vector<uint8_t>& out_envelope) noexcept;
+    bool OpenEnvelope(std::span<const uint8_t> envelope, std::vector<uint8_t>& out_plaintext) noexcept;
+
+    [[nodiscard]] bool initialized() const noexcept { return initialized_; }
+    [[nodiscard]] uint32_t mode() const noexcept { return mode_; }
+    [[nodiscard]] uint32_t variant() const noexcept { return variant_; }
+    [[nodiscard]] uint32_t shuffle_flag() const noexcept { return shuffle_flag_; }
+
+private:
+    void AdvanceLcg() noexcept;
+    void UpdateChecksumFold(std::span<const uint8_t> ciphertext) noexcept;
+    void ShuffleForward(std::span<uint8_t> buf) const noexcept;
+    void ShuffleReverse(std::span<uint8_t> buf) const noexcept;
+    void ApplyPass1Encrypt(std::span<uint8_t> buf) const noexcept;
+    void ApplyPass1Decrypt(std::span<uint8_t> buf) const noexcept;
+    void ApplyPass2Encrypt(std::span<uint8_t> buf) const noexcept;
+    void ApplyPass2Decrypt(std::span<uint8_t> buf) const noexcept;
+    void ApplyPass3Encrypt(std::span<uint8_t> buf) const noexcept;
+    void ApplyPass3Decrypt(std::span<uint8_t> buf) const noexcept;
+
+    bool initialized_ = false;
+    uint32_t mode_ = 0;
+    uint32_t variant_ = 0;
+    uint32_t shuffle_flag_ = 0;
+    std::array<uint32_t, 4> state_{};
+    std::array<uint32_t, 4> mul_{};
+    std::array<uint32_t, 4> add_{};
+    uint32_t checksum_ = 0;
+};
+
+struct ConnectConfig {
+    std::string host = "127.0.0.1";
+    uint16_t login_port = 16300;
+    uint16_t agent_port = 17200;
+    std::string user;
+    std::string password; // Zeroed immediately inside RunConnectTest via SecureZeroMemory
+    uint8_t slot = 1;
+    int timeout_ms = 5000;
+};
+
+struct ConnectResult {
+    bool ok = false;
+    uint32_t login_variant = 0;
+    uint32_t agent_variant = 0;
+    uint32_t prop_id = 0;
+    uint8_t char_count = 0;
+    uint32_t server_version = 0;
+    uint8_t selected_map = 0;
+    uint32_t char_id = 0;
+    std::string agent_ip;
+    std::string char_name;
+    uint16_t char_level = 0;
+    uint8_t enter_map = 0;
+    float enter_x = 0.0f;
+    float enter_z = 0.0f;
+    uint32_t enter_hp = 0;
+    uint32_t enter_money = 0;
+    bool ping_acked = false;
+    size_t world_frames_seen = 0;
+    std::string error;
+};
+
+// Connects to login_server (0x292B -> 0x2711 -> 0x2712/0x0009 -> 0x000A -> 0x2717 -> 0x271A ->
+// 0x0BBC -> 0x0BBD) and agent_server/peer_hub (0x0BC2 -> 0x0BC3 -> 0x0C32 -> 0x0C20 ping),
+// wiping cfg.password with SecureZeroMemory immediately after building 0x2711.
+bool RunConnectTest(ConnectConfig& cfg, ConnectResult& out);
+
+} // namespace nage64c
