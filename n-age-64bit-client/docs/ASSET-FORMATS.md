@@ -104,10 +104,24 @@ Both `.ntb` and `.ntt` share the same **6-byte header**:
 - `bpp == 32` (3 files): `6 + width * height * 4` bytes (BGRA32 pixel rows).
 
 ### `.ntt` Layout (1,130 files verified, 0 errors)
-- `bpp == 32` (1,121 files): `6 + width * height * 4` bytes (BGRA32/RGBA32 with alpha).
+- `bpp == 32` (1,121 files): `6 + width * height * 4` bytes. **Byte order verified against `spring01.tga` vs `spring01.ntt`**: pixels are stored in **`ABGR`** (`[A, B, G, R]`, alpha first!), NOT `BGRA`. (`ParseNttFile` swizzles to `BGRA32` for D3D11.)
 - `bpp == 24` (9 files):
-  - `6` files store `32`-bit RGBA/BGRA payload (`6 + width * height * 4` bytes) despite `bpp == 24` in header.
-  - `3` files store `24`-bit RGB/BGR payload (`6 + width * height * 3` bytes).
+  - `6` files store `32`-bit `ABGR` payload (`6 + width * height * 4` bytes) despite `bpp == 24` in header.
+  - `3` files store `24`-bit `BGR` payload (`6 + width * height * 3` bytes).
+
+---
+
+## 7. World Placement Files (`.bif` & `.imp`)
+
+Verified on Central City (`borbon`):
+- **`map/bif/<map>.bif` (`BULIDING_INFORMATION`)**:
+  - `+0x00` `int32 version` (`200`)
+  - `+0x04..+0x21`: `"BULIDING_INFORMATION\0..."`
+  - `+0x22` `int32 count` (`169` for `borbon.bif`)
+  - `+0x26..`: `count × 82B` (`[uint16 id][char eif_name[80]]`; exact size `0x26 + count * 82`).
+- **`map/imp/<map>.imp` (`IMPORT_INFORMATION`)**:
+  - Plain-text CSV: line 1 = version (`200`), line 2 = `IMPORT_INFORMATION`, lines 3+ = `index, x, y, z, rot_y_rad, building_id, ...` (`2,438` placements for `borbon.imp`).
+- **`map/eif/*.eif` (`EDIT_INFORMATION`)**: Building definitions matching `.bif` entries (next milestone: full `v17` / `.eif` building geometry parser).
 
 ---
 

@@ -348,7 +348,14 @@ bool ParseNttFile(std::span<const uint8_t> data, TextureImage& out, std::string&
         out.bgra32.resize(px_count * 4u);
         const uint8_t* src = data.data() + 6u;
         if (out.storage_bytes_per_pixel == 4u) {
-            std::memcpy(out.bgra32.data(), src, px_count * 4u);
+            // Verified against C:\Nage9-Test64\map\obj\source\spring01.tga vs spring01.ntt:
+            // 32-bit .ntt stores pixels in ABGR byte order (alpha first: [A, B, G, R]).
+            for (size_t i = 0; i < px_count; ++i) {
+                out.bgra32[i * 4u + 0u] = src[i * 4u + 1u]; // B
+                out.bgra32[i * 4u + 1u] = src[i * 4u + 2u]; // G
+                out.bgra32[i * 4u + 2u] = src[i * 4u + 3u]; // R
+                out.bgra32[i * 4u + 3u] = src[i * 4u + 0u]; // A
+            }
         } else {
             for (size_t i = 0; i < px_count; ++i) {
                 out.bgra32[i * 4u + 0u] = src[i * 3u + 0u];

@@ -189,6 +189,14 @@ bool ParseBinMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& 
         error = "no v101 mesh geometry blocks found";
         return false;
     }
+    const float dx = out.max_x - out.min_x;
+    const float dy = out.max_y - out.min_y;
+    const float dz = out.max_z - out.min_z;
+    if (dx > 200.0f || dy > 200.0f || dz > 200.0f) {
+        error = "mesh bounding box outlier (non-static vertex layout)";
+        out.parts.clear();
+        return false;
+    }
     return true;
 }
 
@@ -280,8 +288,8 @@ bool BuildTerrainMeshFromMap(std::span<const uint8_t> d, MeshSubpart& out,
 
             const float mu0 = static_cast<float>(tx) / static_cast<float>(w);
             const float mu1 = static_cast<float>(tx + 1) / static_cast<float>(w);
-            const float mv0 = static_cast<float>(ty) / static_cast<float>(h);
-            const float mv1 = static_cast<float>(ty + 1) / static_cast<float>(h);
+            const float mv0 = 1.0f - static_cast<float>(ty) / static_cast<float>(h);
+            const float mv1 = 1.0f - static_cast<float>(ty + 1) / static_cast<float>(h);
             (void)u; (void)v;
 
             const uint32_t base = static_cast<uint32_t>(out.vertices.size());

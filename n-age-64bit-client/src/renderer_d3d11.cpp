@@ -1,4 +1,5 @@
 #include "nage64c/renderer_d3d11.hpp"
+#include "nage64c/world_scene.hpp"
 
 #include <windows.h>
 #include <d3d11.h>
@@ -12,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <unordered_map>
 
 using Microsoft::WRL::ComPtr;
 using namespace DirectX;
@@ -56,9 +58,10 @@ float4 PSMain(PSIn i) : SV_TARGET {
     float ndl = saturate(dot(n, normalize(gSunDir.xyz)));
     float light = 0.45f + 0.55f * ndl;
     float4 base = i.col;
+    // Tighter alpha-cutout for N-Age .ntt ABGR foliage leaves (no dark fringe).
     if (gUseTex.x > 0.5f) {
         float4 t = gTex.Sample(gSamp, i.uv);
-        if (t.a < 0.1f) discard;
+        if (t.a < 0.45f) discard;
         base *= t;
     }
     return float4(saturate(base.rgb * light), 1.0f);
@@ -288,10 +291,10 @@ void LoadScene(RendererCtx& r, const std::filesystem::path& map_path,
                const std::vector<std::filesystem::path>& mesh_paths) {
     std::string err;
     std::vector<uint8_t> bytes;
+    uint16_t tw = 0, th = 0;
+    float ts = 8.0f;
     if (!map_path.empty() && ReadFileBytes(map_path, bytes, err)) {
         MeshSubpart terrain;
-        uint16_t tw = 0, th = 0;
-        float ts = 0.0f;
         if (BuildTerrainMeshFromMap(bytes, terrain, tw, th, ts, err)) {
             const auto bmp_path = std::filesystem::path(map_path).replace_extension(".bmp");
             std::string berr;
@@ -302,6 +305,72 @@ void LoadScene(RendererCtx& r, const std::filesystem::path& map_path,
             UploadMesh(r, terrain, XMMatrixIdentity());
         }
     }
+
+    // Load full world scene objects from <map>.bif + <map>.imp when no explicit --mesh override is given.
+    if (mesh_paths.empty() && tw > 0 && th > 0) {
+        WorldSceneData scene;
+        if (LoadWorldSceneData(map_path, scene)) {
+            struct CachedPart {
+                ComPtr<ID3D11Buffer> vb;
+                ComPtr<ID3D11Buffer> ib;
+                ComPtr<ID3D11ShaderResourceView> srv;
+                uint32_t index_count = 0;
+                bool has_tex = false;
+                float min_y = 0.0f;
+            };
+            std::unordered_map<uint16_t, std::vector<CachedPart>> cache;
+            const auto map_dir = map_path.parent_path();
+            const float half_w = static_cast<float>(tw) * ts * 0.5f;
+            const float half_h = static_cast<float>(th) * ts * 0.5f;
+            size_t placed = 0;
+            size_t unique_loaded = 0;
+            for (const auto& [bid, name] : scene.bif_names) {
+                const auto mp = ResolveBuildingMeshPath(map_dir, name);
+                if (mp.empty()) continue;
+                if (!ReadFileBytes(mp, bytes, err)) continue;
+                BinMesh3D bm;
+                if (!ParseBinMesh3D(bytes, bm, err)) continue;
+                (void)LoadMeshTextures(mp, bm);
+                std::vector<CachedPart> parts;
+                for (const auto& part : bm.parts) {
+                    if (part.vertices.empty() || part.indices.empty()) continue;
+                    const size_t before = r.meshes.size();
+                    if (!UploadMesh(r, part, XMMatrixIdentity()) || r.meshes.size() == before) continue;
+                    GpuMesh gm = std::move(r.meshes.back());
+                    r.meshes.pop_back();
+                    parts.push_back(CachedPart{gm.vb, gm.ib, gm.srv, gm.index_count, gm.has_tex, bm.min_y});
+                }
+                if (!parts.empty()) {
+                    cache.emplace(bid, std::move(parts));
+                    ++unique_loaded;
+                }
+            }
+            for (const auto& imp : scene.placements) {
+                const auto cit = cache.find(imp.building_id);
+                if (cit == cache.end()) continue;
+                const float wx = imp.x - half_w;
+                const float wz = imp.z - half_h;
+                for (const auto& cp : cit->second) {
+                    GpuMesh inst{};
+                    inst.vb = cp.vb;
+                    inst.ib = cp.ib;
+                    inst.srv = cp.srv;
+                    inst.index_count = cp.index_count;
+                    inst.has_tex = cp.has_tex;
+                    inst.world = XMMatrixTranslation(0.0f, -cp.min_y, 0.0f) *
+                                 XMMatrixRotationY(imp.rot_y) *
+                                 XMMatrixTranslation(wx, 0.0f, wz);
+                    r.meshes.push_back(std::move(inst));
+                }
+                ++placed;
+            }
+            std::printf("[WORLD-SCENE] bif=%zu imp=%zu unique_meshes=%zu placed_instances=%zu total_draws=%zu\n",
+                        scene.bif_names.size(), scene.placements.size(), unique_loaded, placed, r.meshes.size());
+            std::fflush(stdout);
+            return;
+        }
+    }
+
     float offset_x = 0.0f;
     for (const auto& mp : mesh_paths) {
         if (!ReadFileBytes(mp, bytes, err)) continue;
@@ -558,11 +627,20 @@ RenderTestResult RunD3D11OffscreenTest(
     }
 
     CameraState cam{};
-    cam.x = 18.0f;
-    cam.y = 14.0f;
-    cam.z = -26.0f;
-    cam.yaw = -0.58f;
-    cam.pitch = -0.32f;
+    if (mesh_paths.empty()) {
+        // Elevated wide view across Central City (borbon)
+        cam.x = -120.0f;
+        cam.y = 95.0f;
+        cam.z = -180.0f;
+        cam.yaw = 0.52f;
+        cam.pitch = -0.34f;
+    } else {
+        cam.x = 18.0f;
+        cam.y = 14.0f;
+        cam.z = -26.0f;
+        cam.yaw = -0.58f;
+        cam.pitch = -0.32f;
+    }
     RenderFrame(r, cam, res.draw_calls, res.triangles);
 
     D3D11_TEXTURE2D_DESC sd{};

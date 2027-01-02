@@ -1,6 +1,7 @@
 #include "nage64c/assets.hpp"
 #include "nage64c/mesh_loader.hpp"
 #include "nage64c/net_client.hpp"
+#include "nage64c/world_scene.hpp"
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -417,6 +418,17 @@ void TestTerrainAndMeshBuilder() {
           "BuildTerrainMeshFromMap 2x2");
     nage64c::BinMesh3D bm;
     Check(!nage64c::ParseBinMesh3D(std::vector<uint8_t>(16, 0u), bm, err), "ParseBinMesh3D rejects too-small");
+
+    // Synthetic .bif (1 entry) + .imp (1 row)
+    std::vector<uint8_t> bif(0x26u + 82u, 0u);
+    bif[0x22] = 1u;
+    bif[0x26] = 0x05u; bif[0x27] = 0x10u; // 4101
+    std::memcpy(bif.data() + 0x28, "1ab17.eif", 9u);
+    std::unordered_map<uint16_t, std::string> bif_map;
+    Check(nage64c::ParseBifFile(bif, bif_map, err) && bif_map[4101u] == "1ab17.eif", "ParseBifFile valid");
+    std::vector<nage64c::ImpPlacement> imps;
+    Check(nage64c::ParseImpFile("200\nIMPORT_INFORMATION\n0, 473.0, 22.0, 517.0, 1.5, 4101, 0, -1, -1\n", imps, err) &&
+          imps.size() == 1u && imps[0].building_id == 4101u && imps[0].x == 473.0f, "ParseImpFile valid");
 }
 
 int main() {

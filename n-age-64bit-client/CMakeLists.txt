@@ -32,6 +32,7 @@ add_library(nage64c_core STATIC
     src/mesh_loader.cpp
     src/net_client.cpp
     src/renderer_d3d11.cpp
+    src/world_scene.cpp
 )
 target_include_directories(nage64c_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include

@@ -310,11 +310,6 @@ int main(int argc, char** argv) {
             if (std::strcmp(argv[i], "--map") == 0 && i + 1 < argc) map_path = argv[++i];
             else if (std::strcmp(argv[i], "--mesh") == 0 && i + 1 < argc) meshes.push_back(argv[++i]);
         }
-        if (meshes.empty()) {
-            const auto def_mesh = dir / "map" / "eif" / "ob060-1.bin";
-            std::error_code ec;
-            if (std::filesystem::exists(def_mesh, ec)) meshes.push_back(def_mesh);
-        }
         return nage64c::RunD3D11Window(dir, map_path, meshes);
     }
     if (mode == "--render-test" && argc >= 4) {
@@ -325,11 +320,6 @@ int main(int argc, char** argv) {
         for (int i = 4; i < argc; ++i) {
             if (std::strcmp(argv[i], "--map") == 0 && i + 1 < argc) map_path = argv[++i];
             else if (std::strcmp(argv[i], "--mesh") == 0 && i + 1 < argc) meshes.push_back(argv[++i]);
-        }
-        if (meshes.empty()) {
-            const auto def_mesh = dir / "map" / "eif" / "ob060-1.bin";
-            std::error_code ec;
-            if (std::filesystem::exists(def_mesh, ec)) meshes.push_back(def_mesh);
         }
         const auto res = nage64c::RunD3D11OffscreenTest(map_path, meshes, out_bmp);
         if (!res.ok) {
