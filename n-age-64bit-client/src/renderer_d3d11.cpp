@@ -321,6 +321,20 @@ struct RendererCtx {
     mutable RECT btn_time_toggle{};
     mutable RECT btn_bot_toggle{};
     mutable RECT btn_weather_toggle{};
+    mutable RECT btn_vehicle_toggle{};
+    mutable RECT btn_gm_toggle{};
+    // GM Control Studio [F10] buttons
+    mutable RECT btn_gm_heal{};
+    mutable RECT btn_gm_money{};
+    mutable RECT btn_gm_lv100{};
+    mutable RECT btn_gm_lv200{};
+    mutable RECT btn_gm_lv300{};
+    mutable RECT btn_gm_item{};
+    mutable RECT btn_gm_notice{};
+    mutable RECT btn_gm_who{};
+    mutable RECT btn_gm_reload{};
+    mutable RECT btn_gm_close{};
+    mutable std::vector<std::pair<RECT, uint8_t>> gm_warp_rects;
     mutable RECT minimap_rect{};
     mutable RECT btn_worldmap_toggle{};
     mutable RECT worldmap_canvas_rect{};
@@ -397,6 +411,9 @@ struct RendererCtx {
     ActorGpuModel mob_model;
     ActorGpuModel mob_pool[4];
     std::vector<GpuMesh> weapon_models[6]; // real item\w_001..w_006.bin meshes
+    std::vector<GpuMesh> vehicle_models[3]; // real char\car00..car02.bin 3D cyber vehicles!
+    float vehicle_min_y[3]{};
+    float vehicle_scale[3]{1.0f, 1.0f, 1.0f};
     float weapon_scale = 1.85f;
     float char_model_scale = 2.0f;
     float anim_time = 0.0f;
@@ -741,6 +758,34 @@ void InitActorModels(RendererCtx& r, const std::filesystem::path& asset_dir) {
     UploadPhyModel(r, asset_dir, "n02300h.phy", "n02300h.hel", r.mob_pool[1], true, 0);
     UploadPhyModel(r, asset_dir, "n03300h.phy", "n03300h.hel", r.mob_pool[2], true, 0);
     UploadPhyModel(r, asset_dir, "n05500h.phy", "n05500h.hel", r.mob_pool[3], true, 0);
+
+    // Load real N-Age 3D mountable Cyber-Motorcycle & Vehicles (mc6-h.bin 8-part bike + car01 + car02)!
+    const char* kVehicles[3] = {"char\\mc6-h.bin", "char\\car01.bin", "char\\car02.bin"};
+    for (int vi = 0; vi < 3; ++vi) {
+        const auto vp = asset_dir / kVehicles[vi];
+        std::vector<uint8_t> vb;
+        std::string verr;
+        BinMesh3D vbm;
+        if (!ReadFileBytes(vp, vb, verr) || !ParseBinMesh3D(vb, vbm, verr)) continue;
+        (void)LoadMeshTextures(vp, vbm);
+        r.vehicle_min_y[vi] = vbm.min_y;
+        const float span = std::max({0.5f, vbm.max_x - vbm.min_x, vbm.max_z - vbm.min_z});
+        // Auto-normalize vehicle length to ~4.6m in world space so Hero fits sleekly inside/on it!
+        r.vehicle_scale[vi] = std::clamp(4.6f / span, 0.25f, 4.5f);
+        for (const auto& part : vbm.parts) {
+            if (part.vertices.empty() || part.indices.empty()) continue;
+            const size_t before = r.meshes.size();
+            if (UploadMesh(r, part, XMMatrixIdentity()) && r.meshes.size() > before) {
+                r.vehicle_models[vi].push_back(std::move(r.meshes.back()));
+                r.meshes.pop_back();
+            }
+        }
+        if (!r.vehicle_models[vi].empty()) {
+            std::printf("[VEHICLE-3D] loaded %s parts=%zu span=%.2f scale=%.2f\n",
+                        kVehicles[vi], r.vehicle_models[vi].size(), span, r.vehicle_scale[vi]);
+            std::fflush(stdout);
+        }
+    }
 }
 
 const char* MapIdToFilename(uint8_t map_id) noexcept {
@@ -1723,7 +1768,8 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                  float skill_vfx_t = 0.0f, int skill_vfx_kind = 0,
                  float upgrade_vfx_t = 0.0f,
                  bool nav_active = false, float nav_x = 0.0f, float nav_z = 0.0f,
-                 float low_hp_pulse = 0.0f) {
+                 float low_hp_pulse = 0.0f,
+                 int vehicle_idx = 0, bool is_sitting = false) {
     out_draws = 0;
     out_tris = 0;
 
@@ -2091,11 +2137,12 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             const float wx = live->self_x - r.map_half_w + std::sin(travel_yaw) * lunge;
             const float wz = live->self_z - r.map_half_h + std::cos(travel_yaw) * lunge;
             const float s = r.char_model_scale * 1.18f;
+            const float mount_y = (vehicle_idx > 0 && !live->is_dead) ? 0.92f : (is_sitting && !live->is_dead ? -0.58f : 0.0f);
             hero_world = XMMatrixTranslation(0.0f, -rig.standing_min_y, 0.0f) *
-                         XMMatrixRotationX(live->is_dead ? 1.38f : 0.0f) *
+                         XMMatrixRotationX(live->is_dead ? 1.38f : (is_sitting ? -0.18f : 0.0f)) *
                          XMMatrixRotationY(yaw) *
                          XMMatrixScaling(s, s, s) *
-                         XMMatrixTranslation(wx, live->is_dead ? -0.9f : 0.0f, wz);
+                         XMMatrixTranslation(wx, live->is_dead ? -0.9f : mount_y, wz);
             hero_shadow_lift = std::clamp(r.hero_live_min_y - rig.standing_min_y, 0.0f, 0.45f);
             for (int ds = 0; ds < 5; ++ds) {
                 const auto& sl = r.hero_dyn[ds];
@@ -2167,6 +2214,41 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                     r.ctx->DrawIndexed(wp.index_count, 0, 0);
                     ++out_draws;
                     out_tris += wp.index_count / 3u;
+                }
+            }
+        }
+        // Render Real 3D Mountable N-Age Cyber-Vehicle (char\car00..car02.bin) beneath Hero when mounted [U]!
+        if (vehicle_idx >= 1 && vehicle_idx <= 3 && !live->is_dead) {
+            int vi = vehicle_idx - 1;
+            if (r.vehicle_models[vi].empty()) vi = 0;
+            const auto& vparts = r.vehicle_models[vi];
+            if (!vparts.empty()) {
+                const float travel_yaw = use_smooth_yaw
+                                             ? (hero_smooth_yaw - 3.14159265f)
+                                             : (static_cast<float>(live->self_dir & 31u) * (6.2831853f / 32.0f));
+                const float vyaw = use_smooth_yaw ? hero_smooth_yaw : (travel_yaw + 3.14159265f);
+                const float vs = r.vehicle_scale[vi];
+                const float hover_bob = live->self_moving ? std::sin(r.anim_time * 18.0f) * 0.05f : std::sin(r.anim_time * 3.5f) * 0.04f;
+                const XMMATRIX vw = XMMatrixTranslation(0.0f, -r.vehicle_min_y[vi], 0.0f) *
+                                    XMMatrixRotationY(vyaw) *
+                                    XMMatrixScaling(vs, vs, vs) *
+                                    XMMatrixTranslation(live->self_x - r.map_half_w, 0.08f + hover_bob, live->self_z - r.map_half_h);
+                for (const auto& vp_m : vparts) {
+                    FrameCB vcb{};
+                    XMStoreFloat4x4(&vcb.wvp, XMMatrixTranspose(vw * vp_mat));
+                    XMStoreFloat4x4(&vcb.world, XMMatrixTranspose(vw));
+                    vcb.use_tex = XMFLOAT4(vp_m.has_tex ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+                    vcb.tint = XMFLOAT4(1.0f, 1.0f, 1.0f, 1.0f);
+                    vcb.cam_pos = cam_pos4;
+                    apply_lighting(vcb, false, 64.0f, 0.45f); // glossy cyber-chassis specular!
+                    r.ctx->UpdateSubresource(r.cb.Get(), 0, nullptr, &vcb, 0, 0);
+                    ID3D11ShaderResourceView* srvs[1] = {vp_m.srv.Get()};
+                    r.ctx->PSSetShaderResources(0, 1, srvs);
+                    const UINT stride = sizeof(Vertex3D), offset = 0;
+                    r.ctx->IASetVertexBuffers(0, 1, vp_m.vb.GetAddressOf(), &stride, &offset);
+                    r.ctx->IASetIndexBuffer(vp_m.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+                    r.ctx->DrawIndexed(vp_m.index_count, 0, 0);
+                    ++out_draws; out_tris += vp_m.index_count / 3u;
                 }
             }
         }
@@ -2412,6 +2494,21 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                 const float np = 2.0f + std::sin(r.anim_time * 5.0f) * 0.45f;
                 draw_vfx(1, nav_x, 2.2f, nav_z, np, 0.25f, 0.95f, 1.0f, 0.82f);
                 draw_vfx(0, nav_x, 4.4f + std::sin(r.anim_time * 4.0f) * 0.5f, nav_z, 1.8f, 0.65f, 1.0f, 1.0f, 0.88f);
+            }
+            // Vehicle Cyber Headlight & Neon Exhaust Thruster VFX!
+            if (vehicle_idx > 0 && !live->is_dead) {
+                const float tyaw = use_smooth_yaw
+                                       ? (hero_smooth_yaw - 3.14159265f)
+                                       : (static_cast<float>(live->self_dir & 31u) * (6.2831853f / 32.0f));
+                const float fx = std::sin(tyaw), fz = std::cos(tyaw);
+                draw_vfx(0, live->self_x + fx * 2.3f, 1.05f, live->self_z + fz * 2.3f, 2.2f, 0.78f, 0.94f, 1.0f, 0.85f);
+                const float boost = live->self_moving ? (1.9f + std::sin(r.anim_time * 28.0f) * 0.4f) : 1.15f;
+                draw_vfx(2, live->self_x - fx * 2.2f, 0.85f, live->self_z - fz * 2.2f, boost, 0.22f, 0.85f, 1.0f, 0.88f);
+            }
+            // Sit / Rest [Insert] emerald recovery aura!
+            if (is_sitting && !live->is_dead) {
+                draw_vfx(1, live->self_x, 1.1f + std::sin(r.anim_time * 3.2f) * 0.25f, live->self_z,
+                         2.4f, 0.30f, 1.0f, 0.55f, 0.68f);
             }
             // Crisp 3D click-to-move light pin at destination while walking!
             if (walk_ring_t > 0.0f) {
@@ -2733,6 +2830,96 @@ void PlayHitSfx(const std::filesystem::path& asset_dir, bool enabled) {
     PlayGameSfx(asset_dir, "1.wav", enabled);
 }
 
+// Synthesizes tiny soothing Rain Loop WAV & Deep Thunder Rumble WAV once in cache\ for genuine weather ambience!
+void EnsureWeatherWavCache(const std::filesystem::path& cache_dir) {
+    std::error_code ec;
+    std::filesystem::create_directories(cache_dir, ec);
+    auto write_wav16 = [](const std::filesystem::path& p, const std::vector<int16_t>& pcm, uint32_t rate) {
+        std::ofstream f(p, std::ios::binary | std::ios::trunc);
+        if (!f) return;
+        const uint32_t data_bytes = static_cast<uint32_t>(pcm.size() * 2u);
+        const uint32_t riff_size = 36u + data_bytes;
+        const uint16_t fmt = 1u, ch = 1u, align = 2u, bits = 16u;
+        const uint32_t fmt_sz = 16u, byte_rate = rate * 2u;
+        f.write("RIFF", 4); f.write(reinterpret_cast<const char*>(&riff_size), 4);
+        f.write("WAVEfmt ", 8); f.write(reinterpret_cast<const char*>(&fmt_sz), 4);
+        f.write(reinterpret_cast<const char*>(&fmt), 2); f.write(reinterpret_cast<const char*>(&ch), 2);
+        f.write(reinterpret_cast<const char*>(&rate), 4); f.write(reinterpret_cast<const char*>(&byte_rate), 4);
+        f.write(reinterpret_cast<const char*>(&align), 2); f.write(reinterpret_cast<const char*>(&bits), 2);
+        f.write("data", 4); f.write(reinterpret_cast<const char*>(&data_bytes), 4);
+        f.write(reinterpret_cast<const char*>(pcm.data()), static_cast<std::streamsize>(data_bytes));
+    };
+    const auto rain_p = cache_dir / "rain_loop.wav";
+    if (!std::filesystem::exists(rain_p, ec)) {
+        constexpr uint32_t rate = 22050u;
+        constexpr uint32_t n = rate * 2u; // 2.0s seamless soft rain
+        std::vector<int16_t> pcm(n);
+        uint32_t rng = 0x13579BDFu;
+        float lp1 = 0.0f, lp2 = 0.0f;
+        for (uint32_t i = 0; i < n; ++i) {
+            rng = rng * 1664525u + 1013904223u;
+            const float white = (static_cast<float>((rng >> 8u) & 0xFFFFu) / 32767.5f) - 1.0f;
+            lp1 = lp1 * 0.86f + white * 0.14f;
+            lp2 = lp2 * 0.96f + lp1 * 0.04f;
+            float env = 1.0f;
+            if (i < 1024u) env = static_cast<float>(i) / 1024.0f;
+            else if (i > n - 1024u) env = static_cast<float>(n - i) / 1024.0f;
+            const float s = (lp1 * 0.55f + lp2 * 0.45f) * env * 14500.0f;
+            pcm[i] = static_cast<int16_t>(std::clamp(s, -32000.0f, 32000.0f));
+        }
+        write_wav16(rain_p, pcm, rate);
+    }
+    const auto thun_p = cache_dir / "thunder.wav";
+    if (!std::filesystem::exists(thun_p, ec)) {
+        constexpr uint32_t rate = 22050u;
+        constexpr uint32_t n = static_cast<uint32_t>(rate * 1.4f);
+        std::vector<int16_t> pcm(n);
+        uint32_t rng = 0xCAFEBABEu;
+        float lp = 0.0f;
+        for (uint32_t i = 0; i < n; ++i) {
+            rng = rng * 1664525u + 1013904223u;
+            const float white = (static_cast<float>((rng >> 8u) & 0xFFFFu) / 32767.5f) - 1.0f;
+            lp = lp * 0.965f + white * 0.035f;
+            const float t = static_cast<float>(i) / static_cast<float>(n);
+            const float env = std::pow(1.0f - t, 1.8f) * std::min(1.0f, t * 22.0f);
+            const float sub = std::sin(static_cast<float>(i) * 0.018f) * 0.35f;
+            const float s = (lp * 2.6f + sub) * env * 22000.0f;
+            pcm[i] = static_cast<int16_t>(std::clamp(s, -32000.0f, 32000.0f));
+        }
+        write_wav16(thun_p, pcm, rate);
+    }
+}
+
+void UpdateRainAmbience(const std::filesystem::path& cache_dir, int weather_mode, bool sfx_on) {
+    static int s_last_mode = -1;
+    static bool s_last_sfx = false;
+    const bool want = (weather_mode > 0 && sfx_on);
+    const int want_mode = want ? weather_mode : 0;
+    if (want_mode == s_last_mode && sfx_on == s_last_sfx) return;
+    s_last_mode = want_mode;
+    s_last_sfx = sfx_on;
+    ::mciSendStringA("close nage_rain", nullptr, 0, nullptr);
+    if (!want) return;
+    EnsureWeatherWavCache(cache_dir);
+    const auto p = cache_dir / "rain_loop.wav";
+    std::error_code ec;
+    if (!std::filesystem::exists(p, ec)) return;
+    const std::string cmd = "open \"" + p.string() + "\" type waveaudio alias nage_rain";
+    if (::mciSendStringA(cmd.c_str(), nullptr, 0, nullptr) == 0) {
+        ::mciSendStringA("play nage_rain repeat", nullptr, 0, nullptr);
+    }
+}
+
+void PlayThunderSfx(const std::filesystem::path& cache_dir, bool sfx_on) {
+    if (!sfx_on) return;
+    EnsureWeatherWavCache(cache_dir);
+    const auto p = cache_dir / "thunder.wav";
+    std::error_code ec;
+    if (std::filesystem::exists(p, ec)) {
+        ::PlaySoundA(p.string().c_str(), nullptr, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+    }
+}
+
 void DrawTextUtf8(HDC hdc, int x, int y, const std::string& s) {
     if (s.empty()) return;
     int wlen = ::MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.data(), static_cast<int>(s.size()), nullptr, 0);
@@ -2839,6 +3026,9 @@ struct HudFlags {
     int combo_hits = 0;
     int kill_streak = 0;
     std::string toast_msg;
+    int vehicle_idx = 0;
+    bool is_sitting = false;
+    bool show_gm = false;
 };
 
 void ClassifyNpcRole(const RendererCtx& r, uint8_t map_id, const std::string& name, bool lang_th,
@@ -3342,6 +3532,29 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             DrawTextUtf8Len(hdc, wr2.left + 7, wr2.top + 3, wt1, static_cast<int>(std::strlen(wt1)));
             ::SetTextColor(hdc, wm == 2 ? RGB(230, 190, 255) : (wm == 1 ? RGB(130, 235, 255) : RGB(255, 235, 130)));
             DrawTextUtf8Len(hdc, wr2.left + 7, wr2.top + 21, wt2, static_cast<int>(std::strlen(wt2)));
+
+            // Clickable [U] 3D Vehicle Mount Pill + [F10] GM Studio Pill!
+            RECT vr{rx0 + 292, by0 + 4, rx0 + 372, by0 + 23};
+            r.btn_vehicle_toggle = vr;
+            HBRUSH vbg = ::CreateSolidBrush(hf.vehicle_idx > 0 ? RGB(28, 66, 86) : RGB(32, 36, 52));
+            HBRUSH vbd = ::CreateSolidBrush(hf.vehicle_idx > 0 ? RGB(105, 235, 255) : RGB(130, 150, 185));
+            ::FillRect(hdc, &vr, vbg); ::FrameRect(hdc, &vr, vbd);
+            ::DeleteObject(vbg); ::DeleteObject(vbd);
+            ::SetTextColor(hdc, hf.vehicle_idx > 0 ? RGB(165, 250, 255) : RGB(205, 220, 240));
+            const std::string vt = hf.vehicle_idx > 0
+                                       ? ((hf.lang_th ? "[U] รถ #" : "[U] Ride #") + std::to_string(hf.vehicle_idx))
+                                       : (hf.lang_th ? "[U] พาหนะ" : "[U] Mount");
+            DrawTextUtf8Len(hdc, vr.left + 6, vr.top + 2, vt.c_str(), static_cast<int>(vt.size()));
+
+            RECT gmr{rx0 + 292, by0 + 25, rx0 + 372, by0 + 44};
+            r.btn_gm_toggle = gmr;
+            HBRUSH gmbg = ::CreateSolidBrush(hf.show_gm ? RGB(78, 36, 98) : RGB(38, 28, 52));
+            HBRUSH gmbd = ::CreateSolidBrush(hf.show_gm ? RGB(235, 165, 255) : RGB(165, 120, 205));
+            ::FillRect(hdc, &gmr, gmbg); ::FrameRect(hdc, &gmr, gmbd);
+            ::DeleteObject(gmbg); ::DeleteObject(gmbd);
+            ::SetTextColor(hdc, hf.show_gm ? RGB(255, 228, 125) : RGB(220, 185, 255));
+            const char* gmt = hf.lang_th ? "[F10] GM" : "[F10] GM";
+            DrawTextUtf8Len(hdc, gmr.left + 10, gmr.top + 2, gmt, static_cast<int>(std::strlen(gmt)));
             ::SetBkMode(hdc, OPAQUE);
         }
     }
@@ -3565,9 +3778,21 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             if (hov && sl.id != 0u) {
                 tooltip_title = resolve_item_name(sl.id) + (sl.count > 1 ? (" x" + std::to_string(sl.count)) : "");
                 const uint32_t price = resolve_item_price(sl.id, 100u);
-                const bool eq = r.item_body_slot.count(sl.id) > 0u;
-                tooltip_sub = "$" + std::to_string(price) + " | " +
-                              (snap.shop_npc_id ? "Click: Sell" : (eq ? "Click/Drag: Equip" : "Click: Use"));
+                const auto b_it = r.item_body_slot.find(sl.id);
+                if (b_it != r.item_body_slot.end() && b_it->second >= 1u && b_it->second <= 9u) {
+                    const uint16_t cur_eq = snap.equip[static_cast<size_t>(b_it->second - 1u)].id;
+                    if (cur_eq != 0u) {
+                        const uint32_t cur_p = resolve_item_price(cur_eq, 100u);
+                        const char* cmp = (price > cur_p) ? " [▲UP]" : ((price < cur_p) ? " [▼]" : " [=]");
+                        tooltip_sub = "$" + std::to_string(price) + cmp + " vs " + resolve_item_name(cur_eq);
+                    } else {
+                        tooltip_sub = "$" + std::to_string(price) + " | " +
+                                      (hf.lang_th ? "ช่องอุปกรณ์ว่าง — คลิกใส่ได้เลย" : "Empty Slot — Click to Equip");
+                    }
+                } else {
+                    tooltip_sub = "$" + std::to_string(price) + " | " +
+                                  (snap.shop_npc_id ? "Click: Sell" : (hf.lang_th ? "คลิก: ใช้ | Shift+คลิก: ใส่แถบ [1-5]" : "Click: Use | Shift+Click: Quickbar"));
+                }
             }
         }
         ::SetBkMode(hdc, OPAQUE);
@@ -4112,15 +4337,16 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::SetBkColor(hdc, RGB(14, 18, 26));
     }
 
-    // Modal Input Prompt (custom gold / shop title / price / union name)
+    // Modal Input Prompt (custom gold / shop title / price / union name / GM item / GM notice)
     if (hf.modal_kind != 0) {
-        static const char* kTitles[8] = {
+        static const char* kTitles[10] = {
             "", "Bank Deposit Amount:", "Bank Withdraw Amount:",
             "Trade Gold Amount:", "Personal Shop Title:",
             "Personal Shop Price:", "New Union / Guild Name:",
-            "Union Notice Message:"
+            "Union Notice Message:", "GM Spawn Item (e.g. 1001 5):",
+            "GM Broadcast Server Notice:"
         };
-        const char* title = (hf.modal_kind >= 1 && hf.modal_kind <= 7) ? kTitles[hf.modal_kind] : "Enter value:";
+        const char* title = (hf.modal_kind >= 1 && hf.modal_kind <= 9) ? kTitles[hf.modal_kind] : "Enter value:";
         const int iw = 320, ih = 88;
         const int ix0 = static_cast<int>(r.width) / 2 - iw / 2;
         const int iy0 = static_cast<int>(r.height) / 2 - ih / 2;
@@ -4215,6 +4441,79 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
              RGB(44, 52, 80));
         mbtn(r.btn_esc_exit, my0 + 320, TrUi(hf.lang_th, "Character Select / Exit", "กลับหน้าเลือกตัวละคร"), RGB(122, 42, 46));
         ::DeleteObject(mbd);
+        ::SetBkColor(hdc, RGB(14, 18, 26));
+    }
+
+    // In-Game GM Control Studio Panel [F10] (Live Encrypted Server Commands: /heal /money /lv /item /notice /who /reload /warp!)
+    r.btn_gm_heal = r.btn_gm_money = r.btn_gm_lv100 = r.btn_gm_lv200 = r.btn_gm_lv300 =
+        r.btn_gm_item = r.btn_gm_notice = r.btn_gm_who = r.btn_gm_reload = r.btn_gm_close = RECT{0, 0, 0, 0};
+    r.gm_warp_rects.clear();
+    if (hf.show_gm) {
+        const int gw = 430, gh = 342;
+        const int gx0 = static_cast<int>(r.width) / 2 - gw / 2;
+        const int gy0 = static_cast<int>(r.height) / 2 - gh / 2 - 14;
+        RECT gr{gx0, gy0, gx0 + gw, gy0 + gh};
+        HBRUSH gbg = ::CreateSolidBrush(RGB(18, 14, 28));
+        HBRUSH gbd = ::CreateSolidBrush(RGB(215, 140, 255));
+        ::FillRect(hdc, &gr, gbg); ::FrameRect(hdc, &gr, gbd);
+        ::DeleteObject(gbg);
+        ::SetBkMode(hdc, TRANSPARENT);
+        ::SetTextColor(hdc, RGB(240, 195, 255));
+        const char* ghdr = TrUi(hf.lang_th, "GM Control Studio [F10] — Live Server Commands",
+                                "แผงควบคุม GM [F10] — สั่งเซิร์ฟเวอร์สด");
+        DrawTextUtf8Len(hdc, gx0 + 12, gy0 + 8, ghdr, static_cast<int>(std::strlen(ghdr)));
+        r.btn_gm_close = RECT{gx0 + gw - 28, gy0 + 6, gx0 + gw - 8, gy0 + 24};
+        HBRUSH xbr = ::CreateSolidBrush(RGB(130, 42, 46));
+        ::FillRect(hdc, &r.btn_gm_close, xbr); ::DeleteObject(xbr);
+        ::SetTextColor(hdc, RGB(255, 255, 255));
+        DrawTextUtf8Len(hdc, r.btn_gm_close.left + 6, r.btn_gm_close.top + 1, "X", 1);
+
+        auto gbtn = [&](RECT& rc, int x, int y, int w, int h, const char* txt, COLORREF bg) {
+            rc = RECT{x, y, x + w, y + h};
+            HBRUSH b = ::CreateSolidBrush(bg);
+            ::FillRect(hdc, &rc, b); ::FrameRect(hdc, &rc, gbd);
+            ::DeleteObject(b);
+            ::SetTextColor(hdc, RGB(255, 248, 255));
+            DrawTextUtf8Len(hdc, x + 7, y + 4, txt, static_cast<int>(std::strlen(txt)));
+        };
+        gbtn(r.btn_gm_heal,   gx0 + 12,  gy0 + 36, 130, 26, TrUi(hf.lang_th, "Full Heal (/heal)", "ฮีลเต็ม (/heal)"), RGB(32, 108, 66));
+        gbtn(r.btn_gm_money,  gx0 + 150, gy0 + 36, 130, 26, TrUi(hf.lang_th, "+1M Gold", "เสกเงิน 1M"), RGB(130, 96, 30));
+        gbtn(r.btn_gm_item,   gx0 + 288, gy0 + 36, 130, 26, TrUi(hf.lang_th, "Spawn Item...", "เสกไอเทม..."), RGB(84, 52, 130));
+
+        gbtn(r.btn_gm_lv100,  gx0 + 12,  gy0 + 68, 96,  26, "Lv.100", RGB(44, 64, 112));
+        gbtn(r.btn_gm_lv200,  gx0 + 116, gy0 + 68, 96,  26, "Lv.200", RGB(54, 60, 122));
+        gbtn(r.btn_gm_lv300,  gx0 + 220, gy0 + 68, 96,  26, "Lv.300", RGB(92, 46, 128));
+        gbtn(r.btn_gm_who,    gx0 + 324, gy0 + 68, 94,  26, TrUi(hf.lang_th, "Who (/who)", "คนออนไลน์"), RGB(34, 78, 96));
+
+        gbtn(r.btn_gm_notice, gx0 + 12,  gy0 + 100, 200, 26, TrUi(hf.lang_th, "Broadcast Notice (/notice)...", "ประกาศทั้งเซิร์ฟ (/notice)..."), RGB(112, 52, 74));
+        gbtn(r.btn_gm_reload, gx0 + 220, gy0 + 100, 198, 26, TrUi(hf.lang_th, "Hot-Reload Server (/reload)", "รีโหลดตารางเซิร์ฟ (/reload)"), RGB(42, 86, 86));
+
+        ::SetTextColor(hdc, RGB(150, 225, 255));
+        const char* wlbl = TrUi(hf.lang_th, "Instant Map Warp (/warp <id>) — Click Any Map:",
+                                "วาร์ปข้ามแมพทันที (/warp) — คลิกเลือกแมพ:");
+        DrawTextUtf8Len(hdc, gx0 + 14, gy0 + 136, wlbl, static_cast<int>(std::strlen(wlbl)));
+        static const uint8_t kGmMaps[12] = {1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 30};
+        for (int i = 0; i < 12; ++i) {
+            const int col = i % 3, row = i / 3;
+            const int bx = gx0 + 12 + col * 138;
+            const int by = gy0 + 158 + row * 38;
+            RECT wr{bx, by, bx + 132, by + 32};
+            r.gm_warp_rects.emplace_back(wr, kGmMaps[i]);
+            const bool cur = (snap.self_map == kGmMaps[i]);
+            HBRUSH wb = ::CreateSolidBrush(cur ? RGB(54, 42, 92) : RGB(24, 30, 48));
+            ::FillRect(hdc, &wr, wb); ::FrameRect(hdc, &wr, gbd);
+            ::DeleteObject(wb);
+            ::SetTextColor(hdc, cur ? RGB(255, 232, 110) : RGB(215, 232, 255));
+            std::string ml = std::to_string(kGmMaps[i]) + ". " + MapIdToDisplayName(kGmMaps[i], hf.lang_th);
+            if (ml.size() > 17u) ml = ml.substr(0, 15u) + "..";
+            DrawTextUtf8Len(hdc, bx + 6, by + 7, ml.c_str(), static_cast<int>(ml.size()));
+        }
+        ::SetTextColor(hdc, RGB(190, 175, 215));
+        const char* ghint = TrUi(hf.lang_th, "Tip: Start peer_hub with --gm <CharName> to authorize GM!",
+                                 "หมายเหตุ: บัญชีต้องอยู่ในรายชื่อ GM ของเซิร์ฟเวอร์ (--gm)");
+        DrawTextUtf8Len(hdc, gx0 + 14, gy0 + gh - 22, ghint, static_cast<int>(std::strlen(ghint)));
+        ::DeleteObject(gbd);
+        ::SetBkMode(hdc, OPAQUE);
         ::SetBkColor(hdc, RGB(14, 18, 26));
     }
 
@@ -4737,6 +5036,10 @@ struct WindowData {
     bool capture_screenshot = false;
     std::string toast_msg;
     float toast_t = 0.0f;
+    int vehicle_idx = 0;   // 0=Foot, 1..3=char\car00..02.bin
+    int last_vehicle = 1;
+    bool is_sitting = false;
+    bool show_gm = false;
     uint8_t last_learned_skill = 0;
     int modal_kind = 0;
     std::string modal_buf;
@@ -5024,6 +5327,46 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     PlayGameSfx(wd->r->asset_dir, "11.wav", wd->sfx_on);
                     handled = true;
                 }
+                if (!handled && ::PtInRect(&wd->r->btn_vehicle_toggle, pt)) {
+                    if (wd->vehicle_idx > 0) wd->vehicle_idx = 0;
+                    else { wd->vehicle_idx = wd->last_vehicle; wd->is_sitting = false; }
+                    PlayGameSfx(wd->r->asset_dir, "11.wav", wd->sfx_on);
+                    handled = true;
+                }
+                if (!handled && ::PtInRect(&wd->r->btn_gm_toggle, pt)) {
+                    wd->show_gm = !wd->show_gm;
+                    PlayGameSfx(wd->r->asset_dir, "11.wav", wd->sfx_on);
+                    handled = true;
+                }
+            }
+            // In-Game GM Control Studio [F10] Clicks!
+            if (!handled && wd->r && wd->show_gm) {
+                auto send_gm = [&](const std::string& cmd, const char* msg_en, const char* msg_th) {
+                    wd->live->SendChat(cmd);
+                    wd->toast_msg = wd->lang_th ? msg_th : msg_en;
+                    wd->toast_t = 2.6f;
+                    PlayGameSfx(wd->r->asset_dir, "11.wav", wd->sfx_on);
+                    handled = true;
+                };
+                if (::PtInRect(&wd->r->btn_gm_close, pt)) { wd->show_gm = false; handled = true; }
+                else if (::PtInRect(&wd->r->btn_gm_heal, pt)) send_gm("/heal", "GM: /heal sent", "GM: ส่งคำสั่งฮีลเต็มแล้ว");
+                else if (::PtInRect(&wd->r->btn_gm_money, pt)) send_gm("/money " + std::to_string(snap.self_money + 1000000u), "GM: +1,000,000 Gold", "GM: เพิ่มเงิน 1,000,000 แล้ว");
+                else if (::PtInRect(&wd->r->btn_gm_lv100, pt)) send_gm("/lv 100", "GM: /lv 100", "GM: ตั้งเลเวล 100 แล้ว");
+                else if (::PtInRect(&wd->r->btn_gm_lv200, pt)) send_gm("/lv 200", "GM: /lv 200", "GM: ตั้งเลเวล 200 แล้ว");
+                else if (::PtInRect(&wd->r->btn_gm_lv300, pt)) send_gm("/lv 300", "GM: /lv 300", "GM: ตั้งเลเวล 300 แล้ว");
+                else if (::PtInRect(&wd->r->btn_gm_who, pt)) send_gm("/who", "GM: /who sent", "GM: ตรวจรายชื่อออนไลน์แล้ว");
+                else if (::PtInRect(&wd->r->btn_gm_reload, pt)) send_gm("/reload", "GM: /reload sent", "GM: รีโหลดตารางเซิร์ฟเวอร์แล้ว");
+                else if (::PtInRect(&wd->r->btn_gm_item, pt)) { wd->modal_kind = 8; wd->modal_buf = "1001 5"; handled = true; }
+                else if (::PtInRect(&wd->r->btn_gm_notice, pt)) { wd->modal_kind = 9; wd->modal_buf = ""; handled = true; }
+                else {
+                    for (const auto& [wrc, mid] : wd->r->gm_warp_rects) {
+                        if (::PtInRect(&wrc, pt)) {
+                            send_gm("/warp " + std::to_string(mid), "GM: Warping...", "GM: กำลังวาร์ปข้ามแมพ...");
+                            wd->show_gm = false;
+                            break;
+                        }
+                    }
+                }
             }
             // Clickable Ground Drop labels: walk to item and auto-pickup!
             if (!handled && wd->r && !snap.is_dead) {
@@ -5235,6 +5578,20 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 for (size_t i = 0; !handled && i < wd->r->bag_row_rects.size(); ++i) {
                     if (::PtInRect(&wd->r->bag_row_rects[i], pt) && snap.bag[i].id != 0u) {
+                        if (::GetAsyncKeyState(VK_SHIFT) & 0x8000) {
+                            // Shift+Click bag item -> quick-bind to Quickbar [1..5]!
+                            int slot_q = 4;
+                            for (int q = 0; q < 5; ++q) {
+                                if (wd->quick_items[static_cast<size_t>(q)] == 0u ||
+                                    wd->quick_items[static_cast<size_t>(q)] == snap.bag[i].id) { slot_q = q; break; }
+                            }
+                            wd->quick_items[static_cast<size_t>(slot_q)] = snap.bag[i].id;
+                            wd->toast_msg = (wd->lang_th ? "ผูกไอเทมลงช่องด่วน [" : "Bound to Quickbar [") +
+                                            std::to_string(slot_q + 1) + "]";
+                            wd->toast_t = 2.2f;
+                            PlayGameSfx(wd->r->asset_dir, "11.wav", wd->sfx_on);
+                            handled = true; break;
+                        }
                         wd->live->SelectBagIndex(static_cast<int>(i), true);
                         wd->drag_kind = 1;
                         wd->drag_index = static_cast<int>(i);
@@ -5447,6 +5804,16 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     } else if (wd->modal_kind == 7 && !wd->modal_buf.empty()) {
                         wd->live->SendUnionNotice(wd->modal_buf);
                         wd->modal_kind = 0;
+                    } else if (wd->modal_kind == 8 && !wd->modal_buf.empty()) {
+                        wd->live->SendChat("/item " + wd->modal_buf);
+                        wd->toast_msg = "GM: /item " + wd->modal_buf;
+                        wd->toast_t = 2.5f;
+                        wd->modal_kind = 0;
+                    } else if (wd->modal_kind == 9 && !wd->modal_buf.empty()) {
+                        wd->live->SendChat("/notice " + wd->modal_buf);
+                        wd->toast_msg = "GM: /notice sent!";
+                        wd->toast_t = 2.5f;
+                        wd->modal_kind = 0;
                     } else { wd->modal_kind = 0; }
                 } else { wd->modal_kind = 0; }
             } else if (wp == '\b') {
@@ -5461,9 +5828,20 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (wd && wd->typing_chat) {
             if (wp == '\r') {
                 if (!wd->chat_buf.empty() && wd->live) {
-                    wd->live->SendChat(wd->chat_buf);
-                    wd->bubbles["__self__"] = {wd->chat_buf, 5.0f};
-                    if (wd->r) PlayGameSfx(wd->r->asset_dir, "13.wav", wd->audio_on);
+                    if (wd->chat_buf == "/sit") {
+                        wd->is_sitting = !wd->is_sitting;
+                        if (wd->is_sitting) wd->vehicle_idx = 0;
+                    } else if (wd->chat_buf == "/wave") {
+                        wd->bubbles["__self__"] = {wd->lang_th ? "*โบกมือทักทาย*" : "*waves hello*", 4.0f};
+                        wd->atk_swing_t = 0.35f;
+                    } else if (wd->chat_buf == "/cheer" || wd->chat_buf == "/dance") {
+                        wd->bubbles["__self__"] = {wd->lang_th ? "*เฮ! สู้ๆ*" : "*cheers!*", 4.0f};
+                        wd->levelup_vfx_t = 1.2f;
+                    } else {
+                        wd->live->SendChat(wd->chat_buf);
+                        wd->bubbles["__self__"] = {wd->chat_buf, 5.0f};
+                    }
+                    if (wd->r) PlayGameSfx(wd->r->asset_dir, "13.wav", wd->sfx_on);
                 }
                 wd->chat_buf.clear();
                 wd->typing_chat = false;
@@ -5488,6 +5866,7 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (wd && wd->modal_kind != 0) { wd->modal_kind = 0; }
             else if (wd && wd->typing_chat) { wd->typing_chat = false; wd->chat_buf.clear(); }
             else if (wd && wd->show_worldmap) wd->show_worldmap = false;
+            else if (wd && wd->show_gm) wd->show_gm = false;
             else if (wd && wd->show_bag) wd->show_bag = false;
             else if (wd && wd->show_stats) wd->show_stats = false;
             else if (wd && wd->show_skills) wd->show_skills = false;
@@ -5530,8 +5909,27 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 wd->r->weather_mode = (wd->r->weather_mode + 1) % 3;
                 if (wd->r->weather_mode == 2) wd->r->lightning_flash = 0.85f;
                 PlayGameSfx(wd->r->asset_dir, "11.wav", wd->sfx_on);
+            } else if (wp == VK_F10) {
+                wd->show_gm = !wd->show_gm;
+                if (wd->r) PlayGameSfx(wd->r->asset_dir, "11.wav", wd->sfx_on);
             } else if (wp == VK_F11) {
                 wd->capture_screenshot = true;
+            } else if (wp == VK_INSERT) {
+                wd->is_sitting = !wd->is_sitting;
+                if (wd->is_sitting) wd->vehicle_idx = 0;
+                if (wd->r) PlayGameSfx(wd->r->asset_dir, "11.wav", wd->sfx_on);
+            } else if (wp == 'U' && !wd->show_stats) {
+                if (::GetAsyncKeyState(VK_SHIFT) & 0x8000) {
+                    wd->last_vehicle = (wd->last_vehicle % 3) + 1;
+                    wd->vehicle_idx = wd->last_vehicle;
+                    wd->is_sitting = false;
+                } else if (wd->vehicle_idx > 0) {
+                    wd->vehicle_idx = 0;
+                } else {
+                    wd->vehicle_idx = wd->last_vehicle;
+                    wd->is_sitting = false;
+                }
+                if (wd->r) PlayGameSfx(wd->r->asset_dir, "11.wav", wd->sfx_on);
             } else if (wp == VK_F8 && wd->r) {
                 wd->r->time_mode = (wd->r->time_mode + 1) % 4;
                 if (wd->r->time_mode == 1) wd->r->time_of_day = 0.44f;
@@ -5798,15 +6196,19 @@ int RunD3D11Window(
             wd.toast_t = std::max(0.0f, wd.toast_t - dt);
             if (wd.toast_t <= 0.0f) wd.toast_msg.clear();
         }
-        // Thunder storm periodic lightning flashes!
+        // Thunder storm periodic lightning flashes + real Rain Ambience & Thunder Audio!
+        const auto audio_cache_dir = std::filesystem::path(ini_exe_buf).parent_path() / "cache";
+        UpdateRainAmbience(audio_cache_dir, r.weather_mode, wd.sfx_on);
         if (r.lightning_flash > 0.0f) r.lightning_flash = std::max(0.0f, r.lightning_flash - dt * 3.2f);
         if (r.weather_mode == 2) {
             wd.storm_cd -= dt;
             if (wd.storm_cd <= 0.0f) {
                 r.lightning_flash = 1.0f;
+                PlayThunderSfx(audio_cache_dir, wd.sfx_on);
                 wd.storm_cd = 6.5f + std::fmod(r.anim_time * 3.7f, 5.5f);
             }
         }
+        if (snap.self_moving || wd.atk_swing_t > 0.0f) wd.is_sitting = false;
         if (wd.hitstop_t > 0.0f) {
             wd.hitstop_t = std::max(0.0f, wd.hitstop_t - dt);
         }
@@ -6288,7 +6690,7 @@ int RunD3D11Window(
                     wd.walk_ring_t, wd.walk_ring_x, wd.walk_ring_z, wd.levelup_vfx_t, wd.hit_flash_t,
                     wd.smooth_yaw_init, wd.smooth_yaw, wd.hero_stride_phase, &wd.entity_anims, &hero_blend,
                     wd.skill_vfx_t, wd.skill_vfx_kind, wd.upgrade_vfx_t, wd.nav_active, wd.nav_x, wd.nav_z,
-                    low_hp_pulse);
+                    low_hp_pulse, wd.vehicle_idx, wd.is_sitting);
         if (live && snap.connected) {
             const bool alt_held = (::GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
             std::vector<std::pair<std::string, std::string>> active_bubbles;
@@ -6302,7 +6704,8 @@ int RunD3D11Window(
                               wd.lang_th, wd.fullscreen, wd.quick_items, wd.levelup_vfx_t, alt_held, wd.show_worldmap,
                               wd.chat_tab, std::move(active_bubbles), wd.auto_hunt,
                               wd.nav_active, wd.nav_x, wd.nav_z, wd.nav_label,
-                              wd.sfx_on, wd.combo_hits, wd.kill_streak, wd.toast_msg};
+                              wd.sfx_on, wd.combo_hits, wd.kill_streak, wd.toast_msg,
+                              wd.vehicle_idx, wd.is_sitting, wd.show_gm};
             CompositeHudD3D11(r, snap, wd.chat_buf, hf);
         }
         // [F11] Full-Res Live Screenshot capture -> <exe_dir>\Screenshots\Nage64_YYYYMMDD_HHMMSS.bmp!
@@ -6392,6 +6795,7 @@ int RunD3D11Window(
         save_ini.quick_items = wd.quick_items;
         (void)SaveClientIni(live_ini_path, save_ini);
     }
+    ::mciSendStringA("close nage_rain", nullptr, 0, nullptr);
     ::mciSendStringA("close nage_bgm", nullptr, 0, nullptr);
     r = RendererCtx{};
     wd.r = nullptr;
