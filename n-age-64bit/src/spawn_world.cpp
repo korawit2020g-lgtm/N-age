@@ -1,4 +1,5 @@
 #include "nage64/spawn_world.hpp"
+#include "nage64/map_rules.hpp"
 
 #include <winsock2.h>
 #include <windows.h>
@@ -313,7 +314,7 @@ bool AdvanceEntity(WorldEntity& e, float dt_sec) noexcept {
 }
 
 void SpawnWorld::Reset(const std::vector<SpawnDef>& defs, int64_t now_ms, const ShopTable* shops,
-                       const CombatTables* tables) {
+                       const CombatTables* tables, const MapTable* maps) {
     entities_.clear();
     last_ms_ = now_ms;
     uint32_t npc_id = kTownNpcIdBase, roamer_id = kRoamerIdBase;
@@ -329,6 +330,7 @@ void SpawnWorld::Reset(const std::vector<SpawnDef>& defs, int64_t now_ms, const 
             e.type = static_cast<uint16_t>((d.monster ? 0x1200u : 0x1F00u) | d.model);
             e.role = d.monster ? uint8_t{0} : shop ? shop->role : uint8_t{0x0B};
             if (shop) e.shop = shop->npc;
+            if (maps && !d.monster && maps->IsStation(d.name, d.map_id)) e.role = kStationRole;
             e.client_name = name;
             e.hp = e.max_hp = d.hp;
             e.monster = d.monster;

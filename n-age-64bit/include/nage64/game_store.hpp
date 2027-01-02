@@ -52,6 +52,7 @@ struct CharSave {
     uint8_t map_id = 1;
     float x = 0.0f, z = 0.0f;
     PlayerInventory inventory;
+    uint8_t trade_level = 1, license = 0; // read only
 };
 
 enum class StoreResult { Ok, NotFound, Error };

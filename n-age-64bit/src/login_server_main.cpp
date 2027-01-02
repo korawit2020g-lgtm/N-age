@@ -2,6 +2,7 @@
 #include "nage64/game_store.hpp"
 #include "nage64/legacy_client_crypto.hpp"
 #include "nage64/legacy_enter_world.hpp"
+#include "nage64/map_rules.hpp"
 #include "nage64/packet_framing.hpp"
 #include "nage64/player_rules.hpp"
 #include "nage64/spawn_world.hpp"
@@ -15,14 +16,19 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <csignal>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <functional>
 #include <mutex>
 #include <random>
 #include <map>
 #include <memory>
+#include <set>
 #include <array>
 #include <initializer_list>
 #include <utility>
@@ -47,6 +53,8 @@ uint8_t g_probe_slot = 1;         // --slot N
 bool g_probe_keep = false;        // --keep: with --shop, buy one more in every shop and hold one on the cursor
 std::array<float, 2> g_probe_walk{-1.0f, -1.0f}; // --walk X Z: go there first, and again at the end
 int g_probe_hold_sec = 0;         // --hold N: stay connected that long at the end
+
+std::string g_probe_tour;         // --tour DIR: try every portal of the tables in DIR
 
 constexpr uint16_t kOpAuthRequest = 0xFE10u;
 constexpr uint16_t kOpAuthReply   = 0xFE11u;
@@ -542,10 +550,10 @@ int RunSelfTest() {
     return pass ? 0 : 1;
 }
 
-bool RecvOneFrame(SOCKET s, std::vector<uint8_t>& rx, std::vector<uint8_t>& out_payload) {
+bool RecvOneFrame(SOCKET s, std::vector<uint8_t>& rx, std::vector<uint8_t>& out_payload, int attempts = 50) {
     uint8_t tmp[2048]{};
     nage64::PacketView one_view[1]{};
-    for (int attempt = 0; attempt < 50; ++attempt) {
+    for (int attempt = 0; attempt < attempts; ++attempt) {
         if (!rx.empty()) {
             const auto ex = nage64::ExtractFrames(rx, one_view, true);
             if (ex.packet_count > 0) {
@@ -564,6 +572,162 @@ bool RecvOneFrame(SOCKET s, std::vector<uint8_t>& rx, std::vector<uint8_t>& out_
         rx.insert(rx.end(), tmp, tmp + n);
     }
     return false;
+}
+
+// Walks into every portal box it can get to, by way of the station attendants where no portal leads. A box must
+// either take it to the right map or be refused with the right reason, and nothing may be shown on the way.
+bool TourMaps(const std::function<bool(const std::vector<uint8_t>&)>& send, SOCKET s, std::vector<uint8_t>& rx, uint8_t at,
+              uint16_t level, uint8_t trade) {
+    const auto read = [](const char* file) {
+        std::ifstream f(std::filesystem::path(g_probe_tour) / file, std::ios::binary);
+        return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    };
+    nage64::MapTable maps;
+    std::string error;
+    if (!maps.Parse(read("maps.tsv"), read("portals.tsv"), read("stations.tsv"), error)) {
+        std::printf("[LEGACY-PROBE-TOUR] FAIL tables: %s\n", error.c_str());
+        return false;
+    }
+    const auto u16 = [](const std::vector<uint8_t>& f, size_t o) { return static_cast<uint16_t>(f[o] | (f[o + 1] << 8)); };
+    const auto packet = [](std::initializer_list<std::pair<int, uint32_t>> list) {
+        nage64::PacketWriter w(32);
+        for (const auto& [n, v] : list) n == 1 ? w.WriteU8(static_cast<uint8_t>(v)) : n == 2 ? w.WriteU16(static_cast<uint16_t>(v)) : w.WriteU32(v);
+        return std::vector<uint8_t>(w.payload().begin(), w.payload().end());
+    };
+    const auto coord = [](float v) { return static_cast<uint32_t>(std::lround(v * 20.0f)); };
+    std::map<uint32_t, uint8_t> seen; // entity -> role, on this map
+    int npcs = 0, monsters = 0, players = 0;
+    const auto note = [&](const std::vector<uint8_t>& f) {
+        if (f.size() != nage64::kEntityAppearSize || u16(f, 0) != nage64::kOpEntityAppear) return;
+        uint32_t id = 0;
+        std::memcpy(&id, f.data() + 4, 4);
+        seen[id] = f[0x41];
+        ++((f[13] & 0xF0) == 0 ? players : f[13] == 0x1F ? npcs : monsters);
+    };
+    // Waits for one of two packets; what else arrives is counted.
+    const auto wait = [&](uint16_t a, uint16_t b, std::vector<uint8_t>& f) {
+        const auto stop = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+        while (std::chrono::steady_clock::now() < stop) {
+            if (!RecvOneFrame(s, rx, f, 1) || f.size() < 2) continue;
+            if (u16(f, 0) == a || u16(f, 0) == b) return true;
+            note(f);
+        }
+        return false;
+    };
+    const auto look = [&](int ms) {
+        int frames = 0;
+        std::vector<uint8_t> f;
+        const auto stop = std::chrono::steady_clock::now() + std::chrono::milliseconds(ms);
+        while (std::chrono::steady_clock::now() < stop) {
+            if (!RecvOneFrame(s, rx, f, 1)) continue;
+            note(f);
+            ++frames;
+        }
+        return frames;
+    };
+    std::set<uint8_t> visited{at};
+    std::set<std::pair<uint8_t, uint8_t>> todo;
+    for (const auto& p : maps.portals()) todo.emplace(p.map, p.no);
+    int refused = 0, passed = 0, trips = 0;
+    const auto fail = [&](const std::string& why) {
+        std::printf("[LEGACY-PROBE-TOUR] FAIL on map %u: %s\n", at, why.c_str());
+        return false;
+    };
+    const auto walk = [&](float x, float z) { return send(packet({{2, nage64::kOpClientWalk}, {2, 0}, {2, coord(x)}, {2, coord(z)}, {2, coord(x)}, {2, coord(z)}, {2, 0}})); };
+    const auto arrive = [&](uint16_t ready, uint16_t arrived, uint8_t map) {
+        std::vector<uint8_t> f;
+        seen.clear();
+        npcs = monsters = players = 0;
+        if (const int early = look(250); early != 0) return fail(std::to_string(early) + " packets while loading map " + std::to_string(map));
+        if (!send(packet({{2, ready}})) || !wait(arrived, arrived, f)) return fail("no arrival on map " + std::to_string(map));
+        if (!seen.empty()) return fail("things shown before arriving on map " + std::to_string(map));
+        at = map;
+        visited.insert(at);
+        look(300); // one look around by the server
+        std::printf("[LEGACY-PROBE-TOUR] map=%u npcs=%d monsters=%d players=%d\n", at, npcs, monsters, players);
+        return true;
+    };
+    const auto enter = [&](const nage64::Portal& p) {
+        const float x = (p.min_x + p.max_x) / 2, z = (p.min_z + p.max_z) / 2;
+        std::vector<uint8_t> f;
+        if (!walk(x, z) || !send(packet({{2, nage64::kOpUsePortal}, {1, p.no}, {2, coord(x)}, {2, coord(z)}})) ||
+            !wait(nage64::kOpPortalGo, nage64::kOpPortalReject, f) || f.size() != 4) return fail("no answer from box " + std::to_string(p.no));
+        todo.erase({p.map, p.no});
+        const uint16_t why = maps.Open(p) ? maps.EntryReject(p.target, level, trade) : uint16_t{0x17A0};
+        if (u16(f, 0) == nage64::kOpPortalReject) {
+            ++refused;
+            return why == u16(f, 2) || fail("box " + std::to_string(p.no) + " refused for " + std::to_string(u16(f, 2)));
+        }
+        if (why != 0 || f[2] != p.target || f[3] != p.arrival) return fail("box " + std::to_string(p.no) + " leads elsewhere");
+        ++passed;
+        return arrive(nage64::kOpPortalReady, nage64::kOpPortalArrived, p.target);
+    };
+    const auto ride = [&](uint8_t row, const nage64::Station& to) {
+        constexpr std::array<std::array<float, 3>, 3> attendants{{{1, 272, 498}, {3, 149, 335}, {8, 444, 661}}};
+        for (const auto& a : attendants) {
+            if (a[0] == at && !walk(a[1], a[2])) return false;
+        }
+        look(500);
+        const auto find = [&] { return std::find_if(seen.begin(), seen.end(), [](const auto& e) { return e.second == nage64::kStationRole; }); };
+        auto npc = find();
+        if (npc == seen.end()) { // it was shown before the tour began: leave and come back
+            for (const auto& a : attendants) {
+                if (a[0] != at || !walk(a[1] + 100, a[2] + 100)) continue;
+                look(500);
+                if (!walk(a[1], a[2])) return false;
+                look(500);
+            }
+            npc = find();
+        }
+        if (npc == seen.end()) return fail("no station attendant in sight");
+        std::vector<uint8_t> f;
+        if (!send(packet({{2, nage64::kOpStationList}, {4, npc->first}})) || !wait(nage64::kOpStationListOk, nage64::kOpStationListReject, f) ||
+            f.size() != 3u + 12u * f[2] || f[2] <= row || f[3 + 12 * row] != to.target) return fail("bad list of trips");
+        if (!send(packet({{2, nage64::kOpStationTravel}, {4, npc->first}, {1, row}})) || !wait(nage64::kOpStationGo, nage64::kOpStationReject, f) ||
+            f.size() != 7 || f[2] != to.target) return fail("the trip was refused");
+        ++trips;
+        return arrive(nage64::kOpStationReady, nage64::kOpStationArrived, to.target);
+    };
+    const auto usable = [&](const nage64::Portal& p) { return maps.Open(p) && maps.EntryReject(p.target, level, trade) == 0; };
+    for (;;) {
+        // The nearest box not tried yet, by portals alone, or else with one trip somewhere on the way.
+        const nage64::Portal* box = nullptr;
+        const nage64::Station* trip = nullptr;
+        uint8_t trip_row = 0;
+        for (const bool stations : {false, true}) {
+            struct Step { uint8_t map; const nage64::Portal* box; const nage64::Station* trip; uint8_t row; };
+            std::vector<Step> queue{{at, nullptr, nullptr, 0}};
+            std::set<uint8_t> known{at};
+            for (size_t i = 0; i < queue.size() && box == nullptr && trip == nullptr; ++i) {
+                const Step now = queue[i];
+                const auto next = std::find_if(todo.begin(), todo.end(), [&](const auto& t) { return t.first == now.map; });
+                if (next != todo.end()) {
+                    box = now.trip ? nullptr : now.box ? now.box : maps.Box(next->first, next->second);
+                    trip = now.trip;
+                    trip_row = now.row;
+                    break;
+                }
+                for (const auto& p : maps.portals()) {
+                    if (p.map == now.map && usable(p) && known.insert(p.target).second) queue.push_back({p.target, now.box || now.trip ? now.box : &p, now.trip, now.row});
+                }
+                uint8_t row = 0;
+                for (const auto& t : maps.stations()) {
+                    if (t.map != now.map) continue;
+                    if (stations && known.insert(t.target).second) queue.push_back({t.target, now.box, now.box || now.trip ? now.trip : &t, now.box || now.trip ? now.row : row});
+                    ++row;
+                }
+            }
+            if (box != nullptr || trip != nullptr) break;
+        }
+        if (box == nullptr && trip == nullptr) break;
+        if (!(box != nullptr ? enter(*box) : ride(trip_row, *trip))) return false;
+    }
+    std::string list, left;
+    for (const uint8_t m : visited) list += (list.empty() ? "" : ",") + std::to_string(m);
+    for (const auto& [m, no] : todo) left += (left.empty() ? "" : ",") + std::to_string(m) + ":" + std::to_string(no);
+    std::printf("[LEGACY-PROBE-TOUR] PASS level=%u passed=%d refused=%d trips=%d at=%u maps=%s untried=%s\n", level, passed, refused, trips, at, list.c_str(),
+                left.empty() ? "-" : left.c_str());
+    return true;
 }
 
 int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& user, const std::string& pass,
@@ -1000,6 +1164,14 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
             } else if (op == nage64::kOpRevived && f.size() == 14) {
                 revived = true;
                 hp = u32(f, 6);
+            } else if (op == nage64::kOpReviveGo && f.size() == 11) { // wakes up on another map
+                std::printf("[LEGACY-PROBE-REVIVE] map=%u lost=%u\n", f[2], u32(f, 7));
+                mobs.clear();
+                target = 0;
+                ok = fields({{2, nage64::kOpReviveReady}});
+            } else if (op == nage64::kOpReviveArrived) {
+                revived = true;
+                hp = 1;
             }
         }
         const bool won = ok && kills >= g_probe_kills && (!g_probe_die || (died && revived && hp > 0));
@@ -1015,6 +1187,13 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         std::printf("[LEGACY-PROBE-SPECIAL] job=%u learned=%d key_set=%d buffs=%d marks=%d faded=%d points_told=%d special_hits=%d sp=%u->%u\n", job, learned, key_set ? 1 : 0, buffs, marks,
                     faded, points_told, special_hits, u16(ew_c32, 0x32), sp_now);
     }
+    if (!g_probe_tour.empty()) {
+        const auto send = [&](const std::vector<uint8_t>& plain) {
+            std::vector<uint8_t> env;
+            return acli.SealEnvelope(plain, env) && SendFrame(as, env);
+        };
+        got_rep = TourMaps(send, as, arx, ew_map, ew_lv, ew_c32[0x84]) && got_rep;
+    }
     got_rep = got_rep && go();
     if (g_probe_hold_sec > 0) {
         std::printf("[LEGACY-PROBE-HOLD] staying connected\n");
@@ -1022,7 +1201,23 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         const auto stop = std::chrono::steady_clock::now() + std::chrono::seconds(g_probe_hold_sec);
         std::vector<uint8_t> f;
         bool open = true;
-        while (open && std::chrono::steady_clock::now() < stop) open = RecvOneFrame(as, arx, f);
+        std::map<uint32_t, std::string> others; // players in sight
+        while (open && std::chrono::steady_clock::now() < stop) {
+            open = RecvOneFrame(as, arx, f);
+            if (!open || f.size() < 6) continue;
+            const auto op = static_cast<uint16_t>(f[0] | (f[1] << 8));
+            uint32_t id = 0;
+            if (op == nage64::kOpEntityAppear && f.size() == nage64::kEntityAppearSize && (f[13] & 0xF0) == 0) {
+                std::memcpy(&id, f.data() + 4, 4);
+                others[id].assign(reinterpret_cast<const char*>(f.data() + 0x43), std::min<size_t>(f[0x42], 16));
+                std::printf("[LEGACY-PROBE-SEEN] appears %s\n", others[id].c_str());
+            } else if (op == nage64::kOpEntityRemove) {
+                std::memcpy(&id, f.data() + 2, 4);
+                if (others.contains(id)) std::printf("[LEGACY-PROBE-SEEN] leaves %s\n", others[id].c_str());
+                others.erase(id);
+            }
+            std::fflush(stdout);
+        }
         std::printf("[LEGACY-PROBE-HOLD] %s\n", open ? "still connected" : "connection closed");
     }
     ::closesocket(as);
@@ -1058,6 +1253,7 @@ int main(int argc, char* argv[]) {
         else if (arg == "--shop") g_probe_shop = true;     // with --probe-full
         else if (arg == "--kills" && i + 1 < argc) g_probe_kills = std::stoi(argv[++i]);
         else if (arg == "--die") g_probe_die = true;
+        else if (arg == "--tour" && i + 1 < argc) g_probe_tour = argv[++i]; // with --probe-full
         else if (arg == "--state") g_probe_state = true;
         else if (arg == "--keep") g_probe_keep = true;
         else if (arg == "--delete") g_probe_delete = true;

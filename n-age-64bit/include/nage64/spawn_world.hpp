@@ -15,6 +15,8 @@
 
 namespace nage64 {
 
+class MapTable;
+
 // Presence packets, server -> client. Layouts checked against a live Borbon capture
 // and the client's 0x0BE5 handler.
 inline constexpr uint16_t kOpEntityAppear  = 0x0BE5u; // 135B
@@ -148,7 +150,7 @@ class SpawnWorld {
 public:
     explicit SpawnWorld(uint32_t seed = 1) : rng_(seed) {}
     void Reset(const std::vector<SpawnDef>& defs, int64_t now_ms, const ShopTable* shops = nullptr,
-               const CombatTables* tables = nullptr);
+               const CombatTables* tables = nullptr, const MapTable* maps = nullptr);
     // Appends the walk/stop packets caused by this step.
     struct Update { uint32_t id; std::vector<uint8_t> packet; };
     // A monster attacks; the caller rolls for it. skill: one of monster->stats.skills, nullptr = a plain blow.

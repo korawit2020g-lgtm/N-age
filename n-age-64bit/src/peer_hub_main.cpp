@@ -2,6 +2,7 @@
 #include "nage64/game_store.hpp"
 #include "nage64/legacy_client_crypto.hpp"
 #include "nage64/legacy_enter_world.hpp"
+#include "nage64/map_rules.hpp"
 #include "nage64/packet_framing.hpp"
 #include "nage64/player_rules.hpp"
 #include "nage64/spawn_world.hpp"
@@ -46,6 +47,8 @@ struct ActiveClient {
     std::unordered_map<uint32_t, nage64::Packet> ground; // items on screen, and how to take each away
     std::vector<uint8_t> move_packet; // latest walk/stop, not yet relayed to others
     int64_t last_hit_ms = 0;
+    std::optional<nage64::Journey> journey; // changing maps; self.id is 0 until the client has loaded the new one
+    std::atomic<uint32_t> stay{0};          // counts the maps visited, see Outbox
 };
 
 std::atomic<bool> g_stop{false};
@@ -62,6 +65,7 @@ nage64::BossDrops g_boss_drops; // g_world_mu
 std::string g_spawn_path;
 nage64::ShopTable g_shops;                                             // g_world_mu
 nage64::CombatTables g_tables;                                         // g_world_mu
+nage64::MapTable g_maps;                                               // g_world_mu
 nage64::GroundItems g_ground;                                          // g_world_mu
 nage64::Rng g_rng{std::random_device{}()};                             // g_world_mu
 
@@ -360,10 +364,43 @@ bool ReloadCombatIfChanged(std::filesystem::file_time_type& last, int64_t now_ms
     return true;
 }
 
+// Loads maps.tsv, portals.tsv and stations.tsv when one of them changes. All or nothing.
+bool ReloadMapsIfChanged(std::filesystem::file_time_type& last) {
+    std::filesystem::file_time_type newest{};
+    std::array<std::string, 3> text;
+    constexpr const char* files[] = {"maps.tsv", "portals.tsv", "stations.tsv"};
+    for (const char* file : files) {
+        std::error_code ec;
+        const auto w = std::filesystem::last_write_time(std::filesystem::path(g_spawn_path).replace_filename(file), ec);
+        if (!ec) newest = std::max(newest, w);
+    }
+    if (newest == last) return false;
+    last = newest;
+    for (size_t i = 0; i < text.size(); ++i) {
+        std::ifstream f(std::filesystem::path(g_spawn_path).replace_filename(files[i]), std::ios::binary);
+        text[i].assign((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    }
+    nage64::MapTable maps;
+    std::string error;
+    if (!maps.Parse(text[0], text[1], text[2], error)) {
+        std::printf("[peer-hub:world] map tables NOT loaded, keeping the old ones: %s\n", error.c_str());
+        std::fflush(stdout);
+        return false;
+    }
+    std::lock_guard<std::mutex> lock(g_world_mu);
+    g_maps = std::move(maps);
+    const auto open = std::count_if(g_maps.portals().begin(), g_maps.portals().end(), [](const auto& p) { return g_maps.Open(p); });
+    std::printf("[peer-hub:world] loaded map tables, %zu portals (%zu open), %zu station trips\n", g_maps.portals().size(),
+                static_cast<size_t>(open), g_maps.stations().size());
+    return true;
+}
+
 // Reloads the spawn table and npc_shops.tsv beside it when a time stamp changes. A bad file keeps the old data.
 bool ReloadSpawnsIfChanged(std::filesystem::file_time_type& last, std::filesystem::file_time_type& last_shops,
                            std::filesystem::file_time_type& last_combat, int64_t now_ms) {
-    const bool combat_changed = ReloadCombatIfChanged(last_combat, now_ms);
+    static std::filesystem::file_time_type last_maps{}; // only WorldLoop comes here
+    const bool maps_changed = ReloadMapsIfChanged(last_maps);
+    const bool combat_changed = ReloadCombatIfChanged(last_combat, now_ms) || maps_changed;
     std::error_code ec;
     const auto t = std::filesystem::last_write_time(std::filesystem::path(g_spawn_path), ec);
     if (ec) return false;
@@ -403,7 +440,7 @@ bool ReloadSpawnsIfChanged(std::filesystem::file_time_type& last, std::filesyste
         return false;
     }
     std::lock_guard<std::mutex> lock(g_world_mu);
-    g_world.Reset(defs, now_ms, &g_shops, &g_tables);
+    g_world.Reset(defs, now_ms, &g_shops, &g_tables, &g_maps);
     g_bosses.Attach(g_world);
     const auto plain = std::count_if(g_world.entities().begin(), g_world.entities().end(),
                                      [](const nage64::WorldEntity& e) { return e.monster && e.stats.name.empty(); });
@@ -422,14 +459,15 @@ Clients OnlineClients() {
     return out;
 }
 
-// Packets collected under g_world_mu and sent after it is released.
+// Packets collected under g_world_mu and sent after it is released. What was meant for a player who has left
+// for another map meanwhile is dropped: it would show things of the old map on the new one.
 class Outbox {
 public:
     std::vector<nage64::Packet>& To(const std::shared_ptr<ActiveClient>& c) {
-        for (auto& [who, packets] : list_) {
-            if (who == c) return packets;
+        for (auto& e : list_) {
+            if (e.who == c) return e.packets;
         }
-        return list_.emplace_back(c, std::vector<nage64::Packet>{}).second;
+        return list_.emplace_back(c, c->stay.load()).packets;
     }
     // Everyone who has entity `id` on screen, except that player.
     void Watchers(const Clients& clients, uint32_t id, const nage64::Packet& p, const ActiveClient* except = nullptr) {
@@ -438,9 +476,9 @@ public:
         }
     }
     void Flush() {
-        for (auto& [c, packets] : list_) {
+        for (auto& [c, stay, packets] : list_) {
             std::lock_guard<std::mutex> lock(c->send_mu);
-            if (c->sock == INVALID_SOCKET) continue; // the client left meanwhile
+            if (c->sock == INVALID_SOCKET || c->stay.load() != stay) continue; // the client left meanwhile
             for (const auto& p : packets) {
                 if (!SendFrame(c->sock, p)) break;
             }
@@ -448,7 +486,12 @@ public:
     }
 
 private:
-    std::vector<std::pair<std::shared_ptr<ActiveClient>, std::vector<nage64::Packet>>> list_;
+    struct Entry {
+        std::shared_ptr<ActiveClient> who;
+        uint32_t stay = 0;
+        std::vector<nage64::Packet> packets{};
+    };
+    std::vector<Entry> list_;
 };
 
 // The functions below need g_world_mu.
@@ -1058,6 +1101,105 @@ bool HandlePlayer(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8
     return true;
 }
 
+// Takes a player out of the world. The client gets `go`, loads the map and then reports with journey.ready_op.
+void Depart(const std::shared_ptr<ActiveClient>& ac, LiveChar& live, const nage64::Journey& journey, nage64::Packet go, Outbox& out) {
+    auto& me = ac->self;
+    ac->stay.fetch_add(1);
+    auto& mine = out.To(ac);
+    for (const uint32_t id : ac->view.known) mine.push_back(nage64::EncodeEntityRemove(id));
+    for (auto& [serial, take_away] : ac->ground) mine.push_back(std::move(take_away));
+    ac->view.known.clear();
+    ac->ground.clear();
+    ac->move_packet.clear();
+    mine.push_back(std::move(go));
+    std::printf("[peer-hub:map] char_id=%u map %u -> %u x=%.0f z=%.0f\n", me.id, me.map_id, journey.map, journey.x, journey.z);
+    std::fflush(stdout);
+    live.data.map_id = me.map_id = journey.map;
+    live.data.x = me.x = journey.x;
+    live.data.z = me.z = journey.z;
+    live.dirty = live.stored;
+    me.moving = false;
+    me.id = 0;
+    ac->journey = journey;
+}
+
+// Portals, stations, and waking up on another map. Returns true when the packet is dealt with here.
+bool HandleTravel(const std::shared_ptr<ActiveClient>& ac, uint32_t char_id, std::span<const uint8_t> plain) {
+    if (plain.size() < 2) return false;
+    const auto op = static_cast<uint16_t>(plain[0] | (plain[1] << 8));
+    const Clients clients = OnlineClients();
+    Outbox out;
+    bool left = false;
+    {
+        std::lock_guard<std::mutex> lock(g_world_mu);
+        auto& me = ac->self;
+        if (ac->journey) { // nothing else counts until the new map is there
+            if (op != ac->journey->ready_op) return true;
+            me.id = char_id;
+            out.To(ac).push_back({static_cast<uint8_t>(ac->journey->arrived_op & 0xFFu), static_cast<uint8_t>(ac->journey->arrived_op >> 8u)});
+            ac->journey.reset();
+            if (LiveChar* live = FindLive(ac)) SyncSelf(*ac, *live);
+            std::printf("[peer-hub:map] char_id=%u is on map %u\n", char_id, me.map_id);
+            std::fflush(stdout);
+            out.Flush(); // before WorldLoop can show what is there
+            return true;
+        }
+        LiveChar* live = FindLive(ac);
+        if (live == nullptr) return false;
+        auto& p = live->data.progress;
+        auto& money = live->data.inventory.money;
+        const nage64::Traveller who{me.map_id, p.level, live->data.trade_level, live->data.license};
+        const auto station_near = [&](uint32_t npc) {
+            const auto& all = g_world.entities();
+            return std::any_of(all.begin(), all.end(), [&](const nage64::WorldEntity& e) {
+                return e.id == npc && e.role == nage64::kStationRole && e.map_id == me.map_id &&
+                       std::hypot(e.x - me.x, e.z - me.z) <= nage64::kStationRange;
+            });
+        };
+        const auto npc = [&]() {
+            return plain[2] | (static_cast<uint32_t>(plain[3]) << 8u) | (static_cast<uint32_t>(plain[4]) << 16u) | (static_cast<uint32_t>(plain[5]) << 24u);
+        };
+        nage64::TravelReply r;
+        if (op == nage64::kOpReviveInTown && p.hp <= 0) {
+            r.journey = g_maps.AfterDeath(me.map_id);
+            if (!r.journey) return false;
+            const uint32_t lost = nage64::Revive(p, FighterOf(*live).MaxHp(), money);
+            r.packet = nage64::EncodeReviveGo(*r.journey, lost);
+        } else if (op == nage64::kOpUsePortal || op == nage64::kOpUsePortalDriving || op == nage64::kOpUsePortalRiding) {
+            if (p.hp <= 0) return true;
+            r = g_maps.UsePortal(who, plain);
+        } else if (op == nage64::kOpStationList && plain.size() >= 6) {
+            r.packet = station_near(npc()) ? g_maps.StationList(me.map_id) : nage64::EncodeStationReject(nage64::kOpStationListReject, 1);
+        } else if (op == nage64::kOpStationTravel && plain.size() >= 7) {
+            if (p.hp <= 0) return true;
+            if (station_near(npc())) r = g_maps.UseStation(who, money, plain[6]);
+            else r.packet = nage64::EncodeStationReject(nage64::kOpStationReject, 1);
+        } else {
+            return op == nage64::kOpPortalReady || op == nage64::kOpStationReady || op == nage64::kOpReviveReady;
+        }
+        if (r.journey) {
+            money -= r.cost;
+            Depart(ac, *live, *r.journey, std::move(r.packet), out);
+            SyncSelf(*ac, *live);
+            left = true;
+        } else {
+            std::printf("[peer-hub:map] char_id=%u op=0x%04X -> 0x%04X reason=%u\n", char_id, op, r.packet[0] | r.packet[1] << 8,
+                        r.packet.size() == 4 ? r.packet[2] | r.packet[3] << 8 : 0);
+            std::fflush(stdout);
+            if (const auto* box = op == nage64::kOpUsePortal && plain.size() >= 7 ? g_maps.Box(me.map_id, plain[2]) : nullptr) {
+                me.x = box->x; // the client steps back to here
+                me.z = box->z;
+                me.moving = false;
+                out.Watchers(clients, me.id, nage64::EncodeEntityStop(me));
+            }
+            out.To(ac).push_back(std::move(r.packet));
+        }
+    }
+    out.Flush();
+    if (left) SaveChar(char_id); // the login server reads the map from the database
+    return true;
+}
+
 // Shops, the bag and worn items. Returns true when the packet must not go to the map server.
 bool HandleShop(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t> plain) {
     const Clients clients = OnlineClients();
@@ -1307,7 +1449,7 @@ void HandleAgentClient(SOCKET s) {
                         if (fresh) {
                             c.stored = snap.from_database;
                             c.data = {char_id, snap.char_name, nage64::Progress::From(snap),
-                                      {}, snap.map_id, snap.x, snap.z, nage64::PlayerInventory::From(snap)};
+                                      {}, snap.map_id, snap.x, snap.z, nage64::PlayerInventory::From(snap), snap.ec_level, snap.license};
                             for (const auto& b : snap.buffs) { // the first byte holds the skill, the second the special
                                 if (b.effect == 0 || b.remain_ms <= 0) continue;
                                 const nage64::Buff kept{char_id, b.skill_no, b.skill_type, b.effect, 1, b.value, b.remain_ms, false};
@@ -1316,9 +1458,11 @@ void HandleAgentClient(SOCKET s) {
                             nage64::CheckSpecialPoints(c.data.progress);
                         } else if (c.stored) {
                             if (c.owner && c.owner->self.id != 0) {
+                                c.data.map_id = c.owner->self.map_id;
                                 c.data.x = c.owner->self.x;
                                 c.data.z = c.owner->self.z;
                             }
+                            snap.map_id = c.data.map_id;
                             snap.x = c.data.x;
                             snap.z = c.data.z;
                         }
@@ -1513,8 +1657,9 @@ void HandlePlayerClient(SOCKET cli) {
         const auto desc = crypto.ExportDescriptor();
         std::memcpy(bc3.data() + 2, desc.data(), desc.size());
         {
-            std::lock_guard<std::mutex> slock(ac->send_mu);
+            std::unique_lock<std::mutex> slock(ac->send_mu);
             if (!SendFrame(cli, bc3)) {
+                slock.unlock(); // g_cli_mu comes first in the lock order
                 std::lock_guard<std::mutex> clock(g_cli_mu);
                 g_active_clients.erase(char_id);
                 ::closesocket(up);
@@ -1546,7 +1691,7 @@ void HandlePlayerClient(SOCKET cli) {
                         }
                         if (g_log_client_ops.load()) LogClientOp(char_id, plain);
                         TrackPlayerMove(*ac, plain);
-                        if (HandleCombat(ac, plain) || HandlePlayer(ac, plain) || HandleShop(ac, plain)) continue;
+                        if (HandleTravel(ac, char_id, plain) || HandleCombat(ac, plain) || HandlePlayer(ac, plain) || HandleShop(ac, plain)) continue;
                         if (!SendFrame(up, plain)) {
                             ::shutdown(up, SD_SEND);
                             return;

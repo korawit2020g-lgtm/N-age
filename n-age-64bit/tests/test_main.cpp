@@ -12,6 +12,7 @@
 #include "nage64/legacy_char_codec.hpp"
 #include "nage64/legacy_client_crypto.hpp"
 #include "nage64/legacy_enter_world.hpp"
+#include "nage64/map_rules.hpp"
 #include "nage64/logger.hpp"
 #include "nage64/map_server_app.hpp"
 #include "nage64/net_server.hpp"
@@ -38,6 +39,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -1904,6 +1906,78 @@ void TestBossRules() {
     Check(always == 1000 && fifth >= 180 && fifth <= 220 && money >= 450 && money <= 550, "a row falls once in its number of kills");
 }
 
+void TestMapRules() {
+    using namespace nage64;
+    const std::string maps = "map\ttype\tmin_level\tmax_level\tmin_trade\tmax_trade\tdead_map\tdead_x\tdead_z\n"
+                             "1\tcity\t1\t1000\t1\t150\t1\t10\t20\n"
+                             "2\tprison\t20\t1000\t10\t150\t1\t10\t20\n"
+                             "11\tdungeon\t40\t89\t10\t150\t2\t735\t525\n"
+                             "24\tround_dungeon\t31\t50\t1\t150\t1\t124\t227\n";
+    const std::string portals = "map\tno\ttarget\tarrival\tx\tz\tmin_x\tmin_z\tmax_x\tmax_z\n"
+                                "1\t1\t2\t1\t50\t60\t40\t60\t44\t66\n"
+                                "1\t2\t11\t1\t70\t60\t80\t60\t84\t66\n"
+                                "1\t3\t2\t7\t70\t60\t80\t60\t84\t66\n"
+                                "1\t4\t3\t1\t70\t60\t80\t60\t84\t66\n"
+                                "2\t1\t1\t1\t500.5\t600\t510\t600\t520\t610\n"
+                                "11\t1\t1\t2\t5\t6\t1\t1\t2\t2\n";
+    const std::string stations = "npc\tmap\ttarget\tx\tz\tcost\tneed_trade\tneed_level\n"
+                                 "Gate\t1\t2\t150\t335\t10000\t2\t10\nGate\t2\t1\t79\t286\t5\t2\t10\nGate\t1\t11\t1\t2\t7\t0\t0\n";
+    MapTable t;
+    std::string err;
+    Check(t.Parse(maps, portals, stations, err), "the map tables are read");
+    Check(!t.Parse(maps + "2\tcity\t1\t1\t1\t1\t1\t1\t1\n", portals, stations, err) && !t.Parse(maps, portals + "1\t9\t2\t1\t1\t1\t9\t1\t2\t2\n", stations, err) &&
+          t.portals().size() == 6, "a bad table changes nothing");
+
+    const auto go = [&](Traveller who, uint8_t no, float x, float z, uint16_t op = kOpUsePortal) {
+        const auto ux = static_cast<uint16_t>(x * 20), uz = static_cast<uint16_t>(z * 20);
+        const std::vector<uint8_t> p{static_cast<uint8_t>(op & 0xFF), static_cast<uint8_t>(op >> 8), no, static_cast<uint8_t>(ux & 0xFF), static_cast<uint8_t>(ux >> 8),
+                                     static_cast<uint8_t>(uz & 0xFF), static_cast<uint8_t>(uz >> 8)};
+        return t.UsePortal(who, p);
+    };
+    const auto why = [](const TravelReply& r) { return r.journey || r.packet.size() != 4 ? 0 : r.packet[2] | (r.packet[3] << 8); };
+    const Traveller lv20{1, 20, 1, 0};
+    const auto ok = go(lv20, 1, 42, 63);
+    Check(ok.packet == Packet{0x2C, 0x28, 2, 1} && ok.journey && ok.journey->map == 2 && ok.journey->x == 500.5f && ok.journey->z == 600.0f &&
+          ok.journey->ready_op == 0x2828 && ok.journey->arrived_op == 0x2823, "a portal leads beside the box on the other map");
+    Check(why(go({1, 19, 9, 0}, 1, 42, 63)) == 0x179D && go({1, 19, 10, 0}, 1, 42, 63).journey.has_value(), "either level opens a map");
+    Check(why(go({1, 90, 10, 0}, 2, 82, 63)) == 0x17FE && go({1, 89, 10, 0}, 2, 82, 63).journey.has_value(), "a map can be too easy");
+    Check(why(go(lv20, 9, 42, 63)) == 0x179C && why(go(lv20, 1, 60, 63)) == 0x179F && why(go(lv20, 4, 82, 63)) == 0x17A0 &&
+          why(go(lv20, 1, 42, 63, kOpUsePortalRiding)) == 0x17A8, "unknown boxes, standing elsewhere, unknown maps and vehicles are refused");
+    Check(why(go(lv20, 3, 82, 63)) == 0x17A0, "a portal to a box the client does not have is refused, it would crash");
+    Check(why(t.UsePortal(lv20, std::vector<uint8_t>{0x25, 0x28, 1})) == 0x179C, "a short packet is refused");
+
+    const auto list = t.StationList(1);
+    Check(list.size() == 27 && list[2] == 2 && list[3] == 2 && (list[4] | list[5] << 8) == 3000 && (list[8] | list[9] << 8) == 10000 && list[12] == 2 && list[13] == 10 &&
+          list[15] == 11, "the attendant lists its trips");
+    const auto trip = t.UseStation({1, 10, 1, 0}, 10000, 0);
+    Check(trip.cost == 10000 && trip.journey && trip.packet.size() == 7 && trip.packet[2] == 2 && trip.journey->x == 150.0f && trip.journey->ready_op == 0x2938,
+          "a trip costs money");
+    Check(why(t.UseStation(lv20, 9999, 0)) == 9 && why(t.UseStation(lv20, 10000, 2)) == 2 && why(t.UseStation({1, 9, 1, 1}, 10000, 0)) == 3 &&
+          t.UseStation({1, 9, 1, 2}, 10000, 0).journey.has_value(), "trips need money, and a level or a licence");
+
+    const auto woke = t.AfterDeath(11), home = t.AfterDeath(24);
+    float bx = 0, bz = 0;
+    BaseLoginPos(1, bx, bz);
+    Check(!t.AfterDeath(1) && !t.AfterDeath(2) && woke && woke->map == 2 && woke->x == 735.0f && home && home->map == 1 && home->x == bx && home->z == bz,
+          "only the dead of a dungeon wake up on another map");
+    Check(EncodeReviveGo(*woke, 0x01020304u) == Packet{0xBC, 0x29, 2, 0x6C, 0x39, 0x04, 0x29, 4, 3, 2, 1}, "the client is told the money it lost");
+
+    SpawnWorld w;
+    std::vector<SpawnDef> defs;
+    std::ifstream f("dist/data/world_spawns.tsv", std::ios::binary);
+    const auto read = [](const char* path) {
+        std::ifstream in(path, std::ios::binary);
+        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    };
+    if (!f) return; // run from elsewhere
+    MapTable real;
+    Check(real.Parse(read("dist/data/maps.tsv"), read("dist/data/portals.tsv"), read("dist/data/stations.tsv"), err) && real.Find(31) != nullptr &&
+          real.portals().size() == 63 && ParseSpawnTable(read("dist/data/world_spawns.tsv"), defs, err), "the shipped tables are read");
+    w.Reset(defs, 0, nullptr, nullptr, &real);
+    std::map<int, int> attendants;
+    for (const auto& e : w.entities()) attendants[e.map_id] += e.role == kStationRole;
+    Check(attendants[1] == 1 && attendants[3] == 1 && attendants[8] == 1, "the station attendants stand on maps 1, 3 and 8");
+}
 void TestNpcShop() {
     const std::string head = "npc\trole\titem\tname\tprice\tstack\tslot\tdurability\n";
     std::string rows = head + "Food\t1\t11001\tSandwich\t340\t50\t0\t0\nArms\t10\t21001\tStick\t200\t1\t3\t7770\r\n";
@@ -2065,6 +2139,7 @@ int main() {
     TestCombatRules();
     TestSpecialRules();
     TestBossRules();
+    TestMapRules();
     TestNpcShop();
     TestGameStore();
 
