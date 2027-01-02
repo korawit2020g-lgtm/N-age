@@ -178,6 +178,13 @@ struct RendererCtx {
     mutable std::array<RECT, 5> hotbar_rects{};
     mutable std::array<RECT, 5> quickbar_rects{};
     mutable RECT minimap_rect{};
+    mutable RECT btn_worldmap_toggle{};
+    mutable RECT worldmap_canvas_rect{};
+    mutable RECT btn_worldmap_close{};
+    mutable std::array<RECT, 4> btn_stat_plus{};
+    mutable RECT btn_heal_hosp{};
+    mutable RECT btn_shop_close{};
+    mutable RECT btn_station_close{};
     mutable std::vector<std::pair<RECT, uint32_t>> drop_label_rects;
     mutable std::array<RECT, 12> storage_row_rects{};
     mutable std::array<RECT, 8> menu_rects{};
@@ -1664,6 +1671,7 @@ struct HudFlags {
     std::array<uint16_t, 5> quick_items{};
     float levelup_vfx_t = 0.0f;
     bool alt_held = false;
+    bool show_worldmap = false;
 };
 
 inline const char* TrUi(bool th, const char* en, const char* th_txt) noexcept {
@@ -1888,13 +1896,15 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         DrawTextUtf8Len(hdc, 22, 105, line3.c_str(), static_cast<int>(line3.size()));
     }
 
-    // Top-right Live Minimap (Map Name header + real borbon.bmp + Portals + Click-to-Walk!)
+    // Top-right Live Minimap (Map Name header + WorldMap toggle + real borbon.bmp + Portals + Click-to-Walk!)
     r.minimap_rect = RECT{0, 0, 0, 0};
+    r.btn_worldmap_toggle = RECT{0, 0, 0, 0};
     if (!r.minimap_bgra.empty() && r.minimap_w > 0 && r.minimap_h > 0 && r.map_half_w > 1.0f && r.map_half_h > 1.0f) {
         const int mx0 = static_cast<int>(r.width) - r.minimap_w - 14;
         const int hdr_h = 20;
         const int my0 = 14 + hdr_h;
         RECT mhdr{mx0 - 1, 14, mx0 + r.minimap_w + 1, my0};
+        r.btn_worldmap_toggle = mhdr;
         HBRUSH hbg = ::CreateSolidBrush(RGB(14, 18, 28));
         HBRUSH mb = ::CreateSolidBrush(RGB(215, 175, 65));
         ::FillRect(hdc, &mhdr, hbg);
@@ -1902,10 +1912,10 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::DeleteObject(hbg);
         const std::string mtitle = std::string(MapIdToDisplayName(snap.self_map, hf.lang_th)) + " (" +
                                    std::to_string(static_cast<int>(snap.self_x)) + "," +
-                                   std::to_string(static_cast<int>(snap.self_z)) + ")";
+                                   std::to_string(static_cast<int>(snap.self_z)) + ") [M]";
         ::SetBkMode(hdc, TRANSPARENT);
         ::SetTextColor(hdc, RGB(255, 224, 110));
-        DrawTextUtf8Len(hdc, mx0 + 5, 16, mtitle.c_str(), static_cast<int>(mtitle.size()));
+        DrawTextUtf8Len(hdc, mx0 + 4, 16, mtitle.c_str(), static_cast<int>(mtitle.size()));
         ::SetBkMode(hdc, OPAQUE);
 
         r.minimap_rect = RECT{mx0, my0, mx0 + r.minimap_w, my0 + r.minimap_h};
@@ -2243,9 +2253,11 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::SetBkColor(hdc, RGB(14, 18, 26));
     }
 
-    // Character Stats Panel (toggle C) with live +STR/+DEX/+ESP/+SPT allocation hints!
+    // Character Stats Panel (toggle C) with clickable [+] stat buttons & Hospital Heal button!
+    r.btn_stat_plus.fill(RECT{0, 0, 0, 0});
+    r.btn_heal_hosp = RECT{0, 0, 0, 0};
     if (hf.show_stats) {
-        const int pw = 250, ph = 224;
+        const int pw = 258, ph = 240;
         const int px0 = 12, py0 = 132;
         RECT pr{px0, py0, px0 + pw, py0 + ph};
         HBRUSH pbg = ::CreateSolidBrush(RGB(14, 18, 28));
@@ -2256,69 +2268,103 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         const bool can = (snap.lv_points > 0u);
         const std::string rows[] = {
             TrUi(hf.lang_th, "Character Stats [C]", "ค่าพลังตัวละคร [C]"),
-            "STR : " + std::to_string(snap.stat_str) + (can ? "   [U +1]" : ""),
-            "DEX : " + std::to_string(snap.stat_dex) + (can ? "   [J +1]" : ""),
+            "STR : " + std::to_string(snap.stat_str),
+            "DEX : " + std::to_string(snap.stat_dex),
             "INT : " + std::to_string(snap.stat_int),
-            "ESP : " + std::to_string(snap.stat_esp) + (can ? "   [K +1]" : ""),
-            "SPT : " + std::to_string(snap.stat_spt) + (can ? "   [L +1]" : ""),
+            "ESP : " + std::to_string(snap.stat_esp),
+            "SPT : " + std::to_string(snap.stat_spt),
             std::string(TrUi(hf.lang_th, "Stat Pts  : ", "แต้มสเตตัส : ")) + std::to_string(snap.lv_points),
             std::string(TrUi(hf.lang_th, "Skill Pts : ", "แต้มสกิล   : ")) + std::to_string(snap.sk_points),
             std::string(TrUi(hf.lang_th, "Trade Lv  : ", "เลเวลการค้า: ")) + std::to_string(snap.ec_level),
             std::string(TrUi(hf.lang_th, "License   : ", "ใบอนุญาต  : ")) + std::to_string(snap.license),
             "EXP : " + std::to_string(snap.self_exp),
-            TrUi(hf.lang_th, "Hospital Heal : [H]", "รักษาที่ รพ. : [H]"),
         };
         for (size_t i = 0; i < std::size(rows); ++i) {
+            const int ry = py0 + 8 + static_cast<int>(i) * 18;
             ::SetTextColor(hdc, i == 0 ? RGB(255, 224, 96) : (i >= 6 && i <= 7 ? RGB(130, 245, 150) : RGB(225, 232, 244)));
-            DrawTextUtf8Len(hdc, px0 + 12, py0 + 8 + static_cast<int>(i) * 17, rows[i].c_str(), static_cast<int>(rows[i].size()));
+            DrawTextUtf8Len(hdc, px0 + 12, ry, rows[i].c_str(), static_cast<int>(rows[i].size()));
+            if (can && (i == 1 || i == 2 || i == 4 || i == 5)) {
+                const size_t si = (i == 1) ? 0u : ((i == 2) ? 1u : ((i == 4) ? 2u : 3u));
+                RECT pb{px0 + pw - 56, ry - 1, px0 + pw - 12, ry + 15};
+                r.btn_stat_plus[si] = pb;
+                HBRUSH bb = ::CreateSolidBrush(RGB(36, 108, 62));
+                HBRUSH bbd = ::CreateSolidBrush(RGB(130, 245, 165));
+                ::FillRect(hdc, &pb, bb); ::FrameRect(hdc, &pb, bbd);
+                ::DeleteObject(bb); ::DeleteObject(bbd);
+                ::SetBkMode(hdc, TRANSPARENT);
+                ::SetTextColor(hdc, RGB(255, 255, 255));
+                DrawTextUtf8Len(hdc, pb.left + 11, pb.top, "+1", 2);
+                ::SetBkMode(hdc, OPAQUE);
+            }
         }
+        r.btn_heal_hosp = RECT{px0 + 12, py0 + ph - 30, px0 + pw - 12, py0 + ph - 8};
+        HBRUSH hb = ::CreateSolidBrush(RGB(32, 96, 118));
+        HBRUSH hbd = ::CreateSolidBrush(RGB(120, 230, 255));
+        ::FillRect(hdc, &r.btn_heal_hosp, hb); ::FrameRect(hdc, &r.btn_heal_hosp, hbd);
+        ::DeleteObject(hb); ::DeleteObject(hbd);
+        ::SetBkMode(hdc, TRANSPARENT);
+        ::SetTextColor(hdc, RGB(240, 252, 255));
+        const char* hlbl = TrUi(hf.lang_th, "Hospital Full Heal [H]", "รักษาที่โรงพยาบาล [H]");
+        DrawTextUtf8Len(hdc, px0 + 42, py0 + ph - 27, hlbl, static_cast<int>(std::strlen(hlbl)));
+        ::SetBkMode(hdc, OPAQUE);
     }
 
-    // NPC Shop Panel (open with N near NPC) with real items.tsv prices & click/[B] to buy!
+    // NPC Shop Panel (open by clicking NPC or pressing N) with real 22x22 item icons & Thai/EN UI!
     r.shop_row_rects.clear();
+    r.btn_shop_close = RECT{0, 0, 0, 0};
     if (snap.shop_npc_id != 0u) {
-        const int pw = 330, ph = 290;
+        const int pw = 360, ph = 320;
         const int px0 = static_cast<int>(r.width) / 2 - pw / 2;
-        const int py0 = 86;
+        const int py0 = 84;
         RECT pr{px0, py0, px0 + pw, py0 + ph};
         HBRUSH pbg = ::CreateSolidBrush(RGB(16, 20, 32));
         HBRUSH pbd = ::CreateSolidBrush(RGB(90, 220, 255));
         ::FillRect(hdc, &pr, pbg);
         ::FrameRect(hdc, &pr, pbd);
         ::DeleteObject(pbg); ::DeleteObject(pbd);
-        const std::string shdr = "Shop: " + snap.shop_npc_name + "  ($" + std::to_string(snap.self_money) + ")";
+        const std::string shdr = std::string(TrUi(hf.lang_th, "Shop: ", "ร้านค้า: ")) +
+                                 snap.shop_npc_name + "  ($" + std::to_string(snap.self_money) + ")";
         ::SetTextColor(hdc, RGB(120, 235, 255));
         DrawTextUtf8Len(hdc, px0 + 10, py0 + 8, shdr.c_str(), static_cast<int>(shdr.size()));
-        int sy = py0 + 30;
+        r.btn_shop_close = RECT{px0 + pw - 28, py0 + 6, px0 + pw - 8, py0 + 24};
+        HBRUSH cb = ::CreateSolidBrush(RGB(130, 42, 46));
+        ::FillRect(hdc, &r.btn_shop_close, cb); ::DeleteObject(cb);
+        ::SetBkMode(hdc, TRANSPARENT); ::SetTextColor(hdc, RGB(255, 255, 255));
+        DrawTextUtf8Len(hdc, r.btn_shop_close.left + 6, r.btn_shop_close.top + 1, "X", 1);
+        ::SetBkMode(hdc, OPAQUE);
+        int sy = py0 + 32;
         if (snap.shop_items.empty()) {
             ::SetTextColor(hdc, RGB(180, 190, 205));
-            DrawTextUtf8Len(hdc, px0 + 12, sy, "(no stock / out of range 12m)", 29);
+            const char* ns = TrUi(hf.lang_th, "(No stock or out of range 12m)", "(ไม่มีสินค้า หรืออยู่ห่างเกิน 12m)");
+            DrawTextUtf8Len(hdc, px0 + 12, sy, ns, static_cast<int>(std::strlen(ns)));
         } else {
-            for (size_t i = 0; i < snap.shop_items.size() && sy + 17 < py0 + ph - 24; ++i) {
+            for (size_t i = 0; i < snap.shop_items.size() && sy + 24 < py0 + ph - 26; ++i) {
                 const auto& si = snap.shop_items[i];
                 const bool sel = (static_cast<int>(i) == snap.shop_selected);
-                RECT rr{px0 + 8, sy, px0 + pw - 8, sy + 16};
+                RECT rr{px0 + 8, sy, px0 + pw - 8, sy + 23};
                 r.shop_row_rects.push_back(rr);
                 if (sel) {
                     HBRUSH hbr = ::CreateSolidBrush(RGB(32, 68, 92));
                     ::FillRect(hdc, &rr, hbr);
                     ::DeleteObject(hbr);
-                    ::SetBkColor(hdc, RGB(32, 68, 92));
-                } else {
-                    ::SetBkColor(hdc, RGB(16, 20, 32));
                 }
+                int icell = 0;
+                const auto& ish = get_item_icon(si.id, icell);
+                BlitIconCell(hdc, ish, icell, px0 + 12, sy + 1, 20);
                 const uint32_t price = resolve_item_price(si.id, si.buy_pct);
-                const std::string ln = (sel ? "> " : "  ") + std::to_string(i + 1) + ". " +
-                                       resolve_item_name(si.id) + "  $" + std::to_string(price);
+                const std::string ln = std::to_string(i + 1) + ". " + resolve_item_name(si.id) + "  $" + std::to_string(price);
+                ::SetBkMode(hdc, TRANSPARENT);
                 ::SetTextColor(hdc, sel ? RGB(255, 240, 130) : RGB(245, 240, 200));
-                DrawTextUtf8Len(hdc, px0 + 10, sy, ln.c_str(), static_cast<int>(ln.size()));
-                sy += 17;
+                DrawTextUtf8Len(hdc, px0 + 38, sy + 3, ln.c_str(), static_cast<int>(ln.size()));
+                ::SetBkMode(hdc, OPAQUE);
+                sy += 24;
             }
-            ::SetBkColor(hdc, RGB(16, 20, 32));
         }
+        ::SetBkColor(hdc, RGB(16, 20, 32));
         ::SetTextColor(hdc, RGB(140, 225, 255));
-        const char* shint = "Up/Down Sel | Click/[B] Buy | [N] Close";
-        DrawTextUtf8Len(hdc, px0 + 12, py0 + ph - 21, shint, static_cast<int>(std::strlen(shint)));
+        const char* shint = TrUi(hf.lang_th, "Click item to Buy | Right-click Bag to Sell | [N] Close",
+                                 "คลิกสินค้าเพื่อซื้อ | คลิกขวาในกระเป๋าเพื่อขาย | [N] ปิด");
+        DrawTextUtf8Len(hdc, px0 + 10, py0 + ph - 21, shint, static_cast<int>(std::strlen(shint)));
     }
 
     // Ground item & money drops with rarity colors + [Alt] highlight + clickable labels!
@@ -2381,34 +2427,136 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::DeleteObject(float_font);
     }
 
-    // Train Station Panel (open with T near Gate Railman)
+    // Train Station Panel (open with T or click Railman) with real Thai/EN City Names!
     r.station_row_rects.clear();
+    r.btn_station_close = RECT{0, 0, 0, 0};
     if (snap.station_npc_id != 0u) {
-        const int pw = 320, ph = 250;
+        const int pw = 350, ph = 264;
         const int px0 = static_cast<int>(r.width) / 2 - pw / 2;
-        const int py0 = 110;
+        const int py0 = 104;
         RECT pr{px0, py0, px0 + pw, py0 + ph};
         HBRUSH pbg = ::CreateSolidBrush(RGB(14, 24, 30));
         HBRUSH pbd = ::CreateSolidBrush(RGB(100, 240, 175));
         ::FillRect(hdc, &pr, pbg); ::FrameRect(hdc, &pr, pbd);
         ::DeleteObject(pbg); ::DeleteObject(pbd);
-        const std::string hdr = "Station: " + snap.station_npc_name + " [T close]";
+        const std::string hdr = std::string(TrUi(hf.lang_th, "Station: ", "สถานีรถไฟ: ")) + snap.station_npc_name;
         ::SetTextColor(hdc, RGB(120, 255, 190));
         DrawTextUtf8Len(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
-        int sy = py0 + 30;
-        for (size_t i = 0; i < snap.station_dests.size() && sy + 18 < py0 + ph - 24; ++i) {
+        r.btn_station_close = RECT{px0 + pw - 28, py0 + 6, px0 + pw - 8, py0 + 24};
+        HBRUSH cb = ::CreateSolidBrush(RGB(130, 42, 46));
+        ::FillRect(hdc, &r.btn_station_close, cb); ::DeleteObject(cb);
+        ::SetBkMode(hdc, TRANSPARENT); ::SetTextColor(hdc, RGB(255, 255, 255));
+        DrawTextUtf8Len(hdc, r.btn_station_close.left + 6, r.btn_station_close.top + 1, "X", 1);
+        ::SetBkMode(hdc, OPAQUE);
+        int sy = py0 + 32;
+        for (size_t i = 0; i < snap.station_dests.size() && sy + 20 < py0 + ph - 26; ++i) {
             const auto& st = snap.station_dests[i];
             const bool sel = (static_cast<int>(i) == snap.station_selected);
-            RECT rr{px0 + 8, sy, px0 + pw - 8, sy + 16};
+            RECT rr{px0 + 8, sy, px0 + pw - 8, sy + 19};
             r.station_row_rects.push_back(rr);
-            const std::string ln = (sel ? "> " : "  ") + std::string(MapIdToFilename(st.target_map)) +
-                                   "  $" + std::to_string(st.cost) + " (Lv" + std::to_string(st.need_level) + ")";
+            if (sel) {
+                HBRUSH hb = ::CreateSolidBrush(RGB(26, 70, 58));
+                ::FillRect(hdc, &rr, hb); ::DeleteObject(hb);
+            }
+            const std::string ln = std::to_string(i + 1) + ". " + MapIdToDisplayName(st.target_map, hf.lang_th) +
+                                   "  ($" + std::to_string(st.cost) + " | Lv." + std::to_string(st.need_level) + ")";
+            ::SetBkMode(hdc, TRANSPARENT);
             ::SetTextColor(hdc, sel ? RGB(255, 240, 130) : RGB(220, 245, 230));
-            DrawTextUtf8Len(hdc, px0 + 10, sy, ln.c_str(), static_cast<int>(ln.size()));
-            sy += 17;
+            DrawTextUtf8Len(hdc, px0 + 12, sy + 2, ln.c_str(), static_cast<int>(ln.size()));
+            ::SetBkMode(hdc, OPAQUE);
+            sy += 21;
         }
+        ::SetBkColor(hdc, RGB(14, 24, 30));
         ::SetTextColor(hdc, RGB(140, 240, 190));
-        DrawTextUtf8Len(hdc, px0 + 12, py0 + ph - 20, "Click destination to board train", 32);
+        const char* sthint = TrUi(hf.lang_th, "Click destination to board train | [T] Close",
+                                  "คลิกเมืองปลายทางเพื่อขึ้นรถไฟ | [T] ปิด");
+        DrawTextUtf8Len(hdc, px0 + 12, py0 + ph - 21, sthint, static_cast<int>(std::strlen(sthint)));
+    }
+
+    // Interactive World Map Overlay (click Minimap header or press Shift+M / F9)
+    r.worldmap_canvas_rect = RECT{0, 0, 0, 0};
+    r.btn_worldmap_close = RECT{0, 0, 0, 0};
+    if (hf.show_worldmap && !r.minimap_bgra.empty() && r.minimap_w > 0 && r.minimap_h > 0) {
+        const int ww = 680, wh = 440;
+        const int wx0 = static_cast<int>(r.width) / 2 - ww / 2;
+        const int wy0 = static_cast<int>(r.height) / 2 - wh / 2 - 12;
+        RECT wr{wx0, wy0, wx0 + ww, wy0 + wh};
+        HBRUSH wbg = ::CreateSolidBrush(RGB(12, 16, 26));
+        HBRUSH wbd = ::CreateSolidBrush(RGB(225, 185, 75));
+        ::FillRect(hdc, &wr, wbg); ::FrameRect(hdc, &wr, wbd);
+        ::DeleteObject(wbg);
+        const std::string whdr = std::string(TrUi(hf.lang_th, "World Map — ", "แผนที่โลก — ")) +
+                                 MapIdToDisplayName(snap.self_map, hf.lang_th) +
+                                 TrUi(hf.lang_th, " (Click map to walk)", " (คลิกบนแผนที่เพื่อเดิน)");
+        ::SetBkMode(hdc, TRANSPARENT);
+        ::SetTextColor(hdc, RGB(255, 226, 105));
+        DrawTextUtf8Len(hdc, wx0 + 14, wy0 + 10, whdr.c_str(), static_cast<int>(whdr.size()));
+        r.btn_worldmap_close = RECT{wx0 + ww - 30, wy0 + 8, wx0 + ww - 8, wy0 + 26};
+        HBRUSH cb = ::CreateSolidBrush(RGB(130, 42, 46));
+        ::FillRect(hdc, &r.btn_worldmap_close, cb); ::DeleteObject(cb);
+        ::SetTextColor(hdc, RGB(255, 255, 255));
+        DrawTextUtf8Len(hdc, r.btn_worldmap_close.left + 7, r.btn_worldmap_close.top + 1, "X", 1);
+        ::SetBkMode(hdc, OPAQUE);
+
+        const int cw = 420, ch = 368;
+        const int cx0 = wx0 + 14, cy0 = wy0 + 36;
+        r.worldmap_canvas_rect = RECT{cx0, cy0, cx0 + cw, cy0 + ch};
+        BITMAPINFO bmi{};
+        bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bmi.bmiHeader.biWidth = r.minimap_w;
+        bmi.bmiHeader.biHeight = -r.minimap_h;
+        bmi.bmiHeader.biPlanes = 1;
+        bmi.bmiHeader.biBitCount = 32;
+        bmi.bmiHeader.biCompression = BI_RGB;
+        ::StretchDIBits(hdc, cx0, cy0, cw, ch, 0, 0, r.minimap_w, r.minimap_h,
+                        r.minimap_bgra.data(), &bmi, DIB_RGB_COLORS, SRCCOPY);
+        ::FrameRect(hdc, &r.worldmap_canvas_rect, wbd);
+        ::DeleteObject(wbd);
+        auto draw_wdot = [&](float wx_, float wz_, COLORREF col, int rad, const std::string& tag = "") {
+            const int px = cx0 + std::clamp(static_cast<int>(wx_ / (r.map_half_w * 2.0f) * cw), 2, cw - 3);
+            const int py = cy0 + std::clamp(static_cast<int>((1.0f - wz_ / (r.map_half_h * 2.0f)) * ch), 2, ch - 3);
+            RECT dr{px - rad, py - rad, px + rad + 1, py + rad + 1};
+            HBRUSH db = ::CreateSolidBrush(col); ::FillRect(hdc, &dr, db); ::DeleteObject(db);
+            if (!tag.empty()) {
+                ::SetBkMode(hdc, TRANSPARENT);
+                ::SetTextColor(hdc, col);
+                DrawTextUtf8Len(hdc, px + rad + 3, py - 7, tag.c_str(), static_cast<int>(tag.size()));
+                ::SetBkMode(hdc, OPAQUE);
+            }
+        };
+        for (const auto& pb : r.portals) {
+            if (pb.map != snap.self_map) continue;
+            draw_wdot((pb.min_x + pb.max_x) * 0.5f, (pb.min_z + pb.max_z) * 0.5f,
+                      RGB(210, 125, 255), 5, "-> " + std::string(MapIdToDisplayName(pb.target, hf.lang_th)));
+        }
+        for (const auto& e : snap.entities) {
+            if (e.kind == LiveEntityKind::Npc) draw_wdot(e.x, e.z, RGB(90, 235, 255), 3);
+            else if (e.kind == LiveEntityKind::Player) draw_wdot(e.x, e.z, RGB(105, 255, 130), 3);
+            else draw_wdot(e.x, e.z, IsBossEntity(e) ? RGB(255, 165, 45) : RGB(255, 75, 75), IsBossEntity(e) ? 5 : 2);
+        }
+        draw_wdot(snap.self_x, snap.self_z, RGB(255, 228, 70), 5, snap.self_name);
+
+        // Right-side N-Age World Directory + Current Map Portals Legend
+        const int rx0 = cx0 + cw + 14;
+        int ry = cy0;
+        ::SetBkMode(hdc, TRANSPARENT);
+        ::SetTextColor(hdc, RGB(150, 215, 255));
+        const char* dlbl = TrUi(hf.lang_th, "N-Age World Cities:", "รายชื่อเมืองในโลก N-Age:");
+        DrawTextUtf8Len(hdc, rx0, ry, dlbl, static_cast<int>(std::strlen(dlbl)));
+        ry += 22;
+        static const uint8_t kWorldCities[] = {1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 19, 30, 31};
+        for (uint8_t mid : kWorldCities) {
+            const bool here = (mid == snap.self_map);
+            const std::string cl = (here ? "★ " : "• ") + std::to_string(mid) + ". " + MapIdToDisplayName(mid, hf.lang_th);
+            ::SetTextColor(hdc, here ? RGB(255, 228, 85) : RGB(195, 210, 232));
+            DrawTextUtf8Len(hdc, rx0 + 4, ry, cl.c_str(), static_cast<int>(cl.size()));
+            ry += 19;
+            if (ry > cy0 + ch - 46) break;
+        }
+        ::SetTextColor(hdc, RGB(210, 150, 255));
+        const char* lgd = TrUi(hf.lang_th, "Purple=Warp | Cyan=NPC | Gold=You", "ม่วง=วาร์ป | ฟ้า=NPC | ทอง=คุณ");
+        DrawTextUtf8Len(hdc, rx0, cy0 + ch - 20, lgd, static_cast<int>(std::strlen(lgd)));
+        ::SetBkMode(hdc, OPAQUE);
     }
 
     // Skill Window Panel (toggle K): Learn & bind F1-F5!
@@ -3041,6 +3189,7 @@ struct WindowData {
     bool show_upgrade = false;
     bool show_union = false;
     bool show_esc = false;
+    bool show_worldmap = false;
     bool show_debug = false;
     bool follow_cam = true;
     float cam_dist = 20.0f;
@@ -3201,6 +3350,47 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     handled = true;
                 } else if (::PtInRect(&wd->r->btn_esc_exit, pt)) { ::DestroyWindow(hwnd); handled = true; }
             }
+            // World Map toggle (minimap header) & World Map interactions (click large map to walk!)
+            if (!handled && wd->r && ::PtInRect(&wd->r->btn_worldmap_toggle, pt)) {
+                wd->show_worldmap = !wd->show_worldmap;
+                PlayGameSfx(wd->r->asset_dir, "11.wav", wd->audio_on);
+                handled = true;
+            }
+            if (!handled && wd->r && wd->show_worldmap) {
+                if (::PtInRect(&wd->r->btn_worldmap_close, pt)) {
+                    wd->show_worldmap = false;
+                    handled = true;
+                } else if (!snap.is_dead && ::PtInRect(&wd->r->worldmap_canvas_rect, pt)) {
+                    const int cw = std::max(1, static_cast<int>(wd->r->worldmap_canvas_rect.right - wd->r->worldmap_canvas_rect.left));
+                    const int ch = std::max(1, static_cast<int>(wd->r->worldmap_canvas_rect.bottom - wd->r->worldmap_canvas_rect.top));
+                    const float nx = static_cast<float>(pt.x - wd->r->worldmap_canvas_rect.left) / static_cast<float>(cw);
+                    const float ny = static_cast<float>(pt.y - wd->r->worldmap_canvas_rect.top) / static_cast<float>(ch);
+                    float wx = std::clamp(nx, 0.02f, 0.98f) * (wd->r->map_half_w * 2.0f);
+                    float wz = std::clamp(1.0f - ny, 0.02f, 0.98f) * (wd->r->map_half_h * 2.0f);
+                    ResolveObstacleCollision(wx, wz, wd->r->map_half_w * 2.0f, wd->r->map_half_h * 2.0f, wd->r->obstacles, 0.8f);
+                    wd->chase_target_id = 0u;
+                    wd->interact_npc_id = 0u;
+                    wd->interact_pickup_pending = false;
+                    wd->walk_ring_x = wx; wd->walk_ring_z = wz; wd->walk_ring_t = 0.8f;
+                    wd->live->SendWalk(wx, wz);
+                    handled = true;
+                }
+            }
+            // Clickable [+] Stat allocation buttons & Hospital Heal button in Stats panel
+            if (!handled && wd->r && wd->show_stats) {
+                for (uint8_t si = 0; si < 4u; ++si) {
+                    if (::PtInRect(&wd->r->btn_stat_plus[si], pt)) {
+                        wd->live->SendAddStat(si);
+                        PlayGameSfx(wd->r->asset_dir, "11.wav", wd->audio_on);
+                        handled = true; break;
+                    }
+                }
+                if (!handled && ::PtInRect(&wd->r->btn_heal_hosp, pt)) {
+                    wd->live->SendHospitalHeal();
+                    PlayGameSfx(wd->r->asset_dir, "12.wav", wd->audio_on);
+                    handled = true;
+                }
+            }
             // Clickable Minimap: left-click anywhere on minimap to walk there!
             if (!handled && wd->r && !snap.is_dead && ::PtInRect(&wd->r->minimap_rect, pt) &&
                 wd->r->minimap_w > 0 && wd->r->minimap_h > 0) {
@@ -3342,19 +3532,31 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
             }
             if (!handled && wd->r && snap.shop_npc_id != 0u) {
-                for (size_t i = 0; i < wd->r->shop_row_rects.size(); ++i) {
-                    if (::PtInRect(&wd->r->shop_row_rects[i], pt)) {
-                        wd->live->SelectShopIndex(static_cast<int>(i), true);
-                        wd->live->SendBuyItem(i, 1u);
-                        handled = true; break;
+                if (::PtInRect(&wd->r->btn_shop_close, pt)) {
+                    wd->live->CloseShop();
+                    handled = true;
+                } else {
+                    for (size_t i = 0; i < wd->r->shop_row_rects.size(); ++i) {
+                        if (::PtInRect(&wd->r->shop_row_rects[i], pt)) {
+                            wd->live->SelectShopIndex(static_cast<int>(i), true);
+                            wd->live->SendBuyItem(i, 1u);
+                            PlayGameSfx(wd->r->asset_dir, "11.wav", wd->audio_on);
+                            handled = true; break;
+                        }
                     }
                 }
             }
             if (!handled && wd->r && snap.station_npc_id != 0u) {
-                for (size_t i = 0; i < wd->r->station_row_rects.size(); ++i) {
-                    if (::PtInRect(&wd->r->station_row_rects[i], pt)) {
-                        wd->live->SendStationTravel(static_cast<uint8_t>(i));
-                        handled = true; break;
+                if (::PtInRect(&wd->r->btn_station_close, pt)) {
+                    wd->live->CloseStation();
+                    handled = true;
+                } else {
+                    for (size_t i = 0; i < wd->r->station_row_rects.size(); ++i) {
+                        if (::PtInRect(&wd->r->station_row_rects[i], pt)) {
+                            wd->live->SendStationTravel(static_cast<uint8_t>(i));
+                            PlayGameSfx(wd->r->asset_dir, "11.wav", wd->audio_on);
+                            handled = true; break;
+                        }
                     }
                 }
             }
@@ -3663,6 +3865,7 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         } else if (wp == VK_ESCAPE) {
             if (wd && wd->modal_kind != 0) { wd->modal_kind = 0; }
             else if (wd && wd->typing_chat) { wd->typing_chat = false; wd->chat_buf.clear(); }
+            else if (wd && wd->show_worldmap) wd->show_worldmap = false;
             else if (wd && wd->show_bag) wd->show_bag = false;
             else if (wd && wd->show_stats) wd->show_stats = false;
             else if (wd && wd->show_skills) wd->show_skills = false;
@@ -3697,9 +3900,15 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     if (best != 0u) wd->live->SendOpenStation(best);
                 }
             } else if (wp == 'V') wd->follow_cam = !wd->follow_cam;
-            else if (wp == 'M' && wd->r) {
-                wd->audio_on = !wd->audio_on;
-                StartMapBgm(wd->r->asset_dir, wd->r->loaded_map_id, wd->audio_on);
+            else if (wp == VK_F9) {
+                wd->show_worldmap = !wd->show_worldmap;
+            } else if (wp == 'M' && wd->r) {
+                if (::GetAsyncKeyState(VK_SHIFT) & 0x8000) {
+                    wd->audio_on = !wd->audio_on;
+                    StartMapBgm(wd->r->asset_dir, wd->r->loaded_map_id, wd->audio_on);
+                } else {
+                    wd->show_worldmap = !wd->show_worldmap;
+                }
             } else if (wp == 'H') {
                 wd->live->SendHospitalHeal();
             } else if (wp == 'G') {
@@ -4074,7 +4283,7 @@ int RunD3D11Window(
                               wd.show_upgrade, wd.show_union, wd.show_esc, wd.show_debug, wd.audio_on,
                               wd.modal_kind, wd.modal_buf, wd.walk_ring_t, wd.walk_ring_x, wd.walk_ring_z,
                               wd.hit_flash_t, wd.hover_mx, wd.hover_my, wd.drag_kind, wd.drag_index, wd.skill_cd,
-                              wd.lang_th, wd.fullscreen, wd.quick_items, wd.levelup_vfx_t, alt_held};
+                              wd.lang_th, wd.fullscreen, wd.quick_items, wd.levelup_vfx_t, alt_held, wd.show_worldmap};
             CompositeHudD3D11(r, snap, wd.chat_buf, hf);
         }
         r.swap->Present(1, 0);
@@ -4199,7 +4408,7 @@ RenderTestResult RunD3D11OffscreenTest(
                           show_panels, show_panels, show_panels, show_panels, false, false, true, 0, "",
                           0.5f, live_snap->self_x + 3.0f, live_snap->self_z + 2.0f, 0.2f,
                           show_panels ? 985 : -1, show_panels ? 420 : -1, 0, -1, {0.0f, 1.3f, 0.0f, 0.0f, 0.0f},
-                          lang_th, false, demo_quick, 0.0f, true};
+                          lang_th, false, demo_quick, 0.0f, true, false};
         CompositeHudD3D11(r, *live_snap, "", hf);
     }
 
@@ -4248,6 +4457,8 @@ struct DxLobbyState {
     float spin_yaw = 0.35f;
     int selected_slot = 0; // 0..3
     int new_class = 0;     // 0=Martial,1=Brandish,2=Chakra,3=Prana
+    int new_gender = 0;    // 0=Male, 1=Female
+    int new_outfit = 0;    // 0..3 3D preview outfit
     std::string ini_path;
     std::string ver_tag;
     std::string status_msg;
@@ -4261,7 +4472,7 @@ struct DxLobbyState {
     // Hitboxes (1280x720 logical coordinates)
     RECT rc_user{}, rc_pass{}, rc_host{}, rc_saveid{}, rc_lang{}, rc_login{}, rc_settings{}, rc_exit{};
     RECT rc_slots[4]{};
-    RECT rc_new_name{}, rc_class{}, rc_create{}, rc_delete{}, rc_back{}, rc_play{};
+    RECT rc_new_name{}, rc_gender{}, rc_outfit{}, rc_class{}, rc_create{}, rc_delete{}, rc_back{}, rc_play{};
 };
 
 static bool DxLobbyFetch(DxLobbyState& st) {
@@ -4353,6 +4564,8 @@ LRESULT CALLBACK DxLobbyProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     if (::PtInRect(&st->rc_slots[i], pt)) { st->selected_slot = i; hit_ui = true; break; }
                 }
                 if (!hit_ui && ::PtInRect(&st->rc_new_name, pt)) { st->focus_field = 3; hit_ui = true; }
+                else if (!hit_ui && ::PtInRect(&st->rc_gender, pt)) { st->new_gender = (st->new_gender + 1) % 2; hit_ui = true; }
+                else if (!hit_ui && ::PtInRect(&st->rc_outfit, pt)) { st->new_outfit = (st->new_outfit + 1) % 4; hit_ui = true; }
                 else if (!hit_ui && ::PtInRect(&st->rc_class, pt)) { st->new_class = (st->new_class + 1) % 4; hit_ui = true; }
                 else if (!hit_ui && ::PtInRect(&st->rc_create, pt)) {
                     static const uint8_t kSkills[4] = {0u, 2u, 6u, 7u};
@@ -4361,7 +4574,7 @@ LRESULT CALLBACK DxLobbyProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     if (st->new_name_buf.empty()) {
                         st->status_msg = (st->ini.lang == "th") ? "พิมพ์ชื่อตัวละครใหม่ก่อน" : "Enter a new character name";
                     } else if (LoginCreateChar(st->cfg, static_cast<uint8_t>(st->selected_slot + 1),
-                                               st->new_name_buf, static_cast<uint8_t>(st->new_class % 2),
+                                               st->new_name_buf, static_cast<uint8_t>(st->new_gender),
                                                kSkills[st->new_class], err)) {
                         st->new_name_buf.clear();
                         (void)DxLobbyFetch(*st);
@@ -4561,11 +4774,19 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
                 r.ctx->OMSetDepthStencilState(nullptr, 0);
             }
 
-            // 2. Live 3D rotating character on glowing gold pedestal during CharSelect!
+            // 2. Live 3D rotating character (Gender + Outfit + 3D Weapon) on glowing gold pedestal during CharSelect!
             if (st.screen == 1) {
-                const auto& preview_mdl = !r.player_outfits[st.selected_slot % 4].parts.empty()
-                                              ? r.player_outfits[st.selected_slot % 4]
-                                              : r.player_model;
+                const CharSlotSummary* sel_char = nullptr;
+                for (const auto& c : st.chars) {
+                    if (c.slot == static_cast<uint8_t>(st.selected_slot + 1)) { sel_char = &c; break; }
+                }
+                const bool show_female = sel_char ? ((sel_char->char_no % 2u) == 1u) : (st.new_gender == 1);
+                const int outfit_idx = sel_char ? (st.selected_slot % 4) : (st.new_outfit % 4);
+                const auto& preview_mdl = (show_female && !r.player_female_model.parts.empty())
+                                              ? r.player_female_model
+                                              : (!r.player_outfits[outfit_idx].parts.empty()
+                                                     ? r.player_outfits[outfit_idx]
+                                                     : r.player_model);
                 if (!preview_mdl.parts.empty()) {
                     r.ctx->IASetInputLayout(r.layout.Get());
                     r.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -4597,6 +4818,32 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
                         r.ctx->IASetVertexBuffers(0, 1, part.vb.GetAddressOf(), &stride, &offset);
                         r.ctx->IASetIndexBuffer(part.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
                         r.ctx->DrawIndexed(part.index_count, 0, 0);
+                    }
+                    // Attach real 3D right-hand class weapon rotating with the preview character!
+                    const int wi = sel_char ? (st.selected_slot % 6) : (st.new_class % 6);
+                    const auto& wparts = !r.weapon_models[wi].empty() ? r.weapon_models[wi] : r.weapon_models[0];
+                    if (!wparts.empty()) {
+                        const float rx = -1.55f + std::cos(st.spin_yaw) * 0.62f + std::sin(st.spin_yaw) * 0.40f;
+                        const float rz = -std::sin(st.spin_yaw) * 0.62f + std::cos(st.spin_yaw) * 0.40f;
+                        const XMMATRIX ww = XMMatrixScaling(r.weapon_scale, r.weapon_scale, r.weapon_scale) *
+                                            XMMatrixRotationX(-0.32f) *
+                                            XMMatrixRotationY(st.spin_yaw) *
+                                            XMMatrixTranslation(rx, 2.0f, rz);
+                        for (const auto& wp : wparts) {
+                            FrameCB wcb{};
+                            XMStoreFloat4x4(&wcb.wvp, XMMatrixTranspose(ww * vp_mat));
+                            XMStoreFloat4x4(&wcb.world, XMMatrixTranspose(ww));
+                            wcb.sun_dir = XMFLOAT4(0.35f, 0.72f, -0.60f, 0.0f);
+                            wcb.use_tex = XMFLOAT4(wp.has_tex ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+                            wcb.tint = XMFLOAT4(1, 1, 1, 1);
+                            r.ctx->UpdateSubresource(r.cb.Get(), 0, nullptr, &wcb, 0, 0);
+                            ID3D11ShaderResourceView* srvs[1] = {wp.srv.Get()};
+                            r.ctx->PSSetShaderResources(0, 1, srvs);
+                            const UINT stride = sizeof(Vertex3D), offset = 0;
+                            r.ctx->IASetVertexBuffers(0, 1, wp.vb.GetAddressOf(), &stride, &offset);
+                            r.ctx->IASetIndexBuffer(wp.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+                            r.ctx->DrawIndexed(wp.index_count, 0, 0);
+                        }
                     }
                     if (r.ring_vb && r.ring_ib && r.ring_idx_count > 0u) {
                         const XMMATRIX rw = XMMatrixScaling(1.55f, 1.0f, 1.55f) * XMMatrixTranslation(-1.55f, 0.0f, 0.0f);
@@ -4693,28 +4940,37 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
                     ::SetTextColor(memdc, sel ? RGB(255, 232, 128) : RGB(185, 200, 222));
                     DrawTextUtf8(memdc, px + 18, 118 + i * 74, row);
                 }
-                static const char* kClsNames[4] = {"Martial", "Brandish", "Chakra", "Prana"};
-                st.rc_new_name = box(px, 404, 210, 34, RGB(22, 28, 42),
+                static const char* kClsNamesEn[4] = {"Martial", "Brandish", "Chakra", "Prana"};
+                static const char* kClsNamesTh[4] = {"หมัด (Martial)", "ดาบ (Brandish)", "พลังจิต (Chakra)", "ปราณ (Prana)"};
+                st.rc_new_name = box(px, 386, 224, 34, RGB(22, 28, 42),
                                      st.focus_field == 3 ? RGB(255, 220, 95) : RGB(105, 130, 170));
                 ::SetTextColor(memdc, RGB(240, 244, 252));
-                DrawTextUtf8(memdc, px + 10, 412, st.new_name_buf.empty()
-                                                      ? (th ? "ชื่อตัวใหม่..." : "New Name...")
+                DrawTextUtf8(memdc, px + 10, 394, st.new_name_buf.empty()
+                                                      ? (th ? "พิมพ์ชื่อตัวละครใหม่..." : "New Char Name...")
                                                       : (st.new_name_buf + "_"));
-                st.rc_class = box(px + 220, 404, 114, 34, RGB(34, 48, 76), RGB(130, 175, 235));
-                DrawTextUtf8(memdc, px + 236, 412, kClsNames[st.new_class]);
-                st.rc_create = box(px + 344, 404, 118, 34, RGB(34, 96, 132), RGB(115, 205, 245));
-                ::SetTextColor(memdc, RGB(255, 255, 255));
-                DrawTextUtf8(memdc, px + 362, 412, th ? "สร้างตัวละคร" : "Create");
+                st.rc_gender = box(px + 232, 386, 110, 34, RGB(44, 36, 74), RGB(180, 145, 240));
+                DrawTextUtf8(memdc, px + 242, 394, st.new_gender == 0
+                                                       ? (th ? "เพศ: ชาย" : "Sex: Male")
+                                                       : (th ? "เพศ: หญิง" : "Sex: Female"));
+                st.rc_outfit = box(px + 350, 386, 112, 34, RGB(34, 52, 74), RGB(130, 185, 235));
+                DrawTextUtf8(memdc, px + 362, 394, (th ? "ชุด: #" : "Look: #") + std::to_string(st.new_outfit + 1));
 
-                st.rc_delete = box(px, 454, 224, 40, RGB(122, 42, 46), RGB(230, 115, 115));
-                DrawTextUtf8(memdc, px + 62, 465, th ? "ลบตัวละคร" : "Delete Slot");
-                st.rc_back = box(px + 238, 454, 224, 40, RGB(42, 54, 72), RGB(165, 185, 215));
-                DrawTextUtf8(memdc, px + 318, 465, th ? "ย้อนกลับ" : "Back");
-                st.rc_play = box(px, 508, pw, 52, RGB(36, 114, 68), RGB(130, 245, 168));
-                DrawTextUtf8(memdc, px + 160, 524, th ? "เข้าสู่เกม (PLAY)" : "ENTER GAME (PLAY)");
+                st.rc_class = box(px, 428, 280, 34, RGB(34, 48, 76), RGB(130, 175, 235));
+                DrawTextUtf8(memdc, px + 14, 436, std::string(th ? "สายอาชีพ: " : "Class: ") +
+                                                      (th ? kClsNamesTh[st.new_class] : kClsNamesEn[st.new_class]));
+                st.rc_create = box(px + 290, 428, 172, 34, RGB(34, 96, 132), RGB(115, 205, 245));
+                ::SetTextColor(memdc, RGB(255, 255, 255));
+                DrawTextUtf8(memdc, px + 324, 436, th ? "สร้างตัวละครใหม่" : "Create Char");
+
+                st.rc_delete = box(px, 472, 224, 38, RGB(122, 42, 46), RGB(230, 115, 115));
+                DrawTextUtf8(memdc, px + 62, 482, th ? "ลบตัวละคร" : "Delete Slot");
+                st.rc_back = box(px + 238, 472, 224, 38, RGB(42, 54, 72), RGB(165, 185, 215));
+                DrawTextUtf8(memdc, px + 318, 482, th ? "ย้อนกลับ" : "Back");
+                st.rc_play = box(px, 520, pw, 52, RGB(36, 114, 68), RGB(130, 245, 168));
+                DrawTextUtf8(memdc, px + 160, 536, th ? "เข้าสู่เกม (PLAY)" : "ENTER GAME (PLAY)");
 
                 ::SetTextColor(memdc, RGB(230, 210, 130));
-                DrawTextUtf8(memdc, px, 578, st.status_msg);
+                DrawTextUtf8(memdc, px, 586, st.status_msg);
             }
             ::SelectObject(memdc, old_f);
             ::GdiFlush();
