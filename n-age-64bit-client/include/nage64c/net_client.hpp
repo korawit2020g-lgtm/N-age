@@ -150,6 +150,9 @@ struct ClientIniConfig {
     bool save_id = true;
     bool bgm_on = true;
     std::string lang = "en"; // en | th
+    float cam_dist = 20.0f;
+    int time_mode = 0;       // 0=Auto, 1=Day, 2=Dusk, 3=Night
+    std::array<uint16_t, 5> quick_items{};
 };
 
 bool LoadClientIni(const std::string& path, ClientIniConfig& out);
