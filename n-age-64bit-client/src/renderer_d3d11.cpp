@@ -2844,7 +2844,7 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     wd->audio_on = !wd->audio_on;
                     StartMapBgm(wd->r->asset_dir, wd->r->loaded_map_id, wd->audio_on);
                     handled = true;
-                } else if (::PtInRect(&wd->r->btn_esc_exit, pt)) { ::PostQuitMessage(0); handled = true; }
+                } else if (::PtInRect(&wd->r->btn_esc_exit, pt)) { ::DestroyWindow(hwnd); handled = true; }
             }
             if (!handled && wd->r) {
                 for (size_t i = 0; i < 4u; ++i) {
@@ -3333,12 +3333,20 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
         }
         return 0;
+    case WM_CLOSE:
+        ::DestroyWindow(hwnd);
+        return 0;
     case WM_DESTROY:
         ::PostQuitMessage(0);
         return 0;
     default:
         return ::DefWindowProcA(hwnd, msg, wp, lp);
     }
+}
+
+void DrainQuitMessages() {
+    MSG qm{};
+    while (::PeekMessageA(&qm, nullptr, WM_QUIT, WM_QUIT, PM_REMOVE)) {}
 }
 
 } // namespace
@@ -3350,6 +3358,7 @@ int RunD3D11Window(
     LiveWorldClient* live,
     bool lang_th
 ) {
+    DrainQuitMessages();
     WindowData wd{};
     WNDCLASSA wc{};
     wc.lpfnWndProc = D3DWndProc;
@@ -3358,10 +3367,12 @@ int RunD3D11Window(
     wc.lpszClassName = "Nage64D3D11Class";
     ::RegisterClassA(&wc);
 
-    HWND hwnd = ::CreateWindowExA(0, wc.lpszClassName, "N-Age 64-bit Client (D3D11 Prototype)",
+    HWND hwnd = ::CreateWindowExA(0, wc.lpszClassName, "N-Age 64-bit Client (D3D11)",
                                   WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT,
                                   1280, 720, nullptr, nullptr, wc.hInstance, &wd);
     if (!hwnd) return 1;
+    ::ShowWindow(hwnd, SW_SHOW);
+    ::SetForegroundWindow(hwnd);
 
     RendererCtx r{};
     wd.r = &r;
@@ -3561,6 +3572,10 @@ int RunD3D11Window(
         }
     }
     ::mciSendStringA("close nage_bgm", nullptr, 0, nullptr);
+    r = RendererCtx{};
+    wd.r = nullptr;
+    if (::IsWindow(hwnd)) ::DestroyWindow(hwnd);
+    DrainQuitMessages();
     return 0;
 }
 
@@ -3721,8 +3736,37 @@ static bool DxLobbyFetch(DxLobbyState& st) {
     }
     st.status_msg = (st.ini.lang == "th" ? "เชื่อมต่อสำเร็จ! พบตัวละคร " : "Connected! Characters: ") +
                     std::to_string(st.chars.size());
+    bool sel_occupied = false;
+    for (const auto& c : st.chars) {
+        if (c.slot == static_cast<uint8_t>(st.selected_slot + 1)) { sel_occupied = true; break; }
+    }
+    if (!sel_occupied && !st.chars.empty()) {
+        st.selected_slot = std::clamp(static_cast<int>(st.chars.front().slot) - 1, 0, 3);
+    }
     st.screen = 1;
     st.focus_field = 3;
+    return true;
+}
+
+static bool DxLobbyTryPlay(DxLobbyState& st) {
+    const uint8_t slot = static_cast<uint8_t>(std::clamp(st.selected_slot + 1, 1, 4));
+    bool has_char = false;
+    for (const auto& c : st.chars) {
+        if (c.slot == slot) { has_char = true; break; }
+    }
+    if (!has_char) {
+        st.status_msg = (st.ini.lang == "th")
+                            ? "ช่องนี้ยังว่างอยู่ กรุณาเลือกช่องที่มีตัวละคร หรือกดสร้างตัวละคร"
+                            : "Selected slot is empty — pick a character or click Create";
+        return false;
+    }
+    st.cfg.host = st.host_buf;
+    st.cfg.login_port = st.ini.login_port;
+    st.cfg.agent_port = st.ini.agent_port;
+    st.cfg.user = st.user_buf;
+    st.cfg.password = st.pass_buf;
+    st.cfg.slot = slot;
+    st.accepted = true;
     return true;
 }
 
@@ -3751,7 +3795,6 @@ LRESULT CALLBACK DxLobbyProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     st->show_settings = !st->show_settings;
                 } else if (::PtInRect(&st->rc_exit, pt)) {
                     st->quit = true;
-                    ::PostQuitMessage(0);
                 } else if (::PtInRect(&st->rc_login, pt)) {
                     if (st->user_buf.empty() || st->pass_buf.empty()) {
                         st->status_msg = (st->ini.lang == "th") ? "กรุณากรอกชื่อผู้ใช้และรหัสผ่าน" : "Enter Username & Password";
@@ -3794,12 +3837,7 @@ LRESULT CALLBACK DxLobbyProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 } else if (!hit_ui && ::PtInRect(&st->rc_back, pt)) {
                     st->screen = 0; st->focus_field = 1; hit_ui = true;
                 } else if (!hit_ui && ::PtInRect(&st->rc_play, pt)) {
-                    st->cfg.host = st->host_buf;
-                    st->cfg.user = st->user_buf;
-                    st->cfg.password = st->pass_buf;
-                    st->cfg.slot = static_cast<uint8_t>(std::clamp(st->selected_slot + 1, 1, 4));
-                    st->accepted = true;
-                    ::PostQuitMessage(0);
+                    (void)DxLobbyTryPlay(*st);
                     hit_ui = true;
                 }
                 if (!hit_ui && pt.x < 720) {
@@ -3838,17 +3876,12 @@ LRESULT CALLBACK DxLobbyProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (st->screen == 0) {
                     if (!st->user_buf.empty() && !st->pass_buf.empty()) (void)DxLobbyFetch(*st);
                 } else {
-                    st->cfg.host = st->host_buf;
-                    st->cfg.user = st->user_buf;
-                    st->cfg.password = st->pass_buf;
-                    st->cfg.slot = static_cast<uint8_t>(std::clamp(st->selected_slot + 1, 1, 4));
-                    st->accepted = true;
-                    ::PostQuitMessage(0);
+                    (void)DxLobbyTryPlay(*st);
                 }
             } else if (wp == 27) {
                 if (st->screen == 1) { st->screen = 0; }
                 else if (st->show_settings) { st->show_settings = false; }
-                else { st->quit = true; ::PostQuitMessage(0); }
+                else { st->quit = true; }
             } else if (wp == '\b' && dst) {
                 if (!dst->empty()) dst->pop_back();
             } else if (wp >= 32 && wp < 127 && dst && dst->size() < max_len) {
@@ -3856,8 +3889,10 @@ LRESULT CALLBACK DxLobbyProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
         }
         return 0;
+    case WM_CLOSE:
+        if (st) st->quit = true;
+        return 0;
     case WM_DESTROY:
-        ::PostQuitMessage(0);
         return 0;
     default:
         return ::DefWindowProcA(hwnd, msg, wp, lp);
@@ -3892,6 +3927,7 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
     ::RegisterClassA(&wc);
 
     while (!st.quit) {
+        DrainQuitMessages();
         st.accepted = false;
         RECT wr{0, 0, 1280, 720};
         ::AdjustWindowRect(&wr, WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, FALSE);
@@ -3900,6 +3936,8 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
                                       CW_USEDEFAULT, CW_USEDEFAULT, wr.right - wr.left, wr.bottom - wr.top,
                                       nullptr, nullptr, hi, &st);
         if (!hwnd) return 1;
+        ::ShowWindow(hwnd, SW_SHOW);
+        ::SetForegroundWindow(hwnd);
 
         RendererCtx r{};
         std::string derr;
@@ -3943,13 +3981,13 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
         auto prev = std::chrono::steady_clock::now();
         MSG msg{};
         bool running = true;
-        while (running) {
+        while (running && !st.accepted && !st.quit) {
             while (::PeekMessageA(&msg, nullptr, 0, 0, PM_REMOVE)) {
                 if (msg.message == WM_QUIT) { running = false; break; }
                 ::TranslateMessage(&msg);
                 ::DispatchMessageA(&msg);
             }
-            if (!running) break;
+            if (!running || st.accepted || st.quit) break;
 
             const auto now = std::chrono::steady_clock::now();
             const float dt = std::min(0.1f, std::chrono::duration<float>(now - prev).count());
@@ -4174,7 +4212,9 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
 
         ::DeleteObject(f_title); ::DeleteObject(f_body);
         ::SelectObject(memdc, old_bmp); ::DeleteObject(dib); ::DeleteDC(memdc);
-        ::DestroyWindow(hwnd);
+        r = RendererCtx{};
+        if (::IsWindow(hwnd)) ::DestroyWindow(hwnd);
+        DrainQuitMessages();
         if (st.quit || !st.accepted) {
             if (!st.pass_buf.empty()) ::SecureZeroMemory(st.pass_buf.data(), st.pass_buf.size());
             return 0;
@@ -4183,14 +4223,20 @@ int RunD3D11UiLauncher(const std::filesystem::path& asset_dir) {
         const std::filesystem::path chosen_assets = st.ini.asset_dir;
         LiveWorldClient live;
         std::string err;
-        (void)live.Start(std::move(st.cfg), err);
+        ConnectConfig run_cfg = st.cfg;
+        if (!live.Start(std::move(run_cfg), err)) {
+            st.status_msg = (st.ini.lang == "th" ? "เข้าสู่เกมไม่สำเร็จ: " : "Enter world failed: ") + err;
+            continue;
+        }
         const int rc = RunD3D11Window(chosen_assets, chosen_assets / "map" / "borbon.MAP", {}, &live,
                                       st.ini.lang == "th");
         live.Stop();
+        DrainQuitMessages();
         if (rc != 0) {
             if (!st.pass_buf.empty()) ::SecureZeroMemory(st.pass_buf.data(), st.pass_buf.size());
             return rc;
         }
+        st.status_msg = (st.ini.lang == "th") ? "กลับสู่หน้าเลือกตัวละครแล้ว" : "Returned to Character Select";
         // Return cleanly to 3D CharSelect when leaving the world!
     }
     if (!st.pass_buf.empty()) ::SecureZeroMemory(st.pass_buf.data(), st.pass_buf.size());
