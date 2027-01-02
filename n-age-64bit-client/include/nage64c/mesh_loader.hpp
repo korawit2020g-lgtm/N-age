@@ -38,6 +38,9 @@ struct BinMesh3D {
 // Returns true if at least one valid textured/geometric mesh part was extracted.
 bool ParseBinMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& error);
 
+// Decodes a real N-Age EDIT_INFORMATION (.eif) building mesh (16-bit indices, SoA pos/norm/uv).
+bool ParseEifMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& error);
+
 // Resolves a material texture name (e.g. "ob060_01.bmp") against sibling source/*.ntb|.ntt
 // and decodes it to top-down BGRA32.
 bool LoadMeshTextures(const std::filesystem::path& mesh_path, BinMesh3D& mesh);
@@ -49,5 +52,8 @@ bool BuildTerrainMeshFromMap(std::span<const uint8_t> map_bytes, MeshSubpart& ou
 
 // Loads an uncompressed 24-bit or 32-bit Windows .bmp file into top-down BGRA32.
 bool LoadBmpTexture(const std::filesystem::path& bmp_path, TextureImage& out, std::string& error);
+
+// Loads an uncompressed 24-bit or 32-bit Truevision .tga file into top-down BGRA32.
+bool LoadTgaTexture(const std::filesystem::path& tga_path, TextureImage& out, std::string& error);
 
 } // namespace nage64c

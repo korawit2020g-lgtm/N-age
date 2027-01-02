@@ -138,4 +138,50 @@ struct ConnectResult {
 // wiping cfg.password with SecureZeroMemory immediately after building 0x2711.
 bool RunConnectTest(ConnectConfig& cfg, ConnectResult& out);
 
+enum class LiveEntityKind : uint8_t {
+    Player = 0,
+    Npc = 1,
+    Monster = 2,
+};
+
+struct LiveEntity {
+    uint32_t id = 0;
+    LiveEntityKind kind = LiveEntityKind::Monster;
+    std::string name;
+    float x = 0.0f;
+    float z = 0.0f;
+};
+
+struct LiveSnapshot {
+    bool connected = false;
+    uint32_t self_id = 0;
+    std::string self_name;
+    uint16_t self_lv = 0;
+    uint8_t self_map = 0;
+    uint32_t self_hp = 0;
+    uint32_t self_money = 0;
+    float self_x = 0.0f;
+    float self_z = 0.0f;
+    std::vector<LiveEntity> entities;
+    std::string status;
+};
+
+// Connects asynchronously to n-age-64bit (login -> agent -> 0x0C32 enter-world) and tracks
+// live AOI entities (0x0BE5 appear, 0x0D7E walk, 0x0BF5 stop, 0x0BE6 remove) for D3D11 rendering.
+class LiveWorldClient {
+public:
+    LiveWorldClient() = default;
+    ~LiveWorldClient();
+    LiveWorldClient(const LiveWorldClient&) = delete;
+    LiveWorldClient& operator=(const LiveWorldClient&) = delete;
+
+    bool Start(ConnectConfig cfg, std::string& error);
+    void Stop();
+    [[nodiscard]] LiveSnapshot Snapshot() const;
+
+private:
+    struct Impl;
+    Impl* impl_ = nullptr;
+};
+
 } // namespace nage64c

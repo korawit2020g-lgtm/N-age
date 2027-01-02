@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "nage64c/mesh_loader.hpp"
+#include "nage64c/net_client.hpp"
 
 namespace nage64c {
 
@@ -36,7 +37,8 @@ struct RenderTestResult {
 int RunD3D11Window(
     const std::filesystem::path& asset_dir,
     const std::filesystem::path& map_path,
-    const std::vector<std::filesystem::path>& mesh_paths
+    const std::vector<std::filesystem::path>& mesh_paths,
+    LiveWorldClient* live = nullptr
 );
 
 // Renders a single frame offscreen using D3D11 (hardware or WARP fallback),
@@ -46,7 +48,8 @@ RenderTestResult RunD3D11OffscreenTest(
     const std::vector<std::filesystem::path>& mesh_paths,
     const std::filesystem::path& out_bmp,
     uint32_t width = 1280,
-    uint32_t height = 720
+    uint32_t height = 720,
+    const LiveSnapshot* live_snap = nullptr
 );
 
 } // namespace nage64c

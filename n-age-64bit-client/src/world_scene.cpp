@@ -137,6 +137,8 @@ bool LoadWorldSceneData(const std::filesystem::path& map_path, WorldSceneData& o
 std::filesystem::path ResolveBuildingMeshPath(const std::filesystem::path& map_dir, const std::string& eif_name) {
     const std::string stem = std::filesystem::path(eif_name).stem().string();
     std::error_code ec;
+    const auto p_eif_raw = map_dir / "eif" / eif_name;
+    if (std::filesystem::exists(p_eif_raw, ec)) return p_eif_raw;
     const auto p_obj = map_dir / "obj" / (stem + ".bin");
     if (std::filesystem::exists(p_obj, ec)) return p_obj;
     const auto p_eif = map_dir / "eif" / (stem + ".bin");

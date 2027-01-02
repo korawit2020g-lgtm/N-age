@@ -23,6 +23,8 @@ void PrintUsage() {
         "  nage64_client.exe --connect-test <host> <login_port> <agent_port> <user> <pass> [--slot N]\n"
         "  nage64_client.exe --window <dir>\n"
         "  nage64_client.exe --d3d11 <dir> [--map file.MAP] [--mesh file.bin]\n"
+        "  nage64_client.exe --d3d11-live <dir> <host> <login_port> <agent_port> <user> <pass> [--slot N]\n"
+        "  nage64_client.exe --live-render-test <dir> <out.bmp> <host> <login_port> <agent_port> <user> <pass> [--slot N]\n"
         "  nage64_client.exe --render-test <dir> <out.bmp> [--map file.MAP] [--mesh file.bin]\n"
     );
 }
@@ -311,6 +313,81 @@ int main(int argc, char** argv) {
             else if (std::strcmp(argv[i], "--mesh") == 0 && i + 1 < argc) meshes.push_back(argv[++i]);
         }
         return nage64c::RunD3D11Window(dir, map_path, meshes);
+    }
+    if (mode == "--d3d11-live" && argc >= 8) {
+        const std::filesystem::path dir = argv[2];
+        nage64c::ConnectConfig cfg{};
+        cfg.host = argv[3];
+        cfg.login_port = static_cast<uint16_t>(std::atoi(argv[4]));
+        cfg.agent_port = static_cast<uint16_t>(std::atoi(argv[5]));
+        cfg.user = argv[6];
+        cfg.password = argv[7];
+        if (argv[7] != nullptr) ::SecureZeroMemory(argv[7], std::strlen(argv[7]));
+        for (int i = 8; i < argc; ++i) {
+            if (std::strcmp(argv[i], "--slot") == 0 && i + 1 < argc) {
+                const int s = std::atoi(argv[++i]);
+                if (s >= 1 && s <= 4) cfg.slot = static_cast<uint8_t>(s);
+            }
+        }
+        nage64c::LiveWorldClient live;
+        std::string err;
+        (void)live.Start(std::move(cfg), err);
+        const int rc = nage64c::RunD3D11Window(dir, dir / "map" / "borbon.MAP", {}, &live);
+        live.Stop();
+        return rc;
+    }
+    if (mode == "--live-render-test" && argc >= 9) {
+        const std::filesystem::path dir = argv[2];
+        const std::filesystem::path out_bmp = argv[3];
+        nage64c::ConnectConfig cfg{};
+        cfg.host = argv[4];
+        cfg.login_port = static_cast<uint16_t>(std::atoi(argv[5]));
+        cfg.agent_port = static_cast<uint16_t>(std::atoi(argv[6]));
+        cfg.user = argv[7];
+        cfg.password = argv[8];
+        if (argv[8] != nullptr) ::SecureZeroMemory(argv[8], std::strlen(argv[8]));
+        for (int i = 9; i < argc; ++i) {
+            if (std::strcmp(argv[i], "--slot") == 0 && i + 1 < argc) {
+                const int s = std::atoi(argv[++i]);
+                if (s >= 1 && s <= 4) cfg.slot = static_cast<uint8_t>(s);
+            }
+        }
+        nage64c::LiveWorldClient live;
+        std::string err;
+        (void)live.Start(std::move(cfg), err);
+        nage64c::LiveSnapshot snap{};
+        for (int i = 0; i < 40; ++i) {
+            ::Sleep(200);
+            snap = live.Snapshot();
+            if (snap.connected) {
+                // Collect initial 0x0BE5 appear burst.
+                ::Sleep(1200);
+                snap = live.Snapshot();
+                break;
+            }
+            if (snap.status.find("failed") != std::string::npos) break;
+        }
+        live.Stop();
+        size_t npcs = 0, monsters = 0, players = 0;
+        for (const auto& e : snap.entities) {
+            if (e.kind == nage64c::LiveEntityKind::Npc) ++npcs;
+            else if (e.kind == nage64c::LiveEntityKind::Monster) ++monsters;
+            else ++players;
+        }
+        std::printf("[LIVE-TEST] connected=%d status=\"%s\" self=%s lv=%u map=%u pos=(%.1f,%.1f) ents=%zu (players=%zu npcs=%zu monsters=%zu)\n",
+                    snap.connected ? 1 : 0, snap.status.c_str(), snap.self_name.c_str(),
+                    snap.self_lv, snap.self_map, snap.self_x, snap.self_z,
+                    snap.entities.size(), players, npcs, monsters);
+        if (!snap.connected) return 1;
+        const auto res = nage64c::RunD3D11OffscreenTest(dir / "map" / "borbon.MAP", {}, out_bmp, 1280, 720, &snap);
+        if (!res.ok) {
+            std::fprintf(stderr, "[LIVE-RENDER-TEST] FAIL: %s\n", res.error.c_str());
+            return 1;
+        }
+        std::printf("[LIVE-RENDER-TEST] PASS driver=%s draws=%zu tris=%zu textures=%zu out=%s\n",
+                    res.using_warp ? "WARP" : "HW", res.draw_calls, res.triangles,
+                    res.textures_uploaded, out_bmp.string().c_str());
+        return 0;
     }
     if (mode == "--render-test" && argc >= 4) {
         const std::filesystem::path dir = argv[2];

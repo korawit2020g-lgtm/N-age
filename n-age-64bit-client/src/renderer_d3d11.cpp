@@ -27,6 +27,7 @@ cbuffer FrameCB : register(b0) {
     float4x4 gWorld;
     float4 gSunDir;
     float4 gUseTex; // x = 1 when textured
+    float4 gTint;   // RGBA multiplier for entity beacons
 };
 Texture2D gTex : register(t0);
 SamplerState gSamp : register(s0);
@@ -57,7 +58,7 @@ float4 PSMain(PSIn i) : SV_TARGET {
     float3 n = normalize(i.nrm);
     float ndl = saturate(dot(n, normalize(gSunDir.xyz)));
     float light = 0.45f + 0.55f * ndl;
-    float4 base = i.col;
+    float4 base = i.col * gTint;
     // Tighter alpha-cutout for N-Age .ntt ABGR foliage leaves (no dark fringe).
     if (gUseTex.x > 0.5f) {
         float4 t = gTex.Sample(gSamp, i.uv);
@@ -73,6 +74,7 @@ struct FrameCB {
     XMFLOAT4X4 world;
     XMFLOAT4 sun_dir;
     XMFLOAT4 use_tex;
+    XMFLOAT4 tint;
 };
 
 struct GpuMesh {
@@ -103,7 +105,35 @@ struct RendererCtx {
     uint32_t width = 1280;
     uint32_t height = 720;
     size_t textures_uploaded = 0;
+    float map_half_w = 440.0f;
+    float map_half_h = 360.0f;
+    ComPtr<ID3D11Buffer> marker_vb;
+    ComPtr<ID3D11Buffer> marker_ib;
+    uint32_t marker_idx_count = 0;
 };
+
+void BuildMarkerMesh(RendererCtx& r) {
+    // Crisp 3D entity beacon pillar (3.2m wide, 14m tall) tinted per entity kind.
+    const float hw = 1.6f, hh = 14.0f;
+    const Vertex3D v[] = {
+        {-hw, 0, -hw, 0, 0, -1, 0, 0, 1, 1, 1, 1}, {hw, 0, -hw, 0, 0, -1, 1, 0, 1, 1, 1, 1},
+        {hw, hh, -hw, 0, 0, -1, 1, 1, 1, 1, 1, 1}, {-hw, hh, -hw, 0, 0, -1, 0, 1, 1, 1, 1, 1},
+        {-hw, 0, hw, 0, 0, 1, 0, 0, 1, 1, 1, 1}, {hw, 0, hw, 0, 0, 1, 1, 0, 1, 1, 1, 1},
+        {hw, hh, hw, 0, 0, 1, 1, 1, 1, 1, 1, 1}, {-hw, hh, hw, 0, 0, 1, 0, 1, 1, 1, 1, 1},
+    };
+    const uint32_t idx[] = {
+        0,1,2, 0,2,3, 4,6,5, 4,7,6,
+        0,3,7, 0,7,4, 1,5,6, 1,6,2,
+        3,2,6, 3,6,7
+    };
+    D3D11_BUFFER_DESC vbd{sizeof(v), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER, 0, 0, 0};
+    D3D11_SUBRESOURCE_DATA vsd{v, 0, 0};
+    (void)r.dev->CreateBuffer(&vbd, &vsd, &r.marker_vb);
+    D3D11_BUFFER_DESC ibd{sizeof(idx), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER, 0, 0, 0};
+    D3D11_SUBRESOURCE_DATA isd{idx, 0, 0};
+    (void)r.dev->CreateBuffer(&ibd, &isd, &r.marker_ib);
+    r.marker_idx_count = static_cast<uint32_t>(std::size(idx));
+}
 
 bool CompileShaders(RendererCtx& r, std::string& error) {
     ComPtr<ID3DBlob> vsb, psb, err;
@@ -241,7 +271,9 @@ bool InitDevice(RendererCtx& r, HWND hwnd, uint32_t width, uint32_t height, std:
         error = "D3D11CreateDevice failed (hardware and WARP)";
         return false;
     }
-    return CreateDepthAndTargets(r, offscreen, error) && CompileShaders(r, error);
+    const bool ok = CreateDepthAndTargets(r, offscreen, error) && CompileShaders(r, error);
+    if (ok) BuildMarkerMesh(r);
+    return ok;
 }
 
 bool UploadMesh(RendererCtx& r, const MeshSubpart& part, const XMMATRIX& world) {
@@ -296,6 +328,8 @@ void LoadScene(RendererCtx& r, const std::filesystem::path& map_path,
     if (!map_path.empty() && ReadFileBytes(map_path, bytes, err)) {
         MeshSubpart terrain;
         if (BuildTerrainMeshFromMap(bytes, terrain, tw, th, ts, err)) {
+            r.map_half_w = static_cast<float>(tw) * ts * 0.5f;
+            r.map_half_h = static_cast<float>(th) * ts * 0.5f;
             const auto bmp_path = std::filesystem::path(map_path).replace_extension(".bmp");
             std::string berr;
             std::error_code ec;
@@ -329,7 +363,9 @@ void LoadScene(RendererCtx& r, const std::filesystem::path& map_path,
                 if (mp.empty()) continue;
                 if (!ReadFileBytes(mp, bytes, err)) continue;
                 BinMesh3D bm;
-                if (!ParseBinMesh3D(bytes, bm, err)) continue;
+                const bool is_eif = (mp.extension() == ".eif" || mp.extension() == ".EIF");
+                const bool parsed = is_eif ? ParseEifMesh3D(bytes, bm, err) : ParseBinMesh3D(bytes, bm, err);
+                if (!parsed) continue;
                 (void)LoadMeshTextures(mp, bm);
                 std::vector<CachedPart> parts;
                 for (const auto& part : bm.parts) {
@@ -386,7 +422,8 @@ void LoadScene(RendererCtx& r, const std::filesystem::path& map_path,
     }
 }
 
-void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size_t& out_tris) {
+void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size_t& out_tris,
+                 const LiveSnapshot* live = nullptr) {
     out_draws = 0;
     out_tris = 0;
     const float bg[4] = {0.14f, 0.22f, 0.34f, 1.0f}; // daylight sky tint
@@ -417,6 +454,7 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
         XMStoreFloat4x4(&cb.world, XMMatrixTranspose(gm.world));
         cb.sun_dir = XMFLOAT4(0.45f, 0.80f, -0.35f, 0.0f);
         cb.use_tex = XMFLOAT4(gm.has_tex ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+        cb.tint = XMFLOAT4(1.0f, 1.0f, 1.0f, 1.0f);
         r.ctx->UpdateSubresource(r.cb.Get(), 0, nullptr, &cb, 0, 0);
         r.ctx->VSSetConstantBuffers(0, 1, r.cb.GetAddressOf());
         r.ctx->PSSetConstantBuffers(0, 1, r.cb.GetAddressOf());
@@ -429,6 +467,33 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
         r.ctx->DrawIndexed(gm.index_count, 0, 0);
         ++out_draws;
         out_tris += gm.index_count / 3u;
+    }
+
+    // Draw live server entities (gold=self, green=player, cyan=NPC, red=monster).
+    if (live != nullptr && live->connected && r.marker_vb && r.marker_ib) {
+        auto draw_marker = [&](float ex, float ez, float scale, float cr, float cg, float cb) {
+            const XMMATRIX w = XMMatrixScaling(scale, scale, scale) *
+                               XMMatrixTranslation(ex - r.map_half_w, 0.0f, ez - r.map_half_h);
+            FrameCB mcb{};
+            XMStoreFloat4x4(&mcb.wvp, XMMatrixTranspose(w * vp_mat));
+            XMStoreFloat4x4(&mcb.world, XMMatrixTranspose(w));
+            mcb.sun_dir = XMFLOAT4(0.45f, 0.80f, -0.35f, 0.0f);
+            mcb.use_tex = XMFLOAT4(0.0f, 0.0f, 0.0f, 0.0f);
+            mcb.tint = XMFLOAT4(cr, cg, cb, 1.0f);
+            r.ctx->UpdateSubresource(r.cb.Get(), 0, nullptr, &mcb, 0, 0);
+            const UINT stride = sizeof(Vertex3D), offset = 0;
+            r.ctx->IASetVertexBuffers(0, 1, r.marker_vb.GetAddressOf(), &stride, &offset);
+            r.ctx->IASetIndexBuffer(r.marker_ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+            r.ctx->DrawIndexed(r.marker_idx_count, 0, 0);
+            ++out_draws;
+            out_tris += r.marker_idx_count / 3u;
+        };
+        draw_marker(live->self_x, live->self_z, 1.5f, 1.0f, 0.85f, 0.1f);
+        for (const auto& e : live->entities) {
+            if (e.kind == LiveEntityKind::Player) draw_marker(e.x, e.z, 1.3f, 0.2f, 1.0f, 0.3f);
+            else if (e.kind == LiveEntityKind::Npc) draw_marker(e.x, e.z, 1.2f, 0.2f, 0.85f, 1.0f);
+            else draw_marker(e.x, e.z, 0.9f, 1.0f, 0.2f, 0.2f);
+        }
     }
 }
 
@@ -530,7 +595,8 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 int RunD3D11Window(
     const std::filesystem::path& asset_dir,
     const std::filesystem::path& map_path,
-    const std::vector<std::filesystem::path>& mesh_paths
+    const std::vector<std::filesystem::path>& mesh_paths,
+    LiveWorldClient* live
 ) {
     WindowData wd{};
     WNDCLASSA wc{};
@@ -589,15 +655,23 @@ int RunD3D11Window(
         if (::GetAsyncKeyState('Q') & 0x8000) wd.cam.y = std::max(1.0f, wd.cam.y - spd);
 
         size_t draws = 0, tris = 0;
-        RenderFrame(r, wd.cam, draws, tris);
+        const LiveSnapshot snap = live ? live->Snapshot() : LiveSnapshot{};
+        RenderFrame(r, wd.cam, draws, tris, live ? &snap : nullptr);
         r.swap->Present(1, 0);
         ++frames;
         if (std::chrono::duration<float>(now - fps_t).count() >= 0.5f) {
-            char title[256]{};
-            std::snprintf(title, sizeof(title),
-                          "N-Age 64-bit Client D3D11 | %s | meshes=%zu tex=%zu tris=%zu | pos=(%.0f,%.0f,%.0f) | FPS=%d | WASD+Q/E+RightDrag",
-                          asset_dir.filename().string().c_str(), r.meshes.size(), r.textures_uploaded, tris,
-                          wd.cam.x, wd.cam.y, wd.cam.z, frames * 2);
+            char title[320]{};
+            if (live) {
+                std::snprintf(title, sizeof(title),
+                              "N-Age 64bit D3D11 | %s char=%s lv=%u hp=%u ents=%zu | tris=%zu FPS=%d | WASD+Q/E+RightDrag",
+                              snap.status.c_str(), snap.self_name.c_str(), snap.self_lv, snap.self_hp,
+                              snap.entities.size(), tris, frames * 2);
+            } else {
+                std::snprintf(title, sizeof(title),
+                              "N-Age 64-bit Client D3D11 | %s | meshes=%zu tex=%zu tris=%zu | pos=(%.0f,%.0f,%.0f) | FPS=%d | WASD+Q/E+RightDrag",
+                              asset_dir.filename().string().c_str(), r.meshes.size(), r.textures_uploaded, tris,
+                              wd.cam.x, wd.cam.y, wd.cam.z, frames * 2);
+            }
             ::SetWindowTextA(hwnd, title);
             frames = 0;
             fps_t = now;
@@ -611,7 +685,8 @@ RenderTestResult RunD3D11OffscreenTest(
     const std::vector<std::filesystem::path>& mesh_paths,
     const std::filesystem::path& out_bmp,
     uint32_t width,
-    uint32_t height
+    uint32_t height,
+    const LiveSnapshot* live_snap
 ) {
     RenderTestResult res{};
     res.width = width;
@@ -627,7 +702,16 @@ RenderTestResult RunD3D11OffscreenTest(
     }
 
     CameraState cam{};
-    if (mesh_paths.empty()) {
+    if (live_snap != nullptr && live_snap->connected) {
+        // Frame camera above the live player's real server coordinate in Central City.
+        const float px = live_snap->self_x - r.map_half_w;
+        const float pz = live_snap->self_z - r.map_half_h;
+        cam.x = px - 70.0f;
+        cam.y = 65.0f;
+        cam.z = pz - 95.0f;
+        cam.yaw = std::atan2(px - cam.x, pz - cam.z);
+        cam.pitch = -0.46f;
+    } else if (mesh_paths.empty()) {
         // Elevated wide view across Central City (borbon)
         cam.x = -120.0f;
         cam.y = 95.0f;
@@ -641,7 +725,7 @@ RenderTestResult RunD3D11OffscreenTest(
         cam.yaw = -0.58f;
         cam.pitch = -0.32f;
     }
-    RenderFrame(r, cam, res.draw_calls, res.triangles);
+    RenderFrame(r, cam, res.draw_calls, res.triangles, live_snap);
 
     D3D11_TEXTURE2D_DESC sd{};
     sd.Width = r.width;

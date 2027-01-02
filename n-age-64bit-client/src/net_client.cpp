@@ -5,9 +5,13 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstring>
+#include <mutex>
 #include <random>
+#include <thread>
+#include <unordered_map>
 
 namespace nage64c {
 namespace {
@@ -843,6 +847,221 @@ bool RunConnectTest(ConnectConfig& cfg, ConnectResult& out) {
 
     agent_sock.Reset();
     out.ok = true;
+    return true;
+}
+
+struct LiveWorldClient::Impl {
+    std::atomic<bool> stop{false};
+    std::thread worker;
+    mutable std::mutex mu;
+    LiveSnapshot snap;
+    std::unordered_map<uint32_t, LiveEntity> by_id;
+
+    void Publish() {
+        snap.entities.clear();
+        snap.entities.reserve(by_id.size());
+        for (const auto& [_, e] : by_id) snap.entities.push_back(e);
+    }
+};
+
+LiveWorldClient::~LiveWorldClient() {
+    Stop();
+}
+
+void LiveWorldClient::Stop() {
+    if (!impl_) return;
+    impl_->stop.store(true);
+    if (impl_->worker.joinable()) impl_->worker.join();
+    delete impl_;
+    impl_ = nullptr;
+}
+
+LiveSnapshot LiveWorldClient::Snapshot() const {
+    if (!impl_) return {};
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    return impl_->snap;
+}
+
+bool LiveWorldClient::Start(ConnectConfig cfg, std::string& error) {
+    Stop();
+    impl_ = new Impl();
+    {
+        std::lock_guard<std::mutex> lock(impl_->mu);
+        impl_->snap.status = "connecting...";
+    }
+    impl_->worker = std::thread([this, cfg = std::move(cfg)]() mutable {
+        auto scrub_password = [&]() {
+            if (!cfg.password.empty()) {
+                ::SecureZeroMemory(cfg.password.data(), cfg.password.size());
+                cfg.password.clear();
+            }
+        };
+        if (cfg.user.empty() || cfg.user.size() > 16u || cfg.password.empty() || cfg.password.size() > 16u) {
+            scrub_password();
+            std::lock_guard<std::mutex> lock(impl_->mu);
+            impl_->snap.status = "invalid credentials length";
+            return;
+        }
+        WsaScope wsa;
+        if (!wsa.ok()) {
+            scrub_password();
+            std::lock_guard<std::mutex> lock(impl_->mu);
+            impl_->snap.status = "WSAStartup failed";
+            return;
+        }
+        std::string err;
+        SocketHandle login_sock;
+        if (!ConnectTcp(cfg.host, cfg.login_port, login_sock, err)) {
+            scrub_password();
+            std::lock_guard<std::mutex> lock(impl_->mu);
+            impl_->snap.status = "login connect failed: " + err;
+            return;
+        }
+        std::vector<uint8_t> rx, pkt;
+        LegacyClientCrypto lcrypto;
+        if (!RecvOneFrame(login_sock.get(), rx, pkt, cfg.timeout_ms) ||
+            pkt.size() != LegacyClientCrypto::kHandshakeBytes ||
+            ReadU16Le(pkt.data()) != 0x292Bu ||
+            !lcrypto.InitFromDescriptor(std::span<const uint8_t>(pkt.data() + 2u, 64u))) {
+            scrub_password();
+            std::lock_guard<std::mutex> lock(impl_->mu);
+            impl_->snap.status = "login handshake failed";
+            return;
+        }
+        std::array<uint8_t, 36> login_req{};
+        login_req[0] = 0x11u;
+        login_req[1] = 0x27u;
+        login_req[2] = static_cast<uint8_t>(cfg.user.size());
+        login_req[3] = static_cast<uint8_t>(cfg.password.size());
+        std::memcpy(login_req.data() + 4u, cfg.user.data(), cfg.user.size());
+        std::memcpy(login_req.data() + 20u, cfg.password.data(), cfg.password.size());
+        const bool sent_login = SealAndSend(login_sock.get(), lcrypto, login_req);
+        ::SecureZeroMemory(login_req.data(), login_req.size());
+        scrub_password();
+        if (!sent_login ||
+            !RecvOneFrame(login_sock.get(), rx, pkt, cfg.timeout_ms) || pkt.size() < 8u ||
+            ReadU16Le(pkt.data()) != 0x2712u) {
+            std::lock_guard<std::mutex> lock(impl_->mu);
+            impl_->snap.status = "login auth failed";
+            return;
+        }
+        // Expect 6B 0x0009 version check before sending 0x000A + 0x2717.
+        if (!RecvOneFrame(login_sock.get(), rx, pkt, cfg.timeout_ms) ||
+            pkt.size() != 6u || ReadU16Le(pkt.data()) != 0x0009u) {
+            std::lock_guard<std::mutex> lock(impl_->mu);
+            impl_->snap.status = "version check 0x0009 failed";
+            return;
+        }
+        const std::array<uint8_t, 2> ver_ok{0x0Au, 0x00u};
+        const std::array<uint8_t, 3> sel_req{0x17u, 0x27u, cfg.slot};
+        if (!SealAndSend(login_sock.get(), lcrypto, ver_ok) ||
+            !SealAndSend(login_sock.get(), lcrypto, sel_req) ||
+            !RecvOneFrame(login_sock.get(), rx, pkt, cfg.timeout_ms) ||
+            pkt.size() != 3u || ReadU16Le(pkt.data()) != 0x271Au) {
+            std::lock_guard<std::mutex> lock(impl_->mu);
+            impl_->snap.status = "char select failed";
+            return;
+        }
+        const std::array<uint8_t, 3> enter_req{0xBCu, 0x0Bu, 0x02u};
+        if (!SealAndSend(login_sock.get(), lcrypto, enter_req) ||
+            !RecvOneFrame(login_sock.get(), rx, pkt, cfg.timeout_ms) || pkt.size() != 37u ||
+            ReadU16Le(pkt.data()) != 0x0BBDu) {
+            std::lock_guard<std::mutex> lock(impl_->mu);
+            impl_->snap.status = "enter ticket failed";
+            return;
+        }
+        const uint32_t char_id = ReadU32Le(pkt.data() + 2u);
+        std::array<uint32_t, 4> hkeys{};
+        for (size_t i = 0; i < 4u; ++i) hkeys[i] = ReadU32Le(pkt.data() + 6u + i * 4u);
+        std::string aip(reinterpret_cast<const char*>(pkt.data() + 22u), 15u);
+        while (!aip.empty() && aip.back() == '\0') aip.pop_back();
+        login_sock.Reset();
+
+        SocketHandle agent_sock;
+        if (!ConnectTcp(aip.empty() ? cfg.host : aip, cfg.agent_port, agent_sock, err)) {
+            std::lock_guard<std::mutex> lock(impl_->mu);
+            impl_->snap.status = "agent connect failed: " + err;
+            return;
+        }
+        PacketWriter bc2(22);
+        bc2.WriteU16(0x0BC2u);
+        bc2.WriteU32(char_id);
+        for (uint32_t k : hkeys) bc2.WriteU32(k);
+        std::vector<uint8_t> arx;
+        if (!SendFramedPayload(agent_sock.get(), bc2.payload()) ||
+            !RecvOneFrame(agent_sock.get(), arx, pkt, cfg.timeout_ms) || pkt.size() != 66u ||
+            ReadU16Le(pkt.data()) != 0x0BC3u) {
+            std::lock_guard<std::mutex> lock(impl_->mu);
+            impl_->snap.status = "agent handshake failed";
+            return;
+        }
+        LegacyClientCrypto acrypto;
+        if (!acrypto.InitFromDescriptor(std::span<const uint8_t>(pkt.data() + 2u, 64u)) ||
+            !RecvOneFrame(agent_sock.get(), arx, pkt, cfg.timeout_ms) || pkt.size() != 2760u ||
+            ReadU16Le(pkt.data()) != 0x0C32u) {
+            std::lock_guard<std::mutex> lock(impl_->mu);
+            impl_->snap.status = "enter-world 0x0C32 failed";
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lock(impl_->mu);
+            impl_->snap.connected = true;
+            impl_->snap.self_id = char_id;
+            impl_->snap.self_x = static_cast<float>(ReadU16Le(pkt.data() + 7u)) / 20.0f;
+            impl_->snap.self_z = static_cast<float>(ReadU16Le(pkt.data() + 9u)) / 20.0f;
+            impl_->snap.self_map = pkt[0x0Du];
+            impl_->snap.self_money = ReadU32Le(pkt.data() + 0x16u);
+            impl_->snap.self_lv = ReadU16Le(pkt.data() + 0x1Au);
+            impl_->snap.self_hp = ReadU32Le(pkt.data() + 0x2Eu);
+            const uint8_t nlen = std::min<uint8_t>(pkt[0x6Fu], 16u);
+            impl_->snap.self_name.assign(reinterpret_cast<const char*>(pkt.data() + 0x70u), nlen);
+            impl_->snap.status = "LIVE";
+        }
+        auto last_ping = std::chrono::steady_clock::now();
+        while (!impl_->stop.load()) {
+            if (std::chrono::steady_clock::now() - last_ping > std::chrono::seconds(5)) {
+                PacketWriter ping(6);
+                ping.WriteU16(0x0C20u);
+                ping.WriteU32(0u);
+                if (!SealAndSend(agent_sock.get(), acrypto, ping.payload())) break;
+                last_ping = std::chrono::steady_clock::now();
+            }
+            if (!RecvOneFrame(agent_sock.get(), arx, pkt, 200)) continue;
+            if (pkt.size() < 2u) continue;
+            const uint16_t op = ReadU16Le(pkt.data());
+            std::lock_guard<std::mutex> lock(impl_->mu);
+            if (op == 0x0BE5u && pkt.size() == 135u) {
+                LiveEntity e{};
+                e.id = ReadU32Le(pkt.data() + 4u);
+                const uint8_t attr = pkt[13u];
+                e.kind = ((attr & 0xF0u) == 0u) ? LiveEntityKind::Player
+                       : (attr == 0x1Fu)        ? LiveEntityKind::Npc
+                                                : LiveEntityKind::Monster;
+                e.x = static_cast<float>(ReadU16Le(pkt.data() + 18u)) / 20.0f;
+                e.z = static_cast<float>(ReadU16Le(pkt.data() + 20u)) / 20.0f;
+                const uint8_t nlen = std::min<uint8_t>(pkt[0x42u], 16u);
+                e.name.assign(reinterpret_cast<const char*>(pkt.data() + 0x43u), nlen);
+                impl_->by_id[e.id] = std::move(e);
+                impl_->Publish();
+            } else if (op == 0x0BE6u && pkt.size() >= 6u) {
+                impl_->by_id.erase(ReadU32Le(pkt.data() + 2u));
+                impl_->Publish();
+            } else if ((op == 0x0D7Eu && pkt.size() >= 14u) || (op == 0x0BF5u && pkt.size() >= 10u)) {
+                const uint32_t eid = ReadU32Le(pkt.data() + 2u);
+                auto it = impl_->by_id.find(eid);
+                if (it != impl_->by_id.end()) {
+                    const size_t xoff = (op == 0x0D7Eu) ? 10u : 6u;
+                    it->second.x = static_cast<float>(ReadU16Le(pkt.data() + xoff)) / 20.0f;
+                    it->second.z = static_cast<float>(ReadU16Le(pkt.data() + xoff + 2u)) / 20.0f;
+                    impl_->Publish();
+                }
+            }
+        }
+        std::lock_guard<std::mutex> lock(impl_->mu);
+        impl_->snap.connected = false;
+        impl_->snap.status = "disconnected";
+    });
+    (void)error;
     return true;
 }
 

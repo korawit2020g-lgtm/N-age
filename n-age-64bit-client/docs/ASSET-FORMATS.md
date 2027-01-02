@@ -121,7 +121,20 @@ Verified on Central City (`borbon`):
   - `+0x26..`: `count × 82B` (`[uint16 id][char eif_name[80]]`; exact size `0x26 + count * 82`).
 - **`map/imp/<map>.imp` (`IMPORT_INFORMATION`)**:
   - Plain-text CSV: line 1 = version (`200`), line 2 = `IMPORT_INFORMATION`, lines 3+ = `index, x, y, z, rot_y_rad, building_id, ...` (`2,438` placements for `borbon.imp`).
-- **`map/eif/*.eif` (`EDIT_INFORMATION`)**: Building definitions matching `.bif` entries (next milestone: full `v17` / `.eif` building geometry parser).
+- **`map/eif/*.eif` (`EDIT_INFORMATION`)**: Exact binary layout verified on **84/84** `borbon.bif` `.eif` files (**2,302/2,303** non-empty nodes):
+  - `+0x00` `int32 version` (`200`), `+0x04..+0x13` `"EDIT_INFORMATION"`
+  - `+0x50` `int32 mat_count`, `+0x54` `int32 node_count`
+  - `+0x5C..`: `mat_count × 0x14C` material entries (`+0x04` texture filename `char[256]`, `+0x104` diffuse `RGBA` floats, `+0x114` ambient `RGBA`, `+0x124` specular `RGBA`)
+  - Each node has a variable-length header (commonly `0xF4` for node 0 and `0xF8` for nodes 1..N-1) ending with `16 × 0xCD` (VC6 debug pad), immediately followed by the mesh block:
+    - `+0x00` `u32 nv`, `+0x04` `u32 nf`, `+0x08` `u32 nf_uv` (`== nf`), `+0x0C` `u32 mat_id`, `+0x10` `u32 group_count` (`u1 >= 1`)
+    - `+0x14`: `u32 group_face_counts[u1]` + `u32 face_group[nf]`
+    - `i_off = blk + 0x14 + 4 * u1 + 4 * nf`: `u16 idx[3 * nf]`
+    - `p_off = i_off + 6 * nf`: `float pos[3 * nv]` (N-Age Z-up → D3D11 Y-up swap `y, z`)
+    - `n_off = p_off + 12 * nv`: `float norm[3 * nv]`
+    - `uv_off = n_off + 12 * nv`: `float uv[2 * nv]`
+    - `tail = uv_off + 8 * nv`: `4 * nv` bytes (`0x7A7A7A7A` uninitialized diffuse color)
+  - Dummy nodes with `nv == 0 || nf == 0` (e.g. `_030b00.eif` node 0) are skipped.
+  - **Texture sources**: `map/eif/source/` (`1,163` `.bmp`, `268` `.tga`, `115` `.ntb`, `27` `.ntt`) and `map/obj/source/` (`316` `.bmp`, `141` `.tga`, `52` `.ntb`, `33` `.ntt`). `LoadMeshTextures` searches `.ntb`, `.ntt`, `.bmp`, and `.tga` across sibling/shared `source/` directories. Blank placeholder material names (e.g. `".bmp"`, `".tga"`) render with a neutral tinted glass/concrete shade.
 
 ---
 

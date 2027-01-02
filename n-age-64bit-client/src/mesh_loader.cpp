@@ -200,21 +200,174 @@ bool ParseBinMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& 
     return true;
 }
 
+bool ParseEifMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& error) {
+    out = {};
+    if (data.size() < 0x100 || std::memcmp(data.data() + 4, "EDIT_INFORMATION", 16) != 0) {
+        error = "not an EDIT_INFORMATION .eif file";
+        return false;
+    }
+    const int32_t mat_count = ReadI32(data, 0x50);
+    const int32_t node_count = ReadI32(data, 0x54);
+    if (mat_count < 0 || mat_count > 128 || node_count <= 0 || node_count > 512) {
+        error = ".eif bad material/node count";
+        return false;
+    }
+    out.version = ReadI32(data, 0);
+    size_t cursor = 0x5C;
+    for (int32_t m = 0; m < mat_count && cursor + 0x14C <= data.size(); ++m) {
+        const std::string tname = ReadCStr(data, cursor + 4, 256);
+        out.materials.push_back(tname);
+        cursor += 0x14C;
+    }
+
+    // Exact EDIT_INFORMATION (.eif) node layout (verified 84/84 borbon.bif, 2302/2303 non-empty nodes):
+    //   Variable-length node header ending with 16x 0xCD (VC6 debug pad)
+    //   +0x00 u32 nv, +0x04 u32 nf, +0x08 u32 nf_uv (== nf)
+    //   +0x0C u32 mat_id, +0x10 u32 group_count (u1 >= 1)
+    //   +0x14 u32 group_face_counts[u1], u32 face_group[nf]
+    //   i_off   = blk + 0x14 + 4*u1 + 4*nf : u16 idx[3*nf]
+    //   pos_off = i_off + 6*nf             : float pos[3*nv]
+    //   nrm_off = pos_off + 12*nv          : float nrm[3*nv]
+    //   uv_off  = nrm_off + 12*nv          : float uv[2*nv]
+    //   tail    = uv_off + 8*nv            : 4*nv bytes (0x7A7A7A7A uninitialized diffuse)
+    static constexpr uint8_t kCdMarker[16] = {
+        0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD,
+        0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD, 0xCD
+    };
+    auto find_cd16 = [&](size_t from) -> size_t {
+        if (from + 16u > data.size()) return std::string::npos;
+        const uint8_t* start = data.data() + from;
+        const uint8_t* end = data.data() + data.size();
+        const uint8_t* hit = std::search(start, end, kCdMarker, kCdMarker + 16);
+        return (hit == end) ? std::string::npos : static_cast<size_t>(hit - data.data());
+    };
+
+    bool first_vert = true;
+    size_t pos = cursor;
+    for (int32_t n = 0; n < node_count; ++n) {
+        const size_t cd = find_cd16(pos);
+        if (cd == std::string::npos) break;
+        const size_t off = cd + 16u;
+        if (off + 0x18u > data.size()) break;
+        const uint32_t nv = ReadU32(data, off + 0x00u);
+        const uint32_t nf = ReadU32(data, off + 0x04u);
+        const uint32_t nf_uv = ReadU32(data, off + 0x08u);
+        const uint32_t mat_id = ReadU32(data, off + 0x0Cu);
+        const uint32_t group_count = ReadU32(data, off + 0x10u);
+
+        // Skip dummy/empty nodes (e.g. _030b00.eif node 0 has nv=0, nf=0).
+        if (nv == 0u || nf == 0u) {
+            pos = off + 0x18u;
+            continue;
+        }
+        if (nf_uv != nf || group_count == 0u || group_count > 64u || nv > 20000u || nf > 40000u) {
+            break;
+        }
+        const size_t i_off = off + 0x14u + static_cast<size_t>(group_count) * 4u + static_cast<size_t>(nf) * 4u;
+        const size_t p_off = i_off + static_cast<size_t>(nf) * 6u;
+        const size_t n_off = p_off + static_cast<size_t>(nv) * 12u;
+        const size_t uv_off = n_off + static_cast<size_t>(nv) * 12u;
+        const size_t end_uv = uv_off + static_cast<size_t>(nv) * 8u;
+        if (end_uv > data.size()) break;
+
+        bool ok = true;
+        for (uint32_t k = 0; k < nf * 3u; ++k) {
+            if (ReadU16(data, i_off + k * 2u) >= nv) { ok = false; break; }
+        }
+        if (!ok) break;
+
+        MeshSubpart part{};
+        part.name = "eif_" + std::to_string(out.parts.size());
+        part.material_index = static_cast<int32_t>(mat_id);
+        if (mat_id < out.materials.size()) part.texture_name = out.materials[mat_id];
+        else if (!out.materials.empty()) part.texture_name = out.materials.front();
+
+        part.vertices.resize(nv);
+        for (uint32_t k = 0; k < nv; ++k) {
+            Vertex3D v{};
+            // N-Age Z-up (x, y, z) -> D3D Y-up (x, z, y)
+            const float raw_x = ReadF32(data, p_off + k * 12u + 0);
+            const float raw_y = ReadF32(data, p_off + k * 12u + 4);
+            const float raw_z = ReadF32(data, p_off + k * 12u + 8);
+            const float rnx = ReadF32(data, n_off + k * 12u + 0);
+            const float rny = ReadF32(data, n_off + k * 12u + 4);
+            const float rnz = ReadF32(data, n_off + k * 12u + 8);
+            const float tu = ReadF32(data, uv_off + k * 8u + 0);
+            const float tv = ReadF32(data, uv_off + k * 8u + 4);
+            v.px = LooksFinite(raw_x) ? raw_x : 0.0f;
+            v.py = LooksFinite(raw_z) ? raw_z : 0.0f;
+            v.pz = LooksFinite(raw_y) ? raw_y : 0.0f;
+            v.nx = std::isfinite(rnx) ? rnx : 0.0f;
+            v.ny = std::isfinite(rnz) ? rnz : 1.0f;
+            v.nz = std::isfinite(rny) ? rny : 0.0f;
+            v.u = LooksFinite(tu) ? tu : 0.0f;
+            v.v = LooksFinite(tv) ? tv : 0.0f;
+            UpdateBounds(out, v, first_vert);
+            part.vertices[k] = v;
+        }
+        part.indices.resize(static_cast<size_t>(nf) * 3u);
+        for (uint32_t k = 0; k < nf * 3u; ++k) {
+            part.indices[k] = ReadU16(data, i_off + k * 2u);
+        }
+        out.parts.push_back(std::move(part));
+        pos = end_uv + static_cast<size_t>(nv) * 4u;
+    }
+
+    if (out.parts.empty()) {
+        error = "no .eif geometry blocks found";
+        return false;
+    }
+    const float dx = out.max_x - out.min_x;
+    const float dy = out.max_y - out.min_y;
+    const float dz = out.max_z - out.min_z;
+    if (dx > 200.0f || dy > 200.0f || dz > 200.0f) {
+        error = ".eif bounding box outlier";
+        out.parts.clear();
+        return false;
+    }
+    return true;
+}
+
 bool LoadMeshTextures(const std::filesystem::path& mesh_path, BinMesh3D& mesh) {
     bool any = false;
     const auto parent = mesh_path.parent_path();
-    const std::filesystem::path dirs[] = {parent / "source", parent};
+    const auto map_root = parent.parent_path();
+    const std::filesystem::path dirs[] = {
+        parent / "source", parent,
+        map_root / "obj" / "source", map_root / "eif" / "source", map_root / "source"
+    };
     std::error_code ec;
     for (auto& part : mesh.parts) {
         if (part.texture_name.empty()) continue;
         const std::string stem = std::filesystem::path(part.texture_name).stem().string();
+        if (stem.empty()) {
+            // Blank placeholder material (e.g. ".bmp" / ".tga") -> tinted glass/concrete shade.
+            for (auto& v : part.vertices) { v.r = 0.52f; v.g = 0.60f; v.b = 0.68f; }
+            continue;
+        }
         bool loaded = false;
         for (const auto& d : dirs) {
-            for (const char* ext : {".ntb", ".ntt"}) {
+            for (const char* ext : {".ntb", ".ntt", ".bmp", ".tga"}) {
                 const auto p = d / (stem + ext);
                 if (!std::filesystem::exists(p, ec)) continue;
-                std::vector<uint8_t> bytes;
                 std::string err;
+                if (std::string(ext) == ".bmp") {
+                    if (LoadBmpTexture(p, part.texture, err)) {
+                        loaded = true;
+                        any = true;
+                        break;
+                    }
+                    continue;
+                }
+                if (std::string(ext) == ".tga") {
+                    if (LoadTgaTexture(p, part.texture, err)) {
+                        loaded = true;
+                        any = true;
+                        break;
+                    }
+                    continue;
+                }
+                std::vector<uint8_t> bytes;
                 if (!ReadFileBytes(p, bytes, err)) continue;
                 const bool is_ntt = (std::string(ext) == ".ntt");
                 if (is_ntt ? ParseNttFile(bytes, part.texture, err, true)
@@ -346,6 +499,51 @@ bool LoadBmpTexture(const std::filesystem::path& bmp_path, TextureImage& out, st
         const uint8_t* src = d.data() + data_off + static_cast<size_t>(sy) * src_stride;
         uint8_t* dst = out.bgra32.data() + static_cast<size_t>(y) * w * 4u;
         for (uint32_t x = 0; x < w; ++x) {
+            dst[x * 4u + 0u] = src[x * src_bpp + 0u];
+            dst[x * 4u + 1u] = src[x * src_bpp + 1u];
+            dst[x * 4u + 2u] = src[x * src_bpp + 2u];
+            dst[x * 4u + 3u] = (src_bpp == 4u) ? src[x * src_bpp + 3u] : 255u;
+        }
+    }
+    return true;
+}
+
+bool LoadTgaTexture(const std::filesystem::path& tga_path, TextureImage& out, std::string& error) {
+    out = {};
+    std::vector<uint8_t> d;
+    if (!ReadFileBytes(tga_path, d, error)) return false;
+    if (d.size() < 18u) {
+        error = "invalid TGA header";
+        return false;
+    }
+    const uint8_t id_len = d[0];
+    const uint8_t img_type = d[2];
+    const uint16_t w = ReadU16(d, 12);
+    const uint16_t h = ReadU16(d, 14);
+    const uint8_t bpp = d[16];
+    const uint8_t desc = d[17];
+    if (img_type != 2u || (bpp != 24u && bpp != 32u) || w == 0u || h == 0u || w > 4096u || h > 4096u) {
+        error = "unsupported TGA format";
+        return false;
+    }
+    const size_t src_bpp = bpp / 8u;
+    const size_t data_off = 18u + static_cast<size_t>(id_len);
+    const size_t row_bytes = static_cast<size_t>(w) * src_bpp;
+    if (data_off + row_bytes * h > d.size()) {
+        error = "TGA truncated";
+        return false;
+    }
+    const bool top_down = (desc & 0x20u) != 0u;
+    out.width = w;
+    out.height = h;
+    out.bpp = bpp;
+    out.storage_bytes_per_pixel = static_cast<uint8_t>(src_bpp);
+    out.bgra32.resize(static_cast<size_t>(w) * h * 4u);
+    for (uint16_t y = 0; y < h; ++y) {
+        const uint16_t sy = top_down ? y : static_cast<uint16_t>(h - 1u - y);
+        const uint8_t* src = d.data() + data_off + static_cast<size_t>(sy) * row_bytes;
+        uint8_t* dst = out.bgra32.data() + static_cast<size_t>(y) * w * 4u;
+        for (uint16_t x = 0; x < w; ++x) {
             dst[x * 4u + 0u] = src[x * src_bpp + 0u];
             dst[x * 4u + 1u] = src[x * src_bpp + 1u];
             dst[x * 4u + 2u] = src[x * src_bpp + 2u];
