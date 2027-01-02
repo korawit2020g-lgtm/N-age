@@ -63,6 +63,10 @@ bool IsUnionOpcode(std::span<const uint8_t> packet) noexcept {
     switch (Get16(packet, 0)) {
     case kOpUnionInfoReq:
     case kOpUnionListReq:
+    case kOpUnionApplyReq:
+    case kOpUnionAppListReq:
+    case kOpUnionAcceptReq:
+    case kOpUnionRejectReq:
     case kOpUnionLeaveReq:
     case kOpUnionKickReq:
     case kOpUnionRankReq:
@@ -162,6 +166,119 @@ UnionResult UnionTable::JoinDirect(uint16_t union_id, uint32_t char_id, std::str
     by_char_[char_id] = union_id;
     res.db_dirty = true;
     res.changed_union_id = union_id;
+    return res;
+}
+
+UnionResult UnionTable::Apply(uint32_t char_id, std::string_view char_name, uint16_t level, std::string_view union_name) {
+    UnionResult res;
+    if (UnionIdOf(char_id) != 0) {
+        res.notices.push_back({char_id, Reason(kOpUnionApplyRej, kUnionErrInUnion)});
+        return res;
+    }
+    const std::string clean = CleanName(union_name);
+    uint16_t target_uid = 0;
+    for (const auto& [uid, u] : unions_) {
+        if (u.name == clean) { target_uid = uid; break; }
+    }
+    if (target_uid == 0) {
+        res.notices.push_back({char_id, Reason(kOpUnionApplyRej, kUnionErrNotFound)});
+        return res;
+    }
+    auto& list = pending_[target_uid];
+    if (std::none_of(list.begin(), list.end(), [&](const PendingApp& a) { return a.char_id == char_id; })) {
+        list.push_back(PendingApp{char_id, level, CleanName(char_name)});
+    }
+    res.notices.push_back({char_id, Simple(kOpUnionApplyOk)});
+    return res;
+}
+
+UnionResult UnionTable::AppList(uint32_t actor_id, uint8_t page) const {
+    UnionResult res;
+    const auto* u = FindOfChar(actor_id);
+    if (!u) {
+        res.notices.push_back({actor_id, Reason(kOpUnionAppListRej, kUnionErrNoUnion)});
+        return res;
+    }
+    if (u->owner_id != actor_id) {
+        res.notices.push_back({actor_id, Reason(kOpUnionAppListRej, kUnionErrNoPerm)});
+        return res;
+    }
+    const auto pit = pending_.find(u->union_id);
+    const size_t total = pit == pending_.end() ? 0u : pit->second.size();
+    const size_t start = static_cast<size_t>(page) * 10u;
+    const size_t count = start < total ? std::min<size_t>(10u, total - start) : 0u;
+    std::vector<uint8_t> b(3u + count * 33u, 0);
+    Put16(b, 0, kOpUnionAppListOk);
+    b[2] = static_cast<uint8_t>(count);
+    for (size_t i = 0; i < count; ++i) {
+        const auto& a = pit->second[start + i];
+        const size_t off = 3u + i * 33u;
+        Put32(b, off, a.char_id);
+        b[off + 4] = static_cast<uint8_t>(std::min<uint16_t>(a.level, 255u));
+        b[off + 5] = 0;
+        const size_t nlen = std::min<size_t>(a.name.size(), 16u);
+        b[off + 6] = static_cast<uint8_t>(nlen);
+        if (nlen > 0) std::memcpy(b.data() + off + 8, a.name.data(), nlen);
+    }
+    res.notices.push_back({actor_id, std::move(b)});
+    return res;
+}
+
+UnionResult UnionTable::AcceptApp(uint32_t actor_id, uint32_t target_id) {
+    UnionResult res;
+    const uint16_t uid = UnionIdOf(actor_id);
+    if (uid == 0) {
+        res.notices.push_back({actor_id, Reason(kOpUnionAcceptRej, kUnionErrNoUnion)});
+        return res;
+    }
+    auto& u = unions_.at(uid);
+    if (u.owner_id != actor_id) {
+        res.notices.push_back({actor_id, Reason(kOpUnionAcceptRej, kUnionErrNoPerm)});
+        return res;
+    }
+    auto& list = pending_[uid];
+    auto it = std::find_if(list.begin(), list.end(), [&](const PendingApp& a) { return a.char_id == target_id; });
+    if (it == list.end() || UnionIdOf(target_id) != 0) {
+        if (it != list.end()) list.erase(it);
+        res.notices.push_back({actor_id, Reason(kOpUnionAcceptRej, kUnionErrNotFound)});
+        return res;
+    }
+    const PendingApp app = *it;
+    list.erase(it);
+    u.members.push_back(UnionMemberRecord{app.char_id, uid, app.level, kUnionGradeMember, app.name, {}});
+    by_char_[app.char_id] = uid;
+
+    const size_t nlen = std::min<size_t>(u.name.size(), 16u);
+    std::vector<uint8_t> ok(8u + nlen, 0);
+    Put16(ok, 0, kOpUnionAcceptOk);
+    Put16(ok, 2, uid);
+    Put16(ok, 4, u.flag_id);
+    ok[6] = kUnionGradeMember;
+    ok[7] = static_cast<uint8_t>(nlen);
+    if (nlen > 0) std::memcpy(ok.data() + 8, u.name.data(), nlen);
+    res.notices.push_back({actor_id, ok});
+    res.notices.push_back({app.char_id, std::move(ok)});
+    res.db_dirty = true;
+    res.changed_union_id = uid;
+    return res;
+}
+
+UnionResult UnionTable::RejectApp(uint32_t actor_id, uint32_t target_id) {
+    UnionResult res;
+    const uint16_t uid = UnionIdOf(actor_id);
+    if (uid == 0) {
+        res.notices.push_back({actor_id, Reason(kOpUnionAcceptRej, kUnionErrNoUnion)});
+        return res;
+    }
+    auto& u = unions_.at(uid);
+    if (u.owner_id != actor_id) {
+        res.notices.push_back({actor_id, Reason(kOpUnionAcceptRej, kUnionErrNoPerm)});
+        return res;
+    }
+    auto& list = pending_[uid];
+    auto it = std::find_if(list.begin(), list.end(), [&](const PendingApp& a) { return a.char_id == target_id; });
+    if (it != list.end()) list.erase(it);
+    res.notices.push_back({actor_id, Reason(kOpUnionAcceptRej, 0u)});
     return res;
 }
 

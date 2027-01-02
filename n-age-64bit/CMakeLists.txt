@@ -36,6 +36,7 @@ add_library(nage64_core STATIC
     src/special_rules.cpp
     src/boss_rules.cpp
     src/chat_rules.cpp
+    src/gm_commands.cpp
     src/party_rules.cpp
     src/trade_rules.cpp
     src/union_rules.cpp

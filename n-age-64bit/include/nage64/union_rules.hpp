@@ -18,6 +18,16 @@ inline constexpr uint16_t kOpUnionInfoRej      = 0x27EBu; // S2C: 4B
 inline constexpr uint16_t kOpUnionListReq      = 0x27ECu; // C2S: 3B [op][page]
 inline constexpr uint16_t kOpUnionListOk       = 0x27EDu; // S2C: 3 + 44*N
 inline constexpr uint16_t kOpUnionListRej      = 0x27EEu; // S2C: 4B
+inline constexpr uint16_t kOpUnionApplyReq     = 0x27F0u; // C2S: [op][nlen][mlen][grade][name 16B][msg]
+inline constexpr uint16_t kOpUnionApplyOk      = 0x27F1u; // S2C: 2B
+inline constexpr uint16_t kOpUnionApplyRej     = 0x27F2u; // S2C: 4B
+inline constexpr uint16_t kOpUnionAppListReq   = 0x27F3u; // C2S: 3B [op][page]
+inline constexpr uint16_t kOpUnionAppListOk    = 0x27F4u; // S2C: 3 + 33*N
+inline constexpr uint16_t kOpUnionAppListRej   = 0x27F5u; // S2C: 4B
+inline constexpr uint16_t kOpUnionAcceptReq    = 0x27F9u; // C2S: 6B [op][target_id]
+inline constexpr uint16_t kOpUnionAcceptOk     = 0x27FAu; // S2C: 8+N [op][upropid][uflagid][grade][len][union_name]
+inline constexpr uint16_t kOpUnionRejectReq    = 0x27FBu; // C2S: 6B [op][target_id]
+inline constexpr uint16_t kOpUnionAcceptRej    = 0x27FCu; // S2C: 4B
 inline constexpr uint16_t kOpUnionLeaveReq     = 0x27FDu; // C2S: 2B
 inline constexpr uint16_t kOpUnionLeaveNotify  = 0x27FEu; // S2C: 3+N [op][len][name]
 inline constexpr uint16_t kOpUnionLeaveOk      = 0x27FFu; // S2C: 2B
@@ -99,6 +109,10 @@ public:
 
     UnionResult Create(uint32_t owner_id, std::string_view owner_name, uint16_t owner_lv, std::string_view union_name);
     UnionResult JoinDirect(uint16_t union_id, uint32_t char_id, std::string_view char_name, uint16_t level);
+    UnionResult Apply(uint32_t char_id, std::string_view char_name, uint16_t level, std::string_view union_name);
+    UnionResult AppList(uint32_t actor_id, uint8_t page) const;
+    UnionResult AcceptApp(uint32_t actor_id, uint32_t target_id);
+    UnionResult RejectApp(uint32_t actor_id, uint32_t target_id);
     UnionResult Info(uint32_t char_id) const;
     UnionResult MemberList(uint32_t char_id, uint8_t page, const std::vector<uint32_t>& online_ids) const;
     UnionResult Leave(uint32_t char_id);
@@ -109,9 +123,16 @@ public:
     UnionResult Chat(uint32_t sender_id, std::string_view sender_name, std::string_view msg) const;
 
 private:
+    struct PendingApp {
+        uint32_t char_id = 0;
+        uint16_t level = 1;
+        std::string name;
+    };
+
     uint16_t next_union_id_ = 3000u;
     std::unordered_map<uint16_t, UnionRecord> unions_;
     std::unordered_map<uint32_t, uint16_t> by_char_;
+    std::unordered_map<uint16_t, std::vector<PendingApp>> pending_;
 };
 
 } // namespace nage64

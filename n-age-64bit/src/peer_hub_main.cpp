@@ -6,6 +6,7 @@
 #include "nage64/map_rules.hpp"
 #include "nage64/packet_framing.hpp"
 #include "nage64/party_rules.hpp"
+#include "nage64/gm_commands.hpp"
 #include "nage64/player_rules.hpp"
 #include "nage64/spawn_world.hpp"
 #include "nage64/trade_rules.hpp"
@@ -75,6 +76,7 @@ nage64::MapTable g_maps;                                               // g_worl
 nage64::PartyTable g_parties;                                          // g_world_mu
 nage64::TradeTable g_trades;                                           // g_world_mu
 nage64::UnionTable g_unions;                                           // g_world_mu
+nage64::GmAllowList g_gms;                                             // g_world_mu
 nage64::UpgradeTable g_upgrades;                                       // g_world_mu
 nage64::GroundItems g_ground;                                          // g_world_mu
 nage64::Rng g_rng{std::random_device{}()};                             // g_world_mu
@@ -1398,6 +1400,18 @@ bool HandleUnion(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_
         case nage64::kOpUnionListReq:
             res = g_unions.MemberList(me.id, plain.size() >= 3u ? plain[2] : uint8_t{0}, online_ids);
             break;
+        case nage64::kOpUnionApplyReq:
+            res = g_unions.Apply(me.id, me.client_name, live->second.data.progress.level, read_str(2, 5, 16u));
+            break;
+        case nage64::kOpUnionAppListReq:
+            res = g_unions.AppList(me.id, plain.size() >= 3u ? plain[2] : uint8_t{0});
+            break;
+        case nage64::kOpUnionAcceptReq:
+            res = g_unions.AcceptApp(me.id, read_u32(2));
+            break;
+        case nage64::kOpUnionRejectReq:
+            res = g_unions.RejectApp(me.id, read_u32(2));
+            break;
         case nage64::kOpUnionLeaveReq:
             res = g_unions.Leave(me.id);
             break;
@@ -1441,6 +1455,67 @@ bool HandleUnion(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_
             }
         }
     }
+    out.Flush();
+    return true;
+}
+
+// In-game GM slash commands sent through 0x0BF9 local chat (guarded by g_gms allowlist).
+bool HandleGmCommand(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t> plain) {
+    if (!nage64::IsGmSlashChat(plain)) return false;
+    const std::string_view line = nage64::ExtractSlashText(plain);
+    const Clients clients = OnlineClients();
+    Outbox out;
+    uint32_t save_id = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_world_mu);
+        const auto& me = ac->self;
+        const auto live = g_chars.find(me.id);
+        if (me.id == 0 || live == g_chars.end() || live->second.owner != ac) return true;
+        if (!g_gms.IsGm(me.client_name)) {
+            out.To(ac).push_back(nage64::EncodeLocalChat(me.id, "GM command not authorized"));
+        } else {
+            const auto cmd = nage64::ParseGmCommand(line);
+            std::string reply;
+            if (cmd.kind == nage64::GmCommandKind::Who) {
+                reply = "GM: online=" + std::to_string(clients.size());
+            } else if (cmd.kind == nage64::GmCommandKind::Notice) {
+                const auto pkt = nage64::EncodeLocalChat(0u, "[NOTICE] " + cmd.text);
+                for (const auto& c : clients) out.To(c).push_back(pkt);
+                reply = "GM: notice sent";
+            } else if (cmd.kind == nage64::GmCommandKind::Warp) {
+                const uint8_t target_map = static_cast<uint8_t>(cmd.arg1);
+                float tx = cmd.fx, tz = cmd.fz;
+                if (!cmd.has_coords) nage64::BaseLoginPos(target_map, tx, tz);
+                ac->self.map_id = target_map;
+                ac->self.x = tx;
+                ac->self.z = tz;
+                live->second.data.map_id = target_map;
+                live->second.data.x = tx;
+                live->second.data.z = tz;
+                if (live->second.stored) live->second.dirty = true;
+                save_id = me.id;
+                out.To(ac).push_back(nage64::EncodeMoveTo(ac->self.direction, tx, tz));
+                reply = "GM: warped to map=" + std::to_string(target_map);
+            } else if (cmd.kind == nage64::GmCommandKind::Reload) {
+                reply = "GM: hot-reload runs automatically when TSV files change";
+            } else {
+                const auto f = FighterOf(live->second);
+                bool dirty = false;
+                reply = nage64::ApplyGmSelfCommand(cmd, live->second.data.progress, live->second.data.inventory,
+                                                   f.MaxHp(), f.MaxSp(), f.MaxStm(), g_next_serial, g_shops, dirty);
+                if (dirty) {
+                    if (live->second.stored) live->second.dirty = true;
+                    SyncSelf(*ac, live->second);
+                    save_id = me.id;
+                }
+            }
+            std::printf("[peer-hub:gm] %s cmd='%.*s' -> %s\n", me.client_name.c_str(),
+                        static_cast<int>(line.size()), line.data(), reply.c_str());
+            std::fflush(stdout);
+            out.To(ac).push_back(nage64::EncodeLocalChat(me.id, reply));
+        }
+    }
+    if (save_id) SaveChar(save_id);
     out.Flush();
     return true;
 }
@@ -2166,7 +2241,7 @@ void HandlePlayerClient(SOCKET cli) {
                         }
                         if (g_log_client_ops.load()) LogClientOp(char_id, plain);
                         TrackPlayerMove(*ac, plain);
-                        if (HandleUnion(ac, plain) || HandleChat(ac, plain) || HandleParty(ac, plain) || HandleTrade(ac, plain) || HandleUpgrade(ac, plain) || HandleTravel(ac, char_id, plain) || HandleCombat(ac, plain) || HandlePlayer(ac, plain) || HandleWarehouse(ac, plain) || HandleShop(ac, plain)) continue;
+                        if (HandleGmCommand(ac, plain) || HandleUnion(ac, plain) || HandleChat(ac, plain) || HandleParty(ac, plain) || HandleTrade(ac, plain) || HandleUpgrade(ac, plain) || HandleTravel(ac, char_id, plain) || HandleCombat(ac, plain) || HandlePlayer(ac, plain) || HandleWarehouse(ac, plain) || HandleShop(ac, plain)) continue;
                         if (!SendFrame(up, plain)) {
                             ::shutdown(up, SD_SEND);
                             return;
@@ -2336,6 +2411,10 @@ int main(int argc, char* argv[]) {
         else if (arg == "--probe") probe = true;
         else if (arg == "--log-client-ops") g_log_client_ops.store(true);
         else if (arg == "--spawns" && i + 1 < argc) g_spawn_path = argv[++i];
+        else if (arg == "--gm" && i + 1 < argc) {
+            std::lock_guard<std::mutex> lock(g_world_mu);
+            g_gms.Add(argv[++i]);
+        }
         else if (arg == "--host" && i + 1 < argc) host = argv[++i];
         else if (arg == "--sys-port" && i + 1 < argc) sys_port = static_cast<uint16_t>(std::stoul(argv[++i]));
         else if (arg == "--agent-port" && i + 1 < argc) agt_port = static_cast<uint16_t>(std::stoul(argv[++i]));
@@ -2344,6 +2423,20 @@ int main(int argc, char* argv[]) {
         else if (arg == "--duration-sec" && i + 1 < argc) run_sec = std::stoi(argv[++i]);
     }
     g_map_host = host;
+    if (!g_spawn_path.empty()) {
+        const auto gm_path = std::filesystem::path(g_spawn_path).replace_filename("gm_list.tsv");
+        std::ifstream gf(gm_path, std::ios::binary);
+        if (gf) {
+            const std::string gtext((std::istreambuf_iterator<char>(gf)), std::istreambuf_iterator<char>());
+            std::string gerr;
+            std::lock_guard<std::mutex> lock(g_world_mu);
+            if (g_gms.ParseTsv(gtext, gerr)) {
+                std::printf("[peer-hub] loaded %zu GM names from gm_list.tsv\n", g_gms.size());
+            } else {
+                std::fprintf(stderr, "[peer-hub] warning: gm_list.tsv ignored: %s\n", gerr.c_str());
+            }
+        }
+    }
 
     uint16_t bound_sys = 0, bound_agt = 0, bound_cli = 0;
     SOCKET ls_sys = BindListen(host, selftest ? 0 : sys_port, bound_sys);

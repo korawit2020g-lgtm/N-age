@@ -69,6 +69,7 @@ bool g_probe_trade = false;       // --trade: start trade with other player, swa
 bool g_probe_trade_auto = false;  // --trade-auto: in --hold loop, auto-ack and accept incoming trade
 bool g_probe_upgrade = false;     // --upgrade: attempt upgrading bag[0] with stone in bag[1]
 std::string g_probe_union;        // --union NAME: create/info/list/notice/chat/leave union
+bool g_probe_gm = false;          // --gm-test: send /money, /lv, /item, /notice GM slash commands
 
 constexpr uint16_t kOpAuthRequest = 0xFE10u;
 constexpr uint16_t kOpAuthReply   = 0xFE11u;
@@ -1460,6 +1461,36 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         std::fflush(stdout);
         got_rep = got_rep && upass;
     }
+    if (g_probe_gm) {
+        const auto send_chat = [&](std::string_view msg) {
+            std::vector<uint8_t> plain{0xF9, 0x0B, static_cast<uint8_t>(msg.size())};
+            plain.insert(plain.end(), msg.begin(), msg.end());
+            std::vector<uint8_t> genv;
+            return acli.SealEnvelope(plain, genv) && SendFrame(as, genv);
+        };
+        const auto wait_reply = [&](std::string_view needle) {
+            std::vector<uint8_t> f;
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+            while (std::chrono::steady_clock::now() < end) {
+                if (!RecvOneFrame(as, arx, f)) return false;
+                if (f.size() >= 7u && f[0] == 0xF9 && f[1] == 0x0B) {
+                    const std::string_view txt(reinterpret_cast<const char*>(f.data() + 7),
+                                               std::min<size_t>(f[6], f.size() - 7u));
+                    if (txt.find(needle) != std::string_view::npos) return true;
+                }
+            }
+            return false;
+        };
+        const bool ok_m = send_chat("/money 77777") && wait_reply("money=77777");
+        const bool ok_l = send_chat("/lv 55") && wait_reply("lv=55");
+        const bool ok_i = send_chat("/item 21001 1") && wait_reply("gave 21001");
+        const bool ok_n = send_chat("/notice ServerTest") && wait_reply("[NOTICE] ServerTest");
+        const bool gpass = ok_m && ok_l && ok_i && ok_n;
+        std::printf("[LEGACY-PROBE-GM] %s money=%d lv=%d item=%d notice=%d\n",
+                    gpass ? "PASS" : "FAIL", ok_m, ok_l, ok_i, ok_n);
+        std::fflush(stdout);
+        got_rep = got_rep && gpass;
+    }
     if (g_probe_hold_sec > 0) {
         std::printf("[LEGACY-PROBE-HOLD] staying connected\n");
         std::fflush(stdout);
@@ -1559,6 +1590,7 @@ int main(int argc, char* argv[]) {
         else if (arg == "--trade-auto") g_probe_trade_auto = true;
         else if (arg == "--upgrade") g_probe_upgrade = true;
         else if (arg == "--union" && i + 1 < argc) g_probe_union = argv[++i];
+        else if (arg == "--gm-test") g_probe_gm = true;
         else if (arg == "--state") g_probe_state = true;
         else if (arg == "--keep") g_probe_keep = true;
         else if (arg == "--delete") g_probe_delete = true;

@@ -1,6 +1,7 @@
 #include "nage64/game_store.hpp"
 #include "nage64/boss_rules.hpp"
 #include "nage64/chat_rules.hpp"
+#include "nage64/gm_commands.hpp"
 #include "nage64/party_rules.hpp"
 #include "nage64/trade_rules.hpp"
 #include "nage64/union_rules.hpp"
@@ -2430,6 +2431,43 @@ void TestUnionRules() {
     Check(r.db_dirty && !r.union_deleted && ut.FindById(uid)->owner_id == 2, "leader leave transfers ownership");
     r = ut.Leave(2);
     Check(r.db_dirty && r.union_deleted && ut.FindById(uid) == nullptr, "last member leave disbands union");
+
+    // Apply / AppList / AcceptApp / RejectApp
+    r = ut.Create(10, "Boss", 80, "Alpha");
+    const uint16_t a_uid = r.changed_union_id;
+    r = ut.Apply(11, "App1", 30, "Alpha");
+    Check(r.notices[0].packet[0] == 0xF1, "union apply accepted into pending queue");
+    r = ut.AppList(10, 0);
+    Check(r.notices[0].packet[0] == 0xF4 && r.notices[0].packet.size() == 3u + 33u && r.notices[0].packet[2] == 1,
+          "union applicant list returns exact 3+33*N");
+    r = ut.AcceptApp(10, 11);
+    Check(r.db_dirty && ut.UnionIdOf(11) == a_uid && r.notices[0].packet[0] == 0xFA,
+          "union accept adds member and emits 0x27FA");
+    (void)ut.Apply(12, "App2", 25, "Alpha");
+    r = ut.RejectApp(10, 12);
+    Check(ut.UnionIdOf(12) == 0 && r.notices[0].packet[0] == 0xFC, "union reject removes pending applicant");
+}
+
+void TestGmCommands() {
+    using namespace nage64;
+    GmAllowList gms;
+    gms.Add("AdminHero");
+    Check(gms.IsGm("adminhero") && !gms.IsGm("Player1"), "GM allowlist is case-insensitive");
+    const auto c1 = ParseGmCommand("/item 21001 3");
+    Check(c1.kind == GmCommandKind::Item && c1.arg1 == 21001u && c1.arg2 == 3u, "parse /item command");
+    const auto c2 = ParseGmCommand("/warp 7 100 150");
+    Check(c2.kind == GmCommandKind::Warp && c2.arg1 == 7u && c2.has_coords && c2.fx == 100.0f && c2.fz == 150.0f,
+          "parse /warp command");
+    const auto c3 = ParseGmCommand("/notice Hello World");
+    Check(c3.kind == GmCommandKind::Notice && c3.text == "Hello World", "parse /notice command");
+    Progress p{}; p.level = 1; p.hp = 1;
+    PlayerInventory inv{}; ShopTable shops; uint32_t serial = 500u; bool dirty = false;
+    (void)ApplyGmSelfCommand(ParseGmCommand("/money 99999"), p, inv, 100, 50, 50, serial, shops, dirty);
+    Check(dirty && inv.money == 99999u, "GM /money sets balance");
+    (void)ApplyGmSelfCommand(ParseGmCommand("/lv 120"), p, inv, 500, 100, 100, serial, shops, dirty);
+    Check(dirty && p.level == 120u && p.hp == 500, "GM /lv sets level and refills HP");
+    (void)ApplyGmSelfCommand(ParseGmCommand("/item 21001 1"), p, inv, 500, 100, 100, serial, shops, dirty);
+    Check(dirty && (inv.bag[0][0] | (inv.bag[0][1] << 8)) == 21001u, "GM /item spawns item into bag");
 }
 
 int main() {
@@ -2463,6 +2501,7 @@ int main() {
     TestPartyExpAndStatus();
     TestTradeRules();
     TestUnionRules();
+    TestGmCommands();
     TestUpgradeRules();
     TestWarehouseRules();
     TestMapRules();
