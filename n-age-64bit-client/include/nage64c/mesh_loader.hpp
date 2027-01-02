@@ -81,9 +81,11 @@ bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
                            BinMesh3D& out, std::string& error,
                            uint32_t anim_frame = 0xFFFFFFFFu);
 
-// Loads real item names from items.tsv (item_id -> name).
+// Loads real item names (and optional prices / usable flags) from items.tsv.
 bool LoadItemNameTable(const std::filesystem::path& tsv_path,
-                       std::unordered_map<uint16_t, std::string>& out_names);
+                       std::unordered_map<uint16_t, std::string>& out_names,
+                       std::unordered_map<uint16_t, uint32_t>* out_prices = nullptr,
+                       std::unordered_map<uint16_t, bool>* out_usable = nullptr);
 
 struct CharacterTableEntry {
     std::string phy_name;

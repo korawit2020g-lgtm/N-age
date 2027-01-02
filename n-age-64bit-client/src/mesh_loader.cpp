@@ -1004,21 +1004,39 @@ bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
 }
 
 bool LoadItemNameTable(const std::filesystem::path& tsv_path,
-                       std::unordered_map<uint16_t, std::string>& out_names) {
+                       std::unordered_map<uint16_t, std::string>& out_names,
+                       std::unordered_map<uint16_t, uint32_t>* out_prices,
+                       std::unordered_map<uint16_t, bool>* out_usable) {
     out_names.clear();
+    if (out_prices) out_prices->clear();
+    if (out_usable) out_usable->clear();
     std::ifstream f(tsv_path);
     if (!f) return false;
     std::string line;
     if (!std::getline(f, line)) return false; // skip header
     while (std::getline(f, line)) {
-        const size_t t1 = line.find('\t');
-        if (t1 == std::string::npos) continue;
-        const size_t t2 = line.find('\t', t1 + 1u);
-        const std::string id_s = line.substr(0, t1);
-        const std::string nm = (t2 == std::string::npos) ? line.substr(t1 + 1u) : line.substr(t1 + 1u, t2 - t1 - 1u);
-        const int id = std::atoi(id_s.c_str());
-        if (id > 0 && id <= 65535 && !nm.empty()) {
-            out_names[static_cast<uint16_t>(id)] = nm;
+        std::vector<std::string_view> cols;
+        size_t pos = 0;
+        while (pos <= line.size()) {
+            const size_t tab = line.find('\t', pos);
+            if (tab == std::string::npos) {
+                cols.emplace_back(line.data() + pos, line.size() - pos);
+                break;
+            }
+            cols.emplace_back(line.data() + pos, tab - pos);
+            pos = tab + 1u;
+        }
+        if (cols.size() < 2u) continue;
+        const int id = std::atoi(std::string(cols[0]).c_str());
+        if (id > 0 && id <= 65535 && !cols[1].empty()) {
+            const uint16_t uid = static_cast<uint16_t>(id);
+            out_names[uid] = std::string(cols[1]);
+            if (out_prices && cols.size() >= 3u) {
+                (*out_prices)[uid] = static_cast<uint32_t>(std::strtoul(std::string(cols[2]).c_str(), nullptr, 10));
+            }
+            if (out_usable && cols.size() >= 7u) {
+                (*out_usable)[uid] = (!cols[6].empty() && cols[6][0] == '1');
+            }
         }
     }
     return !out_names.empty();

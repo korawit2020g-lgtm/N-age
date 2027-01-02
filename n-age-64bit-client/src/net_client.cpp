@@ -852,17 +852,35 @@ bool RunConnectTest(ConnectConfig& cfg, ConnectResult& out) {
 }
 
 struct LiveWorldClient::Impl {
+    struct PendingStat { uint8_t which = 0; };
+    struct PendingBuy { uint16_t item_id = 0; uint8_t slot = 0; uint8_t count = 0; };
+    struct PendingSell { uint8_t slot = 0; uint8_t count = 0; };
+    struct PendingUse { uint8_t slot = 0; };
+    struct PendingLoot { bool is_money = false; uint32_t money = 0; uint8_t slot = 0; };
+
     std::atomic<bool> stop{false};
     std::thread worker;
     mutable std::mutex mu;
     LiveSnapshot snap;
     std::unordered_map<uint32_t, LiveEntity> by_id;
+    std::unordered_map<uint32_t, GroundDropView> drops_by_handle;
+    std::vector<PendingStat> pending_stats;
+    std::vector<PendingBuy> pending_buys;
+    std::vector<PendingSell> pending_sells;
+    std::vector<PendingUse> pending_uses;
+    std::vector<PendingLoot> pending_loots;
     std::vector<std::vector<uint8_t>> tx_queue;
 
     void Publish() {
         snap.entities.clear();
         snap.entities.reserve(by_id.size());
         for (const auto& [_, e] : by_id) snap.entities.push_back(e);
+    }
+
+    void PublishDrops() {
+        snap.ground_drops.clear();
+        snap.ground_drops.reserve(drops_by_handle.size());
+        for (const auto& [_, d] : drops_by_handle) snap.ground_drops.push_back(d);
     }
 
     void PushChat(std::string line) {
@@ -929,12 +947,12 @@ void LiveWorldClient::SendAddStat(uint8_t which) {
     PacketWriter w(2);
     w.WriteU16(kOps[which]);
     impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+    impl_->pending_stats.push_back({which});
     --impl_->snap.lv_points;
     if (which == 0) ++impl_->snap.stat_str;
     else if (which == 1) ++impl_->snap.stat_dex;
     else if (which == 2) ++impl_->snap.stat_esp;
     else ++impl_->snap.stat_spt;
-    impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "+1 STAT", 0x60FF80u);
 }
 
 void LiveWorldClient::SendOpenShop(uint32_t npc_id) {
@@ -943,6 +961,7 @@ void LiveWorldClient::SendOpenShop(uint32_t npc_id) {
     if (!impl_->snap.connected) return;
     impl_->snap.shop_npc_id = npc_id;
     impl_->snap.shop_items.clear();
+    impl_->snap.shop_selected = 0;
     if (auto it = impl_->by_id.find(npc_id); it != impl_->by_id.end()) {
         impl_->snap.shop_npc_name = it->second.name;
     } else {
@@ -952,6 +971,126 @@ void LiveWorldClient::SendOpenShop(uint32_t npc_id) {
     w.WriteU16(0x27DDu);
     w.WriteU32(npc_id);
     impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendBuyItem(size_t shop_idx, uint8_t count) {
+    if (!impl_ || count == 0u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.shop_npc_id == 0u || shop_idx >= impl_->snap.shop_items.size()) return;
+    const uint16_t item_id = impl_->snap.shop_items[shop_idx].id;
+    // Prefer stacking into matching slot, otherwise first empty bag slot.
+    int chosen = -1;
+    for (int i = 0; i < 18; ++i) {
+        if (impl_->snap.bag[static_cast<size_t>(i)].id == item_id &&
+            impl_->snap.bag[static_cast<size_t>(i)].count + count <= 9u) {
+            chosen = i;
+            break;
+        }
+    }
+    if (chosen < 0) {
+        for (int i = 0; i < 18; ++i) {
+            if (impl_->snap.bag[static_cast<size_t>(i)].id == 0u) { chosen = i; break; }
+        }
+    }
+    if (chosen < 0) {
+        impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "BAG FULL", 0xFF8060u);
+        return;
+    }
+    PacketWriter w(11);
+    w.WriteU16(0x274Du);
+    w.WriteU32(impl_->snap.shop_npc_id);
+    w.WriteU16(item_id);
+    w.WriteU8(count);
+    w.WriteU8(0u);
+    w.WriteU8(static_cast<uint8_t>(chosen));
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+    impl_->pending_buys.push_back({item_id, static_cast<uint8_t>(chosen), count});
+}
+
+void LiveWorldClient::SendSellBagSlot(uint8_t bag_slot, uint8_t count) {
+    if (!impl_ || bag_slot >= 18u || count == 0u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.shop_npc_id == 0u) return;
+    const auto& sl = impl_->snap.bag[bag_slot];
+    if (sl.id == 0u) return;
+    const uint8_t qty = static_cast<uint8_t>(std::min<uint16_t>(count, std::max<uint16_t>(sl.count, 1u)));
+    PacketWriter w(15);
+    w.WriteU16(0x274Eu);
+    w.WriteU32(impl_->snap.shop_npc_id);
+    w.WriteU16(sl.id);
+    w.WriteU32(sl.serial);
+    w.WriteU8(qty);
+    w.WriteU8(0u);
+    w.WriteU8(bag_slot);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+    impl_->pending_sells.push_back({bag_slot, qty});
+}
+
+void LiveWorldClient::SendUseBagSlot(uint8_t bag_slot) {
+    if (!impl_ || bag_slot >= 18u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.bag[bag_slot].id == 0u) return;
+    PacketWriter w(4);
+    w.WriteU16(0x2722u);
+    w.WriteU8(bag_slot);
+    w.WriteU8(0u);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+    impl_->pending_uses.push_back({bag_slot});
+}
+
+void LiveWorldClient::SendPickUpNearest() {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->drops_by_handle.empty()) return;
+    const GroundDropView* best = nullptr;
+    float best_d2 = 100.0f; // 10m server pickup range
+    for (const auto& [_, d] : impl_->drops_by_handle) {
+        const float dx = d.x - impl_->snap.self_x, dz = d.z - impl_->snap.self_z;
+        const float d2 = dx * dx + dz * dz;
+        if (d2 <= best_d2) { best_d2 = d2; best = &d; }
+    }
+    if (!best) return;
+    if (best->item_id == 0u) {
+        PacketWriter w(10);
+        w.WriteU16(0x2747u);
+        w.WriteU32(best->handle);
+        w.WriteU32(best->money);
+        impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+        impl_->pending_loots.push_back({true, best->money, 0u});
+    } else {
+        int empty = -1;
+        for (int i = 0; i < 18; ++i) {
+            if (impl_->snap.bag[static_cast<size_t>(i)].id == 0u) { empty = i; break; }
+        }
+        if (empty < 0) {
+            impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "BAG FULL", 0xFF8060u);
+            return;
+        }
+        PacketWriter w(13);
+        w.WriteU16(0x2753u);
+        w.WriteU16(best->item_id);
+        w.WriteU32(best->serial);
+        w.WriteU8(static_cast<uint8_t>(empty));
+        w.WriteU32(best->handle);
+        impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+        impl_->pending_loots.push_back({false, 0u, static_cast<uint8_t>(empty)});
+    }
+}
+
+void LiveWorldClient::SelectShopIndex(int delta, bool absolute) {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    const int n = static_cast<int>(impl_->snap.shop_items.size());
+    if (n <= 0) { impl_->snap.shop_selected = 0; return; }
+    const int next = absolute ? delta : (impl_->snap.shop_selected + delta);
+    impl_->snap.shop_selected = std::clamp(next, 0, n - 1);
+}
+
+void LiveWorldClient::SelectBagIndex(int delta, bool absolute) {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    const int next = absolute ? delta : (impl_->snap.bag_selected + delta);
+    impl_->snap.bag_selected = std::clamp(next, 0, 17);
 }
 
 void LiveWorldClient::SendHospitalHeal() {
@@ -1361,10 +1500,132 @@ bool LiveWorldClient::Start(ConnectConfig cfg, std::string& error) {
             } else if (op == 0x0BFDu) {
                 ++impl_->snap.self_lv;
                 impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "LEVEL UP!", 0xFFE840u);
+            } else if (op == 0x0C05u && pkt.size() >= 17u) {
+                GroundDropView d{};
+                d.item_id = ReadU16Le(pkt.data() + 2u);
+                d.serial = ReadU32Le(pkt.data() + 4u);
+                d.handle = ReadU32Le(pkt.data() + 8u);
+                d.x = static_cast<float>(ReadU16Le(pkt.data() + 13u)) / 20.0f;
+                d.z = static_cast<float>(ReadU16Le(pkt.data() + 15u)) / 20.0f;
+                impl_->drops_by_handle[d.handle] = d;
+                impl_->PublishDrops();
+            } else if (op == 0x0C07u && pkt.size() >= 12u) {
+                impl_->drops_by_handle.erase(ReadU32Le(pkt.data() + 8u));
+                impl_->PublishDrops();
+            } else if (op == 0x0C37u && pkt.size() >= 14u) {
+                GroundDropView d{};
+                d.item_id = 0u;
+                d.money = ReadU32Le(pkt.data() + 2u);
+                d.handle = ReadU32Le(pkt.data() + 6u);
+                d.x = static_cast<float>(ReadU16Le(pkt.data() + 10u)) / 20.0f;
+                d.z = static_cast<float>(ReadU16Le(pkt.data() + 12u)) / 20.0f;
+                impl_->drops_by_handle[d.handle] = d;
+                impl_->PublishDrops();
             } else if (op == 0x0C38u && pkt.size() >= 10u) {
-                uint32_t gained = ReadU32Le(pkt.data() + 6u);
-                impl_->snap.self_money += gained;
-                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "+$" + std::to_string(gained), 0xFFD840u);
+                // Server EncodeItemTaken for money (disappeared from ground).
+                impl_->drops_by_handle.erase(ReadU32Le(pkt.data() + 6u));
+                impl_->PublishDrops();
+            } else if (op == 0x2749u) {
+                if (!impl_->pending_loots.empty()) {
+                    const auto pl = impl_->pending_loots.front();
+                    impl_->pending_loots.erase(impl_->pending_loots.begin());
+                    if (pl.is_money) {
+                        impl_->snap.self_money += pl.money;
+                        impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "+$" + std::to_string(pl.money), 0xFFD840u);
+                    }
+                }
+            } else if (op == 0x2754u && pkt.size() >= 62u) {
+                if (!impl_->pending_loots.empty()) {
+                    const auto pl = impl_->pending_loots.front();
+                    impl_->pending_loots.erase(impl_->pending_loots.begin());
+                    if (!pl.is_money && pl.slot < 18u) {
+                        ItemSlotView it{};
+                        it.id = ReadU16Le(pkt.data() + 2u);
+                        it.serial = ReadU32Le(pkt.data() + 4u);
+                        it.count = it.id == 0u ? 0u : std::max<uint16_t>(ReadU16Le(pkt.data() + 58u), 1u);
+                        impl_->snap.bag[pl.slot] = it;
+                        impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "LOOT!", 0x80F0FFu);
+                    }
+                }
+            } else if (op == 0x274Bu || op == 0x2755u || op == 0x2758u) {
+                if (!impl_->pending_loots.empty()) impl_->pending_loots.erase(impl_->pending_loots.begin());
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "CAN'T LOOT", 0xFF9060u);
+            } else if (op == 0x292Du) {
+                const uint32_t cost = impl_->snap.self_lv <= 5u ? 0u : impl_->snap.self_max_hp * 2u;
+                impl_->snap.self_money = (impl_->snap.self_money > cost) ? (impl_->snap.self_money - cost) : 0u;
+                impl_->snap.self_hp = impl_->snap.self_max_hp;
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "FULL HP!", 0x60FF90u);
+            } else if (op == 0x292Eu) {
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "HEAL FAIL", 0xFF8060u);
+            } else if (op == 0x2791u || op == 0x2794u || op == 0x2A25u || op == 0x2A2Bu) {
+                static const char* kStatNames[4] = {"+1 STR", "+1 DEX", "+1 ESP", "+1 SPT"};
+                uint8_t which = 0;
+                if (!impl_->pending_stats.empty()) {
+                    which = impl_->pending_stats.front().which;
+                    impl_->pending_stats.erase(impl_->pending_stats.begin());
+                }
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, kStatNames[which & 3u], 0x60FF80u);
+            } else if (op == 0x2792u || op == 0x2795u || op == 0x2A26u || op == 0x2A2Cu) {
+                if (!impl_->pending_stats.empty()) {
+                    const uint8_t which = impl_->pending_stats.front().which;
+                    impl_->pending_stats.erase(impl_->pending_stats.begin());
+                    ++impl_->snap.lv_points;
+                    if (which == 0 && impl_->snap.stat_str > 0) --impl_->snap.stat_str;
+                    else if (which == 1 && impl_->snap.stat_dex > 0) --impl_->snap.stat_dex;
+                    else if (which == 2 && impl_->snap.stat_esp > 0) --impl_->snap.stat_esp;
+                    else if (which == 3 && impl_->snap.stat_spt > 0) --impl_->snap.stat_spt;
+                }
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "STAT FAIL", 0xFF8060u);
+            } else if (op == 0x274Fu && pkt.size() >= 10u) {
+                const uint32_t serial = ReadU32Le(pkt.data() + 2u);
+                impl_->snap.self_money = ReadU32Le(pkt.data() + 6u);
+                if (!impl_->pending_buys.empty()) {
+                    const auto pb = impl_->pending_buys.front();
+                    impl_->pending_buys.erase(impl_->pending_buys.begin());
+                    if (pb.slot < 18u) {
+                        auto& sl = impl_->snap.bag[pb.slot];
+                        if (sl.id == 0u) {
+                            sl.id = pb.item_id;
+                            sl.serial = serial;
+                            sl.count = pb.count;
+                        } else {
+                            sl.count = static_cast<uint16_t>(sl.count + pb.count);
+                        }
+                    }
+                    impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "BOUGHT!", 0x80FF90u);
+                }
+            } else if (op == 0x2750u) {
+                if (!impl_->pending_buys.empty()) impl_->pending_buys.erase(impl_->pending_buys.begin());
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "BUY FAIL", 0xFF8060u);
+            } else if (op == 0x2751u && pkt.size() >= 6u) {
+                impl_->snap.self_money = ReadU32Le(pkt.data() + 2u);
+                if (!impl_->pending_sells.empty()) {
+                    const auto ps = impl_->pending_sells.front();
+                    impl_->pending_sells.erase(impl_->pending_sells.begin());
+                    if (ps.slot < 18u) {
+                        auto& sl = impl_->snap.bag[ps.slot];
+                        if (sl.count <= ps.count) sl = {};
+                        else sl.count = static_cast<uint16_t>(sl.count - ps.count);
+                    }
+                    impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "SOLD!", 0xFFD840u);
+                }
+            } else if (op == 0x2752u) {
+                if (!impl_->pending_sells.empty()) impl_->pending_sells.erase(impl_->pending_sells.begin());
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "SELL FAIL", 0xFF8060u);
+            } else if (op == 0x2736u) {
+                if (!impl_->pending_uses.empty()) {
+                    const auto pu = impl_->pending_uses.front();
+                    impl_->pending_uses.erase(impl_->pending_uses.begin());
+                    if (pu.slot < 18u) {
+                        auto& sl = impl_->snap.bag[pu.slot];
+                        if (sl.count <= 1u) sl = {};
+                        else --sl.count;
+                    }
+                    impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "USED!", 0x60F0FFu);
+                }
+            } else if (op == 0x272Cu) {
+                if (!impl_->pending_uses.empty()) impl_->pending_uses.erase(impl_->pending_uses.begin());
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "CAN'T USE", 0xFF8060u);
             } else if (op == 0x27DEu && impl_->snap.shop_npc_id != 0u) {
                 PacketWriter lr(8);
                 lr.WriteU16(0x28EBu);
@@ -1372,13 +1633,24 @@ bool LiveWorldClient::Start(ConnectConfig cfg, std::string& error) {
                 lr.WriteU16(0u);
                 impl_->tx_queue.emplace_back(lr.payload().begin(), lr.payload().end());
             } else if (op == 0x28ECu && pkt.size() >= 3u) {
+                // Exact StorePage layout: u16 id @+0, u8 sell_pct @+2, u8 buy_pct @+3, u16 stock @+4, u16 full_stock @+6
                 const uint8_t cnt = pkt[2u];
                 for (uint8_t i = 0; i < cnt && 3u + static_cast<size_t>(i + 1u) * 9u <= pkt.size(); ++i) {
                     const size_t o = 3u + static_cast<size_t>(i) * 9u;
                     ShopItemView si{};
                     si.id = ReadU16Le(pkt.data() + o);
-                    si.price = ReadU32Le(pkt.data() + o + 2u);
+                    si.sell_pct = pkt[o + 2u];
+                    si.buy_pct = pkt[o + 3u];
+                    si.stock = ReadU16Le(pkt.data() + o + 4u);
+                    si.full_stock = ReadU16Le(pkt.data() + o + 6u);
                     impl_->snap.shop_items.push_back(si);
+                }
+                if (cnt == 7u && impl_->snap.shop_npc_id != 0u && impl_->snap.shop_items.size() < 28u) {
+                    PacketWriter lr(8);
+                    lr.WriteU16(0x28EBu);
+                    lr.WriteU32(impl_->snap.shop_npc_id);
+                    lr.WriteU16(static_cast<uint16_t>(impl_->snap.shop_items.size()));
+                    impl_->tx_queue.emplace_back(lr.payload().begin(), lr.payload().end());
                 }
             }
         }

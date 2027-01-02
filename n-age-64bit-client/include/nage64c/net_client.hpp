@@ -177,7 +177,19 @@ struct FloatingText {
 
 struct ShopItemView {
     uint16_t id = 0;
-    uint32_t price = 0;
+    uint8_t sell_pct = 50;
+    uint8_t buy_pct = 100;
+    uint16_t stock = 0;
+    uint16_t full_stock = 0;
+};
+
+struct GroundDropView {
+    uint32_t handle = 0;
+    uint16_t item_id = 0; // 0 for money
+    uint32_t serial = 0;
+    uint32_t money = 0;
+    float x = 0.0f;
+    float z = 0.0f;
 };
 
 struct LiveSnapshot {
@@ -215,6 +227,9 @@ struct LiveSnapshot {
     uint32_t shop_npc_id = 0;
     std::string shop_npc_name;
     std::vector<ShopItemView> shop_items;
+    int shop_selected = 0;
+    int bag_selected = 0;
+    std::vector<GroundDropView> ground_drops;
     std::vector<FloatingText> floats;
     std::vector<LiveEntity> entities;
     std::vector<std::string> recent_chat;
@@ -227,8 +242,9 @@ struct LiveSnapshot {
 };
 
 // Connects asynchronously to n-age-64bit (login -> agent -> 0x0C32 enter-world) and tracks
-// live AOI entities (0x0BE5 appear, 0x0D7E walk, 0x0BF5 stop, 0x0BE6 remove), local chat (0x0BF9),
-// combat results (0x291C/0x291D/0x291F), progression (0x28A3/0x0BFD/0x0C38), and NPC shops (0x27DD/0x28EB).
+// live AOI entities (0x0BE5 appear, 0x0D7E walk, 0x0BF5 stop, 0x0BE6 remove), ground drops
+// (0x0C05/0x0C07/0x0C37/0x0C38), local chat (0x0BF9), combat (0x291C/0x291D/0x291F),
+// progression (0x28A3/0x0BFD), and NPC shops (0x27DD/0x28EB/0x274D/0x274E/0x2722).
 class LiveWorldClient {
 public:
     LiveWorldClient() = default;
@@ -244,6 +260,12 @@ public:
     void SendAttack(uint32_t target_id, uint16_t act_no = 0);
     void SendAddStat(uint8_t which); // 0=STR, 1=DEX, 2=ESP, 3=SPT
     void SendOpenShop(uint32_t npc_id);
+    void SendBuyItem(size_t shop_idx, uint8_t count = 1);
+    void SendSellBagSlot(uint8_t bag_slot, uint8_t count = 1);
+    void SendUseBagSlot(uint8_t bag_slot);
+    void SendPickUpNearest();
+    void SelectShopIndex(int delta, bool absolute = false);
+    void SelectBagIndex(int delta, bool absolute = false);
     void SendHospitalHeal();
     void CloseShop();
     void SelectTarget(uint32_t target_id);
