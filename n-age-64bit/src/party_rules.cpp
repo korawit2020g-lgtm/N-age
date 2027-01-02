@@ -106,6 +106,27 @@ Packet EncodePartyLeft(uint32_t leaver_id) {
     return p;
 }
 
+Packet EncodePartyStatus(uint8_t status, const PartyMemberInfo& m, uint32_t hp_value) {
+    Packet p;
+    p.reserve(38u);
+    Put16(p, kOpPartyStatus);
+    p.push_back(status);
+    AppendMemberCore(p, m);
+    p.push_back(0u);
+    p.push_back(0u);
+    Put32(p, hp_value); // offset 0x22 (34..37) -> total 38B (3 + 0x23)
+    return p;
+}
+
+uint64_t CalcPartyExpShare(uint64_t base_exp, size_t member_count) noexcept {
+    if (member_count == 0u || base_exp == 0u) return 0u;
+    if (member_count == 1u) return base_exp;
+    const size_t n = std::min<size_t>(member_count, kMaxPartyMembers);
+    const uint64_t bonus_pct = 100u + 10u * static_cast<uint64_t>(n - 1u);
+    const uint64_t pool = base_exp * bonus_pct / 100u;
+    return std::max<uint64_t>(1u, pool / n);
+}
+
 std::vector<uint32_t> PartyTable::MembersOf(uint32_t char_id) const {
     const auto it = char_party_.find(char_id);
     if (it == char_party_.end()) return {};

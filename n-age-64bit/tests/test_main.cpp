@@ -2279,6 +2279,19 @@ void TestWarehouseRules() {
     Check(back.storage[5][0] == 0xAA && back.bank_money == 12345u, "PlayerInventory round-trips storage & bank_money");
 }
 
+void TestPartyExpAndStatus() {
+    using namespace nage64;
+    Check(CalcPartyExpShare(1000u, 1u) == 1000u, "solo party exp unchanged");
+    Check(CalcPartyExpShare(1000u, 2u) == 550u, "2-player party exp share (+10% bonus split 2 ways)");
+    Check(CalcPartyExpShare(1000u, 4u) == 325u, "4-player party exp share (+30% bonus split 4 ways)");
+    PartyMemberInfo m{};
+    m.char_id = 777u; m.char_no = 2; m.level = 55; m.name = "Healer"; m.x = 12.0f; m.z = 34.0f; m.map_id = 1;
+    const auto st = EncodePartyStatus(kPartyStatusDead, m, 0u);
+    Check(st.size() == 38u && st[0] == 0xBE && st[1] == 0x27 && st[2] == kPartyStatusDead &&
+          st[3] == (777u & 0xFFu) && st[7] == 2 && st[8] == 55 && st[31] == 1,
+          "0x27BE party status packet matches 38B legacy layout");
+}
+
 void TestTradeRules() {
     using namespace nage64;
     TradeTable tr;
@@ -2413,6 +2426,7 @@ int main() {
     TestBossRules();
     TestChatRules();
     TestPartyRules();
+    TestPartyExpAndStatus();
     TestTradeRules();
     TestUpgradeRules();
     TestWarehouseRules();

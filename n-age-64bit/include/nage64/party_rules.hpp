@@ -26,6 +26,12 @@ inline constexpr uint16_t kOpPartyLeft      = 0x27AEu; // S2C: 6B [op u16][leave
 inline constexpr uint16_t kOpPartyLeaveReq  = 0x27AFu; // C2S: 2B [op u16]
 inline constexpr uint16_t kOpPartyLeaveOk   = 0x27B0u; // S2C: 2B [op u16]
 inline constexpr uint16_t kOpPartyLeaveRej  = 0x27B1u; // S2C: 4B [op u16][reason u16]
+inline constexpr uint16_t kOpPartyStatus    = 0x27BEu; // S2C: 38B [op u16][status u8][member 35B]
+
+inline constexpr uint8_t  kPartyStatusUpdate = 0u;
+inline constexpr uint8_t  kPartyStatusDead   = 1u;
+inline constexpr uint8_t  kPartyStatusAlive  = 2u;
+inline constexpr float    kPartyExpRange     = 40.0f;
 
 inline constexpr size_t   kMaxPartyMembers  = 4u;
 inline constexpr uint16_t kPartyReasonRefused = 1u;
@@ -59,6 +65,11 @@ Packet EncodePartyInfo(uint32_t leader_id, const std::vector<PartyMemberInfo>& m
 Packet EncodePartySimple(uint16_t op);
 Packet EncodePartyReason(uint16_t op, uint16_t reason);
 Packet EncodePartyLeft(uint32_t leaver_id);
+Packet EncodePartyStatus(uint8_t status, const PartyMemberInfo& m, uint32_t hp_value = 0);
+
+// Calculates each eligible party member's EXP share when N >= 2 members share a kill.
+// Adds +10% bonus per extra member (2p=110%, 3p=120%, 4p=130%), at least 1 EXP each.
+uint64_t CalcPartyExpShare(uint64_t base_exp, size_t member_count) noexcept;
 
 // In-memory party roster & pending invite manager (guarded by caller's mutex).
 class PartyTable {

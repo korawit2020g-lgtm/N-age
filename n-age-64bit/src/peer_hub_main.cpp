@@ -707,7 +707,32 @@ void TellAll(const Clients& clients, const std::vector<nage64::Announcement>& al
     }
 }
 
-// Experience, luck and the drop for a monster that just died.
+// Helper: notifies party members of char_id's level/pos/map/alive status via 0x27BE.
+void NotifyPartyStatus(uint32_t char_id, uint8_t status, const Clients& clients, Outbox& out) {
+    const auto members = g_parties.MembersOf(char_id);
+    if (members.size() < 2u) return;
+    const auto it = g_chars.find(char_id);
+    if (it == g_chars.end()) return;
+    const auto& self = it->second;
+    nage64::PartyMemberInfo info{};
+    info.char_id = char_id;
+    info.char_no = self.owner ? self.owner->self.appearance[0] : uint8_t{0};
+    info.level = self.data.progress.level;
+    info.name = self.data.name;
+    info.x = self.owner ? self.owner->self.x : self.data.x;
+    info.z = self.owner ? self.owner->self.z : self.data.z;
+    info.map_id = self.owner ? self.owner->self.map_id : self.data.map_id;
+    const uint32_t hp_val = static_cast<uint32_t>(std::max(self.data.progress.hp, 0));
+    const auto pkt = nage64::EncodePartyStatus(status, info, hp_val);
+    for (uint32_t mid : members) {
+        if (mid == char_id) continue;
+        for (const auto& c : clients) {
+            if (c->self.id == mid) { out.To(c).push_back(pkt); break; }
+        }
+    }
+}
+
+// Experience, luck and the drop for a monster that just died (with party EXP share in range).
 void RewardKill(const nage64::WorldEntity& m, uint32_t last_hitter, const Clients& clients, int64_t now, Outbox& out) {
     uint32_t owner = last_hitter, most = 0;
     for (const auto& [id, dealt] : m.dealt) {
@@ -715,12 +740,45 @@ void RewardKill(const nage64::WorldEntity& m, uint32_t last_hitter, const Client
             most = dealt;
             owner = id;
         }
+    }
+    // Check if the top hitter/killer is in a party with nearby alive members on the same map.
+    std::vector<uint32_t> recipients;
+    bool party_shared = false;
+    const auto killer_party = g_parties.MembersOf(last_hitter);
+    if (killer_party.size() >= 2u) {
+        for (uint32_t mid : killer_party) {
+            const auto c = std::find_if(clients.begin(), clients.end(), [&](const auto& x) { return x->self.id == mid; });
+            LiveChar* live = c == clients.end() ? nullptr : FindLive(*c);
+            if (live == nullptr || live->data.progress.hp <= 0 || (*c)->self.map_id != m.map_id) continue;
+            const float dx = (*c)->self.x - m.x, dz = (*c)->self.z - m.z;
+            if (dx * dx + dz * dz <= nage64::kPartyExpRange * nage64::kPartyExpRange) {
+                recipients.push_back(mid);
+            }
+        }
+        if (recipients.size() >= 2u) party_shared = true;
+    }
+    if (!party_shared) {
+        recipients.clear();
+        for (const auto& [id, dealt] : m.dealt) recipients.push_back(id);
+    }
+
+    for (uint32_t id : recipients) {
         const auto c = std::find_if(clients.begin(), clients.end(), [&, who = id](const auto& x) { return x->self.id == who; });
         LiveChar* live = c == clients.end() ? nullptr : FindLive(*c);
         if (live == nullptr || live->data.progress.hp <= 0 || (*c)->self.map_id != m.map_id) continue;
         auto& p = live->data.progress;
         auto& mine = out.To(*c);
-        const uint64_t gain = nage64::KillExp(m.stats, m.max_hp, dealt, p.level);
+        uint32_t dealt = 0u;
+        for (const auto& [did, dam] : m.dealt) {
+            if (did == id) { dealt = dam; break; }
+        }
+        uint64_t gain = 0;
+        if (party_shared) {
+            const uint64_t base = nage64::KillExp(m.stats, m.max_hp, m.max_hp, p.level);
+            gain = nage64::CalcPartyExpShare(base, recipients.size());
+        } else {
+            gain = nage64::KillExp(m.stats, m.max_hp, dealt, p.level);
+        }
         const uint64_t bonus = id == last_hitter ? nage64::LastHitBonus(m.stats, p.level) : 0;
         mine.push_back(nage64::EncodeAmount(nage64::kOpExpGained, gain));
         if (bonus != 0) mine.push_back(nage64::EncodeAmount(nage64::kOpExpBonus, bonus));
@@ -733,11 +791,13 @@ void RewardKill(const nage64::WorldEntity& m, uint32_t last_hitter, const Client
             mine.push_back(nage64::EncodeAmount(nage64::kOpLevelUp, p.exp));
             TellPoints(p, mine);
             out.Watchers(clients, id, nage64::EncodeId(nage64::kOpSomeoneLevelUp, id));
+            NotifyPartyStatus(id, nage64::kPartyStatusUpdate, clients, out);
         }
         if (id == last_hitter) TellSkills(nage64::GainOnKill(p, g_tables), mine);
         live->dirty = live->stored;
-        std::printf("[peer-hub:kill] char_id=%u exp=+%llu+%llu left=%llu lv=%u\n", id, static_cast<unsigned long long>(gain),
-                    static_cast<unsigned long long>(bonus), static_cast<unsigned long long>(p.exp), p.level);
+        std::printf("[peer-hub:kill] char_id=%u exp=+%llu+%llu left=%llu lv=%u party=%d\n", id,
+                    static_cast<unsigned long long>(gain), static_cast<unsigned long long>(bonus),
+                    static_cast<unsigned long long>(p.exp), p.level, party_shared ? 1 : 0);
     }
     std::vector<nage64::Drop> drops;
     std::vector<nage64::Announcement> news;
@@ -827,6 +887,7 @@ void MonsterAttack(nage64::WorldEntity& m, uint32_t player, const nage64::Monste
     TellSkills(nage64::LoseOnDeath(p, g_tables, g_rng), mine);
     mine.push_back(nage64::EncodePlayerDied(m.id, p.exp));
     out.Watchers(clients, player, nage64::EncodeSomeoneDied(player, m.id));
+    NotifyPartyStatus(player, nage64::kPartyStatusDead, clients, out);
     live->dirty = live->stored;
     std::printf("[peer-hub:death] char_id=%u by 0x%08X exp left=%llu\n", player, m.id, static_cast<unsigned long long>(p.exp));
     std::fflush(stdout);
@@ -1103,6 +1164,7 @@ bool HandlePlayer(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8
             out.To(ac).push_back(nage64::EncodeRevived(me.x, me.z, p.hp, lost));
             reply = nage64::EncodeMoveTo(me.direction, me.x, me.z);
             Redraw(clients, me.id, out);
+            NotifyPartyStatus(me.id, nage64::kPartyStatusAlive, clients, out);
         } else if (op == nage64::kOpStopAura) {
             EndAura(clients, *ac, *live, out);
             reply = nage64::Packet{static_cast<uint8_t>(nage64::kOpAuraStopped & 0xFFu), static_cast<uint8_t>(nage64::kOpAuraStopped >> 8u)};
