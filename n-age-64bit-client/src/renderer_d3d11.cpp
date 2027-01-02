@@ -1283,16 +1283,23 @@ bool LoadMuralTexture(const std::filesystem::path& asset_dir, const char* prefix
 std::string ReadReleaseVersionTag(const std::filesystem::path& exe_dir) {
     const auto mp = exe_dir / "manifest.json";
     std::error_code ec;
-    if (!std::filesystem::exists(mp, ec)) return "v0.4.0-dev";
+    if (!std::filesystem::exists(mp, ec)) return "v0.5.0-dev";
     std::ifstream f(mp);
-    if (!f) return "v0.4.0-dev";
+    if (!f) return "v0.5.0-dev";
     const std::string s((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     const size_t k = s.find("\"version\"");
-    if (k == std::string::npos) return "v0.4.0";
+    if (k == std::string::npos) return "v0.5.0";
     const size_t q1 = s.find('"', s.find(':', k) + 1u);
     const size_t q2 = (q1 != std::string::npos) ? s.find('"', q1 + 1u) : std::string::npos;
-    if (q1 == std::string::npos || q2 == std::string::npos || q2 <= q1 + 1u) return "v0.4.0";
-    return "v" + s.substr(q1 + 1u, q2 - q1 - 1u);
+    if (q1 == std::string::npos || q2 == std::string::npos || q2 <= q1 + 1u) return "v0.5.0";
+    std::string ver = "v" + s.substr(q1 + 1u, q2 - q1 - 1u);
+    // Verify N-Age64.exe file size against manifest.json entry for lightweight integrity feedback.
+    const auto exe_p = exe_dir / "N-Age64.exe";
+    if (std::filesystem::exists(exe_p, ec)) {
+        const auto sz = std::filesystem::file_size(exe_p, ec);
+        if (!ec && s.find("\"size\": " + std::to_string(sz)) != std::string::npos) ver += " [OK]";
+    }
+    return ver;
 }
 
 void DrawPanelArtBg(HDC hdc, const RECT& pr, const TextureImage* art, COLORREF base_bg, COLORREF border_col) {
@@ -1600,7 +1607,8 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         static const char* kEqNames[9] = {"Head", "Suit", "Weapon", "Pants", "Shoes", "Glove", "Acc1", "Acc2", "Wing"};
         static const char* kEqShort[9] = {"HD", "ST", "WP", "PT", "SH", "GL", "A1", "A2", "WG"};
         ::SetTextColor(hdc, RGB(145, 215, 255));
-        DrawTextUtf8Len(hdc, px0 + 12, py0 + 32, "Equipment (9 slots - drag or click)", 35);
+        const char* eq_hdr = TrUi(hf.lang_th, "Equipment (9 slots - drag or click)", "อุปกรณ์ (9 ช่อง - ลากหรือคลิก)");
+        DrawTextUtf8Len(hdc, px0 + 12, py0 + 32, eq_hdr, static_cast<int>(std::strlen(eq_hdr)));
         const int eq_cell = 44, eq_gap = 6;
         const int eq_x0 = px0 + (pw - (3 * eq_cell + 2 * eq_gap)) / 2;
         const int eq_y0 = py0 + 52;
@@ -1633,7 +1641,8 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         // 6x3 Bag Icon Grid (18 beveled 44x44px slots)
         const int bag_y0 = eq_y0 + 3 * (eq_cell + eq_gap) + 22;
         ::SetTextColor(hdc, RGB(145, 215, 255));
-        DrawTextUtf8Len(hdc, px0 + 12, bag_y0 - 18, "Bag (6x3 Grid - Drag / Click)", 29);
+        const char* bag_hdr = TrUi(hf.lang_th, "Bag (6x3 Grid - Drag / Click)", "กระเป๋า (6x3 - ลากหรือคลิก)");
+        DrawTextUtf8Len(hdc, px0 + 12, bag_y0 - 18, bag_hdr, static_cast<int>(std::strlen(bag_hdr)));
         const int bcell = 44, bgap = 5;
         const int bx0 = px0 + (pw - (6 * bcell + 5 * bgap)) / 2;
         for (size_t i = 0; i < 18u; ++i) {
@@ -1677,8 +1686,9 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         }
         ::SetBkMode(hdc, OPAQUE);
         ::SetBkColor(hdc, RGB(16, 20, 30));
-        const std::string hint = (snap.shop_npc_id != 0u) ? "Hover=Info | Click=Sell | [X]=Sell"
-                                                          : "Hover=Info | Click/Drag=Equip/Use";
+        const std::string hint = (snap.shop_npc_id != 0u)
+                                     ? TrUi(hf.lang_th, "Hover=Info | Click=Sell | [X]=Sell", "ชี้=ข้อมูล | คลิก=ขาย | [X]=ขาย")
+                                     : TrUi(hf.lang_th, "Hover=Info | Click/Drag=Equip/Use", "ชี้=ข้อมูล | คลิก/ลาก=ใส่หรือใช้");
         ::SetTextColor(hdc, RGB(150, 205, 255));
         DrawTextUtf8Len(hdc, px0 + 12, py0 + ph - 22, hint.c_str(), static_cast<int>(hint.size()));
         ::SetBkColor(hdc, RGB(14, 18, 26));
@@ -1716,18 +1726,18 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::DeleteObject(pbg); ::DeleteObject(pbd);
         const bool can = (snap.lv_points > 0u);
         const std::string rows[] = {
-            "Character Stats [C]",
+            TrUi(hf.lang_th, "Character Stats [C]", "ค่าพลังตัวละคร [C]"),
             "STR : " + std::to_string(snap.stat_str) + (can ? "   [U +1]" : ""),
             "DEX : " + std::to_string(snap.stat_dex) + (can ? "   [J +1]" : ""),
             "INT : " + std::to_string(snap.stat_int),
             "ESP : " + std::to_string(snap.stat_esp) + (can ? "   [K +1]" : ""),
             "SPT : " + std::to_string(snap.stat_spt) + (can ? "   [L +1]" : ""),
-            "Stat Pts  : " + std::to_string(snap.lv_points),
-            "Skill Pts : " + std::to_string(snap.sk_points),
-            "Trade Lv  : " + std::to_string(snap.ec_level),
-            "License   : " + std::to_string(snap.license),
+            std::string(TrUi(hf.lang_th, "Stat Pts  : ", "แต้มสเตตัส : ")) + std::to_string(snap.lv_points),
+            std::string(TrUi(hf.lang_th, "Skill Pts : ", "แต้มสกิล   : ")) + std::to_string(snap.sk_points),
+            std::string(TrUi(hf.lang_th, "Trade Lv  : ", "เลเวลการค้า: ")) + std::to_string(snap.ec_level),
+            std::string(TrUi(hf.lang_th, "License   : ", "ใบอนุญาต  : ")) + std::to_string(snap.license),
             "EXP : " + std::to_string(snap.self_exp),
-            "Hospital Heal : [H]",
+            TrUi(hf.lang_th, "Hospital Heal : [H]", "รักษาที่ รพ. : [H]"),
         };
         for (size_t i = 0; i < std::size(rows); ++i) {
             ::SetTextColor(hdc, i == 0 ? RGB(255, 224, 96) : (i >= 6 && i <= 7 ? RGB(130, 245, 150) : RGB(225, 232, 244)));
@@ -1863,7 +1873,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         RECT pr{px0, py0, px0 + pw, py0 + ph};
         DrawPanelArtBg(hdc, pr, &r.panel_skill_tex, RGB(18, 16, 30), RGB(185, 135, 255));
         ::SetBkMode(hdc, TRANSPARENT);
-        const std::string hdr = "Skills [K]  (Pts: " + std::to_string(snap.sk_points) + ")";
+        const std::string hdr = std::string(TrUi(hf.lang_th, "Skills [K]  (Pts: ", "สกิล [K]  (แต้ม: ")) + std::to_string(snap.sk_points) + ")";
         ::SetTextColor(hdc, RGB(215, 175, 255));
         DrawTextUtf8Len(hdc, px0 + 12, py0 + 6, hdr.c_str(), static_cast<int>(hdr.size()));
         const int cell_w = 62, cell_h = 56, gap = 4;
@@ -1908,7 +1918,8 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::SetBkMode(hdc, OPAQUE);
         ::SetBkColor(hdc, RGB(18, 16, 30));
         ::SetTextColor(hdc, RGB(195, 175, 245));
-        DrawTextUtf8Len(hdc, px0 + 10, py0 + ph - 20, "Click=Learn | Drag tile -> F1-F5", 32);
+        const char* skh = TrUi(hf.lang_th, "Click=Learn | Drag tile -> F1-F5", "คลิก=เรียน | ลากสกิล -> F1-F5");
+        DrawTextUtf8Len(hdc, px0 + 10, py0 + ph - 20, skh, static_cast<int>(std::strlen(skh)));
         ::SetBkColor(hdc, RGB(14, 18, 26));
     }
 
@@ -1923,11 +1934,13 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::FillRect(hdc, &pr, pbg); ::FrameRect(hdc, &pr, pbd);
         ::DeleteObject(pbg); ::DeleteObject(pbd);
         ::SetTextColor(hdc, RGB(120, 255, 160));
-        DrawTextUtf8Len(hdc, px0 + 10, py0 + 8, "Party [P]", 9);
+        const char* phdr = TrUi(hf.lang_th, "Party [P]", "ปาร์ตี้ [P]");
+        DrawTextUtf8Len(hdc, px0 + 10, py0 + 8, phdr, static_cast<int>(std::strlen(phdr)));
         int py = py0 + 28;
         if (snap.party_members.empty()) {
             ::SetTextColor(hdc, RGB(170, 190, 185));
-            DrawTextUtf8Len(hdc, px0 + 12, py, "(solo - no party)", 17);
+            const char* psolo = TrUi(hf.lang_th, "(solo - no party)", "(ไม่มีปาร์ตี้)");
+            DrawTextUtf8Len(hdc, px0 + 12, py, psolo, static_cast<int>(std::strlen(psolo)));
             py += 18;
         } else {
             for (const auto& m : snap.party_members) {
@@ -1953,8 +1966,8 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             draw_btn(r.btn_party_accept, px0 + 10, py0 + ph - 52, 85, 21, "Accept", RGB(35, 120, 65));
             draw_btn(r.btn_party_reject, px0 + 105, py0 + ph - 52, 85, 21, "Reject", RGB(130, 45, 45));
         }
-        draw_btn(r.btn_party_invite, px0 + 10, py0 + ph - 27, 105, 21, "Invite Target", RGB(35, 95, 130));
-        draw_btn(r.btn_party_leave, px0 + 125, py0 + ph - 27, 90, 21, "Leave", RGB(120, 50, 50));
+        draw_btn(r.btn_party_invite, px0 + 10, py0 + ph - 27, 105, 21, TrUi(hf.lang_th, "Invite Target", "ชวนเป้าหมาย"), RGB(35, 95, 130));
+        draw_btn(r.btn_party_leave, px0 + 125, py0 + ph - 27, 90, 21, TrUi(hf.lang_th, "Leave", "ออกจากตี้"), RGB(120, 50, 50));
     }
 
     // Warehouse & Bank Panel (toggle O)
@@ -1966,7 +1979,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         const int py0 = 280;
         RECT pr{px0, py0, px0 + pw, py0 + ph};
         DrawPanelArtBg(hdc, pr, &r.panel_bank_tex, RGB(22, 20, 14), RGB(235, 195, 85));
-        const std::string hdr = "Bank/Vault [O]  Bank: $" + std::to_string(snap.bank_money);
+        const std::string hdr = std::string(TrUi(hf.lang_th, "Bank/Vault [O]  Bank: $", "คลัง/ธนาคาร [O]  เงินฝาก: $")) + std::to_string(snap.bank_money);
         ::SetTextColor(hdc, RGB(255, 224, 110));
         DrawTextUtf8Len(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
         int sy = py0 + 30;
@@ -1990,9 +2003,9 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             DrawTextUtf8Len(hdc, bx + 6, by + 3, txt, static_cast<int>(std::strlen(txt)));
             ::SetBkColor(hdc, RGB(14, 18, 26));
         };
-        draw_b(r.btn_bank_dep, px0 + 10, py0 + ph - 27, 82, 21, "Deposit", RGB(40, 110, 65));
-        draw_b(r.btn_bank_wdr, px0 + 98, py0 + ph - 27, 82, 21, "Withdraw", RGB(125, 85, 35));
-        draw_b(r.btn_wh_put, px0 + 186, py0 + ph - 27, 102, 21, "Put Bag Sel", RGB(45, 78, 120));
+        draw_b(r.btn_bank_dep, px0 + 10, py0 + ph - 27, 82, 21, TrUi(hf.lang_th, "Deposit", "ฝากเงิน"), RGB(40, 110, 65));
+        draw_b(r.btn_bank_wdr, px0 + 98, py0 + ph - 27, 82, 21, TrUi(hf.lang_th, "Withdraw", "ถอนเงิน"), RGB(125, 85, 35));
+        draw_b(r.btn_wh_put, px0 + 186, py0 + ph - 27, 102, 21, TrUi(hf.lang_th, "Put Bag Sel", "ฝากของที่เลือก"), RGB(45, 78, 120));
     }
 
     // Death & Revive Overlay
@@ -2107,7 +2120,9 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         HBRUSH pbd = ::CreateSolidBrush(RGB(245, 195, 85));
         ::FillRect(hdc, &pr, pbg); ::FrameRect(hdc, &pr, pbd);
         ::DeleteObject(pbg); ::DeleteObject(pbd);
-        const std::string hdr = snap.trade_peer_id ? ("Trade with #" + std::to_string(snap.trade_peer_id)) : "Trade (1-1 Exchange)";
+        const std::string hdr = snap.trade_peer_id
+                                    ? (std::string(TrUi(hf.lang_th, "Trade with #", "แลกเปลี่ยนกับ #")) + std::to_string(snap.trade_peer_id))
+                                    : TrUi(hf.lang_th, "Trade (1-1 Exchange)", "แลกเปลี่ยน (1-1)");
         ::SetTextColor(hdc, RGB(255, 225, 110));
         DrawTextUtf8Len(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
         const std::string st = std::string("You: ") + (snap.trade_my_ready ? "READY" : "wait") +
@@ -2132,11 +2147,11 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             DrawTextUtf8Len(hdc, bx + 6, by + 3, txt, static_cast<int>(std::strlen(txt)));
             ::SetBkColor(hdc, RGB(14, 18, 26));
         };
-        tbtn(r.btn_trade_start, px0 + 10, py0 + ph - 54, 128, "Request Trade", RGB(45, 92, 130));
-        tbtn(r.btn_trade_add, px0 + 148, py0 + ph - 54, 130, "Offer Bag Sel", RGB(60, 105, 75));
-        tbtn(r.btn_trade_money, px0 + 10, py0 + ph - 28, 86, "Set Gold", RGB(125, 90, 35));
-        tbtn(r.btn_trade_ready, px0 + 104, py0 + ph - 28, 86, snap.trade_my_ready ? "Unready" : "Ready", RGB(40, 120, 70));
-        tbtn(r.btn_trade_cancel, px0 + 198, py0 + ph - 28, 80, "Cancel", RGB(130, 45, 45));
+        tbtn(r.btn_trade_start, px0 + 10, py0 + ph - 54, 128, TrUi(hf.lang_th, "Request Trade", "ขอแลกเปลี่ยน"), RGB(45, 92, 130));
+        tbtn(r.btn_trade_add, px0 + 148, py0 + ph - 54, 130, TrUi(hf.lang_th, "Offer Bag Sel", "ใส่ของที่เลือก"), RGB(60, 105, 75));
+        tbtn(r.btn_trade_money, px0 + 10, py0 + ph - 28, 86, TrUi(hf.lang_th, "Set Gold", "ใส่เงิน"), RGB(125, 90, 35));
+        tbtn(r.btn_trade_ready, px0 + 104, py0 + ph - 28, 86, snap.trade_my_ready ? TrUi(hf.lang_th, "Unready", "ยังไม่พร้อม") : TrUi(hf.lang_th, "Ready", "พร้อม"), RGB(40, 120, 70));
+        tbtn(r.btn_trade_cancel, px0 + 198, py0 + ph - 28, 80, TrUi(hf.lang_th, "Cancel", "ยกเลิก"), RGB(130, 45, 45));
     }
 
     // Personal Shop Panel (open/close own stall & inspect/buy peer stalls)
@@ -2150,8 +2165,10 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         HBRUSH pbd = ::CreateSolidBrush(RGB(110, 215, 255));
         ::FillRect(hdc, &pr, pbg); ::FrameRect(hdc, &pr, pbd);
         ::DeleteObject(pbg); ::DeleteObject(pbd);
-        const std::string hdr = snap.pshop_view_seller ? ("Stall #" + std::to_string(snap.pshop_view_seller))
-                                                       : (snap.pshop_self_open ? "My Stall [OPEN]" : "Personal Shop");
+        const std::string hdr = snap.pshop_view_seller
+                                    ? (std::string(TrUi(hf.lang_th, "Stall #", "ร้าน #")) + std::to_string(snap.pshop_view_seller))
+                                    : (snap.pshop_self_open ? TrUi(hf.lang_th, "My Stall [OPEN]", "ร้านของฉัน [เปิด]")
+                                                            : TrUi(hf.lang_th, "Personal Shop", "ร้านค้าส่วนตัว"));
         ::SetTextColor(hdc, RGB(140, 230, 255));
         DrawTextUtf8Len(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
         int sy = py0 + 30;
@@ -2174,9 +2191,9 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             DrawTextUtf8Len(hdc, bx + 6, by + 3, txt, static_cast<int>(std::strlen(txt)));
             ::SetBkColor(hdc, RGB(14, 18, 26));
         };
-        pbtn(r.btn_pshop_open, px0 + 10, py0 + ph - 28, 92, "Open Stall", RGB(40, 110, 85));
-        pbtn(r.btn_pshop_close, px0 + 108, py0 + ph - 28, 86, "Close", RGB(130, 50, 50));
-        pbtn(r.btn_pshop_view, px0 + 200, py0 + ph - 28, 90, "View Near", RGB(45, 85, 130));
+        pbtn(r.btn_pshop_open, px0 + 10, py0 + ph - 28, 92, TrUi(hf.lang_th, "Open Stall", "เปิดร้าน"), RGB(40, 110, 85));
+        pbtn(r.btn_pshop_close, px0 + 108, py0 + ph - 28, 86, TrUi(hf.lang_th, "Close", "ปิดร้าน"), RGB(130, 50, 50));
+        pbtn(r.btn_pshop_view, px0 + 200, py0 + ph - 28, 90, TrUi(hf.lang_th, "View Near", "ดูร้านใกล้ๆ"), RGB(45, 85, 130));
     }
 
     // Item Upgrade NPC Panel (target bag slot + gem bag slot -> 0x29B2)
@@ -2191,18 +2208,22 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::FillRect(hdc, &pr, pbg); ::FrameRect(hdc, &pr, pbd);
         ::DeleteObject(pbg); ::DeleteObject(pbd);
         ::SetTextColor(hdc, RGB(255, 200, 110));
-        DrawTextUtf8Len(hdc, px0 + 10, py0 + 8, "Item Upgrade NPC", 16);
+        const char* up_hdr = TrUi(hf.lang_th, "Item Upgrade NPC", "ตีบวกไอเทม (NPC)");
+        DrawTextUtf8Len(hdc, px0 + 10, py0 + 8, up_hdr, static_cast<int>(std::strlen(up_hdr)));
         const auto& sl = snap.bag[static_cast<size_t>(std::clamp(snap.bag_selected, 0, 17))];
-        const std::string t1 = "Target: " + (sl.id ? resolve_item_name(sl.id) : std::string("(select in Bag)"));
+        const std::string t1 = std::string(TrUi(hf.lang_th, "Target: ", "เป้าหมาย: ")) +
+                               (sl.id ? resolve_item_name(sl.id) : std::string(TrUi(hf.lang_th, "(select in Bag)", "(เลือกในกระเป๋า)")));
         ::SetTextColor(hdc, RGB(240, 230, 210));
         DrawTextUtf8Len(hdc, px0 + 10, py0 + 34, t1.c_str(), static_cast<int>(t1.size()));
-        DrawTextUtf8Len(hdc, px0 + 10, py0 + 54, "Stone : auto-detect in Bag", 26);
+        const char* st_txt = TrUi(hf.lang_th, "Stone : auto-detect in Bag", "หินตีบวก: ตรวจจับอัตโนมัติในเป๋า");
+        DrawTextUtf8Len(hdc, px0 + 10, py0 + 54, st_txt, static_cast<int>(std::strlen(st_txt)));
         r.btn_upgrade_go = RECT{px0 + 60, py0 + 88, px0 + pw - 60, py0 + 114};
         HBRUSH ub = ::CreateSolidBrush(RGB(170, 95, 30));
         ::FillRect(hdc, &r.btn_upgrade_go, ub); ::FrameRect(hdc, &r.btn_upgrade_go, pbd);
         ::DeleteObject(ub);
         ::SetBkColor(hdc, RGB(170, 95, 30)); ::SetTextColor(hdc, RGB(255, 250, 235));
-        DrawTextUtf8Len(hdc, px0 + 100, py0 + 93, "Upgrade Now!", 12);
+        const char* go_txt = TrUi(hf.lang_th, "Upgrade Now!", "เริ่มตีบวกเลย!");
+        DrawTextUtf8Len(hdc, px0 + 100, py0 + 93, go_txt, static_cast<int>(std::strlen(go_txt)));
         ::SetBkColor(hdc, RGB(14, 18, 26));
     }
 
@@ -2217,7 +2238,9 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         HBRUSH pbd = ::CreateSolidBrush(RGB(130, 175, 255));
         ::FillRect(hdc, &pr, pbg); ::FrameRect(hdc, &pr, pbd);
         ::DeleteObject(pbg); ::DeleteObject(pbd);
-        const std::string hdr = snap.union_name.empty() ? "Union / Guild (none)" : ("Union: " + snap.union_name);
+        const std::string hdr = snap.union_name.empty()
+                                    ? std::string(TrUi(hf.lang_th, "Union / Guild (none)", "กิลด์ / ยูเนียน (ยังไม่มี)"))
+                                    : (std::string(TrUi(hf.lang_th, "Union: ", "กิลด์: ")) + snap.union_name);
         ::SetTextColor(hdc, RGB(160, 205, 255));
         DrawTextUtf8Len(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
         int uy = py0 + 28;
@@ -2243,10 +2266,10 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             DrawTextUtf8Len(hdc, bx + 6, by + 3, txt, static_cast<int>(std::strlen(txt)));
             ::SetBkColor(hdc, RGB(14, 18, 26));
         };
-        ubtn(r.btn_union_create, px0 + 10, py0 + ph - 28, 64, "Create", RGB(45, 95, 145));
-        ubtn(r.btn_union_leave, px0 + 79, py0 + ph - 28, 62, "Leave", RGB(130, 48, 48));
-        ubtn(r.btn_union_notice, px0 + 146, py0 + ph - 28, 66, "Notice", RGB(95, 75, 140));
-        ubtn(r.btn_union_refresh, px0 + 217, py0 + ph - 28, 72, "Refresh", RGB(50, 80, 120));
+        ubtn(r.btn_union_create, px0 + 10, py0 + ph - 28, 64, TrUi(hf.lang_th, "Create", "สร้าง"), RGB(45, 95, 145));
+        ubtn(r.btn_union_leave, px0 + 79, py0 + ph - 28, 62, TrUi(hf.lang_th, "Leave", "ออก"), RGB(130, 48, 48));
+        ubtn(r.btn_union_notice, px0 + 146, py0 + ph - 28, 66, TrUi(hf.lang_th, "Notice", "ประกาศ"), RGB(95, 75, 140));
+        ubtn(r.btn_union_refresh, px0 + 217, py0 + ph - 28, 72, TrUi(hf.lang_th, "Refresh", "รีเฟรช"), RGB(50, 80, 120));
     }
 
     // Bottom-Right PC-Style Clickable Menu Toolbar (2 neat rows! TH/EN aware)
@@ -2333,7 +2356,8 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
     // Bottom-left live chat & combat status panel (multi-channel colors!)
     int cy = static_cast<int>(r.height) - 26;
     const std::string footer = hf.typing ? ("> " + chat_input + "_")
-                                         : ("Click=Move/Atk | RMB=Cam | Wheel=Zoom" +
+                                         : (std::string(TrUi(hf.lang_th, "Click=Move/Atk | RMB=Cam | Wheel=Zoom",
+                                                             "คลิก=เดิน/ตี | คลิกขวา=กล้อง | ลูกกลิ้ง=ซูม")) +
                                             (snap.last_combat.empty() ? std::string("") : (" | " + snap.last_combat)));
     ::SetTextColor(hdc, hf.typing ? RGB(255, 240, 120) : RGB(210, 220, 235));
     DrawTextUtf8(hdc, 12, cy, footer);
@@ -3647,6 +3671,31 @@ bool RunD3D11ScreenPreview(const std::filesystem::path& asset_dir,
     r.ctx->RSSetViewports(1, &vp);
     r.ctx->RSSetState(r.rs.Get());
     r.ctx->OMSetRenderTargets(1, r.rtv.GetAddressOf(), r.dsv.Get());
+
+    // Render full 800x600 mural behind the 3D rotating CharSelect hero!
+    if (is_charsel && !bg_tex.bgra32.empty() && bg_tex.width > 0 && bg_tex.height > 0 &&
+        r.hud_vs && r.hud_ps && r.hud_dss) {
+        D3D11_TEXTURE2D_DESC btd{};
+        btd.Width = bg_tex.width; btd.Height = bg_tex.height; btd.MipLevels = 1; btd.ArraySize = 1;
+        btd.Format = DXGI_FORMAT_B8G8R8A8_UNORM; btd.SampleDesc.Count = 1;
+        btd.Usage = D3D11_USAGE_IMMUTABLE; btd.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        D3D11_SUBRESOURCE_DATA bsd{bg_tex.bgra32.data(), static_cast<UINT>(bg_tex.width * 4u), 0};
+        ComPtr<ID3D11Texture2D> btex;
+        ComPtr<ID3D11ShaderResourceView> bsrv;
+        if (SUCCEEDED(r.dev->CreateTexture2D(&btd, &bsd, &btex)) &&
+            SUCCEEDED(r.dev->CreateShaderResourceView(btex.Get(), nullptr, &bsrv))) {
+            r.ctx->OMSetDepthStencilState(r.hud_dss.Get(), 0);
+            r.ctx->IASetInputLayout(nullptr);
+            r.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            r.ctx->VSSetShader(r.hud_vs.Get(), nullptr, 0);
+            r.ctx->PSSetShader(r.hud_ps.Get(), nullptr, 0);
+            ID3D11ShaderResourceView* srvs[1] = {bsrv.Get()};
+            r.ctx->PSSetShaderResources(0, 1, srvs);
+            r.ctx->PSSetSamplers(0, 1, r.samp.GetAddressOf());
+            r.ctx->Draw(3, 0);
+            r.ctx->OMSetDepthStencilState(nullptr, 0);
+        }
+    }
 
     if (is_charsel && !r.player_model.parts.empty()) {
         // Live 3D rotating character preview standing on a gold D3D11 pedestal ring!
