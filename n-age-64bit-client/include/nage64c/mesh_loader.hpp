@@ -53,8 +53,8 @@ struct HelBoneTrack {
     std::string name;
     int32_t parent_idx = -1;
     std::array<float, 16> rest_local{};
-    std::vector<std::array<float, 3>> root_pos;       // non-empty for root bone (0)
-    std::vector<std::array<float, 16>> frame_mats;    // per-frame local rotation matrices
+    std::vector<std::array<float, 3>> pos_keys;       // per-frame local translation (bones with pf > 0)
+    std::vector<std::array<float, 4>> rot_quats;      // per-frame local quaternion (qx, qy, qz, qw)
 };
 
 struct HelSkeletonData {
@@ -90,14 +90,16 @@ bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
                            int body_variant = 0);
 
 // Fast single-read batch loader: parses .phy/.hel/.mes/textures ONCE and outputs one
-// sub-frame interpolated BinMesh3D pose per requested float frame (<0 means rest pose).
+// sub-frame SLERP-interpolated BinMesh3D pose per requested float frame (<0 means rest pose).
+// Optionally outputs each pose's right-hand bone (rhand) 4x4 matrix in D3D Y-up space for weapon attachment.
 bool LoadCharacterPhyPoses(const std::filesystem::path& asset_dir,
                            const std::string& phy_name,
                            const std::string& hel_name,
                            std::span<const float> anim_frames,
                            std::vector<BinMesh3D>& out_poses,
                            std::string& error,
-                           int body_variant = 0);
+                           int body_variant = 0,
+                           std::vector<std::array<float, 16>>* out_rhand_mats = nullptr);
 
 // Loads real item names (and optional prices / usable flags / body equip slot 1..9) from items.tsv.
 bool LoadItemNameTable(const std::filesystem::path& tsv_path,

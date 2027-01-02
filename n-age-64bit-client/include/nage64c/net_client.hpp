@@ -324,6 +324,7 @@ struct LiveSnapshot {
     float self_tx = 0.0f;
     float self_tz = 0.0f;
     bool self_moving = false;
+    bool self_run_mode = true; // true = Run (1.0x, 0x0BEB), false = Walk (0.5x, 0x0BEA), toggled with R
     uint32_t target_id = 0;
     uint32_t shop_npc_id = 0;
     std::string shop_npc_name;
@@ -362,6 +363,7 @@ public:
     bool Start(ConnectConfig cfg, std::string& error);
     void Stop();
     void SendWalk(float tx, float tz);
+    void ToggleRunMode();
     void SendStop(uint8_t dir = 0);
     void SendChat(const std::string& text); // Supports /p party, /w name msg whisper, /g union
     void SendAttack(uint32_t target_id, uint16_t act_no = 0);

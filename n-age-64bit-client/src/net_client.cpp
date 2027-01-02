@@ -984,7 +984,7 @@ void LiveWorldClient::SendWalk(float tx, float tz) {
     };
     PacketWriter w(14);
     w.WriteU16(0x28C2u);
-    w.WriteU16(0u);
+    w.WriteU16(impl_->snap.self_run_mode ? 20u : 10u); // Exact original N-Age wire speed (1.0*20=20 Run, 0.5*20=10 Walk)
     w.WriteU16(coord(impl_->snap.self_x));
     w.WriteU16(coord(impl_->snap.self_z));
     w.WriteU16(coord(tx));
@@ -1002,6 +1002,13 @@ void LiveWorldClient::SendWalk(float tx, float tz) {
     impl_->snap.self_tz = tz;
     impl_->snap.self_moving = true;
     ++impl_->snap.walk_sent;
+}
+
+void LiveWorldClient::ToggleRunMode() {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    impl_->snap.self_run_mode = !impl_->snap.self_run_mode;
+    impl_->Publish();
 }
 
 void LiveWorldClient::SendAddStat(uint8_t which) {
@@ -1625,8 +1632,10 @@ void LiveWorldClient::TickMovement(float dt_sec) {
         if (dist <= step) { x = tx; z = tz; moving = false; }
         else { x += (dx / dist) * step; z += (dz / dist) * step; }
     };
+    // Exact stride-locked speeds matching N-Age character scale (2.36x): Run=7.8 u/s, Walk=4.2 u/s!
+    const float self_spd = impl_->snap.self_run_mode ? 7.8f : 4.2f;
     step_toward(impl_->snap.self_x, impl_->snap.self_z, impl_->snap.self_tx, impl_->snap.self_tz,
-                6.5f, impl_->snap.self_moving);
+                self_spd, impl_->snap.self_moving);
     for (auto it = impl_->snap.floats.begin(); it != impl_->snap.floats.end();) {
         it->age += dt_sec;
         if (it->age >= it->duration) it = impl_->snap.floats.erase(it);

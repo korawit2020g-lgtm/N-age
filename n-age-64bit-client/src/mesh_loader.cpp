@@ -646,7 +646,7 @@ bool LoadTgaTexture(const std::filesystem::path& tga_path, TextureImage& out, st
 
 bool ParseHelSkeletonFull(std::span<const uint8_t> data, HelSkeletonData& out, std::string& error) {
     out = {};
-    if (data.size() < 0x100) {
+    if (data.size() < 0x134) {
         error = ".hel too small";
         return false;
     }
@@ -661,45 +661,60 @@ bool ParseHelSkeletonFull(std::span<const uint8_t> data, HelSkeletonData& out, s
     std::vector<std::string> parent_names;
     parent_names.reserve(bone_count);
 
-    size_t off = 0x2C;
-    for (uint32_t i = 0; i < bone_count && off + 0x88 <= data.size(); ++i) {
+    // Exact N-Age PC client .hel bone layout (verified 0-byte diff across 40/40 .hel files, 0x58CE18..0x58D14F):
+    //   Header = 0x1C bytes (7 x u32: bone_count, frames, total_ticks, start, end, fps=30, tpf=160)
+    //   Per bone:
+    //     +0x00 i32 bone_id, +0x04 i32 parent_id, +0x08 i32 u8, +0x0C i32 uC
+    //     +0x10 char[16] name, +0x20 char[16] parent_name, +0x30 char[16], +0x40 char[16]
+    //     +0x50 u32 pos_frames (pf), +0x54 u32 rot_frames (rf)
+    //     +0x58 float[16] rest_local (mat60), +0x98 matA0 (64B), +0xD8 matE0 (64B)
+    //     +0x118 float3[pf] pos_keys
+    //     +0x118 + pf*12: SoA float qx[rf], qy[rf], qz[rf], qw[rf] (rf*16 bytes)
+    //     +...   + rf*16: prebaked float[16][rf] matrices (skipped by original client via fseek rf*64)
+    size_t off = 0x1C;
+    for (uint32_t i = 0; i < bone_count && off + 0x118u <= data.size(); ++i) {
         HelBoneTrack b{};
-        b.name = ReadCStr(data, off, 16);
-        std::string par = (i == 0u) ? std::string{} : ReadCStr(data, off + 16, 16);
+        const int32_t pid = ReadI32(data, off + 0x04);
+        b.name = ReadCStr(data, off + 0x10, 16);
+        std::string par = (i == 0u) ? std::string{} : ReadCStr(data, off + 0x20, 16);
+        const uint32_t pf = ReadU32(data, off + 0x50);
+        const uint32_t rf = ReadU32(data, off + 0x54);
         for (int k = 0; k < 16; ++k) {
-            const float f = ReadF32(data, off + 0x48 + static_cast<size_t>(k) * 4u);
+            const float f = ReadF32(data, off + 0x58 + static_cast<size_t>(k) * 4u);
             b.rest_local[k] = std::isfinite(f) ? f : ((k % 5 == 0) ? 1.0f : 0.0f);
         }
-        const uint32_t pframes = ReadU32(data, off + 0x40);
-        const uint32_t rframes = ReadU32(data, off + 0x44);
-        const uint32_t pf = (pframes <= global_frames + 16u) ? pframes : 0u;
-        const uint32_t rf = (rframes <= global_frames + 16u) ? rframes : global_frames;
-        const size_t stride = 280u + static_cast<size_t>(pf) * 12u + static_cast<size_t>(rf) * 80u;
-        const size_t bone_end = off + stride;
-        if (bone_end <= off) break;
+        if (i > 0u && pid >= 0 && static_cast<uint32_t>(pid) < bone_count && static_cast<uint32_t>(pid) != i) {
+            b.parent_idx = pid;
+        }
+        const size_t pos_bytes = static_cast<size_t>(pf) * 12u;
+        const size_t quat_bytes = static_cast<size_t>(rf) * 16u;
+        const size_t mat_bytes = static_cast<size_t>(rf) * 64u;
+        const size_t bone_end = off + 0x118u + pos_bytes + quat_bytes + mat_bytes;
+        if (bone_end <= off || bone_end > data.size()) break;
 
-        // Note: the final bone omits the trailing 16-byte inter-bone separator (data.size() == bone_end - 16).
-        if (bone_end <= data.size() + 16u) {
-            if (pf > 0u && off + 0x118u + static_cast<size_t>(pf) * 12u <= data.size()) {
-                b.root_pos.resize(pf);
-                for (uint32_t f = 0; f < pf; ++f) {
-                    const size_t po = off + 0x118u + static_cast<size_t>(f) * 12u;
-                    b.root_pos[f] = {ReadF32(data, po), ReadF32(data, po + 4), ReadF32(data, po + 8)};
-                }
+        size_t cur = off + 0x118u;
+        if (pf > 0u) {
+            b.pos_keys.resize(pf);
+            for (uint32_t f = 0; f < pf; ++f) {
+                b.pos_keys[f] = {ReadF32(data, cur), ReadF32(data, cur + 4u), ReadF32(data, cur + 8u)};
+                cur += 12u;
             }
-            const size_t mat_bytes = static_cast<size_t>(rf) * 64u;
-            if (rf > 0u && bone_end >= 16u + mat_bytes + off + 0x118u && bone_end - 16u <= data.size()) {
-                const size_t m_start = bone_end - 16u - mat_bytes;
-                b.frame_mats.resize(rf);
-                for (uint32_t f = 0; f < rf; ++f) {
-                    const size_t mo = m_start + static_cast<size_t>(f) * 64u;
-                    bool ok = true;
-                    for (int k = 0; k < 16; ++k) {
-                        const float v = ReadF32(data, mo + static_cast<size_t>(k) * 4u);
-                        if (!std::isfinite(v) || std::fabs(v) > 100.0f) { ok = false; break; }
-                        b.frame_mats[f][k] = v;
-                    }
-                    if (!ok) { b.frame_mats.clear(); break; }
+        }
+        if (rf > 0u) {
+            const size_t qx_off = cur;
+            const size_t qy_off = qx_off + static_cast<size_t>(rf) * 4u;
+            const size_t qz_off = qy_off + static_cast<size_t>(rf) * 4u;
+            const size_t qw_off = qz_off + static_cast<size_t>(rf) * 4u;
+            b.rot_quats.resize(rf);
+            for (uint32_t f = 0; f < rf; ++f) {
+                const float qx = ReadF32(data, qx_off + static_cast<size_t>(f) * 4u);
+                const float qy = ReadF32(data, qy_off + static_cast<size_t>(f) * 4u);
+                const float qz = ReadF32(data, qz_off + static_cast<size_t>(f) * 4u);
+                const float qw = ReadF32(data, qw_off + static_cast<size_t>(f) * 4u);
+                if (std::isfinite(qx) && std::isfinite(qy) && std::isfinite(qz) && std::isfinite(qw)) {
+                    b.rot_quats[f] = {qx, qy, qz, qw};
+                } else {
+                    b.rot_quats[f] = {0.0f, 0.0f, 0.0f, 1.0f};
                 }
             }
         }
@@ -711,12 +726,13 @@ bool ParseHelSkeletonFull(std::span<const uint8_t> data, HelSkeletonData& out, s
         error = ".hel no bones parsed";
         return false;
     }
+    // Name-lookup fallback if any bone lacked an explicit parent_id
     std::unordered_map<std::string, int32_t> idx_map;
     for (size_t i = 0; i < out.bones.size(); ++i) {
         if (!out.bones[i].name.empty()) idx_map[out.bones[i].name] = static_cast<int32_t>(i);
     }
-    for (size_t i = 0; i < out.bones.size(); ++i) {
-        if (!parent_names[i].empty()) {
+    for (size_t i = 1u; i < out.bones.size(); ++i) {
+        if (out.bones[i].parent_idx < 0 && !parent_names[i].empty()) {
             auto it = idx_map.find(parent_names[i]);
             if (it != idx_map.end() && it->second != static_cast<int32_t>(i)) {
                 out.bones[i].parent_idx = it->second;
@@ -739,20 +755,44 @@ void EvaluateHelFrameInterp(const HelSkeletonData& skel, float frame_f,
         }
         return r;
     };
-    auto ortho3 = [](std::array<float, 16>& m) {
-        auto norm = [](float& x, float& y, float& z) {
-            const float l = std::sqrt(x * x + y * y + z * z);
-            if (l > 1e-6f) { x /= l; y /= l; z /= l; }
+    // Exact N-Age PC client QuatToMat (0x00560D20)
+    auto quat_to_mat = [](const std::array<float, 4>& q) {
+        const float x = q[0], y = q[1], z = q[2], w = q[3];
+        const float xx = x * x, yy = y * y, zz = z * z;
+        const float xy = x * y, xz = x * z, yz = y * z;
+        const float wx = w * x, wy = w * y, wz = w * z;
+        return std::array<float, 16>{
+            1.0f - 2.0f * (yy + zz), 2.0f * (xy - wz),        2.0f * (xz + wy),        0.0f,
+            2.0f * (xy + wz),        1.0f - 2.0f * (xx + zz), 2.0f * (yz - wx),        0.0f,
+            2.0f * (xz - wy),        2.0f * (yz + wx),        1.0f - 2.0f * (xx + yy), 0.0f,
+            0.0f,                    0.0f,                    0.0f,                    1.0f
         };
-        norm(m[0], m[1], m[2]);
-        const float d01 = m[0] * m[4] + m[1] * m[5] + m[2] * m[6];
-        m[4] -= d01 * m[0]; m[5] -= d01 * m[1]; m[6] -= d01 * m[2];
-        norm(m[4], m[5], m[6]);
-        // Row 2 = Row 0 x Row 1 (keeps right-handedness intact)
-        m[8]  = m[1] * m[6] - m[2] * m[5];
-        m[9]  = m[2] * m[4] - m[0] * m[6];
-        m[10] = m[0] * m[5] - m[1] * m[4];
-        norm(m[8], m[9], m[10]);
+    };
+    // Exact N-Age PC client Quaternion SLERP (0x00560E60) with shortest-arc sign flip
+    auto quat_slerp = [](const std::array<float, 4>& q0, const std::array<float, 4>& q1, float t) {
+        float x0 = q0[0], y0 = q0[1], z0 = q0[2], w0 = q0[3];
+        float x1 = q1[0], y1 = q1[1], z1 = q1[2], w1 = q1[3];
+        float dot = x0 * x1 + y0 * y1 + z0 * z1 + w0 * w1;
+        if (dot < 0.0f) { x1 = -x1; y1 = -y1; z1 = -z1; w1 = -w1; dot = -dot; }
+        float rx, ry, rz, rw;
+        if (dot > 0.9995f) {
+            rx = x0 + t * (x1 - x0);
+            ry = y0 + t * (y1 - y0);
+            rz = z0 + t * (z1 - z0);
+            rw = w0 + t * (w1 - w0);
+        } else {
+            const float th = std::acos(std::clamp(dot, -1.0f, 1.0f));
+            const float s = std::sin(th);
+            const float a = std::sin((1.0f - t) * th) / s;
+            const float b = std::sin(t * th) / s;
+            rx = a * x0 + b * x1;
+            ry = a * y0 + b * y1;
+            rz = a * z0 + b * z1;
+            rw = a * w0 + b * w1;
+        }
+        const float len = std::sqrt(rx * rx + ry * ry + rz * rz + rw * rw);
+        const float inv = (len > 1e-6f) ? (1.0f / len) : 1.0f;
+        return std::array<float, 4>{rx * inv, ry * inv, rz * inv, rw * inv};
     };
     const size_t n = skel.bones.size();
     out_world_mats.resize(n);
@@ -760,30 +800,31 @@ void EvaluateHelFrameInterp(const HelSkeletonData& skel, float frame_f,
     auto get_local = [&](size_t idx) -> std::array<float, 16> {
         const auto& b = skel.bones[idx];
         std::array<float, 16> m = b.rest_local;
-        if (frame_f >= 0.0f && !b.frame_mats.empty()) {
-            const size_t nf = b.frame_mats.size();
-            const float clamped = std::fmod(frame_f, static_cast<float>(nf));
-            const size_t f0 = static_cast<size_t>(std::floor(clamped)) % nf;
-            const size_t f1 = (f0 + 1u) % nf;
-            const float t = clamped - std::floor(clamped);
-            if (t < 1e-4f || f0 == f1) {
-                m = b.frame_mats[f0];
-            } else {
-                const auto& m0 = b.frame_mats[f0];
-                const auto& m1 = b.frame_mats[f1];
-                for (int k = 0; k < 12; ++k) m[k] = m0[k] * (1.0f - t) + m1[k] * t;
-                ortho3(m);
+        if (frame_f >= 0.0f) {
+            if (!b.rot_quats.empty()) {
+                const size_t nf = b.rot_quats.size();
+                const float clamped = std::fmod(frame_f, static_cast<float>(nf));
+                const size_t f0 = static_cast<size_t>(std::floor(clamped)) % nf;
+                const size_t f1 = (f0 + 1u) % nf;
+                const float t = clamped - std::floor(clamped);
+                const auto q = (t < 1e-4f || f0 == f1) ? b.rot_quats[f0] : quat_slerp(b.rot_quats[f0], b.rot_quats[f1], t);
+                m = quat_to_mat(q);
             }
-            // Keep exact rest-pose parent-relative bone length/offset!
-            m[12] = b.rest_local[12];
-            m[13] = b.rest_local[13];
-            m[14] = b.rest_local[14];
-            if (idx == 0u && !b.root_pos.empty()) {
-                const size_t pf = b.root_pos.size();
-                const size_t p0 = f0 % pf;
-                const size_t p1 = f1 % pf;
-                const float dz = b.root_pos[p0][2] * (1.0f - t) + b.root_pos[p1][2] * t;
-                if (std::isfinite(dz) && std::fabs(dz) < 0.35f) m[14] += dz;
+            // Exact original client position rule (0x58D470 / 0x58DE74):
+            // bones with pf > 0 replace m[12..14] with lerped pos_keys; otherwise use rest_local[12..14].
+            if (!b.pos_keys.empty()) {
+                const size_t pf = b.pos_keys.size();
+                const float clamped = std::fmod(frame_f, static_cast<float>(pf));
+                const size_t p0 = static_cast<size_t>(std::floor(clamped)) % pf;
+                const size_t p1 = (p0 + 1u) % pf;
+                const float t = clamped - std::floor(clamped);
+                m[12] = b.pos_keys[p0][0] * (1.0f - t) + b.pos_keys[p1][0] * t;
+                m[13] = b.pos_keys[p0][1] * (1.0f - t) + b.pos_keys[p1][1] * t;
+                m[14] = b.pos_keys[p0][2] * (1.0f - t) + b.pos_keys[p1][2] * t;
+            } else {
+                m[12] = b.rest_local[12];
+                m[13] = b.rest_local[13];
+                m[14] = b.rest_local[14];
             }
             m[3] = 0.0f; m[7] = 0.0f; m[11] = 0.0f; m[15] = 1.0f;
         }
@@ -1032,8 +1073,10 @@ bool LoadCharacterPhyPoses(const std::filesystem::path& asset_dir,
                            std::span<const float> anim_frames,
                            std::vector<BinMesh3D>& out_poses,
                            std::string& error,
-                           int body_variant) {
+                           int body_variant,
+                           std::vector<std::array<float, 16>>* out_rhand_mats) {
     out_poses.clear();
+    if (out_rhand_mats) out_rhand_mats->clear();
     const auto cdir = asset_dir / "char";
     const auto phy_path = cdir / phy_name;
     std::vector<uint8_t> phy_bytes;
@@ -1122,9 +1165,19 @@ bool LoadCharacterPhyPoses(const std::filesystem::path& asset_dir,
         return false;
     }
 
+    int32_t rhand_idx = -1;
+    if (has_skel) {
+        for (size_t bi = 0; bi < skel.bones.size(); ++bi) {
+            std::string bn = skel.bones[bi].name;
+            for (char& c : bn) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            if (bn == "rhand") { rhand_idx = static_cast<int32_t>(bi); break; }
+        }
+    }
+
     std::vector<float> fallback_frames = {-1.0f};
     const std::span<const float> use_frames = anim_frames.empty() ? std::span<const float>(fallback_frames) : anim_frames;
     out_poses.reserve(use_frames.size());
+    if (out_rhand_mats) out_rhand_mats->reserve(use_frames.size());
     std::vector<std::array<float, 16>> world_mats;
     for (float f : use_frames) {
         if (has_skel) EvaluateHelFrameInterp(skel, f, world_mats);
@@ -1148,7 +1201,24 @@ bool LoadCharacterPhyPoses(const std::filesystem::path& asset_dir,
                 pose.parts.push_back(std::move(p));
             }
         }
-        if (!pose.parts.empty()) out_poses.push_back(std::move(pose));
+        if (!pose.parts.empty()) {
+            out_poses.push_back(std::move(pose));
+            if (out_rhand_mats) {
+                if (has_skel && rhand_idx >= 0 && static_cast<size_t>(rhand_idx) < world_mats.size()) {
+                    // Convert Z-up bone matrix M to D3D Y-up: S * M * S (where S swaps row/col 1 and 2, exact 0x590DA5!)
+                    const auto& m = world_mats[static_cast<size_t>(rhand_idx)];
+                    std::array<float, 16> my{
+                        m[0],  m[2],  m[1],  0.0f,
+                        m[8],  m[10], m[9],  0.0f,
+                        m[4],  m[6],  m[5],  0.0f,
+                        m[12], m[14], m[13], 1.0f
+                    };
+                    out_rhand_mats->push_back(my);
+                } else {
+                    out_rhand_mats->push_back({1,0,0,0, 0,1,0,0, 0,0,1,0, -0.25f,0.85f,-0.05f,1});
+                }
+            }
+        }
     }
     if (out_poses.empty()) {
         error = "failed building any pose from " + phy_name;
