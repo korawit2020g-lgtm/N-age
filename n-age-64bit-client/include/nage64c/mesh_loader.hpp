@@ -41,7 +41,14 @@ bool ParseBinMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& 
 // Decodes a real N-Age EDIT_INFORMATION (.eif) building mesh (16-bit indices, SoA pos/norm/uv).
 bool ParseEifMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& error);
 
-// Resolves a material texture name (e.g. "ob060_01.bmp") against sibling source/*.ntb|.ntt
+// Decodes a real N-Age character/NPC/monster .mes mesh (v1 local + v2 rest-pose + u32 indices + EOF material).
+bool ParseMesMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& error);
+
+// Loads a character/NPC/monster model's body+face .mes parts and sibling char/source textures.
+bool LoadCharacterModel3D(const std::filesystem::path& asset_dir, const std::string& stem,
+                          BinMesh3D& out, std::string& error);
+
+// Resolves a material texture name (e.g. "ob060_01.bmp") against sibling source/*.ntb|.ntt|.bmp|.tga
 // and decodes it to top-down BGRA32.
 bool LoadMeshTextures(const std::filesystem::path& mesh_path, BinMesh3D& mesh);
 

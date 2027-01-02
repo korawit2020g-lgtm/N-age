@@ -856,11 +856,19 @@ struct LiveWorldClient::Impl {
     mutable std::mutex mu;
     LiveSnapshot snap;
     std::unordered_map<uint32_t, LiveEntity> by_id;
+    std::vector<std::vector<uint8_t>> tx_queue;
 
     void Publish() {
         snap.entities.clear();
         snap.entities.reserve(by_id.size());
         for (const auto& [_, e] : by_id) snap.entities.push_back(e);
+    }
+
+    void PushChat(std::string line) {
+        snap.recent_chat.push_back(std::move(line));
+        if (snap.recent_chat.size() > 8u) {
+            snap.recent_chat.erase(snap.recent_chat.begin());
+        }
     }
 };
 
@@ -874,6 +882,74 @@ void LiveWorldClient::Stop() {
     if (impl_->worker.joinable()) impl_->worker.join();
     delete impl_;
     impl_ = nullptr;
+}
+
+void LiveWorldClient::SendWalk(float tx, float tz) {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    auto coord = [](float v) -> uint16_t {
+        const float c = std::clamp(v * 20.0f, 0.0f, 65535.0f);
+        return static_cast<uint16_t>(c);
+    };
+    PacketWriter w(14);
+    w.WriteU16(0x28C2u);
+    w.WriteU16(0u);
+    w.WriteU16(coord(impl_->snap.self_x));
+    w.WriteU16(coord(impl_->snap.self_z));
+    w.WriteU16(coord(tx));
+    w.WriteU16(coord(tz));
+    w.WriteU16(0u);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+    impl_->snap.self_x = tx;
+    impl_->snap.self_z = tz;
+    ++impl_->snap.walk_sent;
+}
+
+void LiveWorldClient::SendStop(uint8_t dir) {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    auto coord = [](float v) -> uint16_t {
+        const float c = std::clamp(v * 20.0f, 0.0f, 65535.0f);
+        return static_cast<uint16_t>(c);
+    };
+    PacketWriter w(7);
+    w.WriteU16(0x0BF5u);
+    w.WriteU8(dir & 31u);
+    w.WriteU16(coord(impl_->snap.self_x));
+    w.WriteU16(coord(impl_->snap.self_z));
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendChat(const std::string& text) {
+    if (!impl_ || text.empty()) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    const size_t n = std::min<size_t>(text.size(), 120u);
+    PacketWriter w(3u + n);
+    w.WriteU16(0x0BF9u);
+    w.WriteU8(static_cast<uint8_t>(n));
+    w.WriteBytes(std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(text.data()), n));
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+    ++impl_->snap.chat_sent;
+    impl_->PushChat("[you] " + text.substr(0, n));
+}
+
+void LiveWorldClient::SendAttack(uint32_t target_id, uint16_t act_no) {
+    if (!impl_ || target_id == 0u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    PacketWriter w(19);
+    w.WriteU16(0x291Bu);
+    w.WriteU32(target_id);
+    w.WriteU16(act_no);
+    w.WriteU32(0u);
+    w.WriteU32(0u);
+    w.WriteU16(0u);
+    w.WriteU8(0u);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+    ++impl_->snap.hit_sent;
 }
 
 LiveSnapshot LiveWorldClient::Snapshot() const {
@@ -1019,6 +1095,18 @@ bool LiveWorldClient::Start(ConnectConfig cfg, std::string& error) {
         }
         auto last_ping = std::chrono::steady_clock::now();
         while (!impl_->stop.load()) {
+            // Flush queued C2S walk / stop / chat / attack commands.
+            std::vector<std::vector<uint8_t>> pending;
+            {
+                std::lock_guard<std::mutex> lock(impl_->mu);
+                if (!impl_->tx_queue.empty()) pending.swap(impl_->tx_queue);
+            }
+            bool send_ok = true;
+            for (const auto& payload : pending) {
+                if (!SealAndSend(agent_sock.get(), acrypto, payload)) { send_ok = false; break; }
+            }
+            if (!send_ok) break;
+
             if (std::chrono::steady_clock::now() - last_ping > std::chrono::seconds(5)) {
                 PacketWriter ping(6);
                 ping.WriteU16(0x0C20u);
@@ -1026,13 +1114,14 @@ bool LiveWorldClient::Start(ConnectConfig cfg, std::string& error) {
                 if (!SealAndSend(agent_sock.get(), acrypto, ping.payload())) break;
                 last_ping = std::chrono::steady_clock::now();
             }
-            if (!RecvOneFrame(agent_sock.get(), arx, pkt, 200)) continue;
+            if (!RecvOneFrame(agent_sock.get(), arx, pkt, 100)) continue;
             if (pkt.size() < 2u) continue;
             const uint16_t op = ReadU16Le(pkt.data());
             std::lock_guard<std::mutex> lock(impl_->mu);
             if (op == 0x0BE5u && pkt.size() == 135u) {
                 LiveEntity e{};
                 e.id = ReadU32Le(pkt.data() + 4u);
+                e.model = pkt[12u];
                 const uint8_t attr = pkt[13u];
                 e.kind = ((attr & 0xF0u) == 0u) ? LiveEntityKind::Player
                        : (attr == 0x1Fu)        ? LiveEntityKind::Npc
@@ -1055,6 +1144,21 @@ bool LiveWorldClient::Start(ConnectConfig cfg, std::string& error) {
                     it->second.z = static_cast<float>(ReadU16Le(pkt.data() + xoff + 2u)) / 20.0f;
                     impl_->Publish();
                 }
+            } else if (op == 0x0BF9u && pkt.size() >= 7u) {
+                const uint32_t sid = ReadU32Le(pkt.data() + 2u);
+                const uint8_t mlen = pkt[6u];
+                if (7u + mlen <= pkt.size()) {
+                    std::string msg(reinterpret_cast<const char*>(pkt.data() + 7u), mlen);
+                    std::string who = std::to_string(sid);
+                    if (sid == impl_->snap.self_id) who = impl_->snap.self_name;
+                    else if (auto it = impl_->by_id.find(sid); it != impl_->by_id.end() && !it->second.name.empty()) who = it->second.name;
+                    impl_->PushChat(who + ": " + msg);
+                }
+            } else if (op == 0x291Cu && pkt.size() >= 14u) {
+                const uint32_t dmg = ReadU32Le(pkt.data() + 8u);
+                impl_->snap.last_combat = "HIT dmg=" + std::to_string(dmg);
+            } else if (op == 0x291Du) {
+                impl_->snap.last_combat = "MISS";
             }
         }
         std::lock_guard<std::mutex> lock(impl_->mu);

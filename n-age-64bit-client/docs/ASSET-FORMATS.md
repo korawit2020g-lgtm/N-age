@@ -156,3 +156,32 @@ Verified on Central City (`borbon`):
   - `+0x0C` `int32 version` (`> 0`)
 - **Observed valid `version` values in `C:\Nage9-Test64\`**:
   `6`, `8`, `13`, `17`, `18`, `21`, `23`, `31`, `37`, `41`, `51`, `61`, `81`, `93`, `101` (1,955 files), `105`, `108`, `128`, `1001`, `3001`, `3096`, `3117`, `3201`, `3301`.
+
+### Multi-Material / Legacy `.bin` Geometry Block (`v13`, `v17`, `v18`, `v41`, multi-mat `v101`)
+Verified on `73/85` `borbon.bif` `.bin` props (raising loaded Central City `unique_meshes` from `118` → **`156`**, `placed_instances` from `1,522` → **`2,108`**):
+- Material table may begin at `+0x48` with `0x144` or `0x14C` stride (when `+0x44` holds sub-material count `> 1`).
+- Mesh block header: `[u32 nv1][u32 nf][u32 nv2][u32 nf2 == nf][u32 gc (1..64)][u32 grps[gc] (sum == nf)][pad 0/4/8B]`
+- Immediately followed by `D3DVERTEX[nv1]`, `D3DVERTEX[nv2]`, `u32 idx[3 * nf]`.
+
+---
+
+## 8. Character / NPC / Monster Mesh Files (`char/*.mes`, `4,128` files)
+
+Verified on `n00100h`, `n00200h`, `n00500h`, `p00200m`:
+- **Header (`0x20` bytes)**: `u32 nv, u32 nf, u32 n2, u32 nf2, u32 u1, u32 n3, u32 u2, u32 u3`
+- **Bone-local vertices (`v1`)**: `0x20` (`nv × 32B` `D3DVERTEX`)
+- **Rest-pose character-space vertices (`v2`)**: `0x20 + nv * 32` (`n2 × 32B` `D3DVERTEX`, Z-up → D3D11 Y-up swap)
+- **Indices**: `0x20 + (nv + n2) * 32` (`u32[3 * nf]`, referencing `0..nv-1`)
+- **Material texture**: scanned after index table (`0x148B` before EOF), resolved in `char/source/*.ntb|.ntt|.bmp|.tga`.
+- **Skinned placeholder note**: In body parts (e.g. `n00100h-n001-h-c01.mes`), ~26 lower-body vertices in `v2` are stored as `(0,0,0)` placeholders for runtime `.phy`/`.sqb` bone skinning. `ParseMesMesh3D` currently skips triangles touching `(0,0,0)` until full `.phy` skeletal skinning is added.
+- **Mapping**: `CharacterData.tbl` (213 rows) maps model index → `<stem>.phy` / `<stem>.hel` (`p00100h..p00500h` players, `n00100h+` NPCs/monsters).
+
+---
+
+## 9. Live Client-to-Server Commands (`n-age-64bit-client`)
+
+Verified wire formats matching `n-age-64bit`:
+- **Walk** (`0x28C2`, `14B`): `[op u16][0 u16][x*20 u16][z*20 u16][tx*20 u16][tz*20 u16][0 u16]`
+- **Stop** (`0x0BF5`, `7B`): `[op u16][dir u8][x*20 u16][z*20 u16]`
+- **Local Chat** (`0x0BF9`, `3+N B`): C2S `[op u16][len u8][text]`; S2C `[op u16][id u32][len u8][text]`
+- **Attack** (`0x291B`, `19B`): `[op u16][target_id u32][act_no u16][0 u32][0 u32][0 u16][0 u8]` (receives `0x291C` hit / `0x291D` miss)

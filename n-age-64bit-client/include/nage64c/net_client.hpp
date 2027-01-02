@@ -147,6 +147,7 @@ enum class LiveEntityKind : uint8_t {
 struct LiveEntity {
     uint32_t id = 0;
     LiveEntityKind kind = LiveEntityKind::Monster;
+    uint8_t model = 0;
     std::string name;
     float x = 0.0f;
     float z = 0.0f;
@@ -163,11 +164,17 @@ struct LiveSnapshot {
     float self_x = 0.0f;
     float self_z = 0.0f;
     std::vector<LiveEntity> entities;
+    std::vector<std::string> recent_chat;
+    std::string last_combat;
+    uint32_t walk_sent = 0;
+    uint32_t chat_sent = 0;
+    uint32_t hit_sent = 0;
     std::string status;
 };
 
 // Connects asynchronously to n-age-64bit (login -> agent -> 0x0C32 enter-world) and tracks
-// live AOI entities (0x0BE5 appear, 0x0D7E walk, 0x0BF5 stop, 0x0BE6 remove) for D3D11 rendering.
+// live AOI entities (0x0BE5 appear, 0x0D7E walk, 0x0BF5 stop, 0x0BE6 remove), local chat (0x0BF9),
+// and combat results (0x291C/0x291D). Supports thread-safe C2S Walk/Stop/Chat/Attack commands.
 class LiveWorldClient {
 public:
     LiveWorldClient() = default;
@@ -177,6 +184,10 @@ public:
 
     bool Start(ConnectConfig cfg, std::string& error);
     void Stop();
+    void SendWalk(float tx, float tz);
+    void SendStop(uint8_t dir = 0);
+    void SendChat(const std::string& text);
+    void SendAttack(uint32_t target_id, uint16_t act_no = 0);
     [[nodiscard]] LiveSnapshot Snapshot() const;
 
 private:

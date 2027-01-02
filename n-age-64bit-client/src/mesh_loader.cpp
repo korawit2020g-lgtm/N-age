@@ -136,7 +136,19 @@ bool ParseBinMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& 
     }
     out.version = version;
 
-    // Parse material table (0x14C = 332B entries starting at 0x44 when valid).
+    // Parse material table (0x14C = 332B entries at 0x44, or 0x144/0x14C starting at 0x48 for multi-mat/legacy .bin).
+    auto try_read_mats = [&](size_t start, size_t stride, int count) {
+        size_t cur = start;
+        for (int m = 0; m < count && cur + 0x104 <= data.size(); ++m) {
+            const std::string tname = ReadCStr(data, cur, 256);
+            if (!tname.empty() && HasImageExt(tname)) {
+                out.materials.push_back(tname);
+                cur += stride;
+            } else {
+                break;
+            }
+        }
+    };
     size_t cursor = 0x44;
     for (int32_t m = 0; m < mat_count && cursor + 0x108 <= data.size(); ++m) {
         const int32_t has_tex = ReadI32(data, cursor);
@@ -148,6 +160,12 @@ bool ParseBinMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& 
         } else {
             break;
         }
+    }
+    if (out.materials.empty() && data.size() > 0x150) {
+        const int32_t sub_mc = ReadI32(data, 0x44);
+        const int32_t try_n = (sub_mc > 0 && sub_mc <= 64) ? sub_mc : std::max(1, mat_count);
+        try_read_mats(0x48, 0x144, try_n);
+        if (out.materials.empty()) try_read_mats(0x48, 0x14C, try_n);
     }
 
     // Scan for verified mesh headers: [nv u32][nf u32][nv2 u32][nf2 u32][mat_id u32][nf_dup u32][8B]
@@ -186,7 +204,75 @@ bool ParseBinMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& 
     }
 
     if (out.parts.empty()) {
-        error = "no v101 mesh geometry blocks found";
+        // Fallback scanner for unified multi-material / legacy (v13/v17/v18/v41/v101) .bin blocks:
+        //   [u32 nv1][u32 nf][u32 nv2][u32 nf2 == nf][u32 gc (1..64)][u32 grps[gc] (sum == nf)][pad 0/4/8]
+        //   [D3DVERTEX[nv1]][D3DVERTEX[nv2]][u32 idx[3*nf]]
+        for (size_t off = 0x44; off + 20u + 4u + 64u <= data.size(); off += 4u) {
+            const uint32_t nv1 = ReadU32(data, off + 0);
+            const uint32_t nf = ReadU32(data, off + 4);
+            const uint32_t nv2 = ReadU32(data, off + 8);
+            const uint32_t nf2 = ReadU32(data, off + 12);
+            const uint32_t gc = ReadU32(data, off + 16);
+            if (nv1 < 3u || nv1 > 20000u || nf < 1u || nf > 40000u ||
+                nv2 < 1u || nv2 > 20000u || nf2 != nf || gc < 1u || gc > 64u) continue;
+            const size_t grps_end = off + 20u + static_cast<size_t>(gc) * 4u;
+            if (grps_end + 8u + static_cast<size_t>(nv1 + nv2) * 32u + static_cast<size_t>(nf) * 12u > data.size()) continue;
+            uint64_t gsum = 0;
+            for (uint32_t g = 0; g < gc; ++g) gsum += ReadU32(data, off + 20u + g * 4u);
+            if (gsum != nf) continue;
+
+            for (size_t pad : {size_t{8}, size_t{4}, size_t{0}}) {
+                const size_t v1_off = grps_end + pad;
+                const size_t v2_off = v1_off + static_cast<size_t>(nv1) * 32u;
+                const size_t i_off = v2_off + static_cast<size_t>(nv2) * 32u;
+                if (i_off + static_cast<size_t>(nf) * 12u > data.size()) continue;
+                bool ok = true;
+                uint32_t max_idx = 0;
+                for (uint32_t k = 0; k < nf * 3u; ++k) {
+                    const uint32_t ix = ReadU32(data, i_off + static_cast<size_t>(k) * 4u);
+                    if (ix >= nv1) { ok = false; break; }
+                    if (ix > max_idx) max_idx = ix;
+                }
+                if (!ok || max_idx == 0u) continue;
+                // Prefer v1 vertices (indexed by idx); take UVs from v1 (already clean on legacy props).
+                MeshSubpart part{};
+                part.name = "mpart_" + std::to_string(out.parts.size());
+                if (!out.materials.empty()) part.texture_name = out.materials[out.parts.size() % out.materials.size()];
+                part.vertices.resize(nv1);
+                bool verts_ok = true;
+                for (uint32_t i = 0; i < nv1; ++i) {
+                    const size_t vo = v1_off + static_cast<size_t>(i) * 32u;
+                    const float rx = ReadF32(data, vo + 0);
+                    const float ry = ReadF32(data, vo + 4);
+                    const float rz = ReadF32(data, vo + 8);
+                    if (!LooksFinite(rx) || !LooksFinite(ry) || !LooksFinite(rz)) { verts_ok = false; break; }
+                    const float rnx = ReadF32(data, vo + 12);
+                    const float rny = ReadF32(data, vo + 16);
+                    const float rnz = ReadF32(data, vo + 20);
+                    const float tu = ReadF32(data, vo + 24);
+                    const float tv = ReadF32(data, vo + 28);
+                    Vertex3D v{};
+                    v.px = rx; v.py = rz; v.pz = ry;
+                    v.nx = LooksFinite(rnx) ? rnx : 0.0f;
+                    v.ny = LooksFinite(rnz) ? rnz : 1.0f;
+                    v.nz = LooksFinite(rny) ? rny : 0.0f;
+                    v.u = LooksFinite(tu) ? tu : 0.0f;
+                    v.v = LooksFinite(tv) ? tv : 0.0f;
+                    part.vertices[i] = v;
+                }
+                if (!verts_ok) continue;
+                part.indices.resize(static_cast<size_t>(nf) * 3u);
+                for (uint32_t k = 0; k < nf * 3u; ++k) part.indices[k] = ReadU32(data, i_off + static_cast<size_t>(k) * 4u);
+                for (const auto& v : part.vertices) UpdateBounds(out, v, first_vert);
+                out.parts.push_back(std::move(part));
+                off = i_off + static_cast<size_t>(nf) * 12u - 4u;
+                break;
+            }
+        }
+    }
+
+    if (out.parts.empty()) {
+        error = "no v101/multi-mat mesh geometry blocks found";
         return false;
     }
     const float dx = out.max_x - out.min_x;
@@ -549,6 +635,165 @@ bool LoadTgaTexture(const std::filesystem::path& tga_path, TextureImage& out, st
             dst[x * 4u + 2u] = src[x * src_bpp + 2u];
             dst[x * 4u + 3u] = (src_bpp == 4u) ? src[x * src_bpp + 3u] : 255u;
         }
+    }
+    return true;
+}
+
+bool ParseMesMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& error) {
+    out = {};
+    if (data.size() < 0x60) {
+        error = ".mes too small";
+        return false;
+    }
+    const uint32_t nv = ReadU32(data, 0x00);
+    const uint32_t nf = ReadU32(data, 0x04);
+    const uint32_t n2 = ReadU32(data, 0x08);
+    if (nv < 3u || nv > 20000u || nf < 1u || nf > 40000u || n2 < nv || n2 > 40000u) {
+        error = ".mes bad header counts";
+        return false;
+    }
+    const size_t v2_off = 0x20u + static_cast<size_t>(nv) * 32u;
+    const size_t i_off = v2_off + static_cast<size_t>(n2) * 32u;
+    const size_t i_end = i_off + static_cast<size_t>(nf) * 12u;
+    if (i_end > data.size()) {
+        error = ".mes truncated";
+        return false;
+    }
+
+    // Validate indices < nv (index into v2 rest-pose character-space vertices).
+    for (uint32_t k = 0; k < nf * 3u; ++k) {
+        if (ReadU32(data, i_off + static_cast<size_t>(k) * 4u) >= nv) {
+            error = ".mes index out of bounds";
+            return false;
+        }
+    }
+
+    // Extract material texture filename near EOF (e.g. "n001-f-c.tga", "n002-c-c.bmp").
+    std::string tex_name;
+    for (size_t off = i_end; off + 4u <= data.size(); ++off) {
+        const char* p = reinterpret_cast<const char*>(data.data() + off);
+        if ((std::memcmp(p, ".bmp", 4) == 0 || std::memcmp(p, ".tga", 4) == 0 ||
+             std::memcmp(p, ".ntb", 4) == 0 || std::memcmp(p, ".ntt", 4) == 0 ||
+             std::memcmp(p, ".BMP", 4) == 0 || std::memcmp(p, ".TGA", 4) == 0)) {
+            size_t s = off;
+            while (s > i_end && data[s - 1] >= 32 && data[s - 1] < 127) --s;
+            if (off + 4u > s + 4u) {
+                tex_name.assign(reinterpret_cast<const char*>(data.data() + s), off + 4u - s);
+                break;
+            }
+        }
+    }
+
+    MeshSubpart part{};
+    part.name = "mes_0";
+    part.texture_name = tex_name;
+    if (!tex_name.empty()) out.materials.push_back(tex_name);
+
+    bool first_vert = true;
+    part.vertices.resize(nv);
+    std::vector<uint8_t> is_zero(nv, 0u);
+    for (uint32_t i = 0; i < nv; ++i) {
+        const size_t vo = v2_off + static_cast<size_t>(i) * 32u;
+        const float rx = ReadF32(data, vo + 0);
+        const float ry = ReadF32(data, vo + 4);
+        const float rz = ReadF32(data, vo + 8);
+        const float rnx = ReadF32(data, vo + 12);
+        const float rny = ReadF32(data, vo + 16);
+        const float rnz = ReadF32(data, vo + 20);
+        const float tu = ReadF32(data, vo + 24);
+        const float tv = ReadF32(data, vo + 28);
+        if (!LooksFinite(rx) || !LooksFinite(ry) || !LooksFinite(rz)) {
+            error = ".mes non-finite vertex";
+            return false;
+        }
+        if (std::fabs(rx) < 1e-4f && std::fabs(ry) < 1e-4f && std::fabs(rz) < 1e-4f) {
+            is_zero[i] = 1u;
+        }
+        Vertex3D v{};
+        // N-Age Z-up (x, y, z) -> D3D Y-up (x, z, y)
+        v.px = rx; v.py = rz; v.pz = ry;
+        v.nx = std::isfinite(rnx) ? rnx : 0.0f;
+        v.ny = std::isfinite(rnz) ? rnz : 1.0f;
+        v.nz = std::isfinite(rny) ? rny : 0.0f;
+        v.u = LooksFinite(tu) ? tu : 0.0f;
+        v.v = LooksFinite(tv) ? tv : 0.0f;
+        part.vertices[i] = v;
+    }
+    // Skip triangles referencing un-skinned (0,0,0) bone-local placeholder vertices until .phy skinning lands.
+    part.indices.reserve(static_cast<size_t>(nf) * 3u);
+    for (uint32_t k = 0; k < nf; ++k) {
+        const uint32_t a = ReadU32(data, i_off + static_cast<size_t>(k * 3u + 0u) * 4u);
+        const uint32_t b = ReadU32(data, i_off + static_cast<size_t>(k * 3u + 1u) * 4u);
+        const uint32_t c = ReadU32(data, i_off + static_cast<size_t>(k * 3u + 2u) * 4u);
+        if (is_zero[a] || is_zero[b] || is_zero[c]) continue;
+        part.indices.push_back(a);
+        part.indices.push_back(b);
+        part.indices.push_back(c);
+        UpdateBounds(out, part.vertices[a], first_vert);
+        UpdateBounds(out, part.vertices[b], first_vert);
+        UpdateBounds(out, part.vertices[c], first_vert);
+    }
+    if (part.indices.empty()) {
+        error = ".mes all triangles were un-skinned placeholders";
+        return false;
+    }
+    out.parts.push_back(std::move(part));
+    return true;
+}
+
+bool LoadCharacterModel3D(const std::filesystem::path& asset_dir, const std::string& stem,
+                          BinMesh3D& out, std::string& error) {
+    out = {};
+    const auto cdir = asset_dir / "char";
+    std::error_code ec;
+    if (!std::filesystem::is_directory(cdir, ec)) {
+        error = "char dir not found";
+        return false;
+    }
+    std::vector<std::filesystem::path> chosen;
+    for (const auto& entry : std::filesystem::directory_iterator(cdir, ec)) {
+        if (!entry.is_regular_file(ec)) continue;
+        const auto ext = entry.path().extension().string();
+        if (ext != ".mes" && ext != ".MES") continue;
+        const auto fn = entry.path().filename().string();
+        if (fn.rfind(stem + "-", 0) != 0) continue;
+        // Pick default body (c01/c02/c08) and face (f01) parts for a clean character silhouette.
+        if (fn.find("-c01.mes") != std::string::npos || fn.find("-f01.mes") != std::string::npos ||
+            fn.find("-c08.mes") != std::string::npos) {
+            chosen.push_back(entry.path());
+        }
+    }
+    if (chosen.empty()) {
+        // Fallback: take first matching .mes part for this stem.
+        for (const auto& entry : std::filesystem::directory_iterator(cdir, ec)) {
+            if (!entry.is_regular_file(ec)) continue;
+            const auto fn = entry.path().filename().string();
+            if (fn.rfind(stem + "-", 0) == 0 && entry.path().extension() == ".mes") {
+                chosen.push_back(entry.path());
+                break;
+            }
+        }
+    }
+    if (chosen.empty()) {
+        error = "no .mes parts for " + stem;
+        return false;
+    }
+    bool first = true;
+    for (const auto& mp : chosen) {
+        std::vector<uint8_t> bytes;
+        std::string err;
+        if (!ReadFileBytes(mp, bytes, err)) continue;
+        BinMesh3D part_bm;
+        if (!ParseMesMesh3D(bytes, part_bm, err)) continue;
+        (void)LoadMeshTextures(mp, part_bm);
+        for (auto& p : part_bm.parts) {
+            for (const auto& v : p.vertices) UpdateBounds(out, v, first);
+            out.parts.push_back(std::move(p));
+        }
+    }
+    if (out.parts.empty()) {
+        error = "failed parsing .mes parts for " + stem;
+        return false;
     }
     return true;
 }

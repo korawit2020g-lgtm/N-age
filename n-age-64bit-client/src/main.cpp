@@ -360,8 +360,12 @@ int main(int argc, char** argv) {
             ::Sleep(200);
             snap = live.Snapshot();
             if (snap.connected) {
-                // Collect initial 0x0BE5 appear burst.
-                ::Sleep(1200);
+                // Collect initial 0x0BE5 appear burst, then exercise real C2S Walk + Chat!
+                ::Sleep(900);
+                snap = live.Snapshot();
+                live.SendWalk(snap.self_x + 2.0f, snap.self_z);
+                live.SendChat("Hello from nage64 native x64 D3D11 client!");
+                ::Sleep(600);
                 snap = live.Snapshot();
                 break;
             }
@@ -374,10 +378,11 @@ int main(int argc, char** argv) {
             else if (e.kind == nage64c::LiveEntityKind::Monster) ++monsters;
             else ++players;
         }
-        std::printf("[LIVE-TEST] connected=%d status=\"%s\" self=%s lv=%u map=%u pos=(%.1f,%.1f) ents=%zu (players=%zu npcs=%zu monsters=%zu)\n",
+        std::printf("[LIVE-TEST] connected=%d status=\"%s\" self=%s lv=%u map=%u pos=(%.1f,%.1f) ents=%zu (players=%zu npcs=%zu monsters=%zu) walk_sent=%u chat_sent=%u chat_lines=%zu\n",
                     snap.connected ? 1 : 0, snap.status.c_str(), snap.self_name.c_str(),
                     snap.self_lv, snap.self_map, snap.self_x, snap.self_z,
-                    snap.entities.size(), players, npcs, monsters);
+                    snap.entities.size(), players, npcs, monsters,
+                    snap.walk_sent, snap.chat_sent, snap.recent_chat.size());
         if (!snap.connected) return 1;
         const auto res = nage64c::RunD3D11OffscreenTest(dir / "map" / "borbon.MAP", {}, out_bmp, 1280, 720, &snap);
         if (!res.ok) {
