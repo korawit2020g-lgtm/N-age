@@ -38,6 +38,7 @@ add_library(nage64_core STATIC
     src/chat_rules.cpp
     src/party_rules.cpp
     src/trade_rules.cpp
+    src/union_rules.cpp
     src/upgrade_rules.cpp
     src/warehouse_rules.cpp
     src/player_rules.cpp

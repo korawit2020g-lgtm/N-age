@@ -9,6 +9,7 @@
 #include "nage64/combat_rules.hpp"
 #include "nage64/legacy_enter_world.hpp"
 #include "nage64/npc_shop.hpp"
+#include "nage64/union_rules.hpp"
 #include "nage64/special_rules.hpp"
 
 namespace nage64 {
@@ -77,6 +78,11 @@ public:
     bool List(uint32_t account_id, std::vector<CharSummary45>& out, std::string& error);
     uint16_t Create(uint32_t account_id, const NewCharRequest& r, std::string& error);
     uint16_t Delete(uint32_t account_id, uint8_t slot_1based, std::string& error);
+
+    bool LoadUnions(std::vector<UnionRecord>& out, std::string& error);
+    bool SaveUnion(const UnionRecord& u, std::string& error);
+    bool DeleteUnionMember(uint16_t union_id, uint32_t char_id, std::string& error);
+    bool DeleteUnion(uint16_t union_id, std::string& error);
 
 private:
     struct Impl;

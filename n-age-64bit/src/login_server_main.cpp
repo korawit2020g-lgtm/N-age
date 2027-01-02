@@ -9,6 +9,7 @@
 #include "nage64/player_rules.hpp"
 #include "nage64/spawn_world.hpp"
 #include "nage64/trade_rules.hpp"
+#include "nage64/union_rules.hpp"
 #include "nage64/upgrade_rules.hpp"
 #include "nage64/warehouse_rules.hpp"
 
@@ -67,6 +68,7 @@ bool g_probe_warehouse = false;   // --warehouse: test bank/ATM deposit/withdraw
 bool g_probe_trade = false;       // --trade: start trade with other player, swap bag[0] + 10000 money
 bool g_probe_trade_auto = false;  // --trade-auto: in --hold loop, auto-ack and accept incoming trade
 bool g_probe_upgrade = false;     // --upgrade: attempt upgrading bag[0] with stone in bag[1]
+std::string g_probe_union;        // --union NAME: create/info/list/notice/chat/leave union
 
 constexpr uint16_t kOpAuthRequest = 0xFE10u;
 constexpr uint16_t kOpAuthReply   = 0xFE11u;
@@ -1421,6 +1423,43 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         std::fflush(stdout);
         got_rep = got_rep && ok_ans;
     }
+    if (!g_probe_union.empty()) {
+        const auto send = [&](const std::vector<uint8_t>& plain) {
+            std::vector<uint8_t> uenv;
+            return acli.SealEnvelope(plain, uenv) && SendFrame(as, uenv);
+        };
+        const auto wait_op = [&](uint16_t want1, uint16_t want2, std::vector<uint8_t>& out) {
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+            while (std::chrono::steady_clock::now() < end) {
+                if (!RecvOneFrame(as, arx, out)) return false;
+                if (out.size() < 2) continue;
+                const auto op = static_cast<uint16_t>(out[0] | (out[1] << 8));
+                if (op == want1 || op == want2) return true;
+            }
+            return false;
+        };
+        const auto mk = [](uint16_t op, std::string_view s) {
+            std::vector<uint8_t> b{static_cast<uint8_t>(op & 0xFFu), static_cast<uint8_t>(op >> 8u), static_cast<uint8_t>(s.size())};
+            b.insert(b.end(), s.begin(), s.end());
+            return b;
+        };
+        std::vector<uint8_t> f;
+        const bool ok_cr = send(mk(nage64::kOpUnionCreateReq, g_probe_union)) &&
+                           wait_op(nage64::kOpUnionCreateOk, nage64::kOpUnionCreateRej, f) && f[0] == 0x0A;
+        const bool ok_info = ok_cr && send({0xE9, 0x27}) &&
+                             wait_op(nage64::kOpUnionInfoOk, nage64::kOpUnionInfoRej, f) && f[0] == 0xEA && f.size() == 73u;
+        const bool ok_list = ok_info && send({0xEC, 0x27, 0}) &&
+                             wait_op(nage64::kOpUnionListOk, nage64::kOpUnionListRej, f) && f[0] == 0xED && f[2] == 1;
+        const bool ok_chat = ok_list && send(mk(nage64::kOpUnionChatReq, "hello-union")) &&
+                             wait_op(nage64::kOpUnionChatMsg, nage64::kOpUnionChatFail, f) && f[0] == 0x0D;
+        const bool ok_leave = ok_chat && send({0xFD, 0x27}) &&
+                              wait_op(nage64::kOpUnionLeaveOk, nage64::kOpUnionLeaveRej, f) && f[0] == 0xFF;
+        const bool upass = ok_cr && ok_info && ok_list && ok_chat && ok_leave;
+        std::printf("[LEGACY-PROBE-UNION] %s create=%d info=%d list=%d chat=%d leave=%d\n",
+                    upass ? "PASS" : "FAIL", ok_cr, ok_info, ok_list, ok_chat, ok_leave);
+        std::fflush(stdout);
+        got_rep = got_rep && upass;
+    }
     if (g_probe_hold_sec > 0) {
         std::printf("[LEGACY-PROBE-HOLD] staying connected\n");
         std::fflush(stdout);
@@ -1519,6 +1558,7 @@ int main(int argc, char* argv[]) {
         else if (arg == "--trade") g_probe_trade = true;
         else if (arg == "--trade-auto") g_probe_trade_auto = true;
         else if (arg == "--upgrade") g_probe_upgrade = true;
+        else if (arg == "--union" && i + 1 < argc) g_probe_union = argv[++i];
         else if (arg == "--state") g_probe_state = true;
         else if (arg == "--keep") g_probe_keep = true;
         else if (arg == "--delete") g_probe_delete = true;

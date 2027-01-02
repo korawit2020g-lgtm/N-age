@@ -3,6 +3,7 @@
 #include "nage64/chat_rules.hpp"
 #include "nage64/party_rules.hpp"
 #include "nage64/trade_rules.hpp"
+#include "nage64/union_rules.hpp"
 #include "nage64/upgrade_rules.hpp"
 #include "nage64/warehouse_rules.hpp"
 #include "nage64/buff_manager.hpp"
@@ -2398,6 +2399,39 @@ void TestUpgradeRules() {
           "upgrade break destroys item and replies 0x29B4 reason 0x0B");
 }
 
+void TestUnionRules() {
+    using namespace nage64;
+    UnionTable ut;
+    auto r = ut.Chat(1, "Lead", "hi");
+    Check(r.notices.size() == 1 && r.notices[0].packet[0] == 0x0C && r.notices[0].packet[2] == kUnionErrNoUnion,
+          "solo union chat rejected with 0x2A0C reason=2");
+
+    r = ut.Create(1, "Lead", 50, "TestGuild");
+    Check(r.db_dirty && r.changed_union_id >= 3000u && r.notices[0].packet[0] == 0x0A, "union create ok");
+    const uint16_t uid = r.changed_union_id;
+    Check(ut.Create(2, "Two", 10, "TestGuild").notices[0].packet[0] == 0x0B, "duplicate union name rejected");
+    (void)ut.JoinDirect(uid, 2, "Mem", 20);
+
+    r = ut.Info(1);
+    Check(r.notices[0].packet.size() == 73u && r.notices[0].packet[0] == 0xEA && r.notices[0].packet[2] == 2, "union info 73B with 2 members");
+    r = ut.MemberList(1, 0, {1});
+    Check(r.notices[0].packet.size() == 3u + 2u * 44u && r.notices[0].packet[0] == 0xED && r.notices[0].packet[2] == 2, "union list 3+44*N");
+
+    r = ut.Chat(1, "Lead", "guild-hi");
+    Check(r.notices.size() == 3 && r.notices[0].packet[0] == 0x0B &&
+          r.notices[1].packet[0] == 0x0D && r.notices[1].packet[2] == 4 && r.notices[1].packet[19] == 8,
+          "union chat fans out exact 0x2A0D to all members");
+
+    r = ut.ChangeRank(1, 2, kUnionGradeVice);
+    Check(r.db_dirty && ut.FindMember(2)->grade == kUnionGradeVice, "union rank updated");
+    r = ut.ChangeNickname(1, 2, "Ace");
+    Check(r.db_dirty && ut.FindMember(2)->nickname == "Ace", "union nickname updated");
+    r = ut.Leave(1);
+    Check(r.db_dirty && !r.union_deleted && ut.FindById(uid)->owner_id == 2, "leader leave transfers ownership");
+    r = ut.Leave(2);
+    Check(r.db_dirty && r.union_deleted && ut.FindById(uid) == nullptr, "last member leave disbands union");
+}
+
 int main() {
     TestArchitectureAndWireLayouts();
     TestGeneratedOpcodeRegistry();
@@ -2428,6 +2462,7 @@ int main() {
     TestPartyRules();
     TestPartyExpAndStatus();
     TestTradeRules();
+    TestUnionRules();
     TestUpgradeRules();
     TestWarehouseRules();
     TestMapRules();

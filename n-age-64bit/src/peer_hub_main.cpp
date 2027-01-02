@@ -9,6 +9,7 @@
 #include "nage64/player_rules.hpp"
 #include "nage64/spawn_world.hpp"
 #include "nage64/trade_rules.hpp"
+#include "nage64/union_rules.hpp"
 #include "nage64/upgrade_rules.hpp"
 #include "nage64/warehouse_rules.hpp"
 
@@ -73,6 +74,7 @@ nage64::CombatTables g_tables;                                         // g_worl
 nage64::MapTable g_maps;                                               // g_world_mu
 nage64::PartyTable g_parties;                                          // g_world_mu
 nage64::TradeTable g_trades;                                           // g_world_mu
+nage64::UnionTable g_unions;                                           // g_world_mu
 nage64::UpgradeTable g_upgrades;                                       // g_world_mu
 nage64::GroundItems g_ground;                                          // g_world_mu
 nage64::Rng g_rng{std::random_device{}()};                             // g_world_mu
@@ -1359,6 +1361,90 @@ bool HandleParty(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_
     return true;
 }
 
+// Union/Guild management and 0x2A0A guild chat fanout.
+bool HandleUnion(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t> plain) {
+    if (!nage64::IsUnionOpcode(plain)) return false;
+    const Clients clients = OnlineClients();
+    std::vector<uint32_t> online_ids;
+    online_ids.reserve(clients.size());
+    for (const auto& c : clients) if (c->self.id != 0) online_ids.push_back(c->self.id);
+    const uint16_t op = static_cast<uint16_t>(plain[0] | (static_cast<uint16_t>(plain[1]) << 8u));
+    const auto read_u32 = [&](size_t off) -> uint32_t {
+        if (plain.size() < off + 4u) return 0;
+        return static_cast<uint32_t>(plain[off]) | (static_cast<uint32_t>(plain[off + 1]) << 8u) |
+               (static_cast<uint32_t>(plain[off + 2]) << 16u) | (static_cast<uint32_t>(plain[off + 3]) << 24u);
+    };
+    const auto read_str = [&](size_t len_off, size_t data_off, size_t max_len) -> std::string_view {
+        if (plain.size() <= len_off) return {};
+        const size_t n = std::min<size_t>({plain[len_off], max_len, plain.size() > data_off ? plain.size() - data_off : 0u});
+        return {reinterpret_cast<const char*>(plain.data() + data_off), n};
+    };
+
+    Outbox out;
+    nage64::UnionResult res;
+    std::optional<nage64::UnionRecord> to_save;
+    {
+        std::lock_guard<std::mutex> lock(g_world_mu);
+        const auto& me = ac->self;
+        const auto live = g_chars.find(me.id);
+        if (me.id == 0 || live == g_chars.end() || live->second.owner != ac) return true;
+        switch (op) {
+        case nage64::kOpUnionCreateReq:
+            res = g_unions.Create(me.id, me.client_name, live->second.data.progress.level, read_str(2, 3, 16u));
+            break;
+        case nage64::kOpUnionInfoReq:
+            res = g_unions.Info(me.id);
+            break;
+        case nage64::kOpUnionListReq:
+            res = g_unions.MemberList(me.id, plain.size() >= 3u ? plain[2] : uint8_t{0}, online_ids);
+            break;
+        case nage64::kOpUnionLeaveReq:
+            res = g_unions.Leave(me.id);
+            break;
+        case nage64::kOpUnionKickReq:
+            res = g_unions.Kick(me.id, read_u32(2));
+            break;
+        case nage64::kOpUnionRankReq:
+            if (plain.size() >= 7u) res = g_unions.ChangeRank(me.id, read_u32(2), plain[6]);
+            break;
+        case nage64::kOpUnionNickReq:
+            res = g_unions.ChangeNickname(me.id, read_u32(2), read_str(6, 7, 16u));
+            break;
+        case nage64::kOpUnionNoticeReq:
+            res = g_unions.Notice(me.id, read_str(2, 3, 200u));
+            break;
+        case nage64::kOpUnionChatReq:
+            res = g_unions.Chat(me.id, me.client_name, read_str(2, 3, 200u));
+            break;
+        default:
+            return false;
+        }
+        if (res.db_dirty && !res.union_deleted && res.changed_union_id != 0) {
+            if (const auto* u = g_unions.FindById(res.changed_union_id)) to_save = *u;
+        }
+        for (auto& n : res.notices) {
+            for (const auto& c : clients) {
+                if (c->self.id == n.to_char_id) { out.To(c).push_back(std::move(n.packet)); break; }
+            }
+        }
+    }
+    if (res.db_dirty && g_store) {
+        std::string uerr;
+        if (res.union_deleted) {
+            if (!g_store->DeleteUnion(res.changed_union_id, uerr)) {
+                std::fprintf(stderr, "[peer-hub:union] DeleteUnion failed: %s\n", uerr.c_str());
+            }
+        } else {
+            if (res.removed_member_id != 0) (void)g_store->DeleteUnionMember(res.changed_union_id, res.removed_member_id, uerr);
+            if (to_save && !g_store->SaveUnion(*to_save, uerr)) {
+                std::fprintf(stderr, "[peer-hub:union] SaveUnion failed: %s\n", uerr.c_str());
+            }
+        }
+    }
+    out.Flush();
+    return true;
+}
+
 // Normal, party, whisper and union chat. Returns true when the packet must not go to the map server.
 bool HandleChat(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t> plain) {
     if (!nage64::IsChatOpcode(plain)) return false;
@@ -2080,7 +2166,7 @@ void HandlePlayerClient(SOCKET cli) {
                         }
                         if (g_log_client_ops.load()) LogClientOp(char_id, plain);
                         TrackPlayerMove(*ac, plain);
-                        if (HandleChat(ac, plain) || HandleParty(ac, plain) || HandleTrade(ac, plain) || HandleUpgrade(ac, plain) || HandleTravel(ac, char_id, plain) || HandleCombat(ac, plain) || HandlePlayer(ac, plain) || HandleWarehouse(ac, plain) || HandleShop(ac, plain)) continue;
+                        if (HandleUnion(ac, plain) || HandleChat(ac, plain) || HandleParty(ac, plain) || HandleTrade(ac, plain) || HandleUpgrade(ac, plain) || HandleTravel(ac, char_id, plain) || HandleCombat(ac, plain) || HandlePlayer(ac, plain) || HandleWarehouse(ac, plain) || HandleShop(ac, plain)) continue;
                         if (!SendFrame(up, plain)) {
                             ::shutdown(up, SD_SEND);
                             return;
@@ -2292,6 +2378,14 @@ int main(int argc, char* argv[]) {
             return 3;
         }
         g_next_serial = g_serial_end = 0; // reserve on the first purchase
+        std::vector<nage64::UnionRecord> unions;
+        if (g_store->LoadUnions(unions, error)) {
+            std::lock_guard<std::mutex> lock(g_world_mu);
+            g_unions.LoadFrom(std::move(unions));
+            std::printf("[peer-hub] loaded %zu unions from NAGE_TEST\n", unions.size());
+        } else {
+            std::fprintf(stderr, "[peer-hub] warning: LoadUnions failed: %s\n", error.c_str());
+        }
         std::printf("[peer-hub] characters are loaded from and saved to NAGE_TEST\n");
     }
 

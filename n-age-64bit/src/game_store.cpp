@@ -439,6 +439,85 @@ StoreResult GameStore::Save(const CharSave& c, std::string& error) {
     return changed == 1 ? StoreResult::Ok : StoreResult::NotFound;
 }
 
+bool GameStore::LoadUnions(std::vector<UnionRecord>& out, std::string& error) {
+    out.clear();
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    std::vector<std::vector<Value>> urows;
+    if (!impl_->Run("SELECT upropid, uflagid, ownerid, CAST(name AS varbinary(16)) FROM dbo.UnionInfo WHERE used = 1 ORDER BY upropid",
+                    {}, "iiib", &urows, nullptr, error)) return false;
+    std::unordered_map<uint16_t, size_t> idx;
+    for (const auto& row : urows) {
+        UnionRecord u{};
+        RowReader r{row};
+        r(u.union_id);
+        r(u.flag_id);
+        r(u.owner_id);
+        u.name = TrimName(std::get<Bytes>(row[3]));
+        if (u.union_id == 0) continue;
+        idx[u.union_id] = out.size();
+        out.push_back(std::move(u));
+    }
+    std::vector<std::vector<Value>> mrows;
+    if (!impl_->Run("SELECT upropid, charpropid, lv, ugrade, CAST(charname AS varbinary(16)), CAST(nickname AS varbinary(16)) FROM dbo.UnionMember ORDER BY ui",
+                    {}, "iiiibb", &mrows, nullptr, error)) return false;
+    for (const auto& row : mrows) {
+        UnionMemberRecord m{};
+        RowReader r{row};
+        r(m.union_id);
+        r(m.char_id);
+        r(m.level);
+        r(m.grade);
+        m.name = TrimName(std::get<Bytes>(row[4]));
+        m.nickname = TrimName(std::get<Bytes>(row[5]));
+        const auto it = idx.find(m.union_id);
+        if (it != idx.end()) out[it->second].members.push_back(std::move(m));
+    }
+    return true;
+}
+
+bool GameStore::SaveUnion(const UnionRecord& u, std::string& error) {
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    int64_t changed = 0;
+    const Bytes name_b = NameBytes(u.name);
+    if (!impl_->Run("IF EXISTS (SELECT 1 FROM dbo.UnionInfo WHERE upropid = ?) "
+                    "UPDATE dbo.UnionInfo SET used = 1, uflagid = ?, name = CAST(? AS char(16)), ownerid = ?, mc = ? WHERE upropid = ? "
+                    "ELSE INSERT INTO dbo.UnionInfo (used, upropid, uflagid, name, ownerid, mc) VALUES (1, ?, ?, CAST(? AS char(16)), ?, ?)",
+                    {static_cast<int64_t>(u.union_id), static_cast<int64_t>(u.flag_id), name_b,
+                     static_cast<int64_t>(u.owner_id), static_cast<int64_t>(u.members.size()), static_cast<int64_t>(u.union_id),
+                     static_cast<int64_t>(u.union_id), static_cast<int64_t>(u.flag_id), name_b,
+                     static_cast<int64_t>(u.owner_id), static_cast<int64_t>(u.members.size())},
+                    "", nullptr, &changed, error)) return false;
+    for (const auto& m : u.members) {
+        const Bytes cn = NameBytes(m.name);
+        const Bytes nk = NameBytes(m.nickname);
+        if (!impl_->Run("IF EXISTS (SELECT 1 FROM dbo.UnionMember WHERE upropid = ? AND charpropid = ?) "
+                        "UPDATE dbo.UnionMember SET lv = ?, ugrade = ?, charname = CAST(? AS char(16)), nickname = CAST(? AS char(16)) WHERE upropid = ? AND charpropid = ? "
+                        "ELSE INSERT INTO dbo.UnionMember (upropid, lv, fame, ugrade, charpropid, charname, nickname) VALUES (?, ?, 0, ?, ?, CAST(? AS char(16)), CAST(? AS char(16)))",
+                        {static_cast<int64_t>(u.union_id), static_cast<int64_t>(m.char_id),
+                         static_cast<int64_t>(m.level), static_cast<int64_t>(m.grade), cn, nk,
+                         static_cast<int64_t>(u.union_id), static_cast<int64_t>(m.char_id),
+                         static_cast<int64_t>(u.union_id), static_cast<int64_t>(m.level), static_cast<int64_t>(m.grade),
+                         static_cast<int64_t>(m.char_id), cn, nk},
+                        "", nullptr, &changed, error)) return false;
+    }
+    return true;
+}
+
+bool GameStore::DeleteUnionMember(uint16_t union_id, uint32_t char_id, std::string& error) {
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    int64_t changed = 0;
+    return impl_->Run("DELETE FROM dbo.UnionMember WHERE upropid = ? AND charpropid = ?",
+                      {static_cast<int64_t>(union_id), static_cast<int64_t>(char_id)},
+                      "", nullptr, &changed, error);
+}
+
+bool GameStore::DeleteUnion(uint16_t union_id, std::string& error) {
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    int64_t changed = 0;
+    if (!impl_->Run("DELETE FROM dbo.UnionMember WHERE upropid = ?", {static_cast<int64_t>(union_id)}, "", nullptr, &changed, error)) return false;
+    return impl_->Run("DELETE FROM dbo.UnionInfo WHERE upropid = ?", {static_cast<int64_t>(union_id)}, "", nullptr, &changed, error);
+}
+
 bool GameStore::List(uint32_t account_id, std::vector<CharSummary45>& out, std::string& error) {
     out.clear();
     const uint32_t first = CharIdFor(account_id, 1);
