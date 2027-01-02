@@ -543,11 +543,14 @@ int main(int argc, char** argv) {
         const std::filesystem::path out_bmp = argv[3];
         std::filesystem::path map_path = dir / "map" / "borbon.MAP";
         std::vector<std::filesystem::path> meshes;
+        float tod_override = -1.0f;
         for (int i = 4; i < argc; ++i) {
             if (std::strcmp(argv[i], "--map") == 0 && i + 1 < argc) map_path = argv[++i];
             else if (std::strcmp(argv[i], "--mesh") == 0 && i + 1 < argc) meshes.push_back(argv[++i]);
+            else if (std::strcmp(argv[i], "--night") == 0) tod_override = 0.02f;
+            else if (std::strcmp(argv[i], "--dusk") == 0) tod_override = 0.73f;
         }
-        const auto res = nage64c::RunD3D11OffscreenTest(map_path, meshes, out_bmp);
+        const auto res = nage64c::RunD3D11OffscreenTest(map_path, meshes, out_bmp, 1280, 720, nullptr, false, false, tod_override);
         if (!res.ok) {
             std::fprintf(stderr, "[RENDER-TEST] FAIL: %s\n", res.error.c_str());
             return 1;

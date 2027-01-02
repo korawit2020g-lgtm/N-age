@@ -52,7 +52,8 @@ RenderTestResult RunD3D11OffscreenTest(
     uint32_t height = 720,
     const LiveSnapshot* live_snap = nullptr,
     bool show_panels = false,
-    bool lang_th = false
+    bool lang_th = false,
+    float time_of_day_override = -1.0f
 );
 
 // Opens a built-in native Win32 Login & Character Select dialog, then launches the

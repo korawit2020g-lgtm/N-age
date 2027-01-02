@@ -93,6 +93,14 @@ float4 PSMain(PSIn i) : SV_TARGET {
         }
     }
     float3 rgb = saturate(base.rgb * light);
+    // Warm golden emissive city skyscraper windows at dusk & night (gSunDir.w = night_factor)!
+    if (gSunDir.w > 0.15f && gUseTex.x > 0.5f && abs(n.y) < 0.35f && i.wpos.y > 4.2f) {
+        float lum = dot(base.rgb, float3(0.299f, 0.587f, 0.114f));
+        float win_mask = smoothstep(0.36f, 0.74f, lum) * smoothstep(0.15f, 0.65f, gSunDir.w);
+        // Subtle floor-band grid modulation so skyscraper windows sparkle like a living city!
+        float band = step(0.25f, frac(i.wpos.y * 0.32f));
+        rgb = saturate(rgb + float3(1.0f, 0.80f, 0.44f) * (win_mask * band * 0.62f));
+    }
     if (gFogColor.w > 0.5f) {
         float dist = distance(i.wpos, gCamPos.xyz);
         float fog = saturate((dist - 75.0f) / 290.0f);
@@ -1024,15 +1032,17 @@ float4 SkyPS(VSOut i) : SV_TARGET {
         tint = lerp(tint, float3(0.28f, 0.36f, 0.55f), gSkyParams.w);
         sky = lerp(grad, tex * tint, cloud_w * 0.78f);
     }
-    // Twinkling stars in upper dome during night!
-    if (gSkyParams.w > 0.15f && i.uv.y < 0.68f) {
-        float2 st_uv = float2(i.uv.x * 160.0f + gSkyParams.x * 26.0f, i.uv.y * 90.0f);
+    // Delicate pinpoint twinkling stars in upper dome during deep twilight & night!
+    if (gSkyParams.w > 0.42f && i.uv.y < 0.62f) {
+        float2 st_uv = float2(i.uv.x * 240.0f + gSkyParams.x * 38.0f, i.uv.y * 135.0f);
         float2 cell = floor(st_uv);
+        float2 f = frac(st_uv) - 0.5f;
         float rnd = Hash21(cell);
-        if (rnd > 0.992f) {
+        if (rnd > 0.986f) {
+            float dot_star = exp(-dot(f, f) * 34.0f);
             float tw = 0.55f + 0.45f * sin(gSkyParams.z * 3.5f + rnd * 90.0f);
-            float mask = (1.0f - smoothstep(0.45f, 0.68f, i.uv.y)) * smoothstep(0.15f, 0.65f, gSkyParams.w);
-            sky += float3(0.95f, 0.96f, 1.0f) * (tw * mask * 0.95f);
+            float mask = (1.0f - smoothstep(0.38f, 0.62f, i.uv.y)) * smoothstep(0.42f, 0.80f, gSkyParams.w);
+            sky += float3(0.92f, 0.95f, 1.0f) * (dot_star * tw * mask * 1.15f);
         }
     }
     return float4(saturate(sky), 1.0f);
@@ -1218,6 +1228,20 @@ void LoadScene(RendererCtx& r, const std::filesystem::path& map_path,
             if (std::filesystem::exists(bmp_path, ec)) {
                 (void)LoadBmpTexture(bmp_path, terrain.texture, berr);
                 if (!terrain.texture.bgra32.empty() && terrain.texture.width > 0 && terrain.texture.height > 0) {
+                    // Clean harsh baked-in red-X placeholder tiles directly on 3D terrain texture (AND minimap)!
+                    const size_t tpix = static_cast<size_t>(terrain.texture.width) * terrain.texture.height;
+                    for (size_t pi = 0; pi < tpix; ++pi) {
+                        uint8_t* p = terrain.texture.bgra32.data() + pi * 4u;
+                        const int b_c = p[0], g_c = p[1], r_c = p[2];
+                        if (r_c > 130 && r_c > g_c + 45 && r_c > b_c + 45 &&
+                            static_cast<float>(r_c) > static_cast<float>(std::max(g_c, b_c) + 1) * 1.55f) {
+                            const int n = static_cast<int>((pi * 2654435761u) >> 28) & 15;
+                            p[0] = static_cast<uint8_t>(68 + n);
+                            p[1] = static_cast<uint8_t>(72 + n);
+                            p[2] = static_cast<uint8_t>(74 + n);
+                            p[3] = 255u;
+                        }
+                    }
                     r.minimap_w = 180;
                     r.minimap_h = 146;
                     r.minimap_bgra.resize(static_cast<size_t>(r.minimap_w) * r.minimap_h * 4u);
@@ -1227,12 +1251,7 @@ void LoadScene(RendererCtx& r, const std::filesystem::path& map_path,
                             const int sx = mx * terrain.texture.width / r.minimap_w;
                             const size_t sidx = (static_cast<size_t>(sy) * terrain.texture.width + sx) * 4u;
                             const size_t didx = (static_cast<size_t>(my) * r.minimap_w + mx) * 4u;
-                            uint8_t* dst = r.minimap_bgra.data() + didx;
-                            std::memcpy(dst, terrain.texture.bgra32.data() + sidx, 4u);
-                            // Soften harsh baked-in red-X placeholder tiles in original borbon.bmp.
-                            if (dst[2] > 200u && dst[1] < 45u && dst[0] < 45u) {
-                                dst[0] = 52u; dst[1] = 44u; dst[2] = 38u; dst[3] = 255u;
-                            }
+                            std::memcpy(r.minimap_bgra.data() + didx, terrain.texture.bgra32.data() + sidx, 4u);
                         }
                     }
                 }
@@ -1378,6 +1397,9 @@ struct EntityAnimState {
     float stride = 0.0f;
     float last_x = 0.0f;
     float last_z = 0.0f;
+    float atk_t = 0.0f;     // monster/player melee swing animation timer!
+    float flinch_t = 0.0f;  // crimson-white hit impact flash timer!
+    uint32_t last_hp = 0;
     bool init = false;
 };
 
@@ -1395,7 +1417,8 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                  bool use_smooth_yaw = false, float hero_smooth_yaw = 0.0f,
                  float hero_stride_phase = 0.0f,
                  const std::unordered_map<uint32_t, EntityAnimState>* ent_anims = nullptr,
-                 const HeroBlendAnim* hero_blend = nullptr) {
+                 const HeroBlendAnim* hero_blend = nullptr,
+                 float skill_vfx_t = 0.0f, int skill_vfx_kind = 0) {
     out_draws = 0;
     out_tris = 0;
 
@@ -1409,7 +1432,7 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
     const XMFLOAT4 sun_dir_now(
         std::cos(sun_angle) * 0.75f,
         std::max(0.22f, std::fabs(sun_elev) * 0.88f + 0.18f),
-        -0.42f, 0.0f);
+        -0.42f, night_f); // w = night_factor for emissive skyscraper windows!
     auto mix3 = [](float a, float b, float t) { return a + (b - a) * t; };
     const XMFLOAT4 sun_col_now(
         mix3(mix3(0.45f, 1.00f, day_f), 1.05f, sunset_f),
@@ -1547,7 +1570,8 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                               bool override_yaw = false, float custom_yaw = 0.0f,
                               bool use_stride_phase = false, float stride_phase = 0.0f,
                               bool run_mode = true, bool armed = false,
-                              size_t* out_pose_idx = nullptr, XMMATRIX* out_actor_world = nullptr) {
+                              size_t* out_pose_idx = nullptr, XMMATRIX* out_actor_world = nullptr,
+                              float flinch_t = 0.0f) {
             // N-Age character meshes face -Z at yaw=0; add +PI so facing matches travel vector (sin, cos)!
             const float travel_yaw = override_yaw
                                          ? (custom_yaw - 3.14159265f)
@@ -1618,7 +1642,11 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                     XMStoreFloat4x4(&mcb.wvp, XMMatrixTranspose(w * vp_mat));
                     XMStoreFloat4x4(&mcb.world, XMMatrixTranspose(w));
                     mcb.use_tex = XMFLOAT4(part.has_tex ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
-                    mcb.tint = XMFLOAT4(part.has_tex ? 1.0f : cr, part.has_tex ? 1.0f : cg, part.has_tex ? 1.0f : cb, 1.0f);
+                    const float fl = std::clamp(flinch_t / 0.28f, 0.0f, 1.0f);
+                    const float tr = part.has_tex ? (1.0f + fl * 0.9f) : cr;
+                    const float tg = part.has_tex ? (1.0f - fl * 0.45f) : cg;
+                    const float tb = part.has_tex ? (1.0f - fl * 0.45f) : cb;
+                    mcb.tint = XMFLOAT4(tr, tg, tb, 1.0f);
                     mcb.cam_pos = cam_pos4;
                     apply_lighting(mcb, false);
                     r.ctx->UpdateSubresource(r.cb.Get(), 0, nullptr, &mcb, 0, 0);
@@ -1751,24 +1779,26 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             const bool mob_dead = (e.kind == LiveEntityKind::Monster && e.max_hp > 0u && e.hp == 0u);
             const bool boss = IsBossEntity(e);
             bool has_ea = false;
-            float ea_yaw = 0.0f, ea_stride = 0.0f;
+            float ea_yaw = 0.0f, ea_stride = 0.0f, ea_atk = 0.0f, ea_flinch = 0.0f;
             if (ent_anims) {
                 if (auto it = ent_anims->find(e.id); it != ent_anims->end() && it->second.init) {
                     has_ea = true;
                     ea_yaw = it->second.yaw;
                     ea_stride = it->second.stride;
+                    ea_atk = it->second.atk_t;
+                    ea_flinch = it->second.flinch_t;
                 }
             }
             if (e.kind == LiveEntityKind::Player)
                 draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.12f, 0.2f, 1.0f, 0.3f,
-                           0.0f, false, has_ea, ea_yaw, has_ea, ea_stride, e.speed >= 5.5f, false);
+                           ea_atk, false, has_ea, ea_yaw, has_ea, ea_stride, e.speed >= 5.5f, false, nullptr, nullptr, ea_flinch);
             else if (e.kind == LiveEntityKind::Npc)
                 draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.0f, 0.2f, 0.85f, 1.0f,
                            0.0f, false, has_ea, ea_yaw, has_ea, ea_stride);
             else
                 draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, boss ? 1.55f : 1.05f,
                            boss ? 1.0f : 1.0f, boss ? 0.35f : 0.2f, boss ? 0.12f : 0.2f,
-                           0.0f, mob_dead, has_ea, ea_yaw, has_ea, ea_stride);
+                           ea_atk, mob_dead, has_ea, ea_yaw, has_ea, ea_stride, false, false, nullptr, nullptr, ea_flinch);
         }
 
         // Spinning 3D Ground Drops (Gold Coins & Rarity Loot Crystals!)
@@ -1866,6 +1896,33 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                 draw_vfx(0, fx, 2.2f, fz, 2.8f + (0.35f - hero_atk_swing) * 3.5f, 1.0f, 0.86f, 0.35f, 0.92f);
                 draw_vfx(2, live->self_x, 1.8f, live->self_z, 2.2f, 1.0f, 0.72f, 0.25f, 0.65f);
             }
+            // Class-Matched 3D Skill Burst VFX (Martial Gold / Sword Crimson / Chakra Electric Cyan / Prana Ice-Violet)!
+            if (skill_vfx_t > 0.0f) {
+                const float p = std::clamp(1.0f - (skill_vfx_t / 0.72f), 0.0f, 1.0f);
+                const float a = std::clamp(skill_vfx_t / 0.35f, 0.0f, 1.0f);
+                float sr = 1.0f, sg = 0.84f, sb = 0.25f; // 0=Martial Gold
+                if (skill_vfx_kind == 1) { sr = 1.0f; sg = 0.28f; sb = 0.22f; }      // Sword Crimson
+                else if (skill_vfx_kind == 2) { sr = 0.25f; sg = 0.92f; sb = 1.0f; } // Chakra Cyan
+                else if (skill_vfx_kind == 3) { sr = 0.76f; sg = 0.42f; sb = 1.0f; } // Prana Violet
+                // Rising energy pillar + expanding shockwave around hero
+                draw_vfx(1, live->self_x, 1.6f + p * 3.8f, live->self_z, 3.2f + p * 3.4f, sr, sg, sb, a * 0.92f);
+                draw_vfx(2, live->self_x, 2.4f, live->self_z, 2.6f + p * 4.5f, sr, sg, sb, a * 0.85f);
+                // Impact burst on targeted monster!
+                if (live->target_id != 0u) {
+                    for (const auto& e : live->entities) {
+                        if (e.id == live->target_id) {
+                            draw_vfx(0, e.x, 2.3f + p * 1.4f, e.z, 3.6f + p * 2.8f, sr, sg, sb, a * 0.96f);
+                            draw_vfx(2, e.x, 2.0f, e.z, 2.8f + p * 3.0f, 1.0f, 1.0f, 1.0f, a * 0.72f);
+                            break;
+                        }
+                    }
+                }
+            }
+            // Crisp 3D click-to-move light pin at destination while walking!
+            if (walk_ring_t > 0.0f) {
+                const float wa = std::clamp(walk_ring_t / 0.8f, 0.0f, 1.0f);
+                draw_vfx(0, walk_ring_x, 1.25f + (1.0f - wa) * 0.8f, walk_ring_z, 1.45f, 0.35f, 0.95f, 1.0f, wa * 0.85f);
+            }
             // Warm glowing city streetlamp bulb halos at dusk & night!
             if (lamp_glow > 0.12f && !r.streetlamps.empty()) {
                 const float hx = live->self_x - r.map_half_w, hz = live->self_z - r.map_half_h;
@@ -1941,6 +1998,14 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             if (hero_atk_swing > 0.0f) {
                 const float sp = 1.2f + (1.0f - hero_atk_swing / 0.35f) * 2.6f;
                 draw_ring_3d(live->self_x, live->self_z, sp, 1.0f, 0.92f, 0.30f);
+            }
+            if (skill_vfx_t > 0.0f) {
+                const float p = std::clamp(1.0f - (skill_vfx_t / 0.72f), 0.0f, 1.0f);
+                float sr = 1.0f, sg = 0.84f, sb = 0.25f;
+                if (skill_vfx_kind == 1) { sr = 1.0f; sg = 0.28f; sb = 0.22f; }
+                else if (skill_vfx_kind == 2) { sr = 0.25f; sg = 0.92f; sb = 1.0f; }
+                else if (skill_vfx_kind == 3) { sr = 0.76f; sg = 0.42f; sb = 1.0f; }
+                draw_ring_3d(live->self_x, live->self_z, 1.1f + p * 5.2f, sr, sg, sb);
             }
             // Level-Up expanding twin golden rings!
             if (levelup_vfx_t > 0.0f) {
@@ -2932,16 +2997,19 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         HGDIOBJ prev_f = ::SelectObject(hdc, float_font);
         const int prev_bk = ::SetBkMode(hdc, TRANSPARENT);
         for (const auto& ft : snap.floats) {
-            const float rise = 5.6f + (ft.age / std::max(0.1f, ft.duration)) * 4.5f;
+            const float u = std::clamp(ft.age / std::max(0.1f, ft.duration), 0.0f, 1.0f);
+            // Smooth parabolic jump-and-rise damage arc!
+            const float arc = std::sin(u * 3.14159265f) * 1.4f;
+            const float rise = 5.4f + u * 4.4f + arc;
             int sx = 0, sy = 0;
             if (!ProjectWorldToScreen(r, ft.x - r.map_half_w, rise, ft.z - r.map_half_h, sx, sy)) continue;
             const int len = static_cast<int>(ft.text.size());
             const int dx = sx - len * 6;
             ::SetTextColor(hdc, RGB(8, 8, 12));
-            DrawTextUtf8Len(hdc, dx - 1, sy, ft.text.c_str(), len);
-            DrawTextUtf8Len(hdc, dx + 1, sy, ft.text.c_str(), len);
-            DrawTextUtf8Len(hdc, dx, sy - 1, ft.text.c_str(), len);
-            DrawTextUtf8Len(hdc, dx, sy + 1, ft.text.c_str(), len);
+            DrawTextUtf8Len(hdc, dx - 2, sy, ft.text.c_str(), len);
+            DrawTextUtf8Len(hdc, dx + 2, sy, ft.text.c_str(), len);
+            DrawTextUtf8Len(hdc, dx, sy - 2, ft.text.c_str(), len);
+            DrawTextUtf8Len(hdc, dx, sy + 2, ft.text.c_str(), len);
             DrawTextUtf8Len(hdc, dx + 1, sy + 1, ft.text.c_str(), len);
             const COLORREF c = RGB((ft.rgb >> 16) & 0xFF, (ft.rgb >> 8) & 0xFF, ft.rgb & 0xFF);
             ::SetTextColor(hdc, c);
@@ -3779,6 +3847,10 @@ struct WindowData {
     bool show_debug = false;
     bool follow_cam = true;
     float cam_dist = 20.0f;
+    float cam_dist_target = 20.0f;
+    float skill_vfx_t = 0.0f;
+    int skill_vfx_kind = 0;
+    uint32_t last_self_hp = 0;
     float hit_flash_t = 0.0f;
     float shake_t = 0.0f;
     float hitstop_t = 0.0f;
@@ -4039,6 +4111,9 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     if (::PtInRect(&wd->r->hotbar_rects[static_cast<size_t>(s)], pt)) {
                         wd->live->CastSkillSlot(s + 1);
                         wd->skill_cd[static_cast<size_t>(s)] = 2.0f;
+                        wd->skill_vfx_t = 0.72f;
+                        wd->skill_vfx_kind = (snap.base_skill == 2u) ? 1 : ((snap.base_skill == 5u) ? 2 : ((snap.base_skill == 6u) ? 3 : 0));
+                        wd->atk_swing_t = 0.35f;
                         PlayGameSfx(wd->r->asset_dir, "10.wav", wd->audio_on);
                         handled = true; break;
                     }
@@ -4387,7 +4462,7 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_MOUSEWHEEL:
         if (wd) {
             const int delta = GET_WHEEL_DELTA_WPARAM(wp);
-            wd->cam_dist = std::clamp(wd->cam_dist - static_cast<float>(delta) * 0.04f, 12.0f, 92.0f);
+            wd->cam_dist_target = std::clamp(wd->cam_dist_target - static_cast<float>(delta) * 0.045f, 11.0f, 92.0f);
         }
         return 0;
     case WM_RBUTTONDOWN:
@@ -4651,8 +4726,12 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 if (wd->show_skills && wd->last_learned_skill != 0u)
                     wd->live->SendSetSkillKey(wd->last_learned_skill, static_cast<uint8_t>(sidx + 1));
                 else {
+                    const auto snap = wd->live->Snapshot();
                     wd->live->CastSkillSlot(sidx + 1);
                     wd->skill_cd[static_cast<size_t>(sidx)] = 2.0f;
+                    wd->skill_vfx_t = 0.72f;
+                    wd->skill_vfx_kind = (snap.base_skill == 2u) ? 1 : ((snap.base_skill == 5u) ? 2 : ((snap.base_skill == 6u) ? 3 : 0));
+                    wd->atk_swing_t = 0.35f;
                     if (wd->r) PlayGameSfx(wd->r->asset_dir, "10.wav", wd->audio_on);
                 }
             } else if (wp == 'F') {
@@ -4781,6 +4860,11 @@ int RunD3D11Window(
             wd.hitstop_t = std::max(0.0f, wd.hitstop_t - dt);
         }
         if (wd.shake_t > 0.0f) wd.shake_t = std::max(0.0f, wd.shake_t - dt);
+        if (wd.skill_vfx_t > 0.0f) wd.skill_vfx_t = std::max(0.0f, wd.skill_vfx_t - dt);
+        // Smooth damped mouse-wheel zoom!
+        wd.cam_dist += (wd.cam_dist_target - wd.cam_dist) * std::min(1.0f, dt * 11.0f);
+        const bool hero_took_hit = (wd.last_self_hp > 0u && snap.self_hp < wd.last_self_hp);
+        if (snap.connected) wd.last_self_hp = snap.self_hp;
         // Footsteps are triggered precisely on heel-strike crossings (0.0 & 0.5) of hero_stride_phase below!
         if (!snap.self_moving || snap.is_dead) {
             wd.last_step_half = -1;
@@ -5022,6 +5106,7 @@ int RunD3D11Window(
                 if (!ea.init) {
                     ea.yaw = eyaw; ea.last_x = e.x; ea.last_z = e.z;
                     ea.stride = static_cast<float>(e.id % 16u) / 16.0f;
+                    ea.last_hp = e.hp;
                     ea.init = true;
                 } else {
                     float ediff = eyaw - ea.yaw;
@@ -5034,6 +5119,18 @@ int RunD3D11Window(
                         const float estr = (e.kind == LiveEntityKind::Player && e.speed >= 5.5f) ? 5.6f : 3.6f;
                         ea.stride = std::fmod(ea.stride + eds / estr, 1.0f);
                     }
+                    if (ea.atk_t > 0.0f) ea.atk_t = std::max(0.0f, ea.atk_t - dt);
+                    if (ea.flinch_t > 0.0f) ea.flinch_t = std::max(0.0f, ea.flinch_t - dt);
+                    if (e.kind == LiveEntityKind::Monster) {
+                        if (ea.last_hp > 0u && e.hp < ea.last_hp) {
+                            ea.flinch_t = 0.28f;
+                        }
+                        if (hero_took_hit && e.hp > 0u) {
+                            const float mdx = e.x - snap.self_x, mdz = e.z - snap.self_z;
+                            if (mdx * mdx + mdz * mdz < 12.0f * 12.0f) ea.atk_t = 0.35f;
+                        }
+                    }
+                    ea.last_hp = e.hp;
                 }
             }
         }
@@ -5058,6 +5155,10 @@ int RunD3D11Window(
                 if (snap.is_dead) {
                     want_state = 6;
                     target_f = static_cast<float>(rig.sqb[3].end);
+                } else if (wd.skill_vfx_t > 0.25f && rig.sqb.size() >= 17u) {
+                    want_state = 7;
+                    const float prog = std::clamp(1.0f - ((wd.skill_vfx_t - 0.25f) / 0.47f), 0.0f, 0.999f);
+                    target_f = range_lerp(16u, prog);
                 } else if (wd.atk_swing_t > 0.0f) {
                     want_state = 5;
                     const float prog = std::clamp(1.0f - (wd.atk_swing_t / 0.35f), 0.0f, 0.999f);
@@ -5096,7 +5197,8 @@ int RunD3D11Window(
         }
         RenderFrame(r, wd.cam, draws, tris, live ? &snap : nullptr, wd.atk_swing_t,
                     wd.walk_ring_t, wd.walk_ring_x, wd.walk_ring_z, wd.levelup_vfx_t, wd.hit_flash_t,
-                    wd.smooth_yaw_init, wd.smooth_yaw, wd.hero_stride_phase, &wd.entity_anims, &hero_blend);
+                    wd.smooth_yaw_init, wd.smooth_yaw, wd.hero_stride_phase, &wd.entity_anims, &hero_blend,
+                    wd.skill_vfx_t, wd.skill_vfx_kind);
         if (live && snap.connected) {
             const bool alt_held = (::GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
             std::vector<std::pair<std::string, std::string>> active_bubbles;
@@ -5161,12 +5263,17 @@ RenderTestResult RunD3D11OffscreenTest(
     uint32_t height,
     const LiveSnapshot* live_snap,
     bool show_panels,
-    bool lang_th
+    bool lang_th,
+    float time_of_day_override
 ) {
     RenderTestResult res{};
     res.width = width;
     res.height = height;
     RendererCtx r{};
+    if (time_of_day_override >= 0.0f) {
+        r.time_of_day = time_of_day_override;
+        r.time_mode = 3;
+    }
     if (!InitDevice(r, nullptr, width, height, res.error)) return res;
     res.using_warp = r.using_warp;
     const auto asset_dir = map_path.parent_path().parent_path();
