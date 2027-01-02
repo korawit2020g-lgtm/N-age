@@ -6,6 +6,7 @@
 #include "nage64/map_rules.hpp"
 #include "nage64/packet_framing.hpp"
 #include "nage64/party_rules.hpp"
+#include "nage64/personal_shop.hpp"
 #include "nage64/gm_commands.hpp"
 #include "nage64/player_rules.hpp"
 #include "nage64/spawn_world.hpp"
@@ -74,6 +75,7 @@ nage64::ShopTable g_shops;                                             // g_worl
 nage64::CombatTables g_tables;                                         // g_world_mu
 nage64::MapTable g_maps;                                               // g_world_mu
 nage64::PartyTable g_parties;                                          // g_world_mu
+nage64::PersonalShopTable g_personal_shops;                            // g_world_mu
 nage64::TradeTable g_trades;                                           // g_world_mu
 nage64::UnionTable g_unions;                                           // g_world_mu
 nage64::GmAllowList g_gms;                                             // g_world_mu
@@ -234,15 +236,18 @@ void SaveLoop() {
 }
 
 // Keeps the server-side copy of a player's position in step with what that client reports.
-void TrackPlayerMove(ActiveClient& ac, std::span<const uint8_t> plain) {
-    if (plain.size() < 2) return;
+// Returns true if the packet should be dropped (e.g. player has a Personal Shop open).
+bool TrackPlayerMove(ActiveClient& ac, std::span<const uint8_t> plain) {
+    if (plain.size() < 2) return false;
     const auto u16 = [&](size_t off) {
         return static_cast<uint16_t>(plain[off] | (static_cast<unsigned>(plain[off + 1]) << 8u));
     };
     const uint16_t op = u16(0);
+    if (op != nage64::kOpClientWalk && op != nage64::kOpEntityStop) return false;
     std::lock_guard<std::mutex> lock(g_world_mu);
     auto& e = ac.self;
-    if (e.id == 0 || e.hp == 0) return;
+    if (e.id == 0 || e.hp == 0) return false;
+    if (g_personal_shops.InShop(e.id)) return true;
     if (op == nage64::kOpClientWalk && plain.size() >= 12) {
         e.speed = static_cast<float>(u16(2)) * 0.1f;
         e.x = static_cast<float>(u16(4)) * 0.05f;
@@ -259,6 +264,7 @@ void TrackPlayerMove(ActiveClient& ac, std::span<const uint8_t> plain) {
         e.moving = false;
         ac.move_packet = nage64::EncodeEntityStop(e);
     }
+    return false;
 }
 
 void OnSignal(int) {
@@ -528,6 +534,58 @@ private:
 };
 
 // The functions below need g_world_mu.
+
+void BroadcastPersonalShopArea(const Clients& clients, uint32_t seller_id, uint8_t map_id,
+                               const std::vector<uint8_t>& pkt, Outbox& out) {
+    if (pkt.empty()) return;
+    for (const auto& c : clients) {
+        if (c->self.id == 0 || c->self.map_id != map_id) continue;
+        if (c->self.id == seller_id || c->view.known.contains(seller_id)) {
+            out.To(c).push_back(pkt);
+        }
+    }
+}
+
+void EmitPersonalShopOutcome(const Clients& clients, const nage64::PersonalShopOutcome& outcome, Outbox& out) {
+    for (const auto& n : outcome.notices) {
+        for (const auto& c : clients) {
+            if (c->self.id == n.to_char_id) {
+                out.To(c).push_back(n.packet);
+                break;
+            }
+        }
+    }
+    if (!outcome.area_packet.empty()) {
+        BroadcastPersonalShopArea(clients, outcome.area_seller_id, outcome.area_map, outcome.area_packet, out);
+    }
+}
+
+void ClosePersonalShopIfOpen(const Clients& clients, uint32_t char_id, bool notify_seller, Outbox& out) {
+    const auto outcome = g_personal_shops.ForceClose(char_id, notify_seller);
+    EmitPersonalShopOutcome(clients, outcome, out);
+}
+
+void EmitViewAndPersonalShops(const std::shared_ptr<ActiveClient>& ac, const Clients& clients,
+                              std::span<const nage64::WorldEntity* const> all, Outbox& out_box) {
+    if (ac->self.id == 0) return;
+    const auto before = ac->view.known;
+    auto view = nage64::RefreshView(ac->view, ac->self.id, ac->self.map_id, ac->self.x, ac->self.z, all);
+    auto& out = out_box.To(ac);
+    out.insert(out.end(), std::make_move_iterator(view.begin()), std::make_move_iterator(view.end()));
+    for (const uint32_t id : ac->view.known) {
+        if (!before.contains(id) && g_personal_shops.InShop(id)) {
+            auto banner = g_personal_shops.EncodeBanner(id);
+            if (!banner.empty()) out.push_back(std::move(banner));
+        }
+    }
+    for (const uint32_t id : before) {
+        if (!ac->view.known.contains(id) && g_personal_shops.InShop(id)) {
+            g_personal_shops.RemoveViewerFromShop(ac->self.id, id);
+            out.push_back(nage64::PersonalShopTable::EncodeEndArea(id));
+        }
+    }
+    (void)clients;
+}
 
 nage64::Fighter FighterOf(const LiveChar& c) {
     return {c.data.progress, nage64::SumGear(c.data.inventory, g_tables, c.data.progress.job), nage64::SumBuffs(c.data.buffs)};
@@ -886,6 +944,7 @@ void MonsterAttack(nage64::WorldEntity& m, uint32_t player, const nage64::Monste
         return;
     }
     (*c)->self.moving = false;
+    ClosePersonalShopIfOpen(clients, player, true, out);
     EndAura(clients, **c, *live, out);
     ShowFaded(clients, player, nage64::TakeBuffs(live->data.buffs, [](const nage64::Buff&) { return true; }), out);
     TellSkills(nage64::LoseOnDeath(p, g_tables, g_rng), mine);
@@ -964,8 +1023,7 @@ void WorldLoop() {
                     ac->view.known.clear();
                 }
                 const auto before = ac->view.known;
-                auto view = nage64::RefreshView(ac->view, ac->self.id, ac->self.map_id, ac->self.x, ac->self.z, all);
-                out.insert(out.end(), std::make_move_iterator(view.begin()), std::make_move_iterator(view.end()));
+                EmitViewAndPersonalShops(ac, clients, all, outbox);
                 // Newly shown entities already carry their current movement in 0x0BE5.
                 for (const auto& u : updates) {
                     if (before.contains(u.id) && ac->view.known.contains(u.id)) out.push_back(u.packet);
@@ -1004,7 +1062,10 @@ bool HandleCombat(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8
         auto& p = live->data.progress;
         if (p.hp <= 0) return true;
         const int64_t now = static_cast<int64_t>(::GetTickCount64());
-        if (anim) {
+        if (g_personal_shops.InShop(me.id)) {
+            if (single) out.To(ac).push_back(nage64::EncodeMissResult(u32(2), u16(6), static_cast<uint16_t>(std::clamp(p.sp, 0, 32767))));
+            else if (area) out.To(ac).push_back(nage64::EncodeWord(nage64::kOpAreaReject, 0));
+        } else if (anim) {
             out.Watchers(clients, me.id, nage64::EncodeEntityAnim(me.id, u16(6), plain[8]));
         } else if (now - ac->last_hit_ms >= 100) {
             ac->last_hit_ms = now;
@@ -1181,8 +1242,21 @@ bool HandlePlayer(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8
         } else if (auto heal = nage64::HandleHospitalHeal(p, FighterOf(*live).MaxHp(), inv.money, plain)) {
             reply = std::move(heal);
         } else if (p.hp > 0) {
-            const int64_t now = static_cast<int64_t>(::GetTickCount64());
-            reply = g_ground.PickUp(inv, g_shops, me.id, me.map_id, me.x, me.z, now, plain);
+            if (g_personal_shops.InShop(me.id)) {
+                if (op == nage64::kOpPickUp || op == nage64::kOpPickUpToBag ||
+                    op == nage64::kOpPickUpToStack || op == nage64::kOpPickUpMoney) {
+                    const uint16_t rej = op == nage64::kOpPickUp ? uint16_t{0x272Eu}
+                                       : op == nage64::kOpPickUpToBag ? uint16_t{0x2755u}
+                                       : op == nage64::kOpPickUpToStack ? uint16_t{0x2758u}
+                                       : uint16_t{0x274Bu};
+                    reply = nage64::Packet{static_cast<uint8_t>(rej & 0xFFu), static_cast<uint8_t>(rej >> 8u),
+                                           static_cast<uint8_t>(nage64::kPickUpFailed & 0xFFu),
+                                           static_cast<uint8_t>(nage64::kPickUpFailed >> 8u)};
+                }
+            } else {
+                const int64_t now = static_cast<int64_t>(::GetTickCount64());
+                reply = g_ground.PickUp(inv, g_shops, me.id, me.map_id, me.x, me.z, now, plain);
+            }
         }
         if (!reply) return false;
         SyncSelf(*ac, *live);
@@ -1197,8 +1271,9 @@ bool HandlePlayer(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8
 }
 
 // Takes a player out of the world. The client gets `go`, loads the map and then reports with journey.ready_op.
-void Depart(const std::shared_ptr<ActiveClient>& ac, LiveChar& live, const nage64::Journey& journey, nage64::Packet go, Outbox& out) {
+void Depart(const Clients& clients, const std::shared_ptr<ActiveClient>& ac, LiveChar& live, const nage64::Journey& journey, nage64::Packet go, Outbox& out) {
     auto& me = ac->self;
+    ClosePersonalShopIfOpen(clients, me.id, false, out);
     ac->stay.fetch_add(1);
     auto& mine = out.To(ac);
     for (const uint32_t id : ac->view.known) mine.push_back(nage64::EncodeEntityRemove(id));
@@ -1234,6 +1309,12 @@ bool HandleTravel(const std::shared_ptr<ActiveClient>& ac, uint32_t char_id, std
             out.To(ac).push_back({static_cast<uint8_t>(ac->journey->arrived_op & 0xFFu), static_cast<uint8_t>(ac->journey->arrived_op >> 8u)});
             ac->journey.reset();
             if (LiveChar* live = FindLive(ac)) SyncSelf(*ac, *live);
+            {
+                std::vector<const nage64::WorldEntity*> all;
+                for (const auto& e : g_world.entities()) all.push_back(&e);
+                for (const auto& c : clients) if (c->self.id != 0) all.push_back(&c->self);
+                EmitViewAndPersonalShops(ac, clients, all, out);
+            }
             std::printf("[peer-hub:map] char_id=%u is on map %u\n", char_id, me.map_id);
             std::fflush(stdout);
             out.Flush(); // before WorldLoop can show what is there
@@ -1274,7 +1355,7 @@ bool HandleTravel(const std::shared_ptr<ActiveClient>& ac, uint32_t char_id, std
         }
         if (r.journey) {
             money -= r.cost;
-            Depart(ac, *live, *r.journey, std::move(r.packet), out);
+            Depart(clients, ac, *live, *r.journey, std::move(r.packet), out);
             SyncSelf(*ac, *live);
             left = true;
         } else {
@@ -1476,13 +1557,17 @@ bool HandleGmCommand(const std::shared_ptr<ActiveClient>& ac, std::span<const ui
         } else {
             const auto cmd = nage64::ParseGmCommand(line);
             std::string reply;
-            if (cmd.kind == nage64::GmCommandKind::Who) {
+            if (g_personal_shops.InShop(me.id) &&
+                (cmd.kind == nage64::GmCommandKind::Item || cmd.kind == nage64::GmCommandKind::Warp)) {
+                reply = "GM: blocked while Personal Shop is open";
+            } else if (cmd.kind == nage64::GmCommandKind::Who) {
                 reply = "GM: online=" + std::to_string(clients.size());
             } else if (cmd.kind == nage64::GmCommandKind::Notice) {
                 const auto pkt = nage64::EncodeLocalChat(0u, "[NOTICE] " + cmd.text);
                 for (const auto& c : clients) out.To(c).push_back(pkt);
                 reply = "GM: notice sent";
             } else if (cmd.kind == nage64::GmCommandKind::Warp) {
+                ClosePersonalShopIfOpen(clients, me.id, false, out);
                 const uint8_t target_map = static_cast<uint8_t>(cmd.arg1);
                 float tx = cmd.fx, tz = cmd.fz;
                 if (!cmd.has_coords) nage64::BaseLoginPos(target_map, tx, tz);
@@ -1611,6 +1696,15 @@ bool HandleTrade(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_
             return true;
         case nage64::kOpTradeStartReq: {
             const uint32_t target_id = read_u32(2);
+            if (g_personal_shops.InShop(me.id) || g_personal_shops.InShop(target_id)) {
+                res.notices.push_back({me.id, {
+                    static_cast<uint8_t>(nage64::kOpTradeStartRej & 0xFFu),
+                    static_cast<uint8_t>(nage64::kOpTradeStartRej >> 8u),
+                    static_cast<uint8_t>(nage64::kTradeReasonBusy & 0xFFu),
+                    static_cast<uint8_t>(nage64::kTradeReasonBusy >> 8u)
+                }});
+                break;
+            }
             const auto target_cli = find_cli(target_id);
             bool in_range = false;
             if (target_cli) {
@@ -1697,21 +1791,29 @@ bool HandleUpgrade(const std::shared_ptr<ActiveClient>& ac, std::span<const uint
         const auto live = g_chars.find(me.id);
         if (me.id == 0 || live == g_chars.end() || live->second.owner != ac) return true;
         me_id = me.id;
-        static std::atomic<uint32_t> s_roll_seq{0x12345678u};
-        const uint32_t seed = static_cast<uint32_t>(
-            (std::chrono::steady_clock::now().time_since_epoch().count() ^ (s_roll_seq.fetch_add(0x9E3779B9u) * 2654435761u)));
-        auto reply = nage64::HandleUpgradePacket(live->second.data.inventory, g_upgrades, me.client_name, plain, seed);
-        if (!reply) return false;
-        changed = reply->changed;
-        if (changed && live->second.stored) live->second.dirty = true;
-        if (changed) SyncSelf(*ac, live->second);
-        const uint16_t ans = reply->packet.size() >= 2 ? static_cast<uint16_t>(reply->packet[0] | (reply->packet[1] << 8)) : 0;
-        std::printf("[peer-hub:upg] char_id=%u -> 0x%04X money=%u bcast=%zu\n",
-                    me_id, ans, live->second.data.inventory.money, reply->broadcast.size());
-        std::fflush(stdout);
-        out.To(ac).push_back(std::move(reply->packet));
-        if (!reply->broadcast.empty()) {
-            for (const auto& c : clients) out.To(c).push_back(reply->broadcast);
+        if (g_personal_shops.InShop(me_id)) {
+            out.To(ac).push_back({
+                static_cast<uint8_t>(nage64::kOpUpgradeRej & 0xFFu),
+                static_cast<uint8_t>(nage64::kOpUpgradeRej >> 8u),
+                1, 0
+            });
+        } else {
+            static std::atomic<uint32_t> s_roll_seq{0x12345678u};
+            const uint32_t seed = static_cast<uint32_t>(
+                (std::chrono::steady_clock::now().time_since_epoch().count() ^ (s_roll_seq.fetch_add(0x9E3779B9u) * 2654435761u)));
+            auto reply = nage64::HandleUpgradePacket(live->second.data.inventory, g_upgrades, me.client_name, plain, seed);
+            if (!reply) return false;
+            changed = reply->changed;
+            if (changed && live->second.stored) live->second.dirty = true;
+            if (changed) SyncSelf(*ac, live->second);
+            const uint16_t ans = reply->packet.size() >= 2 ? static_cast<uint16_t>(reply->packet[0] | (reply->packet[1] << 8)) : 0;
+            std::printf("[peer-hub:upg] char_id=%u -> 0x%04X money=%u bcast=%zu\n",
+                        me_id, ans, live->second.data.inventory.money, reply->broadcast.size());
+            std::fflush(stdout);
+            out.To(ac).push_back(std::move(reply->packet));
+            if (!reply->broadcast.empty()) {
+                for (const auto& c : clients) out.To(c).push_back(reply->broadcast);
+            }
         }
     }
     if (changed) SaveChar(me_id);
@@ -1732,20 +1834,172 @@ bool HandleWarehouse(const std::shared_ptr<ActiveClient>& ac, std::span<const ui
         if (me.id == 0 || live == g_chars.end()) return true;
         if (live->second.owner != ac) return true;
         me_id = me.id;
-        auto& inv = live->second.data.inventory;
-        const auto before = inv;
-        auto reply = nage64::HandleWarehousePacket(inv, plain);
-        if (!reply) return false;
-        changed = !(inv == before);
-        if (changed && live->second.stored) live->second.dirty = true;
-        if (changed) SyncSelf(*ac, live->second);
         const uint16_t op = static_cast<uint16_t>(plain[0] | (static_cast<uint16_t>(plain[1]) << 8u));
-        const uint16_t ans = reply->size() >= 2 ? static_cast<uint16_t>((*reply)[0] | (static_cast<uint16_t>((*reply)[1]) << 8u)) : uint16_t{0};
-        std::printf("[peer-hub:wh] char_id=%u op=0x%04X -> 0x%04X money=%u bank=%u\n", me_id, op, ans, inv.money, inv.bank_money);
-        std::fflush(stdout);
-        out.To(ac).push_back(std::move(*reply));
+        if (g_personal_shops.InShop(me_id)) {
+            const uint16_t rej = op == nage64::kOpWarehousePutReq ? nage64::kOpWarehousePutRej
+                               : op == nage64::kOpWarehouseTakeReq ? nage64::kOpWarehouseTakeRej
+                               : static_cast<uint16_t>(op + 2u);
+            out.To(ac).push_back({
+                static_cast<uint8_t>(rej & 0xFFu), static_cast<uint8_t>(rej >> 8u),
+                static_cast<uint8_t>(nage64::kWarehouseErrInvalid & 0xFFu),
+                static_cast<uint8_t>(nage64::kWarehouseErrInvalid >> 8u)
+            });
+        } else {
+            auto& inv = live->second.data.inventory;
+            const auto before = inv;
+            auto reply = nage64::HandleWarehousePacket(inv, plain);
+            if (!reply) return false;
+            changed = !(inv == before);
+            if (changed && live->second.stored) live->second.dirty = true;
+            if (changed) SyncSelf(*ac, live->second);
+            const uint16_t ans = reply->size() >= 2 ? static_cast<uint16_t>((*reply)[0] | (static_cast<uint16_t>((*reply)[1]) << 8u)) : uint16_t{0};
+            std::printf("[peer-hub:wh] char_id=%u op=0x%04X -> 0x%04X money=%u bank=%u\n", me_id, op, ans, inv.money, inv.bank_money);
+            std::fflush(stdout);
+            out.To(ac).push_back(std::move(*reply));
+        }
     }
     if (changed) SaveChar(me_id);
+    out.Flush();
+    return true;
+}
+
+// Helper to ensure enough reserved DB serials are available before creating items.
+void EnsureReservedSerials(uint32_t min_needed) {
+    if (!g_store) return;
+    bool low = false;
+    {
+        std::lock_guard<std::mutex> lock(g_world_mu);
+        low = g_next_serial >= g_serial_end || (g_serial_end - g_next_serial) < min_needed;
+    }
+    if (!low) return;
+    std::string error;
+    const uint32_t first = g_store->ReserveSerials(kSerialBlock, error);
+    if (first != 0) {
+        std::lock_guard<std::mutex> lock(g_world_mu);
+        g_next_serial = first;
+        g_serial_end = first + kSerialBlock;
+    } else {
+        std::printf("[peer-hub:save] no item serials: %s\n", error.c_str());
+        std::fflush(stdout);
+    }
+}
+
+// Personal Shop (0x2A7C..0x2A93). Returns true when handled.
+bool HandlePersonalShop(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t> plain) {
+    if (!nage64::IsPersonalShopOpcode(plain)) return false;
+    const uint16_t op = static_cast<uint16_t>(plain[0] | (static_cast<uint16_t>(plain[1]) << 8u));
+    if (op == nage64::kOpPersonalShopBuyReq) EnsureReservedSerials(16u);
+    const Clients clients = OnlineClients();
+    auto find_cli = [&](uint32_t id) -> std::shared_ptr<ActiveClient> {
+        for (const auto& c : clients) if (c->self.id == id) return c;
+        return nullptr;
+    };
+    const auto read_u32 = [&](size_t off) -> uint32_t {
+        if (plain.size() < off + 4u) return 0;
+        return static_cast<uint32_t>(plain[off]) | (static_cast<uint32_t>(plain[off + 1]) << 8u) |
+               (static_cast<uint32_t>(plain[off + 2]) << 16u) | (static_cast<uint32_t>(plain[off + 3]) << 24u);
+    };
+    Outbox out;
+    uint32_t save_buyer = 0, save_seller = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_world_mu);
+        const auto& me = ac->self;
+        const auto live = g_chars.find(me.id);
+        if (me.id == 0 || live == g_chars.end() || live->second.owner != ac) return true;
+        nage64::PersonalShopOutcome res;
+        switch (op) {
+        case nage64::kOpPersonalShopSetupOpenReq:
+            res = g_personal_shops.SetupOpen(me.id, g_trades.InTrade(me.id), live->second.data.progress.hp > 0);
+            break;
+        case nage64::kOpPersonalShopSetupEndReq:
+            res = g_personal_shops.SetupClose(me.id);
+            break;
+        case nage64::kOpPersonalShopOpenReq:
+            res = g_personal_shops.Open(me.id, me.map_id, live->second.data.inventory,
+                                        g_trades.InTrade(me.id), live->second.data.progress.hp > 0, plain);
+            break;
+        case nage64::kOpPersonalShopCloseReq:
+            res = g_personal_shops.Close(me.id);
+            break;
+        case nage64::kOpPersonalShopListReq: {
+            const uint32_t seller_id = read_u32(2);
+            const auto seller_cli = find_cli(seller_id);
+            bool same_map = false, in_range = false;
+            if (seller_cli) {
+                const auto& s = seller_cli->self;
+                same_map = (me.map_id == s.map_id);
+                const float dx = me.x - s.x, dz = me.z - s.z;
+                in_range = (dx * dx + dz * dz) <= (nage64::kPersonalShopRange * nage64::kPersonalShopRange);
+            }
+            res = g_personal_shops.Inspect(me.id, seller_id, same_map, in_range);
+            break;
+        }
+        case nage64::kOpPersonalShopUnviewReq:
+            res = g_personal_shops.CloseInspect(me.id, read_u32(2));
+            break;
+        case nage64::kOpPersonalShopBuyReq: {
+            if (plain.size() < 9u) {
+                res.notices.push_back({me.id, {
+                    static_cast<uint8_t>(nage64::kOpPersonalShopBuyRej & 0xFFu),
+                    static_cast<uint8_t>(nage64::kOpPersonalShopBuyRej >> 8u),
+                    static_cast<uint8_t>(nage64::kPShopReasonInvalid & 0xFFu),
+                    static_cast<uint8_t>(nage64::kPShopReasonInvalid >> 8u)
+                }});
+                break;
+            }
+            const uint32_t seller_id = read_u32(2);
+            const auto seller_cli = find_cli(seller_id);
+            const auto seller_it = seller_id ? g_chars.find(seller_id) : g_chars.end();
+            bool same_map = false, in_range = false;
+            if (seller_cli) {
+                const auto& s = seller_cli->self;
+                same_map = (me.map_id == s.map_id);
+                const float dx = me.x - s.x, dz = me.z - s.z;
+                in_range = (dx * dx + dz * dz) <= (nage64::kPersonalShopRange * nage64::kPersonalShopRange);
+            }
+            if (seller_it == g_chars.end()) {
+                res.notices.push_back({me.id, {
+                    static_cast<uint8_t>(nage64::kOpPersonalShopBuyRej & 0xFFu),
+                    static_cast<uint8_t>(nage64::kOpPersonalShopBuyRej >> 8u),
+                    static_cast<uint8_t>(nage64::kPShopReasonInvalid & 0xFFu),
+                    static_cast<uint8_t>(nage64::kPShopReasonInvalid >> 8u)
+                }});
+            } else if (g_next_serial >= g_serial_end) {
+                res.notices.push_back({me.id, {
+                    static_cast<uint8_t>(nage64::kOpPersonalShopBuyRej & 0xFFu),
+                    static_cast<uint8_t>(nage64::kOpPersonalShopBuyRej >> 8u),
+                    static_cast<uint8_t>(nage64::kPShopReasonInvalid & 0xFFu),
+                    static_cast<uint8_t>(nage64::kPShopReasonInvalid >> 8u)
+                }});
+            } else {
+                res = g_personal_shops.Buy(me.id, seller_id, plain[6], plain[7], plain[8],
+                                           same_map, in_range, live->second.data.inventory,
+                                           seller_it->second.data.inventory, g_next_serial, &g_shops);
+            }
+            break;
+        }
+        default:
+            return false;
+        }
+
+        if (res.save_buyer) {
+            if (auto bit = g_chars.find(res.save_buyer); bit != g_chars.end()) {
+                if (bit->second.stored) bit->second.dirty = true;
+                if (bit->second.owner) SyncSelf(*bit->second.owner, bit->second);
+            }
+            save_buyer = res.save_buyer;
+        }
+        if (res.save_seller) {
+            if (auto sit = g_chars.find(res.save_seller); sit != g_chars.end()) {
+                if (sit->second.stored) sit->second.dirty = true;
+                if (sit->second.owner) SyncSelf(*sit->second.owner, sit->second);
+            }
+            save_seller = res.save_seller;
+        }
+        EmitPersonalShopOutcome(clients, res, out);
+    }
+    if (save_buyer) SaveChar(save_buyer);
+    if (save_seller) SaveChar(save_seller);
     out.Flush();
     return true;
 }
@@ -1758,22 +2012,9 @@ bool HandleShop(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t
     uint32_t me_id = 0;
     bool changed = false;
     const uint16_t op = plain.size() < 2 ? uint16_t{0} : static_cast<uint16_t>(plain[0] | (plain[1] << 8));
-    if (op == nage64::kOpBuyItem && g_store) { // new items need serials the database has set aside
-        bool empty = false;
-        {
-            std::lock_guard<std::mutex> lock(g_world_mu);
-            empty = g_next_serial >= g_serial_end;
-        }
-        std::string error;
-        const uint32_t first = empty ? g_store->ReserveSerials(kSerialBlock, error) : 0;
-        if (first != 0) {
-            std::lock_guard<std::mutex> lock(g_world_mu);
-            g_next_serial = first;
-            g_serial_end = first + kSerialBlock;
-        } else if (empty) {
-            std::printf("[peer-hub:save] no item serials: %s\n", error.c_str());
-            std::fflush(stdout);
-        }
+    if (op == nage64::kOpBuyItem || op == nage64::kOpOpenBItem ||
+        op == nage64::kOpBuyFTItm || op == nage64::kOpBuyTItm) {
+        EnsureReservedSerials(16u);
     }
     {
         std::lock_guard<std::mutex> lock(g_world_mu);
@@ -1794,10 +2035,64 @@ bool HandleShop(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t
         };
         const bool eats = op == nage64::kOpUseBagItem && plain.size() >= 4 && plain[2] < inv.bag.size();
         const uint16_t food = eats ? static_cast<uint16_t>(inv.bag[plain[2]][0] | (inv.bag[plain[2]][1] << 8)) : uint16_t{0};
-        if (op == nage64::kOpBuyItem && g_next_serial >= g_serial_end) {
-            r = nage64::BagReply{{static_cast<uint8_t>(nage64::kOpBuyItemReject & 0xFFu), static_cast<uint8_t>(nage64::kOpBuyItemReject >> 8u), 0, 0}, false};
-        } else {
-            r = nage64::HandleShopPacket(inv, g_shops, shop_near, g_next_serial, plain);
+        const auto make_rej = [](uint16_t rej_op, uint16_t reason = 1u) {
+            return nage64::BagReply{{
+                static_cast<uint8_t>(rej_op & 0xFFu), static_cast<uint8_t>(rej_op >> 8u),
+                static_cast<uint8_t>(reason & 0xFFu), static_cast<uint8_t>(reason >> 8u)
+            }, false};
+        };
+        if (g_personal_shops.InShop(me_id)) {
+            switch (op) {
+            case nage64::kOpUseBagItem:
+            case nage64::kOpAttachBag:
+            case nage64::kOpDetachBag:
+            case nage64::kOpAttachBody:
+            case nage64::kOpDetachBody:
+                r = make_rej(static_cast<uint16_t>(op + nage64::kBagRejectOffset), 0u);
+                break;
+            case nage64::kOpSwapHand:
+                r = make_rej(nage64::kOpSwapHandReject, 0u);
+                break;
+            case nage64::kOpEnterStore:
+                r = make_rej(nage64::kOpEnterStoreReject, 0u);
+                break;
+            case nage64::kOpStoreList:
+                r = make_rej(nage64::kOpStoreListReject, 10u);
+                break;
+            case nage64::kOpBuyItem:
+                r = make_rej(nage64::kOpBuyItemReject, 0u);
+                break;
+            case nage64::kOpSellItem:
+                r = make_rej(nage64::kOpSellItemReject, 0u);
+                break;
+            case nage64::kOpOpenBItem:
+                r = make_rej(nage64::kOpOpenBItemReject, 0x0Eu);
+                break;
+            case nage64::kOpBuyFTItm:
+                r = make_rej(nage64::kOpBuyFTItmReject, 1u);
+                break;
+            case nage64::kOpBuyTItm:
+                r = make_rej(nage64::kOpBuyTItmReject, 1u);
+                break;
+            case nage64::kOpSellTItm:
+                r = make_rej(nage64::kOpSellTItmReject, 0x0Du);
+                break;
+            default:
+                break;
+            }
+        }
+        if (!r) {
+            const uint32_t avail_serials = g_serial_end > g_next_serial ? (g_serial_end - g_next_serial) : 0u;
+            if ((op == nage64::kOpBuyItem || op == nage64::kOpBuyTItm || op == nage64::kOpOpenBItem) && avail_serials == 0u) {
+                const uint16_t rej = op == nage64::kOpBuyItem ? nage64::kOpBuyItemReject
+                                   : op == nage64::kOpBuyTItm ? nage64::kOpBuyTItmReject
+                                   : nage64::kOpOpenBItemReject;
+                r = make_rej(rej, 0u);
+            } else if (op == nage64::kOpBuyFTItm && avail_serials < 10u) {
+                r = make_rej(nage64::kOpBuyFTItmReject, 0u);
+            } else {
+                r = nage64::HandleShopPacket(inv, g_shops, shop_near, g_next_serial, plain);
+            }
         }
         if (!r) return false;
         changed = !(inv == before);
@@ -2042,20 +2337,29 @@ void HandleAgentClient(SOCKET s) {
                         }
                         }
                         if (has_snap) { // from here on WorldLoop shows this player the world, and others this player
-                            std::lock_guard<std::mutex> wlock(g_world_mu);
-                            auto& e = ac->self;
-                            e.player = true;
-                            e.map_id = snap.map_id;
-                            e.appearance = snap.appearance;
-                            e.weapon = nage64::EquippedWeaponId(snap);
-                            e.body = snap.char_no;
-                            e.client_name = snap.char_name;
-                            e.hp = e.max_hp = static_cast<uint32_t>(std::max(snap.hp, 1));
-                            e.x = snap.x;
-                            e.z = snap.z;
-                            e.direction = snap.direction;
-                            e.id = char_id;
-                            if (LiveChar* live = FindLive(ac)) SyncSelf(*ac, *live);
+                            const Clients clients = OnlineClients();
+                            Outbox ew_out;
+                            {
+                                std::lock_guard<std::mutex> wlock(g_world_mu);
+                                auto& e = ac->self;
+                                e.player = true;
+                                e.map_id = snap.map_id;
+                                e.appearance = snap.appearance;
+                                e.weapon = nage64::EquippedWeaponId(snap);
+                                e.body = snap.char_no;
+                                e.client_name = snap.char_name;
+                                e.hp = e.max_hp = static_cast<uint32_t>(std::max(snap.hp, 1));
+                                e.x = snap.x;
+                                e.z = snap.z;
+                                e.direction = snap.direction;
+                                e.id = char_id;
+                                if (LiveChar* live = FindLive(ac)) SyncSelf(*ac, *live);
+                                std::vector<const nage64::WorldEntity*> all;
+                                for (const auto& we : g_world.entities()) all.push_back(&we);
+                                for (const auto& c : clients) if (c->self.id != 0) all.push_back(&c->self);
+                                EmitViewAndPersonalShops(ac, clients, all, ew_out);
+                            }
+                            ew_out.Flush();
                         }
                         g_enter_world_ok.fetch_add(1);
                         std::printf("[peer-hub:agt] 0x0C32 (%zuB) enter-world sent char_id=%u map=%u x=%.0f z=%.0f from_db=%d\n",
@@ -2179,6 +2483,15 @@ void HandlePlayerClient(SOCKET cli) {
             older = std::exchange(slot, ac);
         }
         if (older) {
+            {
+                const Clients clients = OnlineClients();
+                Outbox take_out;
+                {
+                    std::lock_guard<std::mutex> wlock(g_world_mu);
+                    ClosePersonalShopIfOpen(clients, char_id, false, take_out);
+                }
+                take_out.Flush();
+            }
             std::lock_guard<std::mutex> lock(older->send_mu);
             if (older->sock != INVALID_SOCKET) ::shutdown(older->sock, SD_BOTH);
         }
@@ -2240,8 +2553,8 @@ void HandlePlayerClient(SOCKET cli) {
                             return;
                         }
                         if (g_log_client_ops.load()) LogClientOp(char_id, plain);
-                        TrackPlayerMove(*ac, plain);
-                        if (HandleGmCommand(ac, plain) || HandleUnion(ac, plain) || HandleChat(ac, plain) || HandleParty(ac, plain) || HandleTrade(ac, plain) || HandleUpgrade(ac, plain) || HandleTravel(ac, char_id, plain) || HandleCombat(ac, plain) || HandlePlayer(ac, plain) || HandleWarehouse(ac, plain) || HandleShop(ac, plain)) continue;
+                        if (TrackPlayerMove(*ac, plain)) continue;
+                        if (HandleGmCommand(ac, plain) || HandleUnion(ac, plain) || HandleChat(ac, plain) || HandleParty(ac, plain) || HandleTrade(ac, plain) || HandlePersonalShop(ac, plain) || HandleUpgrade(ac, plain) || HandleTravel(ac, char_id, plain) || HandleCombat(ac, plain) || HandlePlayer(ac, plain) || HandleWarehouse(ac, plain) || HandleShop(ac, plain)) continue;
                         if (!SendFrame(up, plain)) {
                             ::shutdown(up, SD_SEND);
                             return;
@@ -2301,6 +2614,7 @@ void HandlePlayerClient(SOCKET cli) {
                 std::lock_guard<std::mutex> wlock(g_world_mu);
                 const auto it = g_chars.find(char_id);
                 if (it != g_chars.end() && it->second.owner == ac) {
+                    ClosePersonalShopIfOpen(clients, char_id, false, leave_out);
                     const uint32_t peer_id = g_trades.PeerOf(char_id);
                     const auto pit = peer_id ? g_chars.find(peer_id) : g_chars.end();
                     auto tres = g_trades.Disconnect(char_id, &it->second.data.inventory,

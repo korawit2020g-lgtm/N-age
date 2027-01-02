@@ -45,6 +45,22 @@ std::vector<uint8_t> Plain(uint16_t op) {
     return b;
 }
 
+constexpr uint32_t kMaxShopMoney = 2'000'000'000u;
+
+bool IsBoxItemId(uint16_t id) noexcept {
+    return id >= 42501u && id <= 42507u;
+}
+
+uint16_t BoxIdForItem(uint16_t id, const ShopItem& it) noexcept {
+    if (IsBoxItemId(id)) return id;
+    if (id >= 11000u && id < 12000u) return 42502u; // Food Box
+    if (id >= 12000u && id < 13000u) return 42503u; // Medicine Box
+    if (it.body_slot == 1u || it.body_slot == 4u || it.body_slot == 6u || it.body_slot == 7u) return 42504u; // Accessory Box
+    if (it.body_slot == 2u || it.body_slot == 5u || it.body_slot == 8u || it.body_slot == 9u) return 42505u; // Clothing Box
+    if (it.body_slot == 3u) return 42506u; // Weaponry Box
+    return 42507u; // Rare Box
+}
+
 // The client only opens its shop window for these.
 bool IsShopRole(uint8_t role) {
     constexpr uint8_t ok[] = {1, 3, 5, 6, 7, 8, 9, 10};
@@ -329,6 +345,177 @@ std::optional<BagReply> HandleShopPacket(PlayerInventory& inv, const ShopTable& 
         return reply(Plain(kOpSwapHandOk));
     }
 
+    case kOpOpenBItem: {
+        if (p.size() < 4) return reply(Reject(kOpOpenBItemReject, 0x0Eu));
+        const uint8_t src_slot = p[2];
+        const uint8_t count = p[3];
+        if (src_slot >= inv.storage.size() || count == 0 || count > 18u || p.size() < 4u + 6u * count)
+            return reply(Reject(kOpOpenBItemReject, 0x0Eu));
+        Slot& src = inv.storage[src_slot];
+        const uint16_t box_id = Id(src);
+        const uint16_t inner_id = Get16(src, 2);
+        const uint16_t box_cnt = Get16(src, 6) != 0 ? Get16(src, 6) : Get16(src, 4);
+        if (IsBoxItemId(inner_id)) return reply(Reject(kOpOpenBItemReject, 1u));
+        const ShopItem* inner = inner_id != 0 ? table.FindItem(inner_id) : nullptr;
+        if (!IsBoxItemId(box_id) || inner == nullptr || box_cnt == 0 || box_cnt > 10u || Get32(src, 16) == 0)
+            return reply(Reject(kOpOpenBItemReject, 0x0Eu));
+
+        auto bag_copy = inv.bag;
+        std::array<bool, 18> used_dest{};
+        uint32_t total_qty = 0;
+        size_t serial_cursor = 0;
+        for (size_t i = 0; i < count; ++i) {
+            const size_t off = 4u + i * 6u;
+            const uint8_t dest = p[off + 4u];
+            const uint8_t qty = p[off + 5u];
+            if (dest >= bag_copy.size() || used_dest[dest] || qty == 0 || total_qty + qty > box_cnt)
+                return reply(Reject(kOpOpenBItemReject, 0x0Eu));
+            used_dest[dest] = true;
+            total_qty += qty;
+            Slot& dst = bag_copy[dest];
+            if (Id(dst) != 0 && (Id(dst) != inner_id || Count(dst) + qty > inner->stack))
+                return reply(Reject(kOpOpenBItemReject, 0x0Eu));
+            if (Id(dst) == 0) {
+                uint32_t item_serial = 0;
+                if (serial_cursor < box_cnt) item_serial = Get32(src, 16u + serial_cursor * 4u);
+                if (item_serial == 0) item_serial = next_serial++;
+                dst.fill(0);
+                Put16(dst, 0, inner_id);
+                Put32(dst, 2, item_serial);
+                Put16(dst, 8, inner->durability);
+                Put16(dst, 58, inner->durability);
+                SetCount(dst, qty);
+            } else {
+                SetCount(dst, static_cast<uint16_t>(Count(dst) + qty));
+            }
+            serial_cursor = std::min<size_t>(box_cnt, serial_cursor + qty);
+        }
+        if (total_qty != box_cnt) return reply(Reject(kOpOpenBItemReject, 0x0Eu));
+        inv.bag = bag_copy;
+        src.fill(0);
+        return reply(Plain(kOpOpenBItemOk));
+    }
+
+    case kOpBuyFTItm: {
+        if (p.size() < 10) return reply(Reject(kOpBuyFTItmReject, 1u));
+        const Shop* shop = shop_near(Get32(p, 2));
+        const uint16_t req_id = Get16(p, 6);
+        const uint8_t dest_slot = p[9];
+        if (shop == nullptr || dest_slot >= inv.storage.size() || Id(inv.storage[dest_slot]) != 0)
+            return reply(Reject(kOpBuyFTItmReject, 1u));
+
+        const auto shop_it = std::find_if(shop->items.begin(), shop->items.end(),
+                                          [&](const ShopItem& x) { return x.id == req_id; });
+        uint16_t box_id = 0;
+        uint16_t inner_id = 0;
+        uint64_t cost = 0;
+        if (shop_it != shop->items.end()) {
+            inner_id = shop_it->id;
+            box_id = BoxIdForItem(inner_id, *shop_it);
+            cost = static_cast<uint64_t>(shop_it->price) * 10ull;
+        } else if (IsBoxItemId(req_id) && req_id != 42501u) {
+            if (table.FindItem(req_id) == nullptr) return reply(Reject(kOpBuyFTItmReject, 1u));
+            box_id = req_id;
+            const auto match = std::find_if(shop->items.begin(), shop->items.end(),
+                                            [&](const ShopItem& x) { return BoxIdForItem(x.id, x) == box_id; });
+            if (match == shop->items.end()) return reply(Reject(kOpBuyFTItmReject, 1u));
+            inner_id = match->id;
+            cost = static_cast<uint64_t>(match->price) * 10ull;
+        } else {
+            return reply(Reject(kOpBuyFTItmReject, 1u));
+        }
+        if (cost > inv.money) return reply(Reject(kOpBuyFTItmReject, 1u));
+
+        Slot& s = inv.storage[dest_slot];
+        s.fill(0);
+        Put16(s, 0, box_id);
+        Put16(s, 2, inner_id);
+        Put16(s, 4, 10u);
+        Put16(s, 6, 10u);
+        Put16(s, 8, 100u);
+        Put16(s, 10, 100u);
+        for (size_t i = 0; i < 10u; ++i) Put32(s, 16u + i * 4u, next_serial++);
+        Put16(s, 56, 10u);
+        Put16(s, 58, 100u);
+        inv.money -= static_cast<uint32_t>(cost);
+
+        std::vector<uint8_t> b(66, 0);
+        Put16(b, 0, kOpBuyFTItmOk);
+        std::memcpy(b.data() + 2, s.data(), s.size());
+        Put32(b, 62, inv.money);
+        return reply(std::move(b));
+    }
+
+    case kOpBuyTItm: {
+        if (p.size() < 10) return reply(Reject(kOpBuyTItmReject, 1u));
+        const Shop* shop = shop_near(Get32(p, 2));
+        const uint16_t item_id = Get16(p, 6);
+        const uint8_t dest_slot = p[9];
+        if (shop == nullptr || dest_slot >= inv.storage.size() || Id(inv.storage[dest_slot]) != 0)
+            return reply(Reject(kOpBuyTItmReject, 1u));
+
+        const ShopItem* item = nullptr;
+        const auto shop_it = std::find_if(shop->items.begin(), shop->items.end(),
+                                          [&](const ShopItem& x) { return x.id == item_id; });
+        if (shop_it != shop->items.end()) item = &(*shop_it);
+        else if (IsBoxItemId(item_id)) item = table.FindItem(item_id);
+        if (item == nullptr || item->price > inv.money) return reply(Reject(kOpBuyTItmReject, 1u));
+
+        Slot& s = inv.storage[dest_slot];
+        s.fill(0);
+        Put16(s, 0, item_id);
+        Put32(s, 2, next_serial++);
+        Put16(s, 8, item->durability);
+        Put16(s, 10, item->durability);
+        Put16(s, 56, 1u);
+        Put16(s, 58, item->durability);
+        inv.money -= item->price;
+
+        std::vector<uint8_t> b(6, 0);
+        Put16(b, 0, kOpBuyTItmOk);
+        Put32(b, 2, inv.money);
+        return reply(std::move(b));
+    }
+
+    case kOpSellTItm: {
+        if (p.size() < 10) return reply(Reject(kOpSellTItmReject, 0x0Du));
+        const Shop* shop = shop_near(Get32(p, 2));
+        const uint16_t item_id = Get16(p, 6);
+        const uint8_t src_slot = p[9];
+        if (shop == nullptr) return reply(Reject(kOpSellTItmReject, 0x0Du));
+        if (src_slot >= inv.storage.size()) return reply(Reject(kOpSellTItmReject, 0x10u));
+        Slot& s = inv.storage[src_slot];
+        if (Id(s) == 0 || Id(s) != item_id) return reply(Reject(kOpSellTItmReject, 0x10u));
+
+        const ShopItem* item = table.FindItem(item_id);
+        if (item == nullptr) {
+            const auto shop_it = std::find_if(shop->items.begin(), shop->items.end(),
+                                              [&](const ShopItem& x) { return x.id == item_id; });
+            if (shop_it != shop->items.end()) item = &(*shop_it);
+        }
+        if (item == nullptr) return reply(Reject(kOpSellTItmReject, 0x10u));
+
+        uint64_t gain = static_cast<uint64_t>(item->price) * kSellPercent / 100u;
+        if (IsBoxItemId(item_id) && Get32(s, 16) != 0 && Get16(s, 6) > 0 && Get16(s, 2) != 0) {
+            const uint16_t inner_id = Get16(s, 2);
+            const uint16_t box_cnt = std::min<uint16_t>(Get16(s, 6), 10u);
+            if (inner_id != item_id) {
+                if (const ShopItem* inner = table.FindItem(inner_id); inner != nullptr) {
+                    gain += static_cast<uint64_t>(inner->price) * box_cnt * kSellPercent / 100u;
+                }
+            }
+        }
+        if (inv.money > kMaxShopMoney || gain > kMaxShopMoney - inv.money)
+            return reply(Reject(kOpSellTItmReject, 0x14u));
+
+        s.fill(0);
+        inv.money += static_cast<uint32_t>(gain);
+        std::vector<uint8_t> b(6, 0);
+        Put16(b, 0, kOpSellTItmOk);
+        Put32(b, 2, inv.money);
+        return reply(std::move(b));
+    }
+
     // Not supported yet. An unanswered request would block the client's other windows.
     case 0x2723: case 0x2724: case 0x2725: case 0x272A: case 0x272B: // quick slots, ground items
         return reply(Reject(op + kBagRejectOffset));
@@ -336,7 +523,6 @@ std::optional<BagReply> HandleShopPacket(PlayerInventory& inv, const ShopTable& 
     case 0x275F:                           // special items
     case 0x2762:
     case 0x27D7:                           // repair
-    case 0x287B: case 0x287E: case 0x2881: // trade boxes
         return reply(Reject(op + 2u));
     default:
         return std::nullopt;

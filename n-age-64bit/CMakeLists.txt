@@ -32,6 +32,7 @@ add_library(nage64_core STATIC
     src/packet_framing.cpp
     src/spawn_world.cpp
     src/npc_shop.cpp
+    src/personal_shop.cpp
     src/combat_rules.cpp
     src/special_rules.cpp
     src/boss_rules.cpp
@@ -109,6 +110,11 @@ add_executable(nage64_login_server
     src/login_server_main.cpp
 )
 target_link_libraries(nage64_login_server PRIVATE nage64_core)
+
+add_executable(nage64_soak_load
+    src/soak_load_main.cpp
+)
+target_link_libraries(nage64_soak_load PRIVATE nage64_core)
 
 option(NAGE64_BUILD_TESTS "Build nage64_tests executable" ON)
 if(NAGE64_BUILD_TESTS)

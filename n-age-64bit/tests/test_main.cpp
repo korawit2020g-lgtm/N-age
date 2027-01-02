@@ -29,6 +29,7 @@
 #include "nage64/packet_framing.hpp"
 #include "nage64/peer_client.hpp"
 #include "nage64/npc_shop.hpp"
+#include "nage64/personal_shop.hpp"
 #include "nage64/special_rules.hpp"
 #include "nage64/spawn_world.hpp"
 #include "nage64/upgrade_engine.hpp"
@@ -2470,6 +2471,252 @@ void TestGmCommands() {
     Check(dirty && (inv.bag[0][0] | (inv.bag[0][1] << 8)) == 21001u, "GM /item spawns item into bag");
 }
 
+void TestBItemTItm() {
+    using namespace nage64;
+    ShopTable table;
+    std::string err;
+    Check(table.Parse("npc\trole\titem\tname\tprice\tstack\tslot\tdurability\n"
+                      "Chef\t1\t11001\tSandwich\t340\t255\t0\t0\n", err), "parse shop for BItem/TItm");
+    Check(table.ParseItems("item\tname\tprice\tstack\tslot\tdurability\tusable\n"
+                           "11001\tSandwich\t340\t255\t0\t0\t1\n"
+                           "42501\tEmpty Box\t100\t1\t0\t0\t0\n"
+                           "42502\tFood Box\t100\t1\t0\t0\t0\n", err), "parse items for BItem/TItm");
+
+    PlayerInventory inv{};
+    inv.money = 10000u;
+    uint32_t serial = 9000u;
+    const auto near_by = [&](uint32_t npc) { return npc == 1u ? &table.shops()[0] : nullptr; };
+    const auto run = [&](std::vector<uint8_t> p) {
+        const auto r = HandleShopPacket(inv, table, near_by, serial, p);
+        return r ? r->packet : std::vector<uint8_t>{0xFFu};
+    };
+    const auto u16 = [](const std::vector<uint8_t>& p, size_t o = 0) {
+        return static_cast<uint16_t>(p[o] | (static_cast<uint16_t>(p[o + 1]) << 8u));
+    };
+    const auto u32 = [&](const std::vector<uint8_t>& p, size_t o) {
+        return static_cast<uint32_t>(u16(p, o)) | (static_cast<uint32_t>(u16(p, o + 2)) << 16u);
+    };
+    const auto mk10 = [](uint16_t op, uint32_t npc, uint16_t item, uint8_t ss, uint8_t ds) {
+        std::vector<uint8_t> p(10, 0);
+        std::memcpy(p.data(), &op, 2);
+        std::memcpy(p.data() + 2, &npc, 4);
+        std::memcpy(p.data() + 6, &item, 2);
+        p[8] = ss; p[9] = ds;
+        return p;
+    };
+
+    // BuyTItm (0x287E -> 0x287F / 0x2880)
+    auto r = run(mk10(kOpBuyTItm, 1u, 42501u, 0u, 0u));
+    Check(u16(r) == kOpBuyTItmOk && r.size() == 6u && u32(r, 2) == 9900u &&
+          (inv.storage[0][0] | (inv.storage[0][1] << 8)) == 42501u, "0x287E BuyTItm places box in storage[0]");
+    Check(u16(run(mk10(kOpBuyTItm, 99u, 42501u, 0u, 1u))) == kOpBuyTItmReject &&
+          u16(run(mk10(kOpBuyTItm, 1u, 42501u, 0u, 0u))) == kOpBuyTItmReject &&
+          u16(run(mk10(kOpBuyTItm, 1u, 42501u, 0u, 12u))) == kOpBuyTItmReject,
+          "0x287E rejects far NPC, occupied slot, and out-of-range storage slot");
+
+    // SellTItm (0x2881 -> 0x2882 / 0x2883)
+    r = run(mk10(kOpSellTItm, 1u, 42501u, 0u, 0u));
+    Check(u16(r) == kOpSellTItmOk && r.size() == 6u && u32(r, 2) == 9950u && inv.storage[0][0] == 0,
+          "0x2881 SellTItm sells storage[0] at 50%");
+    Check(u16(run(mk10(kOpSellTItm, 1u, 42501u, 0u, 0u))) == kOpSellTItmReject,
+          "0x2881 rejects empty storage slot");
+
+    // Overflow guard on SellTItm
+    inv.money = 1'999'999'990u;
+    inv.storage[0][0] = static_cast<uint8_t>(42501u & 0xFFu);
+    inv.storage[0][1] = static_cast<uint8_t>(42501u >> 8u);
+    r = run(mk10(kOpSellTItm, 1u, 42501u, 0u, 0u));
+    Check(u16(r) == kOpSellTItmReject && u16(r, 2) == 0x14u && inv.storage[0][0] != 0,
+          "0x2881 rejects money overflow cleanly");
+    inv.storage[0].fill(0);
+    inv.money = 10000u;
+
+    // BuyFTItm (0x287B -> 0x287C 66B / 0x287D)
+    r = run(mk10(kOpBuyFTItm, 1u, 11001u, 0u, 2u));
+    Check(u16(r) == kOpBuyFTItmOk && r.size() == 66u && u16(r, 2) == 42502u && u16(r, 4) == 11001u &&
+          u16(r, 8) == 10u && u16(r, 10) == 100u && u32(r, 18) == 9001u && u32(r, 54) == 9010u &&
+          u32(r, 62) == 10000u - 3400u,
+          "0x287B BuyFTItm returns 66B 0x287C with inner_id=11001 and 10 sub-serials");
+    Check(u16(run(mk10(kOpBuyFTItm, 1u, 42501u, 0u, 3u))) == kOpBuyFTItmReject &&
+          u16(run(mk10(kOpBuyFTItm, 1u, 42503u, 0u, 3u))) == kOpBuyFTItmReject &&
+          u16(run(mk10(kOpBuyFTItm, 1u, 11001u, 0u, 2u))) == kOpBuyFTItmReject,
+          "0x287B rejects Empty Box, unmatched box type (42503 at Chef), and occupied storage slot");
+
+    // OpenBItem rejects box-in-box (IsBoxItemId(inner_id))
+    inv.storage[3].fill(0);
+    inv.storage[3][0] = static_cast<uint8_t>(42502u & 0xFFu);
+    inv.storage[3][1] = static_cast<uint8_t>(42502u >> 8u);
+    inv.storage[3][2] = static_cast<uint8_t>(42502u & 0xFFu);
+    inv.storage[3][3] = static_cast<uint8_t>(42502u >> 8u);
+    inv.storage[3][6] = 1u;
+    inv.storage[3][16] = 77u;
+    std::vector<uint8_t> ob_box(112, 0);
+    ob_box[0] = static_cast<uint8_t>(kOpOpenBItem & 0xFFu);
+    ob_box[1] = static_cast<uint8_t>(kOpOpenBItem >> 8u);
+    ob_box[2] = 3u; ob_box[3] = 1u;
+    ob_box[4 + 4] = 5u; ob_box[4 + 5] = 1u;
+    Check(u16(run(ob_box)) == kOpOpenBItemReject && (inv.storage[3][0] | (inv.storage[3][1] << 8)) == 42502u &&
+          inv.bag[5][0] == 0,
+          "0x2878 rejects box-in-box (IsBoxItemId(inner_id))");
+    inv.storage[3].fill(0);
+
+    // OpenBItem (0x2878 112B -> 0x2879 2B / 0x287A 4B)
+    std::vector<uint8_t> ob(112, 0);
+    ob[0] = static_cast<uint8_t>(kOpOpenBItem & 0xFFu);
+    ob[1] = static_cast<uint8_t>(kOpOpenBItem >> 8u);
+    ob[2] = 2u; // storage[2]
+    ob[3] = 2u; // 2 entries: 4 + 6
+    for (size_t i = 0; i < 10u; ++i) std::memcpy(ob.data() + 4u + i * 6u, r.data() + 18u + i * 4u, 4u);
+    ob[4u + 4u] = 0u; ob[4u + 5u] = 3u; // bad sum (3+6 != 10) first
+    ob[10u + 4u] = 1u; ob[10u + 5u] = 6u;
+    Check(u16(run(ob)) == kOpOpenBItemReject && (inv.storage[2][0] | (inv.storage[2][1] << 8)) == 42502u,
+          "0x2878 rejects mismatched total qty without clearing box");
+
+    ob[4u + 5u] = 4u; // 4 + 6 = 10
+    r = run(ob);
+    Check(u16(r) == kOpOpenBItemOk && r.size() == 2u && inv.storage[2][0] == 0 &&
+          (inv.bag[0][0] | (inv.bag[0][1] << 8)) == 11001u && inv.bag[0][56] == 4u &&
+          (inv.bag[1][0] | (inv.bag[1][1] << 8)) == 11001u && inv.bag[1][56] == 6u &&
+          std::memcmp(inv.bag[0].data() + 2, inv.bag[1].data() + 2, 4) != 0,
+          "0x2878 unpacks box into bag[0]=4 and bag[1]=6 with distinct serials and clears storage[2]");
+    Check(u16(run(ob)) == kOpOpenBItemReject, "0x2878 rejects already-unpacked storage slot");
+
+    // OpenBItem ignores client hint_serial when stored sub-serial is 0
+    inv.storage[4].fill(0);
+    inv.storage[4][0] = static_cast<uint8_t>(42502u & 0xFFu);
+    inv.storage[4][1] = static_cast<uint8_t>(42502u >> 8u);
+    inv.storage[4][2] = static_cast<uint8_t>(11001u & 0xFFu);
+    inv.storage[4][3] = static_cast<uint8_t>(11001u >> 8u);
+    inv.storage[4][6] = 2u;
+    inv.storage[4][16] = 10u; // sub-serial[0] = 10, sub-serial[1] = 0
+    std::vector<uint8_t> ob_hint(112, 0);
+    ob_hint[0] = static_cast<uint8_t>(kOpOpenBItem & 0xFFu);
+    ob_hint[1] = static_cast<uint8_t>(kOpOpenBItem >> 8u);
+    ob_hint[2] = 4u; ob_hint[3] = 2u;
+    const uint32_t forged_serial = 0xDEADBEEFu;
+    std::memcpy(ob_hint.data() + 10u, &forged_serial, 4u);
+    ob_hint[4u + 4u] = 6u; ob_hint[4u + 5u] = 1u;
+    ob_hint[10u + 4u] = 7u; ob_hint[10u + 5u] = 1u;
+    const uint32_t serial_before_hint = serial;
+    Check(u16(run(ob_hint)) == kOpOpenBItemOk &&
+          u32(std::vector<uint8_t>(inv.bag[6].begin(), inv.bag[6].end()), 2) == 10u &&
+          u32(std::vector<uint8_t>(inv.bag[7].begin(), inv.bag[7].end()), 2) == serial_before_hint &&
+          u32(std::vector<uint8_t>(inv.bag[7].begin(), inv.bag[7].end()), 2) != forged_serial,
+          "0x2878 ignores client hint_serial when stored sub-serial is 0");
+}
+
+void TestPersonalShop() {
+    using namespace nage64;
+    ShopTable shop_table;
+    std::string err;
+    Check(shop_table.ParseItems("item\tname\tprice\tstack\tslot\tdurability\tusable\n"
+                                "11001\tSandwich\t340\t255\t0\t0\t1\n"
+                                "21001\tStick\t500\t1\t3\t7770\t0\n"
+                                "42502\tFood Box\t100\t1\t0\t0\t0\n", err), "parse items for personal shop");
+
+    PersonalShopTable ps;
+    PlayerInventory seller{}, buyer{};
+    seller.money = 1000u;
+    buyer.money = 50000u;
+    // Seller bag[0] = 3x Sandwich (11001), storage[0] = Food Box (42502)
+    seller.bag[0][0] = static_cast<uint8_t>(11001u & 0xFFu);
+    seller.bag[0][1] = static_cast<uint8_t>(11001u >> 8u);
+    seller.bag[0][2] = 11u;
+    seller.bag[0][8] = 10u;
+    seller.bag[0][56] = 3u;
+    seller.bag[0][58] = 20u;
+
+    seller.storage[0][0] = static_cast<uint8_t>(42502u & 0xFFu);
+    seller.storage[0][1] = static_cast<uint8_t>(42502u >> 8u);
+    seller.storage[0][2] = static_cast<uint8_t>(11001u & 0xFFu);
+    seller.storage[0][3] = static_cast<uint8_t>(11001u >> 8u);
+    seller.storage[0][4] = 10u;
+    seller.storage[0][6] = 10u;
+    seller.storage[0][8] = 100u;
+    seller.storage[0][16] = 77u;
+    seller.storage[0][56] = 10u;
+    seller.storage[0][58] = 100u;
+
+    auto o = ps.SetupOpen(100u, false, true);
+    Check(ps.InSetup(100u) && o.notices[0].packet[0] == 0x8Fu, "0x2A8E setup open succeeds");
+    o = ps.SetupClose(100u);
+    Check(!ps.InSetup(100u) && o.notices[0].packet[0] == 0x92u, "0x2A91 setup cancel succeeds");
+
+    struct OpenEntry { uint8_t c; uint8_t s; uint32_t p; };
+    auto mk_open = [](std::string_view title, std::initializer_list<OpenEntry> items) {
+        std::vector<uint8_t> p(104, 0);
+        p[0] = static_cast<uint8_t>(kOpPersonalShopOpenReq & 0xFFu);
+        p[1] = static_cast<uint8_t>(kOpPersonalShopOpenReq >> 8u);
+        p[2] = static_cast<uint8_t>(title.size());
+        std::memcpy(p.data() + 3u, title.data(), title.size());
+        p[43] = static_cast<uint8_t>(items.size());
+        size_t i = 0;
+        for (const auto& it : items) {
+            p[44u + i * 6u] = it.c;
+            p[45u + i * 6u] = it.s;
+            std::memcpy(p.data() + 46u + i * 6u, &it.p, 4u);
+            ++i;
+        }
+        return p;
+    };
+
+    // Overflow & bad input checks
+    Check(ps.Open(100u, 1u, seller, false, true, mk_open("", {OpenEntry{2u, 0u, 500u}})).notices[0].packet[0] == 0x7Fu &&
+          ps.Open(100u, 1u, seller, false, true, mk_open("Shop", {OpenEntry{2u, 0u, 2'000'000'000u}})).notices[0].packet[0] == 0x7Fu &&
+          ps.Open(100u, 1u, seller, true, true, mk_open("Shop", {OpenEntry{2u, 0u, 500u}})).notices[0].packet[0] == 0x7Fu &&
+          !ps.InShop(100u),
+          "0x2A7D rejects empty title, money overflow, and active P2P trade");
+
+    o = ps.Open(100u, 1u, seller, false, true, mk_open("MyShop", {OpenEntry{2u, 0u, 1500u}, OpenEntry{3u, 0u, 2500u}}));
+    Check(ps.InShop(100u) && o.notices[0].packet[0] == 0x7Eu && o.area_is_open &&
+          o.area_packet.size() == 13u && o.area_packet[0] == 0x7Cu,
+          "0x2A7D opens Personal Shop with 0x2A7E + 0x2A7C banner");
+
+    // Inspect (0x2A84 -> fixed 653B 0x2A85) + 20 viewer cap
+    Check(ps.Inspect(200u, 100u, true, false).notices[0].packet[0] == 0x86u, "0x2A84 rejects out-of-range");
+    o = ps.Inspect(200u, 100u, true, true);
+    Check(o.notices[0].packet.size() == kPersonalShopListSize && o.notices[0].packet[0] == 0x85u &&
+          o.notices[0].packet[2] == 2u && o.notices[0].packet[3 + 10] == 20u && o.notices[0].packet[3 + 64] == 0u,
+          "0x2A84 returns exact 653B 0x2A85 with max_durability and sold=0");
+    for (uint32_t v = 201u; v < 220u; ++v) (void)ps.Inspect(v, 100u, true, true);
+    Check(ps.Inspect(299u, 100u, true, true).notices[0].packet[0] == 0x86u, "0x2A84 enforces 20-viewer cap");
+
+    // Buy validation failures
+    uint32_t serial = 50000u;
+    Check(ps.Buy(200u, 100u, 0u, 3u, 0u, true, true, buyer, seller, serial, &shop_table).notices[0].packet[0] == 0x8Cu &&
+          ps.Buy(100u, 100u, 0u, 2u, 0u, true, true, seller, seller, serial, &shop_table).notices[0].packet[0] == 0x8Cu,
+          "0x2A8A rejects mismatched container and self-buy");
+
+    // Buy bag stack split (3 -> 2 on seller, 1 on buyer with fresh serial)
+    o = ps.Buy(200u, 100u, 0u, kPersonalShopContainerBag, 4u, true, true, buyer, seller, serial, &shop_table);
+    Check(o.save_buyer == 200u && o.save_seller == 100u && buyer.money == 48500u && seller.money == 2500u &&
+          seller.bag[0][56] == 2u && buyer.bag[4][56] == 1u &&
+          (buyer.bag[4][2] | (buyer.bag[4][3] << 8)) == (50000u & 0xFFFFu) &&
+          o.notices[0].packet.size() == 68u && o.notices[0].packet[0] == 0x8Bu &&
+          o.notices[1].packet.size() == 15u && o.notices[1].packet[0] == 0x8Du &&
+          o.notices.size() >= 21u && ps.InShop(100u),
+          "0x2A8A stack split assigns fresh serial, updates money, and notifies seller + viewers");
+
+    // Buy last item (TItm box) -> auto-closes shop and emits 0x2A80 + 0x2A82
+    o = ps.Buy(200u, 100u, 1u, kPersonalShopContainerTItm, 1u, true, true, buyer, seller, serial, &shop_table);
+    Check(o.save_buyer == 200u && o.save_seller == 100u && buyer.money == 46000u && seller.money == 5000u &&
+          seller.storage[0][0] == 0 && (buyer.storage[1][0] | (buyer.storage[1][1] << 8)) == 42502u &&
+          !ps.InShop(100u) && !o.area_is_open && o.area_packet.size() == 6u && o.area_packet[0] == 0x80u &&
+          o.notices.back().packet[0] == 0x82u,
+          "0x2A8A buying TItm transfers box and auto-closes shop on last item sold");
+
+    // Reopen and verify Close + ForceClose cleanup
+    (void)ps.Open(100u, 1u, seller, false, true, mk_open("Shop2", {OpenEntry{2u, 0u, 500u}}));
+    Check(ps.InShop(100u), "reopen succeeds");
+    o = ps.Close(100u);
+    Check(!ps.InShop(100u) && o.notices[0].packet[0] == 0x82u && o.area_packet[0] == 0x80u,
+          "0x2A81 closes shop and emits 0x2A80");
+    (void)ps.Open(100u, 1u, seller, false, true, mk_open("Shop3", {OpenEntry{2u, 0u, 500u}}));
+    o = ps.ForceClose(100u, false);
+    Check(!ps.InShop(100u) && o.area_packet.size() == 6u && o.area_packet[0] == 0x80u,
+          "ForceClose on disconnect/death/travel closes shop and emits 0x2A80");
+}
+
 int main() {
     TestArchitectureAndWireLayouts();
     TestGeneratedOpcodeRegistry();
@@ -2506,6 +2753,8 @@ int main() {
     TestWarehouseRules();
     TestMapRules();
     TestNpcShop();
+    TestBItemTItm();
+    TestPersonalShop();
     TestGameStore();
 
     std::printf("[RESULT] checks=%d fails=%d\n", g_checks, g_fails);

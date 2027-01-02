@@ -6,6 +6,7 @@
 #include "nage64/map_rules.hpp"
 #include "nage64/packet_framing.hpp"
 #include "nage64/party_rules.hpp"
+#include "nage64/personal_shop.hpp"
 #include "nage64/player_rules.hpp"
 #include "nage64/spawn_world.hpp"
 #include "nage64/trade_rules.hpp"
@@ -70,6 +71,9 @@ bool g_probe_trade_auto = false;  // --trade-auto: in --hold loop, auto-ack and 
 bool g_probe_upgrade = false;     // --upgrade: attempt upgrading bag[0] with stone in bag[1]
 std::string g_probe_union;        // --union NAME: create/info/list/notice/chat/leave union
 bool g_probe_gm = false;          // --gm-test: send /money, /lv, /item, /notice GM slash commands
+bool g_probe_bitem_titem = false; // --bitem-titem: test 0x2878..0x2883 BItem/TItm/FTItm flows
+bool g_probe_personal_shop = false;        // --personal-shop: buyer inspects & buys from seller shop
+bool g_probe_personal_shop_seller = false; // --personal-shop-seller: opens shop & checks lock in --hold
 
 constexpr uint16_t kOpAuthRequest = 0xFE10u;
 constexpr uint16_t kOpAuthReply   = 0xFE11u;
@@ -141,7 +145,12 @@ struct LoginConfig {
     std::string odbc_conn;       // Empty = offline test-account mode (NageMember read-only)
     std::string game_odbc_conn;  // Optional NAGE_TEST: characters are listed, made and deleted there
     bool allow_test_accounts = true;
+    bool soak_test = false;      // --soak-test: loopback-only soak01..soak18 -> 199003..199020
 };
+
+bool IsLoopbackHost(std::string_view host) noexcept {
+    return host.rfind("127.", 0) == 0 || host == "localhost" || host == "::1";
+}
 
 // false = the database did not answer. An account without characters is an empty list.
 bool BuildCharList(uint32_t prop_id, std::vector<nage64::CharSummary45>& out) {
@@ -267,6 +276,20 @@ AuthResult VerifyCredentials(const LoginConfig& cfg, const std::string& user, co
         res.ok = true;
         res.prop_id = g_store ? 199002 : 400017;
         res.session_token = NextSessionToken();
+    } else if (cfg.soak_test && cfg.allow_test_accounts && IsLoopbackHost(cfg.host) &&
+               user.size() == 6 && user.rfind("soak", 0) == 0 &&
+               user[4] >= '0' && user[4] <= '1' && user[5] >= '0' && user[5] <= '9') {
+        const int idx = (user[4] - '0') * 10 + (user[5] - '0');
+        if (idx >= 1 && idx <= 18) {
+            std::string expected = user;
+            const bool match = ConstantTimeEqual(pass, expected);
+            SecureZeroMemory(expected.data(), expected.size());
+            if (match) {
+                res.ok = true;
+                res.prop_id = 199002u + static_cast<uint32_t>(idx); // 199003..199020
+                res.session_token = NextSessionToken();
+            }
+        }
     }
     return res;
 }
@@ -792,7 +815,9 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
     req[3] = static_cast<uint8_t>(std::min<size_t>(pass.size(), 16));
     std::memcpy(req.data() + 4, user.data(), req[2]);
     std::memcpy(req.data() + 20, pass.data(), req[3]);
-    if (!cli.SealEnvelope(req, env) || !SendFrame(s, env)) {
+    const bool sealed = cli.SealEnvelope(req, env);
+    SecureZeroMemory(req.data(), req.size());
+    if (!sealed || !SendFrame(s, env)) {
         std::fprintf(stderr, "[LEGACY-PROBE] FAIL send encrypted 0x2711\n");
         ::closesocket(s);
         return 5;
@@ -975,6 +1000,7 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
     int npcs = 0, monsters = 0, players = 0, moves = 0;
     uint32_t monster_id = 0;
     uint32_t seen_player_id = 0;
+    uint32_t banner_seller_id = 0;
     std::map<uint8_t, std::array<uint32_t, 3>> shop_npcs; // role -> id, x, z
     uint16_t monster_x = 0, monster_z = 0;
     int early_buffs = 0;
@@ -1005,6 +1031,8 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
                 std::memcpy(&monster_x, f.data() + 18, 2);
                 std::memcpy(&monster_z, f.data() + 20, 2);
             }
+        } else if (op == nage64::kOpPersonalShopBanner && f.size() >= 7u) {
+            std::memcpy(&banner_seller_id, f.data() + 2, 4);
         } else if (op == nage64::kOpBuffOn && f.size() == 26) {
             ++early_buffs;
         } else if (op == nage64::kOpEntityWalk || op == nage64::kOpEntityStop) {
@@ -1034,10 +1062,14 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         };
         const auto u16 = [](const std::vector<uint8_t>& b, size_t o) { return static_cast<uint32_t>(b[o] | (b[o + 1] << 8)); };
         const auto u32 = [&](const std::vector<uint8_t>& b, size_t o) { return u16(b, o) | (u16(b, o + 2) << 16); };
+        const auto is_shop_role = [](uint8_t role) noexcept {
+            return role == 1u || role == 3u || role == 5u || role == 6u ||
+                   role == 7u || role == 8u || role == 9u || role == 10u;
+        };
         uint32_t shops = 0;
         bool ok = true;
         for (const auto& [role, n] : shop_npcs) {
-            if (role == 0x0B) continue;
+            if (!is_shop_role(role)) continue;
             ++shops;
             std::vector<uint8_t> f;
             bool good = ask({{2, nage64::kOpClientWalk}, {2, 0}, {2, n[1]}, {2, n[2]}, {2, n[1]}, {2, n[2]}, {2, 0}}, 0, f) &&
@@ -1151,7 +1183,9 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
                 learned = -static_cast<int>(u16(f, 2));
             } else if (op == nage64::kOpSpecialPoints) {
                 ++points_told;
-            } else if (op == nage64::kOpBuffOn && f.size() == 26) {
+            } else if (op == nage64::kOpPersonalShopBanner && f.size() >= 7u) {
+            std::memcpy(&banner_seller_id, f.data() + 2, 4);
+        } else if (op == nage64::kOpBuffOn && f.size() == 26) {
                 ++(u32(f, 6) == char_id ? buffs : marks);
             } else if (op == nage64::kOpBuffOff && f.size() == 13) {
                 ++faded;
@@ -1491,6 +1525,183 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         std::fflush(stdout);
         got_rep = got_rep && gpass;
     }
+    if (g_probe_bitem_titem) {
+        const auto send = [&](const std::vector<uint8_t>& plain) {
+            std::vector<uint8_t> benv;
+            return acli.SealEnvelope(plain, benv) && SendFrame(as, benv);
+        };
+        const auto wait_op = [&](uint16_t want1, uint16_t want2, std::vector<uint8_t>& out) {
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+            while (std::chrono::steady_clock::now() < end) {
+                if (!RecvOneFrame(as, arx, out)) return false;
+                if (out.size() < 2) continue;
+                const auto op = static_cast<uint16_t>(out[0] | (out[1] << 8));
+                if (op == want1 || op == want2) return true;
+            }
+            return false;
+        };
+        const auto u16 = [](const std::vector<uint8_t>& b, size_t o) { return static_cast<uint16_t>(b[o] | (b[o + 1] << 8)); };
+        const auto u32 = [&](const std::vector<uint8_t>& b, size_t o) {
+            return static_cast<uint32_t>(u16(b, o)) | (static_cast<uint32_t>(u16(b, o + 2)) << 16u);
+        };
+        uint32_t npc_id = 0, npc_x = 0, npc_z = 0;
+        for (const auto& [role, n] : shop_npcs) {
+            if (role == 1u || role == 6u) {
+                npc_id = n[0]; npc_x = n[1]; npc_z = n[2];
+                break;
+            }
+        }
+        bool ok_buy_t = false, ok_sell_t = false, ok_buy_ft = false, ok_open_b = false, ok_rej = false;
+        if (npc_id != 0) {
+            std::vector<uint8_t> walk{0xC2, 0x28, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+            std::memcpy(walk.data() + 4, &npc_x, 2); std::memcpy(walk.data() + 6, &npc_z, 2);
+            std::memcpy(walk.data() + 8, &npc_x, 2); std::memcpy(walk.data() + 10, &npc_z, 2);
+            (void)send(walk);
+            std::this_thread::sleep_for(std::chrono::milliseconds(150));
+
+            const auto mk10 = [&](uint16_t op, uint16_t item_id, uint8_t s_slot, uint8_t d_slot) {
+                std::vector<uint8_t> p(10, 0);
+                std::memcpy(p.data(), &op, 2);
+                std::memcpy(p.data() + 2, &npc_id, 4);
+                std::memcpy(p.data() + 6, &item_id, 2);
+                p[8] = s_slot; p[9] = d_slot;
+                return p;
+            };
+            std::vector<uint8_t> f;
+            ok_buy_t = send(mk10(nage64::kOpBuyTItm, 42501u, 0u, 0u)) &&
+                       wait_op(nage64::kOpBuyTItmOk, nage64::kOpBuyTItmReject, f) &&
+                       f.size() == 6u && u16(f, 0) == nage64::kOpBuyTItmOk;
+            ok_sell_t = ok_buy_t && send(mk10(nage64::kOpSellTItm, 42501u, 0u, 0u)) &&
+                        wait_op(nage64::kOpSellTItmOk, nage64::kOpSellTItmReject, f) &&
+                        f.size() == 6u && u16(f, 0) == nage64::kOpSellTItmOk;
+            ok_buy_ft = ok_sell_t && send(mk10(nage64::kOpBuyFTItm, 42502u, 0u, 1u)) &&
+                        wait_op(nage64::kOpBuyFTItmOk, nage64::kOpBuyFTItmReject, f) &&
+                        f.size() == 66u && u16(f, 0) == nage64::kOpBuyFTItmOk &&
+                        u16(f, 2) == 42502u && u16(f, 4) != 0 && u32(f, 18) != 0;
+            if (ok_buy_ft) {
+                std::vector<uint8_t> ob(112, 0);
+                ob[0] = static_cast<uint8_t>(nage64::kOpOpenBItem & 0xFFu);
+                ob[1] = static_cast<uint8_t>(nage64::kOpOpenBItem >> 8u);
+                ob[2] = 1u; // src_slot in storage
+                ob[3] = 2u; // split 5 + 5 into bag[10] and bag[11]
+                for (size_t i = 0; i < 10u; ++i) {
+                    std::memcpy(ob.data() + 4u + i * 6u, f.data() + 18u + i * 4u, 4u);
+                }
+                ob[4u + 4u] = 10u; ob[4u + 5u] = 5u;
+                ob[10u + 4u] = 11u; ob[10u + 5u] = 5u;
+                ok_open_b = send(ob) && wait_op(nage64::kOpOpenBItemOk, nage64::kOpOpenBItemReject, f) &&
+                            f.size() == 2u && u16(f, 0) == nage64::kOpOpenBItemOk;
+                ok_rej = ok_open_b && send(ob) && wait_op(nage64::kOpOpenBItemOk, nage64::kOpOpenBItemReject, f) &&
+                         f.size() == 4u && u16(f, 0) == nage64::kOpOpenBItemReject;
+            }
+        }
+        const bool bpass = ok_buy_t && ok_sell_t && ok_buy_ft && ok_open_b && ok_rej;
+        std::printf("[LEGACY-PROBE-BITEM] %s buyt=%d sellt=%d buyft=%d openb=%d rej=%d\n",
+                    bpass ? "PASS" : "FAIL", ok_buy_t, ok_sell_t, ok_buy_ft, ok_open_b, ok_rej);
+        std::fflush(stdout);
+        got_rep = got_rep && bpass;
+    }
+    if (g_probe_personal_shop) {
+        const auto send = [&](const std::vector<uint8_t>& plain) {
+            std::vector<uint8_t> penv;
+            return acli.SealEnvelope(plain, penv) && SendFrame(as, penv);
+        };
+        const auto wait_op = [&](uint16_t want1, uint16_t want2, std::vector<uint8_t>& out) {
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(6);
+            while (std::chrono::steady_clock::now() < end) {
+                if (!RecvOneFrame(as, arx, out)) return false;
+                if (out.size() < 2) continue;
+                const auto op = static_cast<uint16_t>(out[0] | (out[1] << 8));
+                if (op == want1 || op == want2) return true;
+            }
+            return false;
+        };
+        std::vector<uint8_t> f;
+        uint32_t seller_id = banner_seller_id;
+        const auto scan_end = std::chrono::steady_clock::now() + std::chrono::seconds(6);
+        while (seller_id == 0 && std::chrono::steady_clock::now() < scan_end) {
+            if (!RecvOneFrame(as, arx, f)) break;
+            if (f.size() >= 7u && (f[0] | (f[1] << 8)) == nage64::kOpPersonalShopBanner) {
+                std::memcpy(&seller_id, f.data() + 2, 4);
+                break;
+            }
+        }
+        bool ok_inspect = false, ok_buy_bag = false, ok_buy_titm = false, ok_end = false;
+        if (seller_id != 0) {
+            std::vector<uint8_t> ireq{0x84, 0x2A, 0, 0, 0, 0};
+            std::memcpy(ireq.data() + 2, &seller_id, 4);
+            ok_inspect = send(ireq) && wait_op(nage64::kOpPersonalShopListOk, nage64::kOpPersonalShopListRej, f) &&
+                         f.size() == nage64::kPersonalShopListSize && f[0] == 0x85 && f[2] >= 1u;
+            const uint8_t listed_count = ok_inspect ? f[2] : 0u;
+            if (ok_inspect) {
+                std::vector<uint8_t> breq{0x8A, 0x2A, 0, 0, 0, 0, 0u, nage64::kPersonalShopContainerBag, 1u};
+                std::memcpy(breq.data() + 2, &seller_id, 4);
+                std::vector<uint8_t> bf;
+                ok_buy_bag = send(breq) && wait_op(nage64::kOpPersonalShopBuyOk, nage64::kOpPersonalShopBuyRej, bf) &&
+                             bf.size() == 68u && bf[0] == 0x8B;
+                if (ok_buy_bag && listed_count >= 2u) {
+                    std::vector<uint8_t> treq{0x8A, 0x2A, 0, 0, 0, 0, 1u, nage64::kPersonalShopContainerTItm, 1u};
+                    std::memcpy(treq.data() + 2, &seller_id, 4);
+                    ok_buy_titm = send(treq) && wait_op(nage64::kOpPersonalShopBuyOk, nage64::kOpPersonalShopBuyRej, bf) &&
+                                  bf.size() == 68u && bf[0] == 0x8B;
+                    ok_end = ok_buy_titm && wait_op(nage64::kOpPersonalShopEndArea, 0xFFFFu, bf) && bf.size() == 6u;
+                } else if (ok_buy_bag) {
+                    ok_buy_titm = true;
+                    std::vector<uint8_t> ureq{0x87, 0x2A, 0, 0, 0, 0};
+                    std::memcpy(ureq.data() + 2, &seller_id, 4);
+                    ok_end = send(ureq) && wait_op(nage64::kOpPersonalShopUnviewOk, nage64::kOpPersonalShopUnviewRej, bf) &&
+                             bf.size() == 2u;
+                }
+            }
+        }
+        const bool ppass = ok_inspect && ok_buy_bag && ok_buy_titm && ok_end;
+        std::printf("[LEGACY-PROBE-PSHOP] %s inspect=%d buy_bag=%d buy_titm=%d end=%d\n",
+                    ppass ? "PASS" : "FAIL", ok_inspect, ok_buy_bag, ok_buy_titm, ok_end);
+        std::fflush(stdout);
+        got_rep = got_rep && ppass;
+    }
+    if (g_probe_personal_shop_seller) {
+        const auto send = [&](const std::vector<uint8_t>& plain) {
+            std::vector<uint8_t> penv;
+            return acli.SealEnvelope(plain, penv) && SendFrame(as, penv);
+        };
+        const auto wait_op = [&](uint16_t want1, uint16_t want2, std::vector<uint8_t>& out) {
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+            while (std::chrono::steady_clock::now() < end) {
+                if (!RecvOneFrame(as, arx, out)) return false;
+                if (out.size() < 2) continue;
+                const auto op = static_cast<uint16_t>(out[0] | (out[1] << 8));
+                if (op == want1 || op == want2) return true;
+            }
+            return false;
+        };
+        std::vector<uint8_t> f;
+        const bool ok_su_open = send({0x8E, 0x2A}) && wait_op(nage64::kOpPersonalShopSetupOpenOk, nage64::kOpPersonalShopSetupOpenRej, f) && f[0] == 0x8F;
+        const bool ok_su_end = ok_su_open && send({0x91, 0x2A}) && wait_op(nage64::kOpPersonalShopSetupEndOk, nage64::kOpPersonalShopSetupEndRej, f) && f[0] == 0x92;
+
+        const bool has_titm = (ew_c32[0x71F] | ew_c32[0x720]) != 0;
+        std::vector<uint8_t> oreq(104, 0);
+        oreq[0] = 0x7D; oreq[1] = 0x2A;
+        const std::string title = "Shop64Test";
+        oreq[2] = static_cast<uint8_t>(title.size());
+        std::memcpy(oreq.data() + 3, title.data(), title.size());
+        oreq[43] = has_titm ? 2u : 1u;
+        oreq[44] = nage64::kPersonalShopContainerBag; oreq[45] = 0u;
+        const uint32_t p0 = 5000u;
+        std::memcpy(oreq.data() + 46, &p0, 4);
+        if (has_titm) {
+            oreq[50] = nage64::kPersonalShopContainerTItm; oreq[51] = 0u;
+            const uint32_t p1 = 7000u;
+            std::memcpy(oreq.data() + 52, &p1, 4);
+        }
+        const bool ok_open = ok_su_end && send(oreq) && wait_op(nage64::kOpPersonalShopOpenOk, nage64::kOpPersonalShopOpenRej, f) && f[0] == 0x7E;
+        const bool ok_lock = ok_open && send({0x27, 0x27, 0u}) && wait_op(0x2731u, 0x273Bu, f) && f[0] == 0x31;
+        std::printf("[LEGACY-PROBE-PSHOP-SELLER] %s setup=%d open=%d lock=%d has_titm=%d\n",
+                    (ok_su_open && ok_su_end && ok_open && ok_lock) ? "PASS" : "FAIL",
+                    (ok_su_open && ok_su_end) ? 1 : 0, ok_open ? 1 : 0, ok_lock ? 1 : 0, has_titm ? 1 : 0);
+        std::fflush(stdout);
+        got_rep = got_rep && ok_su_open && ok_su_end && ok_open && ok_lock;
+    }
     if (g_probe_hold_sec > 0) {
         std::printf("[LEGACY-PROBE-HOLD] staying connected\n");
         std::fflush(stdout);
@@ -1543,6 +1754,12 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
                 }
             } else if (g_probe_trade_auto && op == nage64::kOpTradeComplete && f.size() == 2u) {
                 std::printf("[LEGACY-PROBE-TRADE] completed\n");
+            } else if (g_probe_personal_shop_seller && op == nage64::kOpPersonalShopSoldNotify && f.size() == 15u) {
+                std::printf("[LEGACY-PROBE-PSHOP-SELLER] sold slot=%u\n", f[10]);
+            } else if (g_probe_personal_shop_seller && op == nage64::kOpPersonalShopCloseOk && f.size() == 2u) {
+                std::printf("[LEGACY-PROBE-PSHOP-SELLER] auto_closed\n");
+            } else if (g_probe_personal_shop_seller && op == nage64::kOpPersonalShopEndArea && f.size() == 6u) {
+                std::printf("[LEGACY-PROBE-PSHOP-SELLER] end_area\n");
             }
             std::fflush(stdout);
         }
@@ -1591,6 +1808,10 @@ int main(int argc, char* argv[]) {
         else if (arg == "--upgrade") g_probe_upgrade = true;
         else if (arg == "--union" && i + 1 < argc) g_probe_union = argv[++i];
         else if (arg == "--gm-test") g_probe_gm = true;
+        else if (arg == "--bitem-titem") g_probe_bitem_titem = true;
+        else if (arg == "--personal-shop") g_probe_personal_shop = true;
+        else if (arg == "--personal-shop-seller") g_probe_personal_shop_seller = true;
+        else if (arg == "--soak-test") cfg.soak_test = true;
         else if (arg == "--state") g_probe_state = true;
         else if (arg == "--keep") g_probe_keep = true;
         else if (arg == "--delete") g_probe_delete = true;
@@ -1637,6 +1858,12 @@ int main(int argc, char* argv[]) {
         SecureZeroMemory(probe_pass.data(), probe_pass.size());
         ::WSACleanup();
         return rc;
+    }
+
+    if (cfg.soak_test && !IsLoopbackHost(cfg.host)) {
+        std::fprintf(stderr, "[login-64] FAIL --soak-test is only permitted on loopback hosts\n");
+        ::WSACleanup();
+        return 5;
     }
 
     if (!cfg.game_odbc_conn.empty()) { // never fall back to made-up characters when a database was asked for

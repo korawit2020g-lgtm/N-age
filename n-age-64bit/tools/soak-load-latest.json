@@ -1,0 +1,25 @@
+{
+  "status": "PASS",
+  "host": "127.0.0.15",
+  "login_port": 300,
+  "agent_port": 100,
+  "clients_target": 12,
+  "clients_connected": 12,
+  "duration_sec": 45,
+  "elapsed_sec": 47.07,
+  "packets_sent": 25853,
+  "packets_recv": 129315,
+  "actions_ok": 5632,
+  "action_errors": 0,
+  "unexpected_disconnects": 0,
+  "categories": {
+    "movement": { "ok": 710, "errors": 0 },
+    "chat": { "ok": 710, "errors": 0 },
+    "combat": { "ok": 704, "errors": 0 },
+    "shop": { "ok": 710, "errors": 0 },
+    "inventory_warehouse": { "ok": 704, "errors": 0 },
+    "party": { "ok": 698, "errors": 0 },
+    "trade": { "ok": 698, "errors": 0 },
+    "personal_shop": { "ok": 698, "errors": 0 }
+  }
+}
