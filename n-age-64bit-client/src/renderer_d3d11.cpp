@@ -901,6 +901,7 @@ int RunD3D11Window(
     auto prev = std::chrono::steady_clock::now();
     auto fps_t = prev;
     int frames = 0;
+    bool cam_snapped = false;
     MSG msg{};
     bool running = true;
     while (running) {
@@ -934,6 +935,16 @@ int RunD3D11Window(
 
         size_t draws = 0, tris = 0;
         const LiveSnapshot snap = live ? live->Snapshot() : LiveSnapshot{};
+        if (live && snap.connected && !cam_snapped) {
+            cam_snapped = true;
+            const float px = snap.self_x - r.map_half_w;
+            const float pz = snap.self_z - r.map_half_h;
+            wd.cam.x = px - 22.0f;
+            wd.cam.y = 18.0f;
+            wd.cam.z = pz - 32.0f;
+            wd.cam.yaw = std::atan2(px - wd.cam.x, pz - wd.cam.z);
+            wd.cam.pitch = -0.34f;
+        }
         RenderFrame(r, wd.cam, draws, tris, live ? &snap : nullptr);
         r.swap->Present(1, 0);
         if (live && snap.connected) {
