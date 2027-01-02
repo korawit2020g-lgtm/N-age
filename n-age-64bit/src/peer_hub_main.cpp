@@ -8,6 +8,7 @@
 #include "nage64/party_rules.hpp"
 #include "nage64/player_rules.hpp"
 #include "nage64/spawn_world.hpp"
+#include "nage64/warehouse_rules.hpp"
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -1334,6 +1335,37 @@ bool HandleChat(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t
     return true;
 }
 
+// Warehouse item slots (0x2872/0x2875) and Bank/ATM money (0x2832..0x284A).
+bool HandleWarehouse(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t> plain) {
+    if (!nage64::IsWarehouseOpcode(plain)) return false;
+    Outbox out;
+    uint32_t me_id = 0;
+    bool changed = false;
+    {
+        std::lock_guard<std::mutex> lock(g_world_mu);
+        const auto& me = ac->self;
+        const auto live = g_chars.find(me.id);
+        if (me.id == 0 || live == g_chars.end()) return true;
+        if (live->second.owner != ac) return true;
+        me_id = me.id;
+        auto& inv = live->second.data.inventory;
+        const auto before = inv;
+        auto reply = nage64::HandleWarehousePacket(inv, plain);
+        if (!reply) return false;
+        changed = !(inv == before);
+        if (changed && live->second.stored) live->second.dirty = true;
+        if (changed) SyncSelf(*ac, live->second);
+        const uint16_t op = static_cast<uint16_t>(plain[0] | (static_cast<uint16_t>(plain[1]) << 8u));
+        const uint16_t ans = reply->size() >= 2 ? static_cast<uint16_t>((*reply)[0] | (static_cast<uint16_t>((*reply)[1]) << 8u)) : uint16_t{0};
+        std::printf("[peer-hub:wh] char_id=%u op=0x%04X -> 0x%04X money=%u bank=%u\n", me_id, op, ans, inv.money, inv.bank_money);
+        std::fflush(stdout);
+        out.To(ac).push_back(std::move(*reply));
+    }
+    if (changed) SaveChar(me_id);
+    out.Flush();
+    return true;
+}
+
 // Shops, the bag and worn items. Returns true when the packet must not go to the map server.
 bool HandleShop(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t> plain) {
     const Clients clients = OnlineClients();
@@ -1825,7 +1857,7 @@ void HandlePlayerClient(SOCKET cli) {
                         }
                         if (g_log_client_ops.load()) LogClientOp(char_id, plain);
                         TrackPlayerMove(*ac, plain);
-                        if (HandleChat(ac, plain) || HandleParty(ac, plain) || HandleTravel(ac, char_id, plain) || HandleCombat(ac, plain) || HandlePlayer(ac, plain) || HandleShop(ac, plain)) continue;
+                        if (HandleChat(ac, plain) || HandleParty(ac, plain) || HandleTravel(ac, char_id, plain) || HandleCombat(ac, plain) || HandlePlayer(ac, plain) || HandleWarehouse(ac, plain) || HandleShop(ac, plain)) continue;
                         if (!SendFrame(up, plain)) {
                             ::shutdown(up, SD_SEND);
                             return;

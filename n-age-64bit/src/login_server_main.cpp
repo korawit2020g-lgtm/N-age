@@ -8,6 +8,7 @@
 #include "nage64/party_rules.hpp"
 #include "nage64/player_rules.hpp"
 #include "nage64/spawn_world.hpp"
+#include "nage64/warehouse_rules.hpp"
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -60,6 +61,7 @@ std::string g_probe_tour;         // --tour DIR: try every portal of the tables 
 uint8_t g_probe_ride_to = 0;      // --ride-to N: take a station trip from current map to map N
 std::string g_probe_chat_to;      // --chat NAME: send local, party, union and whisper packets to NAME
 bool g_probe_party = false;       // --party: invite the other online player, verify 0x0CB5 party chat, leave
+bool g_probe_warehouse = false;   // --warehouse: test bank/ATM deposit/withdraw and TINV put/take
 
 constexpr uint16_t kOpAuthRequest = 0xFE10u;
 constexpr uint16_t kOpAuthReply   = 0xFE11u;
@@ -1297,6 +1299,49 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         std::fflush(stdout);
         got_rep = got_rep && party_pass;
     }
+    if (g_probe_warehouse) {
+        const auto send = [&](const std::vector<uint8_t>& plain) {
+            std::vector<uint8_t> env;
+            return acli.SealEnvelope(plain, env) && SendFrame(as, env);
+        };
+        const auto wait_op = [&](uint16_t want1, uint16_t want2, std::vector<uint8_t>& out) {
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+            while (std::chrono::steady_clock::now() < end) {
+                if (!RecvOneFrame(as, arx, out)) return false;
+                if (out.size() < 2) continue;
+                const auto op = static_cast<uint16_t>(out[0] | (out[1] << 8));
+                if (op == want1 || op == want2) return true;
+            }
+            return false;
+        };
+        const auto amt = [](uint16_t op, uint32_t v) {
+            return std::vector<uint8_t>{
+                static_cast<uint8_t>(op & 0xFFu), static_cast<uint8_t>((op >> 8u) & 0xFFu),
+                static_cast<uint8_t>(v & 0xFFu), static_cast<uint8_t>((v >> 8u) & 0xFFu),
+                static_cast<uint8_t>((v >> 16u) & 0xFFu), static_cast<uint8_t>((v >> 24u) & 0xFFu)
+            };
+        };
+        std::vector<uint8_t> f;
+        const bool ok_bal = send({0x32, 0x28}) && wait_op(nage64::kOpBankBalanceOk, nage64::kOpBankBalanceRej, f) &&
+                            f.size() == 6u && f[0] == 0x33;
+        const bool ok_dep = send(amt(nage64::kOpBankDepositReq, 25000u)) &&
+                            wait_op(nage64::kOpBankDepositOk, nage64::kOpBankDepositRej, f) && f[0] == 0x39;
+        const bool ok_atm = send(amt(nage64::kOpAtmWithdrawReq, 5000u)) &&
+                            wait_op(nage64::kOpAtmWithdrawOk, nage64::kOpAtmWithdrawRej, f) && f[0] == 0x48;
+        // Move slot 0 item from bag -> hand (0x2727), put into warehouse slot 0 (0x2872), take back (0x2875), put back to bag (0x2726)
+        const bool ok_det = send({0x27, 0x27, 0}) && wait_op(0x2727u + 20u, 0x2727u + 10u, f) && f[0] == 0x3B;
+        const bool ok_put = ok_det && send({0x72, 0x28, 0}) &&
+                            wait_op(nage64::kOpWarehousePutOk, nage64::kOpWarehousePutRej, f) && f[0] == 0x73;
+        const bool ok_take = ok_put && send({0x75, 0x28, 0}) &&
+                             wait_op(nage64::kOpWarehouseTakeOk, nage64::kOpWarehouseTakeRej, f) && f[0] == 0x76;
+        const bool ok_att = ok_take && send({0x26, 0x27, 0}) && wait_op(0x2726u + 20u, 0x2726u + 10u, f) && f[0] == 0x3A;
+        // Leave one item in warehouse slot 1 if bag slot 1 exists? Caller controls DB check via bankmoney=20000.
+        const bool wh_pass = ok_bal && ok_dep && ok_atm && ok_put && ok_take && ok_att;
+        std::printf("[LEGACY-PROBE-WAREHOUSE] %s bal=%d dep=%d atm=%d put=%d take=%d att=%d\n",
+                    wh_pass ? "PASS" : "FAIL", ok_bal, ok_dep, ok_atm, ok_put, ok_take, ok_att);
+        std::fflush(stdout);
+        got_rep = got_rep && wh_pass;
+    }
     if (g_probe_hold_sec > 0) {
         std::printf("[LEGACY-PROBE-HOLD] staying connected\n");
         std::fflush(stdout);
@@ -1379,6 +1424,7 @@ int main(int argc, char* argv[]) {
         else if (arg == "--ride-to" && i + 1 < argc) g_probe_ride_to = static_cast<uint8_t>(std::stoul(argv[++i]));
         else if (arg == "--chat" && i + 1 < argc) g_probe_chat_to = argv[++i];
         else if (arg == "--party") g_probe_party = true;
+        else if (arg == "--warehouse") g_probe_warehouse = true;
         else if (arg == "--state") g_probe_state = true;
         else if (arg == "--keep") g_probe_keep = true;
         else if (arg == "--delete") g_probe_delete = true;

@@ -423,16 +423,18 @@ StoreResult GameStore::Save(const CharSave& c, std::string& error) {
     if (!impl_->Run("UPDATE dbo.CharInfo SET Lv = ?, Exp = ?, HP = ?, SP = ?, STM = ?, Str = ?, Dex = ?, Esp = ?, Spt = ?, [Int] = ?, "
                     "lvpoint = ?, skpoint = ?, cskill = ?, pskill = CAST(? AS binary(29)) + SUBSTRING(pskill, 30, 3), "
                     "skey = CAST(? AS binary(10)) + SUBSTRING(skey, 11, 6), "
-                    "natt = ?, b_skill = ?, b_att = ?, b_effect = ?, b_value = ?, b_spd = ?, money = ?, cmap = ?, x = ?, z = ?, hitem_ = ?, eitem_ = ?, iitem_ = ?, "
+                    "natt = ?, b_skill = ?, b_att = ?, b_effect = ?, b_value = ?, b_spd = ?, money = ?, bankmoney = ?, cmap = ?, x = ?, z = ?, hitem_ = ?, eitem_ = ?, iitem_ = ?, titem_ = ?, "
                     "glogout = GETDATE() WHERE charPropID = ? AND used = 1 AND CAST(charName AS varbinary(16)) = ?",
                     {static_cast<int64_t>(std::min<uint16_t>(p.level, 32767)),
                      static_cast<int64_t>(std::min<uint64_t>(p.exp, INT64_MAX)), static_cast<int64_t>(std::max(p.hp, 0)),
                      small(p.sp), small(p.stm), small(p.str), small(p.dex), small(p.esp), small(p.spt), small(p.intel),
                      small(p.lv_points), small(p.sk_points), Raw(p.skill_exp), Raw(p.specials), Raw(p.keys),
                      timed, Raw(b.b_skill), Raw(b.b_att), Raw(b.b_effect), Raw(b.b_value), Raw(b.b_spd),
-                     static_cast<int64_t>(std::min<uint32_t>(c.inventory.money, INT32_MAX)), static_cast<int64_t>(c.map_id),
+                     static_cast<int64_t>(std::min<uint32_t>(c.inventory.money, INT32_MAX)),
+                     static_cast<int64_t>(std::min<uint32_t>(c.inventory.bank_money, INT32_MAX)), static_cast<int64_t>(c.map_id),
                      static_cast<int64_t>(ToDbCoord(c.x)), static_cast<int64_t>(ToDbCoord(c.z)), Raw(c.inventory.hand),
-                     Raw(c.inventory.equipment), Raw(c.inventory.bag), static_cast<int64_t>(c.char_id), NameBytes(c.name)},
+                     Raw(c.inventory.equipment), Raw(c.inventory.bag), Raw(c.inventory.storage),
+                     static_cast<int64_t>(c.char_id), NameBytes(c.name)},
                     "", nullptr, &changed, error)) return StoreResult::Error;
     return changed == 1 ? StoreResult::Ok : StoreResult::NotFound;
 }

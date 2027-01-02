@@ -149,11 +149,15 @@ const Shop* ShopTable::FindForSpawn(std::string_view npc, uint8_t map_id) const 
 
 PlayerInventory PlayerInventory::From(const EnterWorldSnapshot& snap) {
     PlayerInventory inv{};
-    static_assert(sizeof(inv.equipment) == sizeof(snap.equipment) && sizeof(inv.bag) == sizeof(snap.bag));
+    static_assert(sizeof(inv.equipment) == sizeof(snap.equipment) &&
+                  sizeof(inv.bag) == sizeof(snap.bag) &&
+                  sizeof(inv.storage) == sizeof(snap.storage));
     std::memcpy(inv.equipment.data(), snap.equipment.data(), sizeof(inv.equipment));
     std::memcpy(inv.bag.data(), snap.bag.data(), sizeof(inv.bag));
+    std::memcpy(inv.storage.data(), snap.storage.data(), sizeof(inv.storage));
     inv.hand = snap.hand;
     inv.money = static_cast<uint32_t>(std::min<uint64_t>(snap.money, 0xFFFFFFFFu));
+    inv.bank_money = static_cast<uint32_t>(std::min<uint64_t>(snap.bank_money, 0xFFFFFFFFu));
     return inv;
 }
 
@@ -172,8 +176,10 @@ void PlayerInventory::ApplyTo(EnterWorldSnapshot& snap) {
 void PlayerInventory::ApplyFull(EnterWorldSnapshot& snap) const {
     std::memcpy(snap.equipment.data(), equipment.data(), sizeof(equipment));
     std::memcpy(snap.bag.data(), bag.data(), sizeof(bag));
+    std::memcpy(snap.storage.data(), storage.data(), sizeof(storage));
     snap.hand = hand;
     snap.money = money;
+    snap.bank_money = bank_money;
 }
 
 std::optional<BagReply> HandleShopPacket(PlayerInventory& inv, const ShopTable& table,

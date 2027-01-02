@@ -2,6 +2,7 @@
 #include "nage64/boss_rules.hpp"
 #include "nage64/chat_rules.hpp"
 #include "nage64/party_rules.hpp"
+#include "nage64/warehouse_rules.hpp"
 #include "nage64/buff_manager.hpp"
 #include "nage64/character_store.hpp"
 #include "nage64/combat_boss.hpp"
@@ -2220,6 +2221,62 @@ void TestPartyRules() {
     Check(pt.Leave(104u, true)[0].packet == Packet{0xB1, 0x27, 4, 0}, "solo leave returns 0x27B1");
 }
 
+void TestWarehouseRules() {
+    using namespace nage64;
+    Check(IsWarehouseOpcode(Packet{0x32, 0x28}) && IsWarehouseOpcode(Packet{0x35, 0x28}) &&
+          IsWarehouseOpcode(Packet{0x38, 0x28}) && IsWarehouseOpcode(Packet{0x44, 0x28}) &&
+          IsWarehouseOpcode(Packet{0x47, 0x28}) && IsWarehouseOpcode(Packet{0x4A, 0x28}) &&
+          IsWarehouseOpcode(Packet{0x72, 0x28}) && IsWarehouseOpcode(Packet{0x75, 0x28}) &&
+          !IsWarehouseOpcode(Packet{0x73, 0x28}), "warehouse/bank/ATM opcode filter matches N-Age 9.0");
+
+    PlayerInventory inv{};
+    inv.money = 100000u;
+    inv.bank_money = 50000u;
+    auto amt = [](uint16_t op, uint32_t v) {
+        return Packet{
+            static_cast<uint8_t>(op & 0xFFu), static_cast<uint8_t>((op >> 8u) & 0xFFu),
+            static_cast<uint8_t>(v & 0xFFu), static_cast<uint8_t>((v >> 8u) & 0xFFu),
+            static_cast<uint8_t>((v >> 16u) & 0xFFu), static_cast<uint8_t>((v >> 24u) & 0xFFu)
+        };
+    };
+
+    Check(*HandleWarehousePacket(inv, Packet{0x32, 0x28}) == amt(kOpBankBalanceOk, 50000u), "bank balance reply");
+    Check(*HandleWarehousePacket(inv, amt(kOpBankDepositReq, 25000u)) == Packet{0x39, 0x28} &&
+          inv.money == 75000u && inv.bank_money == 75000u, "bank deposit moves money -> bank");
+    Check(*HandleWarehousePacket(inv, amt(kOpAtmWithdrawReq, 15000u)) == Packet{0x48, 0x28} &&
+          inv.money == 90000u && inv.bank_money == 60000u, "ATM withdraw moves bank -> money");
+    Check(*HandleWarehousePacket(inv, Packet{0x44, 0x28}) == amt(kOpAtmBalanceOk, 60000u), "ATM balance reflects update");
+    Check(*HandleWarehousePacket(inv, amt(kOpBankDepositReq, 0u)) == Packet{0x3A, 0x28, 0xE8, 0x17} &&
+          *HandleWarehousePacket(inv, amt(kOpBankDepositReq, 999999u)) == Packet{0x3A, 0x28, 0xEA, 0x17} &&
+          *HandleWarehousePacket(inv, amt(kOpAtmWithdrawReq, 999999u)) == Packet{0x49, 0x28, 0xEA, 0x17},
+          "invalid/insufficient bank & ATM requests rejected safely");
+
+    inv.money = kMaxSafeMoney;
+    Check(*HandleWarehousePacket(inv, amt(kOpBankWithdrawReq, 1u)) == Packet{0x37, 0x28, 0xEB, 0x17},
+          "bank withdraw overflow rejected safely");
+
+    // Warehouse item put/take (hand <-> storage[0..11])
+    inv.hand[0] = 0x09; inv.hand[1] = 0x52; // item 21001
+    Check(*HandleWarehousePacket(inv, Packet{0x72, 0x28, 12}) == Packet{0x74, 0x28, 1, 0}, "out-of-range slot refused");
+    Check(*HandleWarehousePacket(inv, Packet{0x72, 0x28, 3}) == Packet{0x73, 0x28} &&
+          inv.hand[0] == 0 && inv.storage[3][0] == 0x09 && inv.storage[3][1] == 0x52, "put hand -> warehouse slot 3");
+    inv.hand[0] = 1;
+    Check(*HandleWarehousePacket(inv, Packet{0x72, 0x28, 3}) == Packet{0x74, 0x28, 1, 0} &&
+          *HandleWarehousePacket(inv, Packet{0x75, 0x28, 3}) == Packet{0x77, 0x28, 1, 0},
+          "occupied target / non-empty cursor refused");
+    inv.hand.fill(0);
+    Check(*HandleWarehousePacket(inv, Packet{0x75, 0x28, 3}) == Packet{0x76, 0x28} &&
+          inv.storage[3][0] == 0 && inv.hand[0] == 0x09 && inv.hand[1] == 0x52, "take warehouse slot 3 -> hand");
+
+    EnterWorldSnapshot snap{};
+    inv.ApplyTo(snap);
+    snap.hand.fill(0);
+    snap.storage[5 * 60] = 0xAA;
+    snap.bank_money = 12345u;
+    const auto back = PlayerInventory::From(snap);
+    Check(back.storage[5][0] == 0xAA && back.bank_money == 12345u, "PlayerInventory round-trips storage & bank_money");
+}
+
 int main() {
     TestArchitectureAndWireLayouts();
     TestGeneratedOpcodeRegistry();
@@ -2248,6 +2305,7 @@ int main() {
     TestBossRules();
     TestChatRules();
     TestPartyRules();
+    TestWarehouseRules();
     TestMapRules();
     TestNpcShop();
     TestGameStore();

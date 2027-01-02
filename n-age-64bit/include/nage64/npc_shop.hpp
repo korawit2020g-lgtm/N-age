@@ -86,9 +86,11 @@ struct PlayerInventory {
     using Slot = std::array<uint8_t, kLegacyItemSlotBytes>;
     std::array<Slot, 9> equipment{};
     std::array<Slot, 18> bag{};
+    std::array<Slot, 12> storage{}; // CharInfo.titem_ (warehouse)
     Slot hand{};              // on the mouse cursor
     uint8_t hand_from = 0;    // equipment slot (1..9) the hand item was taken from
     uint32_t money = 0;
+    uint32_t bank_money = 0;  // CharInfo.bankmoney
     bool operator==(const PlayerInventory&) const = default;
 
     static PlayerInventory From(const EnterWorldSnapshot& snap);
