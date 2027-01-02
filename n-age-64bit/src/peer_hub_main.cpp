@@ -1,4 +1,5 @@
 #include "nage64/boss_rules.hpp"
+#include "nage64/chat_rules.hpp"
 #include "nage64/game_store.hpp"
 #include "nage64/legacy_client_crypto.hpp"
 #include "nage64/legacy_enter_world.hpp"
@@ -1200,6 +1201,57 @@ bool HandleTravel(const std::shared_ptr<ActiveClient>& ac, uint32_t char_id, std
     return true;
 }
 
+// Normal, party, whisper and union chat. Returns true when the packet must not go to the map server.
+bool HandleChat(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t> plain) {
+    if (!nage64::IsChatOpcode(plain)) return false;
+    const auto req = nage64::ParseChatRequest(plain);
+    if (req.kind == nage64::ChatKind::None) return true;
+    const Clients clients = OnlineClients();
+    Outbox out;
+    {
+        std::lock_guard<std::mutex> lock(g_world_mu);
+        const auto& me = ac->self;
+        if (me.id == 0) return true;
+        const uint16_t op = static_cast<uint16_t>(plain[0] | (static_cast<uint16_t>(plain[1]) << 8u));
+        std::printf("[peer-hub:chat] char_id=%u name=%s op=0x%04X len=%zu\n",
+                    me.id, me.client_name.c_str(), op, req.text.size());
+        std::fflush(stdout);
+        if (req.kind == nage64::ChatKind::Local) {
+            const auto pkt = nage64::EncodeLocalChat(me.id, req.text);
+            for (const auto& other : clients) {
+                if (other->self.id == 0 || other->self.map_id != me.map_id) continue;
+                if (other != ac && std::hypot(other->self.x - me.x, other->self.z - me.z) > nage64::kLocalChatRange) continue;
+                out.To(other).push_back(pkt);
+            }
+        } else if (req.kind == nage64::ChatKind::Party) {
+            // Fan out to party members once the party roster is wired; echo to sender safely for now.
+            out.To(ac).push_back(nage64::EncodePartyChat(me.id, req.text));
+        } else if (req.kind == nage64::ChatKind::Whisper) {
+            if (nage64::SameChatName(req.target, me.client_name)) {
+                out.To(ac).push_back(nage64::EncodeWhisperReject(nage64::kWhisperBlocked));
+            } else {
+                std::shared_ptr<ActiveClient> target;
+                for (const auto& other : clients) {
+                    if (other->self.id != 0 && nage64::SameChatName(other->self.client_name, req.target)) {
+                        target = other;
+                        break;
+                    }
+                }
+                if (target) {
+                    out.To(target).push_back(nage64::EncodeWhisper(me.id, me.client_name, req.text));
+                    out.To(ac).push_back(nage64::EncodeWhisperOk());
+                } else {
+                    out.To(ac).push_back(nage64::EncodeWhisperReject(nage64::kWhisperNotFound));
+                }
+            }
+        } else if (req.kind == nage64::ChatKind::Union) {
+            out.To(ac).push_back(nage64::EncodeUnionReject(nage64::kUnionNoGuild));
+        }
+    }
+    out.Flush();
+    return true;
+}
+
 // Shops, the bag and worn items. Returns true when the packet must not go to the map server.
 bool HandleShop(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t> plain) {
     const Clients clients = OnlineClients();
@@ -1691,7 +1743,7 @@ void HandlePlayerClient(SOCKET cli) {
                         }
                         if (g_log_client_ops.load()) LogClientOp(char_id, plain);
                         TrackPlayerMove(*ac, plain);
-                        if (HandleTravel(ac, char_id, plain) || HandleCombat(ac, plain) || HandlePlayer(ac, plain) || HandleShop(ac, plain)) continue;
+                        if (HandleChat(ac, plain) || HandleTravel(ac, char_id, plain) || HandleCombat(ac, plain) || HandlePlayer(ac, plain) || HandleShop(ac, plain)) continue;
                         if (!SendFrame(up, plain)) {
                             ::shutdown(up, SD_SEND);
                             return;

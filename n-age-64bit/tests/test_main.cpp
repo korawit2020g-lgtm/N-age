@@ -1,5 +1,6 @@
 #include "nage64/game_store.hpp"
 #include "nage64/boss_rules.hpp"
+#include "nage64/chat_rules.hpp"
 #include "nage64/buff_manager.hpp"
 #include "nage64/character_store.hpp"
 #include "nage64/combat_boss.hpp"
@@ -2113,6 +2114,49 @@ void TestGameStore() {
           "the item list covers things no shop sells, and a map can have its own stock");
 }
 
+void TestChatRules() {
+    using namespace nage64;
+    Check(IsChatOpcode(Packet{0xF9, 0x0B}) && IsChatOpcode(Packet{0xB5, 0x0C}) &&
+          IsChatOpcode(Packet{0x44, 0x27}) && IsChatOpcode(Packet{0x0A, 0x2A}) &&
+          !IsChatOpcode(Packet{0x01, 0x00}), "chat opcode filter matches N-Age 9.0");
+
+    const Packet local_c2s{0xF9, 0x0B, 5, 'h', 'e', 'l', 'l', 'o'};
+    const auto lr = ParseChatRequest(local_c2s);
+    Check(lr.kind == ChatKind::Local && lr.text == "hello", "parse local chat 0x0BF9");
+    const auto ls = EncodeLocalChat(0x12345678u, "hello");
+    Check(ls.size() == 12u && ls[0] == 0xF9 && ls[1] == 0x0B && ls[2] == 0x78 && ls[5] == 0x12 && ls[6] == 5u &&
+          ls[7] == 'h' && ls[11] == 'o', "encode local chat 0x0BF9 matches client offsets");
+
+    const Packet party_c2s{0xB5, 0x0C, 2, 'o', 'k'};
+    const auto pr = ParseChatRequest(party_c2s);
+    const auto ps = EncodePartyChat(9u, pr.text);
+    Check(pr.kind == ChatKind::Party && ps.size() == 9u && ps[0] == 0xB5 && ps[1] == 0x0C && ps[6] == 2u, "party chat 0x0CB5 round-trip");
+
+    Packet wh_c2s{0x44, 0x27, 4, 2, 'B', 'o', 'b', '1'};
+    wh_c2s.resize(20u, 0u);
+    wh_c2s.push_back('h'); wh_c2s.push_back('i');
+    const auto wr = ParseChatRequest(wh_c2s);
+    Check(wr.kind == ChatKind::Whisper && wr.target == "Bob1" && wr.text == "hi", "parse whisper 0x2744");
+    const auto ws = EncodeWhisper(42u, "Alice", "hi");
+    Check(ws.size() == 26u && ws[0] == 0x43 && ws[1] == 0x27 && ws[2] == 42u && ws[6] == 5u && ws[7] == 2u &&
+          ws[8] == 'A' && ws[12] == 'e' && ws[24] == 'h' && ws[25] == 'i', "encode whisper 0x2743 matches FUN_00429b70");
+    Check(EncodeWhisperOk() == Packet{0x45, 0x27} &&
+          EncodeWhisperReject(kWhisperNotFound) == Packet{0x46, 0x27, 0xD5, 0x07}, "whisper ok/reject encodings");
+
+    const Packet un_c2s{0x0A, 0x2A, 3, 'y', 'o', '!'};
+    const auto ur = ParseChatRequest(un_c2s);
+    const auto us = EncodeUnionChat("Alice", ur.text);
+    Check(ur.kind == ChatKind::Union && us.size() == 23u && us[0] == 0x0D && us[1] == 0x2A && us[2] == 5u &&
+          us[3] == 'A' && us[19] == 3u && us[20] == 'y' && EncodeUnionReject(kUnionNoGuild) == Packet{0x0C, 0x2A, 2, 0},
+          "union chat 0x2A0A/0x2A0D/0x2A0C match client");
+
+    Check(SameChatName("TestNew1", "testnew1") && !SameChatName("Bob", "Bobby"), "case-insensitive ASCII name match");
+    Check(ParseChatRequest(Packet{0xF9, 0x0B, 0}).kind == ChatKind::None &&
+          ParseChatRequest(Packet{0xF9, 0x0B, 5, 'a'}).kind == ChatKind::None &&
+          ParseChatRequest(Packet{0x44, 0x27, 17, 1}).kind == ChatKind::None, "malformed chat packets rejected");
+    Check(EncodeLocalChat(1u, std::string(300u, 'x')).size() == 7u + kMaxChatBytes, "oversized chat clamped safely");
+}
+
 int main() {
     TestArchitectureAndWireLayouts();
     TestGeneratedOpcodeRegistry();
@@ -2139,6 +2183,7 @@ int main() {
     TestCombatRules();
     TestSpecialRules();
     TestBossRules();
+    TestChatRules();
     TestMapRules();
     TestNpcShop();
     TestGameStore();

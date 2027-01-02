@@ -1,4 +1,5 @@
 #include "nage64/boss_rules.hpp"
+#include "nage64/chat_rules.hpp"
 #include "nage64/game_store.hpp"
 #include "nage64/legacy_client_crypto.hpp"
 #include "nage64/legacy_enter_world.hpp"
@@ -56,6 +57,7 @@ int g_probe_hold_sec = 0;         // --hold N: stay connected that long at the e
 
 std::string g_probe_tour;         // --tour DIR: try every portal of the tables in DIR
 uint8_t g_probe_ride_to = 0;      // --ride-to N: take a station trip from current map to map N
+std::string g_probe_chat_to;      // --chat NAME: send local, party, union and whisper packets to NAME
 
 constexpr uint16_t kOpAuthRequest = 0xFE10u;
 constexpr uint16_t kOpAuthReply   = 0xFE11u;
@@ -1209,6 +1211,57 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         got_rep = TourMaps(send, as, arx, ew_map, ew_lv, ew_c32[0x84]) && got_rep;
     }
     got_rep = got_rep && go();
+    if (!g_probe_chat_to.empty()) {
+        const auto send = [&](const std::vector<uint8_t>& plain) {
+            std::vector<uint8_t> env;
+            return acli.SealEnvelope(plain, env) && SendFrame(as, env);
+        };
+        const auto wait_op = [&](uint16_t want1, uint16_t want2, std::vector<uint8_t>& out) {
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+            while (std::chrono::steady_clock::now() < end) {
+                if (!RecvOneFrame(as, arx, out)) return false;
+                if (out.size() < 2) continue;
+                const auto op = static_cast<uint16_t>(out[0] | (out[1] << 8));
+                if (op == want1 || op == want2) return true;
+            }
+            return false;
+        };
+        const auto make_str_chat = [](uint16_t op, std::string_view msg) {
+            std::vector<uint8_t> p{static_cast<uint8_t>(op & 0xFFu), static_cast<uint8_t>(op >> 8u), static_cast<uint8_t>(msg.size())};
+            p.insert(p.end(), msg.begin(), msg.end());
+            return p;
+        };
+        const auto make_whisper = [](std::string_view to, std::string_view msg) {
+            std::vector<uint8_t> p{static_cast<uint8_t>(nage64::kOpWhisperSend & 0xFFu), static_cast<uint8_t>(nage64::kOpWhisperSend >> 8u),
+                                   static_cast<uint8_t>(std::min<size_t>(to.size(), 16u)), static_cast<uint8_t>(msg.size())};
+            p.insert(p.end(), to.begin(), to.begin() + static_cast<std::ptrdiff_t>(p[2]));
+            p.resize(20u, 0u);
+            p.insert(p.end(), msg.begin(), msg.end());
+            return p;
+        };
+        std::vector<uint8_t> f;
+        const bool ok_local = send(make_str_chat(nage64::kOpLocalChat, "hi-all")) &&
+                              wait_op(nage64::kOpLocalChat, 0xFFFFu, f) && f.size() == 13u &&
+                              std::string_view(reinterpret_cast<const char*>(f.data() + 7u), f[6]) == "hi-all";
+        const bool ok_party = send(make_str_chat(nage64::kOpPartyChat, "hi-pt")) &&
+                              wait_op(nage64::kOpPartyChat, 0xFFFFu, f) && f.size() == 12u;
+        const bool ok_union = send(make_str_chat(nage64::kOpUnionChatSend, "hi-un")) &&
+                              wait_op(nage64::kOpUnionChatRej, 0xFFFFu, f) && f.size() == 4u &&
+                              static_cast<uint16_t>(f[2] | (f[3] << 8)) == nage64::kUnionNoGuild;
+        const bool ok_wh_self = send(make_whisper(ew_name, "me")) &&
+                                wait_op(nage64::kOpWhisperReject, 0xFFFFu, f) && f.size() == 4u &&
+                                static_cast<uint16_t>(f[2] | (f[3] << 8)) == nage64::kWhisperBlocked;
+        const bool ok_wh_miss = send(make_whisper("NoSuchGuy", "yo")) &&
+                                wait_op(nage64::kOpWhisperReject, 0xFFFFu, f) && f.size() == 4u &&
+                                static_cast<uint16_t>(f[2] | (f[3] << 8)) == nage64::kWhisperNotFound;
+        const bool ok_wh_ok = send(make_whisper(g_probe_chat_to, "secret")) &&
+                              wait_op(nage64::kOpWhisperOk, nage64::kOpWhisperReject, f) && f.size() == 2u;
+        const bool chat_pass = ok_local && ok_party && ok_union && ok_wh_self && ok_wh_miss && ok_wh_ok;
+        std::printf("[LEGACY-PROBE-CHAT] %s local=%d party=%d union=%d self=%d miss=%d whisper=%d\n",
+                    chat_pass ? "PASS" : "FAIL", ok_local, ok_party, ok_union, ok_wh_self, ok_wh_miss, ok_wh_ok);
+        std::fflush(stdout);
+        got_rep = got_rep && chat_pass;
+    }
     if (g_probe_hold_sec > 0) {
         std::printf("[LEGACY-PROBE-HOLD] staying connected\n");
         std::fflush(stdout);
@@ -1229,6 +1282,12 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
                 std::memcpy(&id, f.data() + 2, 4);
                 if (others.contains(id)) std::printf("[LEGACY-PROBE-SEEN] leaves %s\n", others[id].c_str());
                 others.erase(id);
+            } else if (op == nage64::kOpLocalChat && f.size() >= 7 && 7u + f[6] <= f.size()) {
+                std::printf("[LEGACY-PROBE-CHAT] local %.*s\n", static_cast<int>(f[6]), reinterpret_cast<const char*>(f.data() + 7));
+            } else if (op == nage64::kOpWhisper && f.size() >= 24 && 24u + f[7] <= f.size()) {
+                std::printf("[LEGACY-PROBE-CHAT] whisper %.*s: %.*s\n",
+                            static_cast<int>(std::min<uint8_t>(f[6], 16u)), reinterpret_cast<const char*>(f.data() + 8),
+                            static_cast<int>(f[7]), reinterpret_cast<const char*>(f.data() + 24));
             }
             std::fflush(stdout);
         }
@@ -1269,6 +1328,7 @@ int main(int argc, char* argv[]) {
         else if (arg == "--die") g_probe_die = true;
         else if (arg == "--tour" && i + 1 < argc) g_probe_tour = argv[++i]; // with --probe-full
         else if (arg == "--ride-to" && i + 1 < argc) g_probe_ride_to = static_cast<uint8_t>(std::stoul(argv[++i]));
+        else if (arg == "--chat" && i + 1 < argc) g_probe_chat_to = argv[++i];
         else if (arg == "--state") g_probe_state = true;
         else if (arg == "--keep") g_probe_keep = true;
         else if (arg == "--delete") g_probe_delete = true;
