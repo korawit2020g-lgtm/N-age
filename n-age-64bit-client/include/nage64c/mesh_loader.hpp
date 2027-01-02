@@ -1,9 +1,11 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "nage64c/assets.hpp"
@@ -47,15 +49,41 @@ bool ParseEifMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& 
 bool ParseMesMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& error,
                     const std::vector<std::array<float, 16>>* bone_world_mats = nullptr);
 
+struct HelBoneTrack {
+    std::string name;
+    int32_t parent_idx = -1;
+    std::array<float, 16> rest_local{};
+    std::vector<std::array<float, 3>> root_pos;       // non-empty for root bone (0)
+    std::vector<std::array<float, 16>> frame_mats;    // per-frame local rotation matrices
+};
+
+struct HelSkeletonData {
+    uint32_t global_frames = 0;
+    std::vector<HelBoneTrack> bones;
+};
+
+// Parses a real N-Age .hel skeletal hierarchy and all per-bone keyframe matrices.
+bool ParseHelSkeletonFull(std::span<const uint8_t> data, HelSkeletonData& out, std::string& error);
+
+// Evaluates world-space 4x4 bone matrices for a specific animation frame index.
+void EvaluateHelFrame(const HelSkeletonData& skel, uint32_t frame,
+                      std::vector<std::array<float, 16>>& out_world_mats);
+
 // Parses a real N-Age .hel skeletal hierarchy and computes world-space rest-pose 4x4 matrices.
 bool ParseHelSkeleton(std::span<const uint8_t> data, std::vector<std::array<float, 16>>& out_world_mats,
                       std::string& error);
 
 // Loads a full-body character/NPC/monster model via its plain-text .phy descriptor + .hel skeleton.
+// When frame_indices is non-empty, outputs one BinMesh3D pose per requested frame for GPU animation.
 bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
                            const std::string& phy_name,
                            const std::string& hel_name,
-                           BinMesh3D& out, std::string& error);
+                           BinMesh3D& out, std::string& error,
+                           uint32_t anim_frame = 0xFFFFFFFFu);
+
+// Loads real item names from items.tsv (item_id -> name).
+bool LoadItemNameTable(const std::filesystem::path& tsv_path,
+                       std::unordered_map<uint16_t, std::string>& out_names);
 
 struct CharacterTableEntry {
     std::string phy_name;

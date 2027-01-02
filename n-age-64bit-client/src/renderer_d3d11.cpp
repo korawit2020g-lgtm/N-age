@@ -100,7 +100,16 @@ struct RendererCtx {
     ComPtr<ID3D11Buffer> cb;
     ComPtr<ID3D11SamplerState> samp;
     ComPtr<ID3D11RasterizerState> rs;
+    ComPtr<ID3D11VertexShader> hud_vs;
+    ComPtr<ID3D11PixelShader> hud_ps;
+    ComPtr<ID3D11BlendState> hud_blend;
+    ComPtr<ID3D11DepthStencilState> hud_dss;
+    ComPtr<ID3D11Texture2D> hud_tex;
+    ComPtr<ID3D11ShaderResourceView> hud_srv;
+    std::vector<uint8_t> hud_bgra;
     std::vector<GpuMesh> meshes;
+    uint8_t loaded_map_id = 1;
+    std::unordered_map<uint16_t, std::string> item_names;
     bool using_warp = false;
     uint32_t width = 1280;
     uint32_t height = 720;
@@ -111,7 +120,8 @@ struct RendererCtx {
     ComPtr<ID3D11Buffer> marker_ib;
     uint32_t marker_idx_count = 0;
     struct ActorGpuModel {
-        std::vector<GpuMesh> parts;
+        std::vector<std::vector<GpuMesh>> poses; // real .hel skeletal keyframe poses!
+        std::vector<GpuMesh> parts;              // pose 0 alias / static fallback
         float min_y = 0.0f;
         float height = 1.8f;
         bool tried = false;
@@ -134,25 +144,43 @@ bool UploadMesh(RendererCtx& r, const MeshSubpart& part, const XMMATRIX& world);
 
 void UploadPhyModel(RendererCtx& r, const std::filesystem::path& asset_dir,
                     const std::string& phy_name, const std::string& hel_name,
-                    RendererCtx::ActorGpuModel& dst) {
+                    RendererCtx::ActorGpuModel& dst, bool animate_poses = false) {
     dst.tried = true;
     dst.parts.clear();
-    BinMesh3D bm;
-    std::string err;
-    if (!LoadCharacterPhyModel(asset_dir, phy_name, hel_name, bm, err)) return;
-    dst.min_y = bm.min_y;
-    dst.height = std::max(0.5f, bm.max_y - bm.min_y);
-    for (const auto& part : bm.parts) {
-        if (part.vertices.empty() || part.indices.empty()) continue;
-        const size_t before = r.meshes.size();
-        if (UploadMesh(r, part, XMMatrixIdentity()) && r.meshes.size() > before) {
-            dst.parts.push_back(std::move(r.meshes.back()));
-            r.meshes.pop_back();
+    dst.poses.clear();
+    auto load_pose = [&](uint32_t frame, std::vector<GpuMesh>& out_parts) -> bool {
+        BinMesh3D bm;
+        std::string err;
+        if (!LoadCharacterPhyModel(asset_dir, phy_name, hel_name, bm, err, frame)) return false;
+        if (out_parts.empty() && dst.poses.empty()) {
+            dst.min_y = bm.min_y;
+            dst.height = std::max(0.5f, bm.max_y - bm.min_y);
+        }
+        for (const auto& part : bm.parts) {
+            if (part.vertices.empty() || part.indices.empty()) continue;
+            const size_t before = r.meshes.size();
+            if (UploadMesh(r, part, XMMatrixIdentity()) && r.meshes.size() > before) {
+                out_parts.push_back(std::move(r.meshes.back()));
+                r.meshes.pop_back();
+            }
+        }
+        return !out_parts.empty();
+    };
+    if (animate_poses) {
+        // Pre-bake 4 real .hel walk-stride keyframes (from n00100h.sqb walk/idle ranges).
+        for (uint32_t f : {uint32_t{0}, uint32_t{10}, uint32_t{60}, uint32_t{100}}) {
+            std::vector<GpuMesh> pose;
+            if (load_pose(f, pose)) dst.poses.push_back(std::move(pose));
         }
     }
-    if (!dst.parts.empty()) {
-        std::printf("[CHAR-PHY] loaded %s (hel=%s) parts=%zu height=%.2fm\n",
-                    phy_name.c_str(), hel_name.c_str(), dst.parts.size(), dst.height);
+    if (dst.poses.empty()) {
+        std::vector<GpuMesh> rest;
+        if (load_pose(0xFFFFFFFFu, rest)) dst.poses.push_back(std::move(rest));
+    }
+    if (!dst.poses.empty()) {
+        dst.parts = dst.poses.front();
+        std::printf("[CHAR-PHY] loaded %s (hel=%s) parts=%zu poses=%zu height=%.2fm\n",
+                    phy_name.c_str(), hel_name.c_str(), dst.parts.size(), dst.poses.size(), dst.height);
         std::fflush(stdout);
     }
 }
@@ -164,11 +192,46 @@ void InitActorModels(RendererCtx& r, const std::filesystem::path& asset_dir) {
         std::printf("[CHAR-TABLE] loaded %zu entries from CharacterData.tbl\n", r.char_table.size());
         std::fflush(stdout);
     }
-    // Load full-body .hel-skinned default models for player, NPC, and monster.
-    UploadPhyModel(r, asset_dir, "n03300h.phy", "n00900h.hel", r.player_model);
-    if (r.player_model.parts.empty()) UploadPhyModel(r, asset_dir, "n04700h.phy", "n04700h.hel", r.player_model);
-    UploadPhyModel(r, asset_dir, "n00100h.phy", "n00100h.hel", r.npc_model);
-    UploadPhyModel(r, asset_dir, "n00500h.phy", "n00500h.hel", r.mob_model);
+    // Load real item names from sibling n-age-64bit\dist\data\items.tsv (18,711 items) for Inventory UI!
+    for (const auto& cand : {
+             std::filesystem::path("C:\\Users\\admin\\Documents\\ChatGPT\\N-age\\n-age-64bit\\dist\\data\\items.tsv"),
+             asset_dir / "items.tsv",
+             asset_dir.parent_path() / "data" / "items.tsv"}) {
+        std::error_code ec;
+        if (std::filesystem::exists(cand, ec) && LoadItemNameTable(cand, r.item_names)) {
+            std::printf("[ITEM-TABLE] loaded %zu names from %s\n", r.item_names.size(), cand.string().c_str());
+            std::fflush(stdout);
+            break;
+        }
+    }
+    // Load full-body .hel-skinned default models (with real animated keyframes on hero/NPC/mob!).
+    UploadPhyModel(r, asset_dir, "n03300h.phy", "n00900h.hel", r.player_model, true);
+    if (r.player_model.parts.empty()) UploadPhyModel(r, asset_dir, "n04700h.phy", "n04700h.hel", r.player_model, true);
+    UploadPhyModel(r, asset_dir, "n00100h.phy", "n00100h.hel", r.npc_model, true);
+    UploadPhyModel(r, asset_dir, "n00500h.phy", "n00500h.hel", r.mob_model, true);
+}
+
+const char* MapIdToFilename(uint8_t map_id) noexcept {
+    switch (map_id) {
+        case 1: return "borbon.MAP";
+        case 2: return "airbon.MAP";
+        case 3: return "libertyland.MAP";
+        case 4: return "fforest.MAP";
+        case 5: return "lostcity1.MAP";
+        case 6: return "lostcity2.MAP";
+        case 7: return "field1.MAP";
+        case 8: return "crime.map";
+        case 9: return "prison.MAP";
+        case 10: return "dungeon1-1.MAP";
+        case 11: return "dungeon1-2.MAP";
+        case 12: return "dungeon2-1.MAP";
+        case 13: return "dungeon3-1.MAP";
+        case 14: return "dungeon3-2.MAP";
+        case 29: return "airbonne.MAP";
+        case 30: return "field1.MAP";
+        case 31: return "twall1.MAP";
+        default: return "borbon.MAP";
+    }
 }
 
 const RendererCtx::ActorGpuModel& ResolveEntityModel(RendererCtx& r, const LiveEntity& e) {
@@ -261,6 +324,44 @@ bool CompileShaders(RendererCtx& r, std::string& error) {
         error = "CreateRasterizerState failed";
         return false;
     }
+
+    // Flicker-free D3D11 alpha-blended fullscreen HUD quad shader (SV_VertexID triangle).
+    static constexpr const char* kHudHlsl = R"(
+Texture2D gHudTex : register(t0);
+SamplerState gSamp : register(s0);
+struct VSOut { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
+VSOut HudVS(uint id : SV_VertexID) {
+    VSOut o;
+    o.uv = float2((id << 1) & 2, id & 2);
+    o.pos = float4(o.uv * float2(2.0f, -2.0f) + float2(-1.0f, 1.0f), 0.0f, 1.0f);
+    return o;
+}
+float4 HudPS(VSOut i) : SV_TARGET {
+    return gHudTex.Sample(gSamp, i.uv);
+}
+)";
+    ComPtr<ID3DBlob> hvs, hps;
+    if (SUCCEEDED(::D3DCompile(kHudHlsl, std::strlen(kHudHlsl), "nage64_hud.hlsl", nullptr, nullptr,
+                               "HudVS", "vs_4_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &hvs, &err)) &&
+        SUCCEEDED(::D3DCompile(kHudHlsl, std::strlen(kHudHlsl), "nage64_hud.hlsl", nullptr, nullptr,
+                               "HudPS", "ps_4_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &hps, &err))) {
+        (void)r.dev->CreateVertexShader(hvs->GetBufferPointer(), hvs->GetBufferSize(), nullptr, &r.hud_vs);
+        (void)r.dev->CreatePixelShader(hps->GetBufferPointer(), hps->GetBufferSize(), nullptr, &r.hud_ps);
+    }
+    D3D11_BLEND_DESC bd{};
+    bd.RenderTarget[0].BlendEnable = TRUE;
+    bd.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
+    bd.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+    bd.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+    bd.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+    bd.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
+    bd.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    bd.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    (void)r.dev->CreateBlendState(&bd, &r.hud_blend);
+    D3D11_DEPTH_STENCIL_DESC dsd{};
+    dsd.DepthEnable = FALSE;
+    dsd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+    (void)r.dev->CreateDepthStencilState(&dsd, &r.hud_dss);
     return true;
 }
 
@@ -570,13 +671,18 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
             const float tilt = moving ? 0.08f : 0.0f;
             const float yaw = static_cast<float>(dir & 31u) * (6.2831853f / 32.0f);
             if (!model.parts.empty()) {
+                const auto& pose_parts = (!model.poses.empty() && model.poses.size() > 1u)
+                                             ? model.poses[static_cast<size_t>(
+                                                   moving ? (static_cast<uint32_t>(r.anim_time * 7.0f + seed) % model.poses.size())
+                                                          : 0u)]
+                                             : model.parts;
                 const float s = r.char_model_scale * scale;
                 const XMMATRIX w = XMMatrixTranslation(0.0f, -model.min_y, 0.0f) *
                                    XMMatrixRotationX(tilt) *
                                    XMMatrixRotationY(yaw) *
                                    XMMatrixScaling(s, s, s) *
                                    XMMatrixTranslation(wx, bob, wz);
-                for (const auto& part : model.parts) {
+                for (const auto& part : pose_parts) {
                     FrameCB mcb{};
                     XMStoreFloat4x4(&mcb.wvp, XMMatrixTranspose(w * vp_mat));
                     XMStoreFloat4x4(&mcb.world, XMMatrixTranspose(w));
@@ -681,7 +787,8 @@ bool ProjectWorldToScreen(const RendererCtx& r, float wx, float wy, float wz, in
     return true;
 }
 
-void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const std::string& chat_input, bool typing) {
+void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const std::string& chat_input,
+                 bool typing, bool show_bag, bool show_stats, bool follow_cam) {
     if (!snap.connected) return;
     HFONT font = ::CreateFontA(15, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
                                DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
@@ -804,7 +911,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
     {
         const int slot_w = 54, slot_h = 34, gap = 6;
         const int total_w = 5 * slot_w + 4 * gap;
-        const int bx0 = static_cast<int>(r.width) / 2 - total_w / 2;
+        const int bx0 = static_cast<int>(r.width) / 2 - total_w / 2 + 40;
         const int by0 = static_cast<int>(r.height) - slot_h - 14;
         for (int i = 0; i < 5; ++i) {
             RECT sr{bx0 + i * (slot_w + gap), by0, bx0 + i * (slot_w + gap) + slot_w, by0 + slot_h};
@@ -820,14 +927,125 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         }
     }
 
+    // Top-center Target Frame (when a target is selected via Tab / F / click)
+    if (snap.target_id != 0u) {
+        const LiveEntity* tgt = nullptr;
+        for (const auto& e : snap.entities) {
+            if (e.id == snap.target_id) { tgt = &e; break; }
+        }
+        if (tgt != nullptr) {
+            const int tw = 240, th = 50;
+            const int tx0 = static_cast<int>(r.width) / 2 - tw / 2;
+            const int ty0 = 14;
+            RECT tr{tx0, ty0, tx0 + tw, ty0 + th};
+            HBRUSH tbg = ::CreateSolidBrush(RGB(20, 14, 18));
+            HBRUSH tbd = ::CreateSolidBrush(tgt->kind == LiveEntityKind::Monster ? RGB(230, 80, 80) : RGB(90, 210, 255));
+            ::FillRect(hdc, &tr, tbg);
+            ::FrameRect(hdc, &tr, tbd);
+            ::DeleteObject(tbg); ::DeleteObject(tbd);
+            const float dx = tgt->x - snap.self_x, dz = tgt->z - snap.self_z;
+            const int dist = static_cast<int>(std::sqrt(dx * dx + dz * dz));
+            const std::string tname = (tgt->name.empty() ? ("#" + std::to_string(tgt->id)) : tgt->name) +
+                                      "  (" + std::to_string(dist) + "m)";
+            ::SetTextColor(hdc, tgt->kind == LiveEntityKind::Monster ? RGB(255, 130, 130) : RGB(130, 235, 255));
+            ::TextOutA(hdc, tx0 + 10, ty0 + 6, tname.c_str(), static_cast<int>(tname.size()));
+            const float hf = tgt->max_hp > 0 ? static_cast<float>(tgt->hp) / static_cast<float>(tgt->max_hp) : 1.0f;
+            fill_bar(tx0 + 10, ty0 + 27, tw - 20, 14, hf, RGB(225, 48, 48));
+            const std::string htxt = std::to_string(tgt->hp) + " / " + std::to_string(tgt->max_hp);
+            ::SetTextColor(hdc, RGB(255, 240, 240));
+            ::TextOutA(hdc, tx0 + tw / 2 - 22, ty0 + 26, htxt.c_str(), static_cast<int>(htxt.size()));
+        }
+    }
+
+    auto resolve_item_name = [&](uint16_t id) -> std::string {
+        if (id == 0u) return "(empty)";
+        auto it = r.item_names.find(id);
+        return (it != r.item_names.end()) ? it->second : ("Item #" + std::to_string(id));
+    };
+
+    // Inventory Panel (toggle I): 9 Equipped + 18 Bag slots with real items.tsv names!
+    if (show_bag) {
+        const int pw = 320, ph = 396;
+        const int px0 = static_cast<int>(r.width) - pw - 14;
+        const int py0 = 174;
+        RECT pr{px0, py0, px0 + pw, py0 + ph};
+        HBRUSH pbg = ::CreateSolidBrush(RGB(14, 18, 28));
+        HBRUSH pbd = ::CreateSolidBrush(RGB(215, 175, 65));
+        ::FillRect(hdc, &pr, pbg);
+        ::FrameRect(hdc, &pr, pbd);
+        ::DeleteObject(pbg); ::DeleteObject(pbd);
+        ::SetTextColor(hdc, RGB(255, 224, 96));
+        const std::string hdr = "Inventory [I]  (Gold: " + std::to_string(snap.self_money) + ")";
+        ::TextOutA(hdc, px0 + 10, py0 + 8, hdr.c_str(), static_cast<int>(hdr.size()));
+        int y = py0 + 30;
+        static const char* kEqNames[9] = {"Head", "Suit", "Weapon", "Pants", "Shoes", "Glove", "Acc1", "Acc2", "Wing"};
+        ::SetTextColor(hdc, RGB(140, 215, 255));
+        ::TextOutA(hdc, px0 + 10, y, "-- Equipment --", 15);
+        y += 16;
+        int shown = 0;
+        for (size_t i = 0; i < 9u; ++i) {
+            if (snap.equip[i].id == 0u) continue;
+            const std::string line = std::string(kEqNames[i]) + ": " + resolve_item_name(snap.equip[i].id);
+            ::SetTextColor(hdc, RGB(230, 238, 250));
+            ::TextOutA(hdc, px0 + 14, y, line.c_str(), static_cast<int>(line.size()));
+            y += 15;
+            ++shown;
+        }
+        if (shown == 0) {
+            ::SetTextColor(hdc, RGB(140, 150, 165));
+            ::TextOutA(hdc, px0 + 14, y, "(no gear equipped)", 18);
+            y += 15;
+        }
+        y += 6;
+        ::SetTextColor(hdc, RGB(140, 215, 255));
+        ::TextOutA(hdc, px0 + 10, y, "-- Bag (18 slots) --", 20);
+        y += 16;
+        for (size_t i = 0; i < 18u && y + 14 < py0 + ph - 8; ++i) {
+            const auto& sl = snap.bag[i];
+            if (sl.id == 0u) continue;
+            const std::string line = std::to_string(i + 1) + ". " + resolve_item_name(sl.id) +
+                                     (sl.count > 1 ? (" x" + std::to_string(sl.count)) : "");
+            ::SetTextColor(hdc, RGB(240, 240, 210));
+            ::TextOutA(hdc, px0 + 14, y, line.c_str(), static_cast<int>(line.size()));
+            y += 15;
+        }
+    }
+
+    // Character Stats Panel (toggle C)
+    if (show_stats) {
+        const int pw = 230, ph = 205;
+        const int px0 = 12, py0 = 132;
+        RECT pr{px0, py0, px0 + pw, py0 + ph};
+        HBRUSH pbg = ::CreateSolidBrush(RGB(14, 18, 28));
+        HBRUSH pbd = ::CreateSolidBrush(RGB(215, 175, 65));
+        ::FillRect(hdc, &pr, pbg);
+        ::FrameRect(hdc, &pr, pbd);
+        ::DeleteObject(pbg); ::DeleteObject(pbd);
+        const std::string rows[] = {
+            "Character Stats [C]",
+            "STR : " + std::to_string(snap.stat_str),
+            "DEX : " + std::to_string(snap.stat_dex),
+            "INT : " + std::to_string(snap.stat_int),
+            "ESP : " + std::to_string(snap.stat_esp),
+            "SPT : " + std::to_string(snap.stat_spt),
+            "Stat Pts  : " + std::to_string(snap.lv_points),
+            "Skill Pts : " + std::to_string(snap.sk_points),
+            "Trade Lv  : " + std::to_string(snap.ec_level),
+            "License   : " + std::to_string(snap.license),
+            "EXP : " + std::to_string(snap.self_exp),
+        };
+        for (size_t i = 0; i < std::size(rows); ++i) {
+            ::SetTextColor(hdc, i == 0 ? RGB(255, 224, 96) : (i >= 6 && i <= 7 ? RGB(130, 245, 150) : RGB(225, 232, 244)));
+            ::TextOutA(hdc, px0 + 12, py0 + 8 + static_cast<int>(i) * 17, rows[i].c_str(), static_cast<int>(rows[i].size()));
+        }
+    }
+
     // Bottom-left live chat & combat status panel
     int cy = static_cast<int>(r.height) - 26;
     const std::string footer = typing ? ("> " + chat_input + "_")
-                                      : ("Click=Walk  F=Attack  Enter=Chat | pos=(" +
-                                         std::to_string(static_cast<int>(snap.self_x)) + "," +
-                                         std::to_string(static_cast<int>(snap.self_z)) + ") walk=" +
-                                         std::to_string(snap.walk_sent) + " chat=" + std::to_string(snap.chat_sent) +
-                                         (snap.last_combat.empty() ? "" : (" " + snap.last_combat)));
+                                      : ("LMB=Walk F=Atk 1-5=Sk Tab=Tgt I=Bag C=Stat V=Cam:" +
+                                         std::string(follow_cam ? "ON" : "OFF") +
+                                         (snap.last_combat.empty() ? "" : (" | " + snap.last_combat)));
     ::SetTextColor(hdc, typing ? RGB(255, 240, 120) : RGB(210, 220, 235));
     ::TextOutA(hdc, 12, cy, footer.c_str(), static_cast<int>(footer.size()));
     cy -= 19;
@@ -841,12 +1059,14 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
     ::DeleteObject(font);
 }
 
-void DrawHudOverlayOnBgra(const RendererCtx& r, const LiveSnapshot& snap, std::vector<uint8_t>& bgra_copy, uint32_t& out_pitch) {
-    out_pitch = r.width * 4u;
+void RenderHudToBgra(const RendererCtx& r, const LiveSnapshot& snap, const std::string& chat_input,
+                     bool typing, bool show_bag, bool show_stats, bool follow_cam,
+                     std::vector<uint8_t>& out_bgra, bool chroma_transparent) {
+    out_bgra.resize(static_cast<size_t>(r.width) * r.height * 4u);
     BITMAPINFO bmi{};
     bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
     bmi.bmiHeader.biWidth = static_cast<LONG>(r.width);
-    bmi.bmiHeader.biHeight = -static_cast<LONG>(r.height); // top-down
+    bmi.bmiHeader.biHeight = -static_cast<LONG>(r.height);
     bmi.bmiHeader.biPlanes = 1;
     bmi.bmiHeader.biBitCount = 32;
     bmi.bmiHeader.biCompression = BI_RGB;
@@ -858,14 +1078,74 @@ void DrawHudOverlayOnBgra(const RendererCtx& r, const LiveSnapshot& snap, std::v
         ::DeleteDC(memdc);
         return;
     }
-    std::memcpy(bits, bgra_copy.data(), bgra_copy.size());
+    if (chroma_transparent) {
+        // Key color (B=1, G=0, R=1) becomes alpha=0; all drawn HUD pixels become alpha=238.
+        uint32_t* px = static_cast<uint32_t*>(bits);
+        std::fill_n(px, static_cast<size_t>(r.width) * r.height, 0x00010001u);
+    } else {
+        std::memcpy(bits, out_bgra.data(), out_bgra.size());
+    }
     HGDIOBJ old = ::SelectObject(memdc, bmp);
-    DrawHudToDC(memdc, r, snap, "", false);
+    DrawHudToDC(memdc, r, snap, chat_input, typing, show_bag, show_stats, follow_cam);
     ::GdiFlush();
-    std::memcpy(bgra_copy.data(), bits, bgra_copy.size());
+    if (chroma_transparent) {
+        const uint32_t* src = static_cast<const uint32_t*>(bits);
+        uint32_t* dst = reinterpret_cast<uint32_t*>(out_bgra.data());
+        const size_t total = static_cast<size_t>(r.width) * r.height;
+        for (size_t i = 0; i < total; ++i) {
+            const uint32_t v = src[i] & 0x00FFFFFFu;
+            dst[i] = (v == 0x00010001u) ? 0x00000000u : (0xEE000000u | v);
+        }
+    } else {
+        std::memcpy(out_bgra.data(), bits, out_bgra.size());
+    }
     ::SelectObject(memdc, old);
     ::DeleteObject(bmp);
     ::DeleteDC(memdc);
+}
+
+void CompositeHudD3D11(RendererCtx& r, const LiveSnapshot& snap, const std::string& chat_input,
+                       bool typing, bool show_bag, bool show_stats, bool follow_cam) {
+    if (!snap.connected || !r.hud_vs || !r.hud_ps || !r.hud_blend || !r.hud_dss) return;
+    if (!r.hud_tex) {
+        D3D11_TEXTURE2D_DESC td{};
+        td.Width = r.width;
+        td.Height = r.height;
+        td.MipLevels = 1;
+        td.ArraySize = 1;
+        td.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        td.SampleDesc.Count = 1;
+        td.Usage = D3D11_USAGE_DYNAMIC;
+        td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        td.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        if (FAILED(r.dev->CreateTexture2D(&td, nullptr, &r.hud_tex)) ||
+            FAILED(r.dev->CreateShaderResourceView(r.hud_tex.Get(), nullptr, &r.hud_srv))) {
+            return;
+        }
+    }
+    RenderHudToBgra(r, snap, chat_input, typing, show_bag, show_stats, follow_cam, r.hud_bgra, true);
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (SUCCEEDED(r.ctx->Map(r.hud_tex.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+        for (uint32_t y = 0; y < r.height; ++y) {
+            std::memcpy(static_cast<uint8_t*>(mapped.pData) + static_cast<size_t>(y) * mapped.RowPitch,
+                        r.hud_bgra.data() + static_cast<size_t>(y) * r.width * 4u,
+                        static_cast<size_t>(r.width) * 4u);
+        }
+        r.ctx->Unmap(r.hud_tex.Get(), 0);
+    }
+    const float blend_factor[4] = {0, 0, 0, 0};
+    r.ctx->OMSetBlendState(r.hud_blend.Get(), blend_factor, 0xFFFFFFFFu);
+    r.ctx->OMSetDepthStencilState(r.hud_dss.Get(), 0);
+    r.ctx->IASetInputLayout(nullptr);
+    r.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    r.ctx->VSSetShader(r.hud_vs.Get(), nullptr, 0);
+    r.ctx->PSSetShader(r.hud_ps.Get(), nullptr, 0);
+    ID3D11ShaderResourceView* srvs[1] = {r.hud_srv.Get()};
+    r.ctx->PSSetShaderResources(0, 1, srvs);
+    r.ctx->PSSetSamplers(0, 1, r.samp.GetAddressOf());
+    r.ctx->Draw(3, 0);
+    r.ctx->OMSetBlendState(nullptr, blend_factor, 0xFFFFFFFFu);
+    r.ctx->OMSetDepthStencilState(nullptr, 0);
 }
 
 struct WindowData {
@@ -876,6 +1156,9 @@ struct WindowData {
     uint32_t new_h = 720;
     bool dragging = false;
     bool typing_chat = false;
+    bool show_bag = false;
+    bool show_stats = false;
+    bool follow_cam = false;
     std::string chat_buf;
     POINT last_pt{};
     CameraState cam{};
@@ -953,21 +1236,49 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_KEYDOWN:
         if (wp == VK_ESCAPE) {
             if (wd && wd->typing_chat) { wd->typing_chat = false; wd->chat_buf.clear(); }
+            else if (wd && wd->show_bag) wd->show_bag = false;
+            else if (wd && wd->show_stats) wd->show_stats = false;
             else ::PostQuitMessage(0);
         } else if (wp == VK_RETURN && wd && wd->live && !wd->typing_chat) {
             wd->typing_chat = true;
             wd->chat_buf.clear();
-        } else if (wp == 'F' && wd && wd->live && !wd->typing_chat) {
-            const auto snap = wd->live->Snapshot();
-            uint32_t best = 0;
-            float best_d2 = 1e9f;
-            for (const auto& e : snap.entities) {
-                if (e.kind != LiveEntityKind::Monster) continue;
-                const float dx = e.x - snap.self_x, dz = e.z - snap.self_z;
-                const float d2 = dx * dx + dz * dz;
-                if (d2 < best_d2) { best_d2 = d2; best = e.id; }
+        } else if (wd && wd->live && !wd->typing_chat) {
+            if (wp == 'I') wd->show_bag = !wd->show_bag;
+            else if (wp == 'C') wd->show_stats = !wd->show_stats;
+            else if (wp == 'V') wd->follow_cam = !wd->follow_cam;
+            else if (wp == VK_TAB) {
+                const auto snap = wd->live->Snapshot();
+                uint32_t next_id = 0;
+                bool found = (snap.target_id == 0u);
+                for (const auto& e : snap.entities) {
+                    if (e.kind != LiveEntityKind::Monster) continue;
+                    if (found) { next_id = e.id; break; }
+                    if (e.id == snap.target_id) found = true;
+                }
+                if (next_id == 0u) {
+                    for (const auto& e : snap.entities) {
+                        if (e.kind == LiveEntityKind::Monster) { next_id = e.id; break; }
+                    }
+                }
+                if (next_id != 0u) wd->live->SelectTarget(next_id);
+            } else if (wp >= '1' && wp <= '5') {
+                wd->live->CastSkillSlot(static_cast<int>(wp - '0'));
+            } else if (wp >= VK_F1 && wp <= VK_F5) {
+                wd->live->CastSkillSlot(static_cast<int>(wp - VK_F1 + 1));
+            } else if (wp == 'F') {
+                const auto snap = wd->live->Snapshot();
+                uint32_t best = snap.target_id;
+                if (best == 0u) {
+                    float best_d2 = 1e9f;
+                    for (const auto& e : snap.entities) {
+                        if (e.kind != LiveEntityKind::Monster) continue;
+                        const float dx = e.x - snap.self_x, dz = e.z - snap.self_z;
+                        const float d2 = dx * dx + dz * dz;
+                        if (d2 < best_d2) { best_d2 = d2; best = e.id; }
+                    }
+                }
+                if (best != 0u) { wd->live->SelectTarget(best); wd->live->SendAttack(best); }
             }
-            if (best != 0u) wd->live->SendAttack(best);
         }
         return 0;
     case WM_DESTROY:
@@ -1027,6 +1338,8 @@ int RunD3D11Window(
         if (wd.resized && wd.new_w > 0 && wd.new_h > 0) {
             wd.resized = false;
             r.rtv.Reset();
+            r.hud_tex.Reset();
+            r.hud_srv.Reset();
             r.swap->ResizeBuffers(0, wd.new_w, wd.new_h, DXGI_FORMAT_UNKNOWN, 0);
             r.width = wd.new_w;
             r.height = wd.new_h;
@@ -1040,16 +1353,29 @@ int RunD3D11Window(
         if (live) live->TickMovement(dt);
         const float spd = wd.cam.move_speed * ((::GetAsyncKeyState(VK_SHIFT) & 0x8000) ? 4.0f : 1.0f) * dt;
         const float sx = std::sin(wd.cam.yaw), cz = std::cos(wd.cam.yaw);
-        if (::GetAsyncKeyState('W') & 0x8000) { wd.cam.x += sx * spd; wd.cam.z += cz * spd; }
-        if (::GetAsyncKeyState('S') & 0x8000) { wd.cam.x -= sx * spd; wd.cam.z -= cz * spd; }
-        if (::GetAsyncKeyState('D') & 0x8000) { wd.cam.x += cz * spd; wd.cam.z -= sx * spd; }
-        if (::GetAsyncKeyState('A') & 0x8000) { wd.cam.x -= cz * spd; wd.cam.z += sx * spd; }
-        if (::GetAsyncKeyState('E') & 0x8000) wd.cam.y += spd;
-        if (::GetAsyncKeyState('Q') & 0x8000) wd.cam.y = std::max(1.0f, wd.cam.y - spd);
+        if (!wd.typing_chat) {
+            if (::GetAsyncKeyState('W') & 0x8000) { wd.cam.x += sx * spd; wd.cam.z += cz * spd; wd.follow_cam = false; }
+            if (::GetAsyncKeyState('S') & 0x8000) { wd.cam.x -= sx * spd; wd.cam.z -= cz * spd; wd.follow_cam = false; }
+            if (::GetAsyncKeyState('D') & 0x8000) { wd.cam.x += cz * spd; wd.cam.z -= sx * spd; wd.follow_cam = false; }
+            if (::GetAsyncKeyState('A') & 0x8000) { wd.cam.x -= cz * spd; wd.cam.z += sx * spd; wd.follow_cam = false; }
+            if (::GetAsyncKeyState('E') & 0x8000) wd.cam.y += spd;
+            if (::GetAsyncKeyState('Q') & 0x8000) wd.cam.y = std::max(1.0f, wd.cam.y - spd);
+        }
 
         size_t draws = 0, tris = 0;
         const LiveSnapshot snap = live ? live->Snapshot() : LiveSnapshot{};
-        if (live && snap.connected && !cam_snapped) {
+        if (live && snap.connected && snap.self_map != 0u && snap.self_map != r.loaded_map_id) {
+            const auto new_map = asset_dir / "map" / MapIdToFilename(snap.self_map);
+            std::error_code ec;
+            if (std::filesystem::exists(new_map, ec)) {
+                r.meshes.clear();
+                r.minimap_bgra.clear();
+                LoadScene(r, new_map, {});
+                r.loaded_map_id = snap.self_map;
+                cam_snapped = false;
+            }
+        }
+        if (live && snap.connected && (!cam_snapped || wd.follow_cam)) {
             cam_snapped = true;
             const float px = snap.self_x - r.map_half_w;
             const float pz = snap.self_z - r.map_half_h;
@@ -1060,14 +1386,10 @@ int RunD3D11Window(
             wd.cam.pitch = -0.34f;
         }
         RenderFrame(r, wd.cam, draws, tris, live ? &snap : nullptr);
-        r.swap->Present(1, 0);
         if (live && snap.connected) {
-            HDC hdc = ::GetDC(hwnd);
-            if (hdc) {
-                DrawHudToDC(hdc, r, snap, wd.chat_buf, wd.typing_chat);
-                ::ReleaseDC(hwnd, hdc);
-            }
+            CompositeHudD3D11(r, snap, wd.chat_buf, wd.typing_chat, wd.show_bag, wd.show_stats, wd.follow_cam);
         }
+        r.swap->Present(1, 0);
         ++frames;
         if (std::chrono::duration<float>(now - fps_t).count() >= 0.5f) {
             char title[320]{};
@@ -1096,7 +1418,8 @@ RenderTestResult RunD3D11OffscreenTest(
     const std::filesystem::path& out_bmp,
     uint32_t width,
     uint32_t height,
-    const LiveSnapshot* live_snap
+    const LiveSnapshot* live_snap,
+    bool show_panels
 ) {
     RenderTestResult res{};
     res.width = width;
@@ -1138,6 +1461,9 @@ RenderTestResult RunD3D11OffscreenTest(
         cam.pitch = -0.32f;
     }
     RenderFrame(r, cam, res.draw_calls, res.triangles, live_snap);
+    if (live_snap != nullptr && live_snap->connected) {
+        CompositeHudD3D11(r, *live_snap, "", false, show_panels, show_panels, true);
+    }
 
     D3D11_TEXTURE2D_DESC sd{};
     sd.Width = r.width;
@@ -1159,21 +1485,8 @@ RenderTestResult RunD3D11OffscreenTest(
         res.error = "Map staging texture failed";
         return res;
     }
-    bool wrote = false;
-    if (live_snap != nullptr && live_snap->connected) {
-        std::vector<uint8_t> copy(static_cast<size_t>(r.width) * r.height * 4u);
-        for (uint32_t y = 0; y < r.height; ++y) {
-            std::memcpy(copy.data() + static_cast<size_t>(y) * r.width * 4u,
-                        static_cast<const uint8_t*>(mapped.pData) + static_cast<size_t>(y) * mapped.RowPitch,
-                        static_cast<size_t>(r.width) * 4u);
-        }
-        uint32_t out_pitch = r.width * 4u;
-        DrawHudOverlayOnBgra(r, *live_snap, copy, out_pitch);
-        wrote = WriteBmp24(out_bmp, r.width, r.height, copy.data(), out_pitch, res.non_bg_pixels);
-    } else {
-        wrote = WriteBmp24(out_bmp, r.width, r.height,
-                           static_cast<const uint8_t*>(mapped.pData), mapped.RowPitch, res.non_bg_pixels);
-    }
+    const bool wrote = WriteBmp24(out_bmp, r.width, r.height,
+                                  static_cast<const uint8_t*>(mapped.pData), mapped.RowPitch, res.non_bg_pixels);
     r.ctx->Unmap(staging.Get(), 0);
     if (!wrote) {
         res.error = "failed writing BMP: " + out_bmp.string();

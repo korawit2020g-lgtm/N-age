@@ -915,6 +915,25 @@ void LiveWorldClient::SendWalk(float tx, float tz) {
     ++impl_->snap.walk_sent;
 }
 
+void LiveWorldClient::SelectTarget(uint32_t target_id) {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    impl_->snap.target_id = target_id;
+}
+
+void LiveWorldClient::CastSkillSlot(int slot_1to5) {
+    if (!impl_ || slot_1to5 < 1 || slot_1to5 > 5) return;
+    uint32_t target = 0;
+    uint16_t sk = 0;
+    {
+        std::lock_guard<std::mutex> lock(impl_->mu);
+        if (!impl_->snap.connected) return;
+        sk = impl_->snap.skill_keys[static_cast<size_t>(slot_1to5 - 1)];
+        target = impl_->snap.target_id ? impl_->snap.target_id : impl_->snap.self_id;
+    }
+    if (sk != 0u && target != 0u) SendAttack(target, sk);
+}
+
 void LiveWorldClient::TickMovement(float dt_sec) {
     if (!impl_ || dt_sec <= 0.0f) return;
     std::lock_guard<std::mutex> lock(impl_->mu);
@@ -1123,11 +1142,30 @@ bool LiveWorldClient::Start(ConnectConfig cfg, std::string& error) {
             impl_->snap.self_money = ReadU32Le(pkt.data() + 0x16u);
             impl_->snap.self_lv = ReadU16Le(pkt.data() + 0x1Au);
             std::memcpy(&impl_->snap.self_exp, pkt.data() + 0x1Cu, 8u);
+            impl_->snap.stat_str = ReadU16Le(pkt.data() + 0x24u);
+            impl_->snap.stat_dex = ReadU16Le(pkt.data() + 0x26u);
+            impl_->snap.stat_int = ReadU16Le(pkt.data() + 0x28u);
+            impl_->snap.stat_esp = ReadU16Le(pkt.data() + 0x2Au);
+            impl_->snap.stat_spt = ReadU16Le(pkt.data() + 0x2Cu);
             impl_->snap.self_hp = ReadU32Le(pkt.data() + 0x2Eu);
             impl_->snap.self_max_hp = std::max<uint32_t>(impl_->snap.self_hp, 1u);
             impl_->snap.self_sp = ReadU16Le(pkt.data() + 0x32u);
             impl_->snap.self_stm = ReadU16Le(pkt.data() + 0x34u);
+            impl_->snap.lv_points = ReadU16Le(pkt.data() + 0x3Eu);
+            impl_->snap.license = pkt[0x83u];
+            impl_->snap.ec_level = pkt[0x84u];
+            impl_->snap.base_skill = pkt[0x8Fu];
+            impl_->snap.sk_points = ReadU16Le(pkt.data() + 0x90u);
             std::memcpy(impl_->snap.skill_keys.data(), pkt.data() + 0xAFu, impl_->snap.skill_keys.size());
+            auto parse_slot = [&](size_t off) -> ItemSlotView {
+                ItemSlotView it{};
+                it.id = ReadU16Le(pkt.data() + off);
+                it.serial = ReadU32Le(pkt.data() + off + 2u);
+                it.count = it.id == 0u ? 0u : std::max<uint16_t>(ReadU16Le(pkt.data() + off + 56u), 1u);
+                return it;
+            };
+            for (size_t i = 0; i < 9u; ++i) impl_->snap.equip[i] = parse_slot(0xBBu + i * 60u);
+            for (size_t i = 0; i < 18u; ++i) impl_->snap.bag[i] = parse_slot(0x2E7u + i * 60u);
             const uint8_t nlen = std::min<uint8_t>(pkt[0x6Fu], 16u);
             impl_->snap.self_name.assign(reinterpret_cast<const char*>(pkt.data() + 0x70u), nlen);
             impl_->snap.status = "LIVE";

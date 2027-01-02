@@ -160,6 +160,12 @@ struct LiveEntity {
     float tz = 0.0f;
 };
 
+struct ItemSlotView {
+    uint16_t id = 0;
+    uint32_t serial = 0;
+    uint16_t count = 0;
+};
+
 struct LiveSnapshot {
     bool connected = false;
     uint32_t self_id = 0;
@@ -167,6 +173,16 @@ struct LiveSnapshot {
     uint16_t self_lv = 0;
     uint8_t self_map = 0;
     uint8_t self_dir = 0;
+    uint8_t ec_level = 1;
+    uint8_t license = 0;
+    uint8_t base_skill = 0;
+    uint16_t stat_str = 0;
+    uint16_t stat_dex = 0;
+    uint16_t stat_int = 0;
+    uint16_t stat_esp = 0;
+    uint16_t stat_spt = 0;
+    uint16_t lv_points = 0;
+    uint16_t sk_points = 0;
     uint32_t self_hp = 0;
     uint32_t self_max_hp = 0;
     uint16_t self_sp = 0;
@@ -174,11 +190,14 @@ struct LiveSnapshot {
     uint64_t self_exp = 0;
     uint32_t self_money = 0;
     std::array<uint8_t, 11> skill_keys{};
+    std::array<ItemSlotView, 9> equip{};
+    std::array<ItemSlotView, 18> bag{};
     float self_x = 0.0f;
     float self_z = 0.0f;
     float self_tx = 0.0f;
     float self_tz = 0.0f;
     bool self_moving = false;
+    uint32_t target_id = 0;
     std::vector<LiveEntity> entities;
     std::vector<std::string> recent_chat;
     std::string last_combat;
@@ -204,6 +223,8 @@ public:
     void SendStop(uint8_t dir = 0);
     void SendChat(const std::string& text);
     void SendAttack(uint32_t target_id, uint16_t act_no = 0);
+    void SelectTarget(uint32_t target_id);
+    void CastSkillSlot(int slot_1to5);
     void TickMovement(float dt_sec);
     [[nodiscard]] LiveSnapshot Snapshot() const;
 

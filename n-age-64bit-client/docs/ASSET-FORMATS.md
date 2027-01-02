@@ -174,6 +174,7 @@ Verified across `CharacterData.tbl` (`212` entries) and `11` unique live NPC/mon
   - Bone `0` (`lowertorso`) starts at `0x2C`, bone stride = `280 + bframes * 92` (root bone carries extra `12 * bframes` root-motion track).
   - Subsequent bones (`1..N-1`) use stride = `280 + bframes * 80` (`bframes` at `+0x44`, local parent-relative 4×4 matrix at `+0x48`, `name[16]` at `+0x00`, `parent[16]` at `+0x10`).
   - World rest-pose matrix: `M_world[b] = M_local[b] * M_world[parent[b]]`.
+  - **Keyframe matrices (`frame_mats`)**: located at `(bone_end - 16) - bframes * 64 + f * 64` (4×4 row-major rotation matrices; keep `rest_local[12..14]` for parent-relative bone offsets). `n00100h.sqb` holds `211 × 28B` animation sequence ranges (`start_frame`, `end_frame`).
 - **`.mes` mesh (`4,128` files)**:
   - Header (`0x20` bytes): `u32 nv, u32 nf, u32 n2, u32 nf2, u32 u1, u32 n3, u32 u2, u32 u3`
   - `v1` at `0x20` (`nv × 32B` bone-local `D3DVERTEX`), `v2` at `0x20 + nv * 32` (`n2 × 32B` with clean `[0..1]` UVs), `idx` at `0x20 + (nv + n2) * 32` (`u32[3 * nf]`, referencing `0..nv-1`).

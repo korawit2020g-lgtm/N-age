@@ -49,7 +49,8 @@ RenderTestResult RunD3D11OffscreenTest(
     const std::filesystem::path& out_bmp,
     uint32_t width = 1280,
     uint32_t height = 720,
-    const LiveSnapshot* live_snap = nullptr
+    const LiveSnapshot* live_snap = nullptr,
+    bool show_panels = false
 );
 
 // Opens a built-in native Win32 Login & Character Select dialog, then launches the

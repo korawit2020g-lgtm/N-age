@@ -5,6 +5,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstring>
+#include <fstream>
 #include <limits>
 #include <sstream>
 #include <unordered_map>
@@ -643,9 +644,8 @@ bool LoadTgaTexture(const std::filesystem::path& tga_path, TextureImage& out, st
     return true;
 }
 
-bool ParseHelSkeleton(std::span<const uint8_t> data, std::vector<std::array<float, 16>>& out_world_mats,
-                      std::string& error) {
-    out_world_mats.clear();
+bool ParseHelSkeletonFull(std::span<const uint8_t> data, HelSkeletonData& out, std::string& error) {
+    out = {};
     if (data.size() < 0x100) {
         error = ".hel too small";
         return false;
@@ -656,15 +656,75 @@ bool ParseHelSkeleton(std::span<const uint8_t> data, std::vector<std::array<floa
         error = ".hel bad bone/frame count";
         return false;
     }
+    out.global_frames = global_frames;
+    out.bones.reserve(bone_count);
+    std::vector<std::string> parent_names;
+    parent_names.reserve(bone_count);
 
-    struct RawBone {
-        std::string name;
-        std::string parent;
-        std::array<float, 16> local{};
-    };
-    std::vector<RawBone> bones;
-    bones.reserve(bone_count);
+    size_t off = 0x2C;
+    for (uint32_t i = 0; i < bone_count && off + 0x88 <= data.size(); ++i) {
+        HelBoneTrack b{};
+        b.name = ReadCStr(data, off, 16);
+        std::string par = (i == 0u) ? std::string{} : ReadCStr(data, off + 16, 16);
+        for (int k = 0; k < 16; ++k) {
+            const float f = ReadF32(data, off + 0x48 + static_cast<size_t>(k) * 4u);
+            b.rest_local[k] = std::isfinite(f) ? f : ((k % 5 == 0) ? 1.0f : 0.0f);
+        }
+        const uint32_t bframes = ReadU32(data, off + 0x44);
+        const uint32_t use_frames = (bframes > 0u && bframes <= global_frames + 16u) ? bframes : global_frames;
+        const size_t stride = 280u + static_cast<size_t>(use_frames) * ((i == 0u) ? 92u : 80u);
+        const size_t bone_end = off + stride;
+        if (bone_end <= off) break;
 
+        if (bone_end <= data.size() && use_frames > 0u) {
+            if (i == 0u && off + 0x118u + static_cast<size_t>(use_frames) * 12u <= bone_end) {
+                b.root_pos.resize(use_frames);
+                for (uint32_t f = 0; f < use_frames; ++f) {
+                    const size_t po = off + 0x118u + static_cast<size_t>(f) * 12u;
+                    b.root_pos[f] = {ReadF32(data, po), ReadF32(data, po + 4), ReadF32(data, po + 8)};
+                }
+            }
+            const size_t mat_bytes = static_cast<size_t>(use_frames) * 64u;
+            if (bone_end >= 16u + mat_bytes + off + 0x118u) {
+                const size_t m_start = bone_end - 16u - mat_bytes;
+                b.frame_mats.resize(use_frames);
+                for (uint32_t f = 0; f < use_frames; ++f) {
+                    const size_t mo = m_start + static_cast<size_t>(f) * 64u;
+                    bool ok = true;
+                    for (int k = 0; k < 16; ++k) {
+                        const float v = ReadF32(data, mo + static_cast<size_t>(k) * 4u);
+                        if (!std::isfinite(v) || std::fabs(v) > 100.0f) { ok = false; break; }
+                        b.frame_mats[f][k] = v;
+                    }
+                    if (!ok) { b.frame_mats.clear(); break; }
+                }
+            }
+        }
+        out.bones.push_back(std::move(b));
+        parent_names.push_back(std::move(par));
+        off = bone_end;
+    }
+    if (out.bones.empty()) {
+        error = ".hel no bones parsed";
+        return false;
+    }
+    std::unordered_map<std::string, int32_t> idx_map;
+    for (size_t i = 0; i < out.bones.size(); ++i) {
+        if (!out.bones[i].name.empty()) idx_map[out.bones[i].name] = static_cast<int32_t>(i);
+    }
+    for (size_t i = 0; i < out.bones.size(); ++i) {
+        if (!parent_names[i].empty()) {
+            auto it = idx_map.find(parent_names[i]);
+            if (it != idx_map.end() && it->second != static_cast<int32_t>(i)) {
+                out.bones[i].parent_idx = it->second;
+            }
+        }
+    }
+    return true;
+}
+
+void EvaluateHelFrame(const HelSkeletonData& skel, uint32_t frame,
+                      std::vector<std::array<float, 16>>& out_world_mats) {
     auto mul4 = [](const std::array<float, 16>& a, const std::array<float, 16>& b) {
         std::array<float, 16> r{};
         for (int row = 0; row < 4; ++row) {
@@ -676,52 +736,44 @@ bool ParseHelSkeleton(std::span<const uint8_t> data, std::vector<std::array<floa
         }
         return r;
     };
-
-    size_t off = 0x2C;
-    for (uint32_t i = 0; i < bone_count && off + 0x88 <= data.size(); ++i) {
-        RawBone b{};
-        b.name = ReadCStr(data, off, 16);
-        b.parent = ReadCStr(data, off + 16, 16);
-        if (i == 0u) b.parent.clear(); // root bone stores mesh name at +0x20
-        for (int k = 0; k < 16; ++k) {
-            const float f = ReadF32(data, off + 0x48 + static_cast<size_t>(k) * 4u);
-            b.local[k] = std::isfinite(f) ? f : ((k % 5 == 0) ? 1.0f : 0.0f);
+    const size_t n = skel.bones.size();
+    out_world_mats.resize(n);
+    std::vector<uint8_t> done(n, 0u);
+    auto get_local = [&](size_t idx) -> std::array<float, 16> {
+        const auto& b = skel.bones[idx];
+        std::array<float, 16> m = b.rest_local;
+        if (frame != 0xFFFFFFFFu && !b.frame_mats.empty()) {
+            const size_t fi = frame % b.frame_mats.size();
+            m = b.frame_mats[fi];
+            // Keep exact rest-pose parent-relative bone length/offset!
+            m[12] = b.rest_local[12];
+            m[13] = b.rest_local[13];
+            m[14] = b.rest_local[14];
+            m[3] = 0.0f; m[7] = 0.0f; m[11] = 0.0f; m[15] = 1.0f;
         }
-        const uint32_t bframes = ReadU32(data, off + 0x44);
-        const uint32_t use_frames = (bframes > 0u && bframes <= global_frames + 16u) ? bframes : global_frames;
-        const size_t stride = 280u + static_cast<size_t>(use_frames) * ((i == 0u) ? 92u : 80u);
-        bones.push_back(std::move(b));
-        if (off + stride <= off) break;
-        off += stride;
-    }
-
-    if (bones.empty()) {
-        error = ".hel no bones parsed";
-        return false;
-    }
-    std::unordered_map<std::string, size_t> name_to_idx;
-    for (size_t i = 0; i < bones.size(); ++i) {
-        if (!bones[i].name.empty()) name_to_idx[bones[i].name] = i;
-    }
-
-    out_world_mats.resize(bones.size());
-    std::vector<uint8_t> done(bones.size(), 0u);
+        return m;
+    };
     auto resolve = [&](auto& self, size_t idx, int depth) -> const std::array<float, 16>& {
         if (done[idx] || depth > 64) return out_world_mats[idx];
         done[idx] = 1u;
-        const auto& b = bones[idx];
-        if (!b.parent.empty()) {
-            auto it = name_to_idx.find(b.parent);
-            if (it != name_to_idx.end() && it->second != idx) {
-                out_world_mats[idx] = mul4(b.local, self(self, it->second, depth + 1));
-                return out_world_mats[idx];
-            }
+        const std::array<float, 16> ml = get_local(idx);
+        const int32_t p = skel.bones[idx].parent_idx;
+        if (p >= 0 && static_cast<size_t>(p) < n) {
+            out_world_mats[idx] = mul4(ml, self(self, static_cast<size_t>(p), depth + 1));
+        } else {
+            out_world_mats[idx] = ml;
         }
-        out_world_mats[idx] = b.local;
         return out_world_mats[idx];
     };
-    for (size_t i = 0; i < bones.size(); ++i) (void)resolve(resolve, i, 0);
-    return true;
+    for (size_t i = 0; i < n; ++i) (void)resolve(resolve, i, 0);
+}
+
+bool ParseHelSkeleton(std::span<const uint8_t> data, std::vector<std::array<float, 16>>& out_world_mats,
+                      std::string& error) {
+    HelSkeletonData skel;
+    if (!ParseHelSkeletonFull(data, skel, error)) return false;
+    EvaluateHelFrame(skel, 0xFFFFFFFFu, out_world_mats);
+    return !out_world_mats.empty();
 }
 
 bool ParseMesMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& error,
@@ -867,7 +919,8 @@ bool ParseMesMesh3D(std::span<const uint8_t> data, BinMesh3D& out, std::string& 
 bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
                            const std::string& phy_name,
                            const std::string& hel_name,
-                           BinMesh3D& out, std::string& error) {
+                           BinMesh3D& out, std::string& error,
+                           uint32_t anim_frame) {
     out = {};
     const auto cdir = asset_dir / "char";
     const auto phy_path = cdir / phy_name;
@@ -922,7 +975,9 @@ bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
     for (const auto& cand : {hel_name, parsed_hel}) {
         if (cand.empty()) continue;
         std::vector<uint8_t> hbytes;
-        if (ReadFileBytes(cdir / cand, hbytes, herr) && ParseHelSkeleton(hbytes, world_mats, herr)) {
+        HelSkeletonData skel;
+        if (ReadFileBytes(cdir / cand, hbytes, herr) && ParseHelSkeletonFull(hbytes, skel, herr)) {
+            EvaluateHelFrame(skel, anim_frame, world_mats);
             break;
         }
     }
@@ -946,6 +1001,27 @@ bool LoadCharacterPhyModel(const std::filesystem::path& asset_dir,
         return false;
     }
     return true;
+}
+
+bool LoadItemNameTable(const std::filesystem::path& tsv_path,
+                       std::unordered_map<uint16_t, std::string>& out_names) {
+    out_names.clear();
+    std::ifstream f(tsv_path);
+    if (!f) return false;
+    std::string line;
+    if (!std::getline(f, line)) return false; // skip header
+    while (std::getline(f, line)) {
+        const size_t t1 = line.find('\t');
+        if (t1 == std::string::npos) continue;
+        const size_t t2 = line.find('\t', t1 + 1u);
+        const std::string id_s = line.substr(0, t1);
+        const std::string nm = (t2 == std::string::npos) ? line.substr(t1 + 1u) : line.substr(t1 + 1u, t2 - t1 - 1u);
+        const int id = std::atoi(id_s.c_str());
+        if (id > 0 && id <= 65535 && !nm.empty()) {
+            out_names[static_cast<uint16_t>(id)] = nm;
+        }
+    }
+    return !out_names.empty();
 }
 
 bool LoadCharacterTable(const std::filesystem::path& asset_dir, std::vector<CharacterTableEntry>& out) {

@@ -25,7 +25,7 @@ void PrintUsage() {
         "  nage64_client.exe --d3d11 <dir> [--map file.MAP] [--mesh file.bin]\n"
         "  nage64_client.exe --ui <dir>\n"
         "  nage64_client.exe --d3d11-live <dir> <host> <login_port> <agent_port> <user> <pass> [--slot N]\n"
-        "  nage64_client.exe --live-render-test <dir> <out.bmp> <host> <login_port> <agent_port> <user> <pass> [--slot N] [--combat]\n"
+        "  nage64_client.exe --live-render-test <dir> <out.bmp> <host> <login_port> <agent_port> <user> <pass> [--slot N] [--combat] [--panels]\n"
         "  nage64_client.exe --render-test <dir> <out.bmp> [--map file.MAP] [--mesh file.bin]\n"
     );
 }
@@ -351,12 +351,15 @@ int main(int argc, char** argv) {
         cfg.password = argv[8];
         if (argv[8] != nullptr) ::SecureZeroMemory(argv[8], std::strlen(argv[8]));
         bool do_combat = false;
+        bool show_panels = false;
         for (int i = 9; i < argc; ++i) {
             if (std::strcmp(argv[i], "--slot") == 0 && i + 1 < argc) {
                 const int s = std::atoi(argv[++i]);
                 if (s >= 1 && s <= 4) cfg.slot = static_cast<uint8_t>(s);
             } else if (std::strcmp(argv[i], "--combat") == 0) {
                 do_combat = true;
+            } else if (std::strcmp(argv[i], "--panels") == 0) {
+                show_panels = true;
             }
         }
         nage64c::LiveWorldClient live;
@@ -382,6 +385,7 @@ int main(int argc, char** argv) {
                             if (e.kind == nage64c::LiveEntityKind::Monster) { mob_id = e.id; break; }
                         }
                         if (mob_id != 0u) {
+                            live.SelectTarget(mob_id);
                             live.SendAttack(mob_id, 0);
                             break;
                         }
@@ -410,7 +414,7 @@ int main(int argc, char** argv) {
                     snap.entities.size(), players, npcs, monsters,
                     snap.walk_sent, snap.chat_sent, snap.hit_sent, snap.last_combat.c_str(), snap.recent_chat.size());
         if (!snap.connected) return 1;
-        const auto res = nage64c::RunD3D11OffscreenTest(dir / "map" / "borbon.MAP", {}, out_bmp, 1280, 720, &snap);
+        const auto res = nage64c::RunD3D11OffscreenTest(dir / "map" / "borbon.MAP", {}, out_bmp, 1280, 720, &snap, show_panels);
         if (!res.ok) {
             std::fprintf(stderr, "[LIVE-RENDER-TEST] FAIL: %s\n", res.error.c_str());
             return 1;
