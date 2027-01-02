@@ -429,6 +429,17 @@ void TestTerrainAndMeshBuilder() {
     std::vector<nage64c::ImpPlacement> imps;
     Check(nage64c::ParseImpFile("200\nIMPORT_INFORMATION\n0, 473.0, 22.0, 517.0, 1.5, 4101, 0, -1, -1\n", imps, err) &&
           imps.size() == 1u && imps[0].building_id == 4101u && imps[0].x == 473.0f, "ParseImpFile valid");
+
+    // Obstacle wall-slide collision & camera occlusion ray
+    std::vector<nage64c::ObstacleDisc> obs = {{100.0f, 100.0f, 6.0f, 10.0f}};
+    float wx = 102.0f, wz = 100.0f;
+    nage64c::ResolveObstacleCollision(wx, wz, 500.0f, 500.0f, obs, 0.8f);
+    Check(wx >= 106.8f && std::fabs(wz - 100.0f) < 0.01f, "ResolveObstacleCollision pushes out cleanly");
+    float cx = -5.0f, cz = 999.0f;
+    nage64c::ResolveObstacleCollision(cx, cz, 500.0f, 500.0f, obs, 0.8f);
+    Check(cx == 4.0f && cz == 496.0f, "ResolveObstacleCollision clamps map bounds");
+    Check(nage64c::SegmentHitsOccluder(80.0f, 100.0f, 120.0f, 100.0f, obs), "SegmentHitsOccluder hits center");
+    Check(!nage64c::SegmentHitsOccluder(80.0f, 120.0f, 120.0f, 120.0f, obs), "SegmentHitsOccluder misses clear ray");
 }
 
 int main() {

@@ -28,6 +28,23 @@ struct WorldSceneData {
     std::vector<ImpPlacement> placements;
 };
 
+struct ObstacleDisc {
+    float x = 0.0f;
+    float z = 0.0f;
+    float radius = 0.0f;
+    float height = 6.0f;
+};
+
+// Clamps (wx, wz) inside map bounds and pushes smoothly outside solid discs (wall-slide).
+void ResolveObstacleCollision(float& wx, float& wz, float map_w, float map_h,
+                              const std::vector<ObstacleDisc>& obstacles,
+                              float actor_pad = 0.8f) noexcept;
+
+// Returns true if the 2D line segment (ax,az)->(bx,bz) intersects any occluder disc.
+bool SegmentHitsOccluder(float ax, float az, float bx, float bz,
+                         const std::vector<ObstacleDisc>& occluders,
+                         float min_height = 2.0f) noexcept;
+
 // Parses map\bif\<map>.bif ("BULIDING_INFORMATION": 0x22 i32 count, 0x26 + count * 82B).
 bool ParseBifFile(std::span<const uint8_t> data, std::unordered_map<uint16_t, std::string>& out, std::string& error);
 

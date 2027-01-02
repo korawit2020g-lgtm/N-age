@@ -1,6 +1,8 @@
 #include "nage64c/world_scene.hpp"
 
+#include <algorithm>
 #include <charconv>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 
@@ -146,6 +148,50 @@ std::filesystem::path ResolveBuildingMeshPath(const std::filesystem::path& map_d
     const auto p_obj_a = map_dir / "obj" / (stem + "a.bin");
     if (std::filesystem::exists(p_obj_a, ec)) return p_obj_a;
     return {};
+}
+
+void ResolveObstacleCollision(float& wx, float& wz, float map_w, float map_h,
+                              const std::vector<ObstacleDisc>& obstacles,
+                              float actor_pad) noexcept {
+    if (map_w > 8.0f) wx = std::clamp(wx, 4.0f, map_w - 4.0f);
+    if (map_h > 8.0f) wz = std::clamp(wz, 4.0f, map_h - 4.0f);
+    for (int iter = 0; iter < 2; ++iter) {
+        for (const auto& ob : obstacles) {
+            const float dx = wx - ob.x;
+            const float dz = wz - ob.z;
+            const float d = std::sqrt(dx * dx + dz * dz);
+            const float min_d = ob.radius + actor_pad;
+            if (d < min_d) {
+                const float nx = (d > 0.01f) ? (dx / d) : 1.0f;
+                const float nz = (d > 0.01f) ? (dz / d) : 0.0f;
+                wx = ob.x + nx * (min_d + 0.1f);
+                wz = ob.z + nz * (min_d + 0.1f);
+            }
+        }
+    }
+    if (map_w > 8.0f) wx = std::clamp(wx, 4.0f, map_w - 4.0f);
+    if (map_h > 8.0f) wz = std::clamp(wz, 4.0f, map_h - 4.0f);
+}
+
+bool SegmentHitsOccluder(float ax, float az, float bx, float bz,
+                         const std::vector<ObstacleDisc>& occluders,
+                         float min_height) noexcept {
+    const float abx = bx - ax;
+    const float abz = bz - az;
+    const float ab_len2 = abx * abx + abz * abz;
+    for (const auto& ob : occluders) {
+        if (ob.height < min_height) continue;
+        float t = 0.0f;
+        if (ab_len2 > 1e-4f) {
+            t = std::clamp(((ob.x - ax) * abx + (ob.z - az) * abz) / ab_len2, 0.0f, 1.0f);
+        }
+        const float px = ax + abx * t;
+        const float pz = az + abz * t;
+        const float dx = px - ob.x;
+        const float dz = pz - ob.z;
+        if (dx * dx + dz * dz < ob.radius * ob.radius) return true;
+    }
+    return false;
 }
 
 } // namespace nage64c

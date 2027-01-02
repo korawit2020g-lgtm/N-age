@@ -85,6 +85,10 @@ struct GpuMesh {
     uint32_t index_count = 0;
     XMMATRIX world = XMMatrixIdentity();
     bool has_tex = false;
+    bool is_prop = false;
+    float prop_cx = 0.0f;
+    float prop_cz = 0.0f;
+    float prop_r = 0.0f;
 };
 
 struct RendererCtx {
@@ -117,6 +121,11 @@ struct RendererCtx {
     std::vector<PortalBox> portals;
     std::vector<StationDef> stations;
     std::vector<SpecialDef> specials;
+    std::vector<ObstacleDisc> obstacles;
+    std::vector<ObstacleDisc> cam_occluders;
+    ComPtr<ID3D11Buffer> ring_vb;
+    ComPtr<ID3D11Buffer> ring_ib;
+    uint32_t ring_idx_count = 0;
     TextureImage skill_icon_atlas;
     std::array<TextureImage, 19> item_icon_sheets;
     mutable std::vector<RECT> shop_row_rects;
@@ -349,6 +358,32 @@ void BuildMarkerMesh(RendererCtx& r) {
     D3D11_SUBRESOURCE_DATA isd{idx, 0, 0};
     (void)r.dev->CreateBuffer(&ibd, &isd, &r.marker_ib);
     r.marker_idx_count = static_cast<uint32_t>(std::size(idx));
+
+    // Depth-tested 3D flat ground ring annulus (radius 0.78..1.00, 32 segments).
+    constexpr int kSeg = 32;
+    std::vector<Vertex3D> rv;
+    std::vector<uint32_t> ri;
+    rv.reserve(kSeg * 2);
+    ri.reserve(kSeg * 6);
+    for (int i = 0; i < kSeg; ++i) {
+        const float a = static_cast<float>(i) * (6.2831853f / static_cast<float>(kSeg));
+        const float ca = std::cos(a), sa = std::sin(a);
+        rv.push_back({ca * 0.78f, 0.14f, sa * 0.78f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1, 1, 1, 1});
+        rv.push_back({ca * 1.00f, 0.14f, sa * 1.00f, 0.0f, 1.0f, 0.0f, 1.0f, 0.0f, 1, 1, 1, 1});
+    }
+    for (int i = 0; i < kSeg; ++i) {
+        const uint32_t a = static_cast<uint32_t>(i * 2);
+        const uint32_t b = static_cast<uint32_t>(((i + 1) % kSeg) * 2);
+        ri.push_back(a); ri.push_back(a + 1); ri.push_back(b + 1);
+        ri.push_back(a); ri.push_back(b + 1); ri.push_back(b);
+    }
+    D3D11_BUFFER_DESC rvbd{static_cast<UINT>(rv.size() * sizeof(Vertex3D)), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER, 0, 0, 0};
+    D3D11_SUBRESOURCE_DATA rvsd{rv.data(), 0, 0};
+    (void)r.dev->CreateBuffer(&rvbd, &rvsd, &r.ring_vb);
+    D3D11_BUFFER_DESC ribd{static_cast<UINT>(ri.size() * sizeof(uint32_t)), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER, 0, 0, 0};
+    D3D11_SUBRESOURCE_DATA risd{ri.data(), 0, 0};
+    (void)r.dev->CreateBuffer(&ribd, &risd, &r.ring_ib);
+    r.ring_idx_count = static_cast<uint32_t>(ri.size());
 }
 
 bool CompileShaders(RendererCtx& r, std::string& error) {
@@ -625,7 +660,11 @@ void LoadScene(RendererCtx& r, const std::filesystem::path& map_path,
                 bool has_tex = false;
                 float min_y = 0.0f;
             };
+            struct CachedObs { float cx = 0.0f, cz = 0.0f, rad = 0.0f, occ_r = 0.0f, h = 0.0f; bool solid = false; bool occludes = false; };
             std::unordered_map<uint16_t, std::vector<CachedPart>> cache;
+            std::unordered_map<uint16_t, CachedObs> obs_cache;
+            r.obstacles.clear();
+            r.cam_occluders.clear();
             const auto map_dir = map_path.parent_path();
             const float half_w = static_cast<float>(tw) * ts * 0.5f;
             const float half_h = static_cast<float>(th) * ts * 0.5f;
@@ -651,6 +690,18 @@ void LoadScene(RendererCtx& r, const std::filesystem::path& map_path,
                 }
                 if (!parts.empty()) {
                     cache.emplace(bid, std::move(parts));
+                    const float sx = bm.max_x - bm.min_x;
+                    const float sz = bm.max_z - bm.min_z;
+                    const float sy = bm.max_y - bm.min_y;
+                    const bool is_solid = (sy > 3.2f && sx > 2.2f && sz > 2.2f && sx < 32.0f && sz < 32.0f &&
+                                           name.find("tree") == std::string::npos && name.find("TREE") == std::string::npos &&
+                                           name.find("ob013") == std::string::npos);
+                    const bool is_occ = (sy > 2.4f && sx < 44.0f && sz < 44.0f);
+                    if (is_solid || is_occ) {
+                        obs_cache[bid] = {0.5f * (bm.min_x + bm.max_x), 0.5f * (bm.min_z + bm.max_z),
+                                          std::clamp(0.32f * std::min(sx, sz), 1.0f, 7.5f),
+                                          std::clamp(0.45f * std::max(sx, sz), 2.2f, 11.0f), sy, is_solid, is_occ};
+                    }
                     ++unique_loaded;
                 }
             }
@@ -659,6 +710,13 @@ void LoadScene(RendererCtx& r, const std::filesystem::path& map_path,
                 if (cit == cache.end()) continue;
                 const float wx = imp.x - half_w;
                 const float wz = imp.z - half_h;
+                const auto oit = obs_cache.find(imp.building_id);
+                float ox = 0.0f, oz = 0.0f;
+                if (oit != obs_cache.end()) {
+                    const float cy = std::cos(imp.rot_y), sy_r = std::sin(imp.rot_y);
+                    ox = oit->second.cx * cy + oit->second.cz * sy_r;
+                    oz = -oit->second.cx * sy_r + oit->second.cz * cy;
+                }
                 for (const auto& cp : cit->second) {
                     GpuMesh inst{};
                     inst.vb = cp.vb;
@@ -666,15 +724,27 @@ void LoadScene(RendererCtx& r, const std::filesystem::path& map_path,
                     inst.srv = cp.srv;
                     inst.index_count = cp.index_count;
                     inst.has_tex = cp.has_tex;
+                    if (oit != obs_cache.end() && oit->second.occludes) {
+                        inst.is_prop = true;
+                        inst.prop_cx = wx + ox;
+                        inst.prop_cz = wz + oz;
+                        inst.prop_r = oit->second.occ_r;
+                    }
                     inst.world = XMMatrixTranslation(0.0f, -cp.min_y, 0.0f) *
                                  XMMatrixRotationY(imp.rot_y) *
                                  XMMatrixTranslation(wx, 0.0f, wz);
                     r.meshes.push_back(std::move(inst));
                 }
                 ++placed;
+                if (oit != obs_cache.end() && oit->second.solid) {
+                    r.obstacles.push_back({imp.x + ox, imp.z + oz, oit->second.rad, oit->second.h});
+                }
+                if (oit != obs_cache.end() && oit->second.occludes) {
+                    r.cam_occluders.push_back({imp.x + ox, imp.z + oz, oit->second.occ_r, oit->second.h});
+                }
             }
-            std::printf("[WORLD-SCENE] bif=%zu imp=%zu unique_meshes=%zu placed_instances=%zu total_draws=%zu\n",
-                        scene.bif_names.size(), scene.placements.size(), unique_loaded, placed, r.meshes.size());
+            std::printf("[WORLD-SCENE] bif=%zu imp=%zu unique_meshes=%zu placed_instances=%zu total_draws=%zu obstacles=%zu occluders=%zu\n",
+                        scene.bif_names.size(), scene.placements.size(), unique_loaded, placed, r.meshes.size(), r.obstacles.size(), r.cam_occluders.size());
             std::fflush(stdout);
             return;
         }
@@ -696,7 +766,8 @@ void LoadScene(RendererCtx& r, const std::filesystem::path& map_path,
 }
 
 void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size_t& out_tris,
-                 const LiveSnapshot* live = nullptr, float hero_atk_swing = 0.0f) {
+                 const LiveSnapshot* live = nullptr, float hero_atk_swing = 0.0f,
+                 float walk_ring_t = 0.0f, float walk_ring_x = 0.0f, float walk_ring_z = 0.0f) {
     out_draws = 0;
     out_tris = 0;
     const float bg[4] = {0.14f, 0.22f, 0.34f, 1.0f}; // daylight sky tint
@@ -723,6 +794,11 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
     r.last_vp = vp_mat;
 
     for (const auto& gm : r.meshes) {
+        // Hide tall props/trees whose canopy engulfs the camera eye so vision never blacks out.
+        if (gm.is_prop) {
+            const float dx = cam.x - gm.prop_cx, dz = cam.z - gm.prop_cz;
+            if (dx * dx + dz * dz < (gm.prop_r + 1.5f) * (gm.prop_r + 1.5f)) continue;
+        }
         FrameCB cb{};
         XMStoreFloat4x4(&cb.wvp, XMMatrixTranspose(gm.world * vp_mat));
         XMStoreFloat4x4(&cb.world, XMMatrixTranspose(gm.world));
@@ -815,6 +891,42 @@ void RenderFrame(RendererCtx& r, const CameraState& cam, size_t& out_draws, size
                 draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.0f, 0.2f, 0.85f, 1.0f);
             else
                 draw_actor(e.x, e.z, e.dir, e.moving, e.id, mdl, 1.05f, 1.0f, 0.2f, 0.2f, 0.0f, mob_dead);
+        }
+
+        // Depth-tested 3D ground rings (walk marker + target selection) inside the real world!
+        if (r.ring_vb && r.ring_ib && r.ring_idx_count > 0u) {
+            auto draw_ring_3d = [&](float rx, float rz, float radius, float cr, float cg, float cb) {
+                const XMMATRIX w = XMMatrixScaling(radius, 1.0f, radius) *
+                                   XMMatrixTranslation(rx - r.map_half_w, 0.0f, rz - r.map_half_h);
+                FrameCB rcb{};
+                XMStoreFloat4x4(&rcb.wvp, XMMatrixTranspose(w * vp_mat));
+                XMStoreFloat4x4(&rcb.world, XMMatrixTranspose(w));
+                rcb.sun_dir = XMFLOAT4(0.0f, 1.0f, 0.0f, 0.0f);
+                rcb.use_tex = XMFLOAT4(0.0f, 0.0f, 0.0f, 0.0f);
+                rcb.tint = XMFLOAT4(cr, cg, cb, 1.0f);
+                r.ctx->UpdateSubresource(r.cb.Get(), 0, nullptr, &rcb, 0, 0);
+                const UINT stride = sizeof(Vertex3D), offset = 0;
+                r.ctx->IASetVertexBuffers(0, 1, r.ring_vb.GetAddressOf(), &stride, &offset);
+                r.ctx->IASetIndexBuffer(r.ring_ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+                r.ctx->DrawIndexed(r.ring_idx_count, 0, 0);
+                ++out_draws;
+                out_tris += r.ring_idx_count / 3u;
+            };
+            if (walk_ring_t > 0.0f) {
+                const float rad = 0.8f + (1.0f - walk_ring_t / 0.8f) * 1.4f;
+                draw_ring_3d(walk_ring_x, walk_ring_z, rad, 0.35f, 0.95f, 1.0f);
+            }
+            if (live->target_id != 0u) {
+                for (const auto& e : live->entities) {
+                    if (e.id != live->target_id) continue;
+                    const float pulse = 1.65f + std::sin(r.anim_time * 7.0f) * 0.22f;
+                    if (e.kind == LiveEntityKind::Monster)
+                        draw_ring_3d(e.x, e.z, pulse, 1.0f, 0.25f, 0.25f);
+                    else
+                        draw_ring_3d(e.x, e.z, pulse, 0.3f, 0.9f, 1.0f);
+                    break;
+                }
+            }
         }
     }
 }
@@ -974,6 +1086,7 @@ struct HudFlags {
     bool show_upgrade = false;
     bool show_union = false;
     bool show_esc = false;
+    bool show_debug = false;
     bool audio_on = true;
     int modal_kind = 0; // 0=none,1=BankDep,2=BankWdr,3=TradeGold,4=PShopTitle,5=PShopPrice,6=UnionCreate
     std::string modal_buf;
@@ -1030,16 +1143,41 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
     draw_label(snap.self_x, snap.self_z, base_h, self_tag, RGB(255, 220, 64));
 
     int npc_idx = 0;
-    for (const auto& e : snap.entities) {
+    int mob_labels_drawn = 0;
+    // Sort candidate monster indices by distance so only the 6 closest nameplates show!
+    std::vector<std::pair<float, size_t>> near_mobs;
+    near_mobs.reserve(snap.entities.size());
+    for (size_t i = 0; i < snap.entities.size(); ++i) {
+        const auto& e = snap.entities[i];
+        if (e.kind != LiveEntityKind::Monster) continue;
+        const float dx = e.x - snap.self_x, dz = e.z - snap.self_z;
+        const float d2 = dx * dx + dz * dz;
+        if (e.id == snap.target_id || d2 <= 22.0f * 22.0f) near_mobs.emplace_back(d2, i);
+    }
+    std::sort(near_mobs.begin(), near_mobs.end());
+    std::vector<bool> show_mob(snap.entities.size(), false);
+    for (const auto& [d2, idx] : near_mobs) {
+        if (snap.entities[idx].id == snap.target_id || mob_labels_drawn < 6) {
+            show_mob[idx] = true;
+            if (snap.entities[idx].id != snap.target_id) ++mob_labels_drawn;
+        }
+    }
+    for (size_t i = 0; i < snap.entities.size(); ++i) {
+        const auto& e = snap.entities[i];
+        const float dx = e.x - snap.self_x, dz = e.z - snap.self_z;
+        const float d2 = dx * dx + dz * dz;
+        const bool is_tgt = (e.id == snap.target_id);
+        if (e.kind == LiveEntityKind::Monster && !show_mob[i]) continue;
+        if (e.kind != LiveEntityKind::Monster && !is_tgt && d2 > 42.0f * 42.0f) continue;
         const std::string label = e.name.empty() ? ("#" + std::to_string(e.id)) : e.name;
-        const float stagger = (e.kind == LiveEntityKind::Npc) ? static_cast<float>((npc_idx++ % 3) * 1.2f) : 0.0f;
+        const float stagger = (e.kind == LiveEntityKind::Npc) ? static_cast<float>((npc_idx++ % 3) * 1.1f) : 0.0f;
         if (e.kind == LiveEntityKind::Player) draw_label(e.x, e.z, 4.8f, label, RGB(100, 255, 120));
         else if (e.kind == LiveEntityKind::Npc) draw_label(e.x, e.z, 4.6f + stagger, label, RGB(90, 230, 255));
         else draw_label(e.x, e.z, 4.6f, label, RGB(255, 110, 110), true, e.hp, e.max_hp);
     }
 
-    // Top-left Character Status Card with filled HP / SP / STM bars
-    RECT card{12, 12, 276, 118};
+    // Top-left Character Status Card with filled HP / SP / STM bars (clean player view!)
+    RECT card{12, 12, 268, hf.show_debug ? 118 : 98};
     HBRUSH card_bg = ::CreateSolidBrush(RGB(14, 18, 28));
     HBRUSH card_border = ::CreateSolidBrush(RGB(215, 175, 65));
     ::FillRect(hdc, &card, card_bg);
@@ -1067,8 +1205,10 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
                               std::to_string(snap.entities.size());
     ::SetTextColor(hdc, RGB(255, 216, 105));
     ::TextOutA(hdc, 22, 77, line2.c_str(), static_cast<int>(line2.size()));
-    ::SetTextColor(hdc, RGB(195, 210, 232));
-    ::TextOutA(hdc, 22, 96, line3.c_str(), static_cast<int>(line3.size()));
+    if (hf.show_debug) {
+        ::SetTextColor(hdc, RGB(195, 210, 232));
+        ::TextOutA(hdc, 22, 96, line3.c_str(), static_cast<int>(line3.size()));
+    }
 
     // Top-right Live Minimap (real borbon.bmp + gold self / cyan NPC / green player / red monster dots)
     if (!r.minimap_bgra.empty() && r.minimap_w > 0 && r.minimap_h > 0 && r.map_half_w > 1.0f && r.map_half_h > 1.0f) {
@@ -1817,38 +1957,18 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
     }
     ::SetBkColor(hdc, RGB(14, 18, 26));
 
-    // Ground selection ring under targeted entity & click-to-walk destination ring (real N-Age feel!)
-    auto draw_ground_ring = [&](float wx, float wz, float rad_x, float rad_y, COLORREF col, int pen_w) {
-        int sx = 0, sy = 0;
-        if (!ProjectWorldToScreen(r, wx - r.map_half_w, 0.15f, wz - r.map_half_h, sx, sy)) return;
-        HPEN pen = ::CreatePen(PS_SOLID, pen_w, col);
-        HGDIOBJ op = ::SelectObject(hdc, pen);
-        HGDIOBJ ob = ::SelectObject(hdc, ::GetStockObject(NULL_BRUSH));
-        ::Ellipse(hdc, sx - static_cast<int>(rad_x), sy - static_cast<int>(rad_y),
-                  sx + static_cast<int>(rad_x), sy + static_cast<int>(rad_y));
-        ::SelectObject(hdc, ob);
-        ::SelectObject(hdc, op);
-        ::DeleteObject(pen);
-    };
-    if (hf.walk_ring_t > 0.0f) {
-        const float expand = (1.0f - hf.walk_ring_t / 0.8f) * 18.0f + 10.0f;
-        draw_ground_ring(hf.walk_ring_x, hf.walk_ring_z, expand, expand * 0.48f, RGB(95, 240, 255), 2);
-    }
-    if (snap.target_id != 0u) {
+    // Ground selection ring & walk ring are now depth-tested 3D D3D11 meshes in RenderFrame.
+    // Keep only crisp screen-space golden X strike flash on hit events.
+    if (snap.target_id != 0u && hf.hit_flash_t > 0.0f) {
         for (const auto& e : snap.entities) {
             if (e.id != snap.target_id) continue;
-            const float pulse = 26.0f + std::sin(r.anim_time * 7.0f) * 3.0f;
-            const COLORREF rc = (e.kind == LiveEntityKind::Monster) ? RGB(255, 72, 72) : RGB(80, 225, 255);
-            draw_ground_ring(e.x, e.z, pulse, pulse * 0.46f, rc, 2);
-            if (hf.hit_flash_t > 0.0f) {
-                int sx = 0, sy = 0;
-                if (ProjectWorldToScreen(r, e.x - r.map_half_w, 2.4f, e.z - r.map_half_h, sx, sy)) {
-                    HPEN hp = ::CreatePen(PS_SOLID, 3, RGB(255, 235, 95));
-                    HGDIOBJ op = ::SelectObject(hdc, hp);
-                    ::MoveToEx(hdc, sx - 16, sy - 16, nullptr); ::LineTo(hdc, sx + 16, sy + 16);
-                    ::MoveToEx(hdc, sx + 16, sy - 16, nullptr); ::LineTo(hdc, sx - 16, sy + 16);
-                    ::SelectObject(hdc, op); ::DeleteObject(hp);
-                }
+            int sx = 0, sy = 0;
+            if (ProjectWorldToScreen(r, e.x - r.map_half_w, 2.4f, e.z - r.map_half_h, sx, sy)) {
+                HPEN hp = ::CreatePen(PS_SOLID, 3, RGB(255, 235, 95));
+                HGDIOBJ op = ::SelectObject(hdc, hp);
+                ::MoveToEx(hdc, sx - 16, sy - 16, nullptr); ::LineTo(hdc, sx + 16, sy + 16);
+                ::MoveToEx(hdc, sx + 16, sy - 16, nullptr); ::LineTo(hdc, sx - 16, sy + 16);
+                ::SelectObject(hdc, op); ::DeleteObject(hp);
             }
             break;
         }
@@ -1982,8 +2102,9 @@ struct WindowData {
     bool show_upgrade = false;
     bool show_union = false;
     bool show_esc = false;
+    bool show_debug = false;
     bool follow_cam = true;
-    float cam_dist = 38.0f;
+    float cam_dist = 20.0f;
     float hit_flash_t = 0.0f;
     float atk_swing_t = 0.0f;
     float walk_ring_t = 0.0f;
@@ -2268,8 +2389,8 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (!handled && !snap.is_dead) {
                 float wx = 0.0f, wz = 0.0f;
                 if (ScreenPointToGround(*wd, mx, my, wx, wz)) {
-                    wx = std::clamp(wx, 4.0f, wd->r->map_half_w * 2.0f - 4.0f);
-                    wz = std::clamp(wz, 4.0f, wd->r->map_half_h * 2.0f - 4.0f);
+                    ResolveObstacleCollision(wx, wz, wd->r->map_half_w * 2.0f, wd->r->map_half_h * 2.0f,
+                                             wd->r->obstacles, 0.8f);
                     wd->chase_target_id = 0u;
                     wd->lmb_held = true;
                     wd->lmb_mx = mx; wd->lmb_my = my; wd->lmb_walk_cd = 0.16f;
@@ -2355,7 +2476,9 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     case WM_KEYDOWN:
-        if (wp == VK_ESCAPE) {
+        if (wp == VK_F12 && wd) {
+            wd->show_debug = !wd->show_debug;
+        } else if (wp == VK_ESCAPE) {
             if (wd && wd->modal_kind != 0) { wd->modal_kind = 0; }
             else if (wd && wd->typing_chat) { wd->typing_chat = false; wd->chat_buf.clear(); }
             else if (wd && wd->show_bag) wd->show_bag = false;
@@ -2581,8 +2704,7 @@ int RunD3D11Window(
             if (wd.lmb_walk_cd <= 0.0f) {
                 float wx = 0.0f, wz = 0.0f;
                 if (ScreenPointToGround(wd, wd.lmb_mx, wd.lmb_my, wx, wz)) {
-                    wx = std::clamp(wx, 4.0f, r.map_half_w * 2.0f - 4.0f);
-                    wz = std::clamp(wz, 4.0f, r.map_half_h * 2.0f - 4.0f);
+                    ResolveObstacleCollision(wx, wz, r.map_half_w * 2.0f, r.map_half_h * 2.0f, r.obstacles, 0.8f);
                     wd.walk_ring_x = wx; wd.walk_ring_z = wz; wd.walk_ring_t = 0.8f;
                     live->SendWalk(wx, wz);
                 }
@@ -2648,16 +2770,25 @@ int RunD3D11Window(
             const float px = snap.self_x - r.map_half_w;
             const float pz = snap.self_z - r.map_half_h;
             const float pitch_abs = std::clamp(-wd.cam.pitch, 0.15f, 1.25f);
-            const float hdist = wd.cam_dist * std::cos(pitch_abs);
+            float eff_dist = wd.cam_dist;
+            while (eff_dist > 8.5f) {
+                const float h = eff_dist * std::cos(pitch_abs);
+                const float cxw = snap.self_x - std::sin(wd.cam.yaw) * h;
+                const float czw = snap.self_z - std::cos(wd.cam.yaw) * h;
+                if (!SegmentHitsOccluder(snap.self_x, snap.self_z, cxw, czw, r.cam_occluders, 3.0f)) break;
+                eff_dist -= 1.8f;
+            }
+            const float hdist = eff_dist * std::cos(pitch_abs);
             wd.cam.x = px - std::sin(wd.cam.yaw) * hdist;
             wd.cam.z = pz - std::cos(wd.cam.yaw) * hdist;
-            wd.cam.y = std::max(3.5f, 2.2f + wd.cam_dist * std::sin(pitch_abs));
+            wd.cam.y = std::max(3.5f, 2.2f + eff_dist * std::sin(pitch_abs));
         }
-        RenderFrame(r, wd.cam, draws, tris, live ? &snap : nullptr, wd.atk_swing_t);
+        RenderFrame(r, wd.cam, draws, tris, live ? &snap : nullptr, wd.atk_swing_t,
+                    wd.walk_ring_t, wd.walk_ring_x, wd.walk_ring_z);
         if (live && snap.connected) {
             const HudFlags hf{wd.typing_chat, wd.show_bag, wd.show_stats, wd.show_skills,
                               wd.show_party, wd.show_bank, wd.show_trade, wd.show_pshop,
-                              wd.show_upgrade, wd.show_union, wd.show_esc, wd.audio_on,
+                              wd.show_upgrade, wd.show_union, wd.show_esc, wd.show_debug, wd.audio_on,
                               wd.modal_kind, wd.modal_buf, wd.walk_ring_t, wd.walk_ring_x, wd.walk_ring_z, wd.hit_flash_t};
             CompositeHudD3D11(r, snap, wd.chat_buf, hf);
         }
@@ -2711,14 +2842,32 @@ RenderTestResult RunD3D11OffscreenTest(
 
     CameraState cam{};
     if (live_snap != nullptr && live_snap->connected) {
-        // Close elevated view right onto the player + NPCs in Central City.
+        // Pick the clearest unobstructed 3/4 action camera angle around the hero (no tree in face!).
         const float px = live_snap->self_x - r.map_half_w;
         const float pz = live_snap->self_z - r.map_half_h;
-        cam.x = px - 22.0f;
-        cam.y = 18.0f;
-        cam.z = pz - 32.0f;
+        float best_x = px + 9.0f, best_z = pz - 12.0f, best_y = 9.5f;
+        bool found_clear = false;
+        for (float dist : {15.0f, 11.5f, 8.5f}) {
+            for (int k = 0; k < 16; ++k) {
+                const float ang = static_cast<float>(k) * (6.2831853f / 16.0f);
+                const float cxw = live_snap->self_x + std::sin(ang) * dist;
+                const float czw = live_snap->self_z + std::cos(ang) * dist;
+                if (!SegmentHitsOccluder(live_snap->self_x, live_snap->self_z, cxw, czw, r.cam_occluders, 2.5f)) {
+                    best_x = cxw - r.map_half_w;
+                    best_z = czw - r.map_half_h;
+                    best_y = (dist > 12.0f) ? 9.5f : 7.2f;
+                    found_clear = true;
+                    break;
+                }
+            }
+            if (found_clear) break;
+        }
+        cam.x = best_x;
+        cam.y = best_y;
+        cam.z = best_z;
+        const float horiz = std::sqrt((px - cam.x) * (px - cam.x) + (pz - cam.z) * (pz - cam.z));
         cam.yaw = std::atan2(px - cam.x, pz - cam.z);
-        cam.pitch = -0.34f;
+        cam.pitch = -std::atan2(cam.y - 2.0f, std::max(1.0f, horiz));
     } else if (mesh_paths.empty()) {
         // Elevated wide view across Central City (borbon)
         cam.x = -120.0f;
@@ -2733,10 +2882,12 @@ RenderTestResult RunD3D11OffscreenTest(
         cam.yaw = -0.58f;
         cam.pitch = -0.32f;
     }
-    RenderFrame(r, cam, res.draw_calls, res.triangles, live_snap);
+    RenderFrame(r, cam, res.draw_calls, res.triangles, live_snap, 0.0f,
+                live_snap ? 0.5f : 0.0f, live_snap ? (live_snap->self_x + 3.0f) : 0.0f,
+                live_snap ? (live_snap->self_z + 2.0f) : 0.0f);
     if (live_snap != nullptr && live_snap->connected) {
         const HudFlags hf{false, show_panels, show_panels, show_panels, show_panels, show_panels,
-                          show_panels, show_panels, show_panels, show_panels, false, true, 0, "",
+                          show_panels, show_panels, show_panels, show_panels, false, false, true, 0, "",
                           0.5f, live_snap->self_x + 3.0f, live_snap->self_z + 2.0f, 0.2f};
         CompositeHudD3D11(r, *live_snap, "", hf);
     }
