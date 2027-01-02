@@ -5,6 +5,7 @@
 #include "nage64/legacy_enter_world.hpp"
 #include "nage64/map_rules.hpp"
 #include "nage64/packet_framing.hpp"
+#include "nage64/party_rules.hpp"
 #include "nage64/player_rules.hpp"
 #include "nage64/spawn_world.hpp"
 
@@ -67,6 +68,7 @@ std::string g_spawn_path;
 nage64::ShopTable g_shops;                                             // g_world_mu
 nage64::CombatTables g_tables;                                         // g_world_mu
 nage64::MapTable g_maps;                                               // g_world_mu
+nage64::PartyTable g_parties;                                          // g_world_mu
 nage64::GroundItems g_ground;                                          // g_world_mu
 nage64::Rng g_rng{std::random_device{}()};                             // g_world_mu
 
@@ -1201,6 +1203,74 @@ bool HandleTravel(const std::shared_ptr<ActiveClient>& ac, uint32_t char_id, std
     return true;
 }
 
+// Party invite/accept/reject/cancel/leave (0x27A5..0x27AF). Returns true when handled.
+bool HandleParty(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t> plain) {
+    if (!nage64::IsPartyOpcode(plain)) return false;
+    const Clients clients = OnlineClients();
+    Outbox out;
+    {
+        std::lock_guard<std::mutex> lock(g_world_mu);
+        const auto& me = ac->self;
+        if (me.id == 0) return true;
+        const uint16_t op = static_cast<uint16_t>(plain[0] | (static_cast<uint16_t>(plain[1]) << 8u));
+        const auto read_u32 = [&]() -> uint32_t {
+            if (plain.size() < 6u) return 0u;
+            uint32_t v = 0u;
+            std::memcpy(&v, plain.data() + 2u, 4u);
+            return v;
+        };
+        const auto find_cli = [&](uint32_t id) -> std::shared_ptr<ActiveClient> {
+            for (const auto& c : clients) {
+                if (c->self.id == id) return c;
+            }
+            return nullptr;
+        };
+        const auto make_info = [&](uint32_t id) -> std::optional<nage64::PartyMemberInfo> {
+            const auto c = find_cli(id);
+            if (!c) return std::nullopt;
+            nage64::PartyMemberInfo info{};
+            info.char_id = c->self.id;
+            info.name = c->self.client_name;
+            info.x = c->self.x;
+            info.z = c->self.z;
+            info.map_id = c->self.map_id;
+            if (const auto cit = g_chars.find(id); cit != g_chars.end()) {
+                info.char_no = cit->second.data.progress.job;
+                info.level = cit->second.data.progress.level;
+            }
+            return info;
+        };
+        std::vector<nage64::PartyNotice> notices;
+        if (op == nage64::kOpPartyInvite && plain.size() >= 6u) {
+            const uint32_t target_id = read_u32();
+            notices = g_parties.Invite(me.id, target_id, find_cli(target_id) != nullptr);
+        } else if (op == nage64::kOpPartyCancelReq && plain.size() >= 6u) {
+            notices = g_parties.Cancel(me.id, read_u32());
+        } else if (op == nage64::kOpPartyAccept && plain.size() >= 6u) {
+            const uint32_t inviter_id = read_u32();
+            std::vector<nage64::PartyMemberInfo> infos;
+            if (auto i = make_info(me.id)) infos.push_back(*i);
+            if (auto i = make_info(inviter_id)) infos.push_back(*i);
+            for (uint32_t mid : g_parties.MembersOf(inviter_id)) {
+                if (mid == inviter_id) continue;
+                if (auto i = make_info(mid)) infos.push_back(*i);
+            }
+            notices = g_parties.Accept(inviter_id, me.id, infos);
+        } else if (op == nage64::kOpPartyRejectReq && plain.size() >= 6u) {
+            notices = g_parties.Reject(read_u32(), me.id);
+        } else if (op == nage64::kOpPartyLeaveReq) {
+            notices = g_parties.Leave(me.id, true);
+        }
+        std::printf("[peer-hub:party] char_id=%u op=0x%04X notices=%zu\n", me.id, op, notices.size());
+        std::fflush(stdout);
+        for (auto& n : notices) {
+            if (const auto dst = find_cli(n.to_char_id)) out.To(dst).push_back(std::move(n.packet));
+        }
+    }
+    out.Flush();
+    return true;
+}
+
 // Normal, party, whisper and union chat. Returns true when the packet must not go to the map server.
 bool HandleChat(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t> plain) {
     if (!nage64::IsChatOpcode(plain)) return false;
@@ -1224,8 +1294,20 @@ bool HandleChat(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t
                 out.To(other).push_back(pkt);
             }
         } else if (req.kind == nage64::ChatKind::Party) {
-            // Fan out to party members once the party roster is wired; echo to sender safely for now.
-            out.To(ac).push_back(nage64::EncodePartyChat(me.id, req.text));
+            const auto pkt = nage64::EncodePartyChat(me.id, req.text);
+            const auto members = g_parties.MembersOf(me.id);
+            if (members.empty()) {
+                out.To(ac).push_back(pkt);
+            } else {
+                for (uint32_t mid : members) {
+                    for (const auto& other : clients) {
+                        if (other->self.id == mid) {
+                            out.To(other).push_back(pkt);
+                            break;
+                        }
+                    }
+                }
+            }
         } else if (req.kind == nage64::ChatKind::Whisper) {
             if (nage64::SameChatName(req.target, me.client_name)) {
                 out.To(ac).push_back(nage64::EncodeWhisperReject(nage64::kWhisperBlocked));
@@ -1743,7 +1825,7 @@ void HandlePlayerClient(SOCKET cli) {
                         }
                         if (g_log_client_ops.load()) LogClientOp(char_id, plain);
                         TrackPlayerMove(*ac, plain);
-                        if (HandleChat(ac, plain) || HandleTravel(ac, char_id, plain) || HandleCombat(ac, plain) || HandlePlayer(ac, plain) || HandleShop(ac, plain)) continue;
+                        if (HandleChat(ac, plain) || HandleParty(ac, plain) || HandleTravel(ac, char_id, plain) || HandleCombat(ac, plain) || HandlePlayer(ac, plain) || HandleShop(ac, plain)) continue;
                         if (!SendFrame(up, plain)) {
                             ::shutdown(up, SD_SEND);
                             return;
@@ -1796,9 +1878,21 @@ void HandlePlayerClient(SOCKET cli) {
         }
         SaveChar(char_id);
         {
-            std::lock_guard<std::mutex> wlock(g_world_mu);
-            const auto it = g_chars.find(char_id);
-            if (it != g_chars.end() && it->second.owner == ac) it->second.owner = nullptr;
+            const Clients clients = OnlineClients();
+            Outbox leave_out;
+            {
+                std::lock_guard<std::mutex> wlock(g_world_mu);
+                const auto it = g_chars.find(char_id);
+                if (it != g_chars.end() && it->second.owner == ac) {
+                    it->second.owner = nullptr;
+                    for (auto& n : g_parties.Leave(char_id, false)) {
+                        for (const auto& c : clients) {
+                            if (c->self.id == n.to_char_id) { leave_out.To(c).push_back(std::move(n.packet)); break; }
+                        }
+                    }
+                }
+            }
+            leave_out.Flush();
         }
         ReleaseChar(char_id);
         ::closesocket(up);

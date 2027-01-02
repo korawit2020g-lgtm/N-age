@@ -1,6 +1,7 @@
 #include "nage64/game_store.hpp"
 #include "nage64/boss_rules.hpp"
 #include "nage64/chat_rules.hpp"
+#include "nage64/party_rules.hpp"
 #include "nage64/buff_manager.hpp"
 #include "nage64/character_store.hpp"
 #include "nage64/combat_boss.hpp"
@@ -2157,6 +2158,68 @@ void TestChatRules() {
     Check(EncodeLocalChat(1u, std::string(300u, 'x')).size() == 7u + kMaxChatBytes, "oversized chat clamped safely");
 }
 
+void TestPartyRules() {
+    using namespace nage64;
+    Check(IsPartyOpcode(Packet{0xA5, 0x27}) && IsPartyOpcode(Packet{0xA6, 0x27}) &&
+          IsPartyOpcode(Packet{0xA8, 0x27}) && IsPartyOpcode(Packet{0xAC, 0x27}) &&
+          IsPartyOpcode(Packet{0xAF, 0x27}) && !IsPartyOpcode(Packet{0xA4, 0x27}),
+          "party opcode filter matches N-Age 9.0");
+
+    PartyTable pt;
+    const PartyMemberInfo m1{101u, 1u, 50u, "Alice", 10.0f, 20.0f, 1u};
+    const PartyMemberInfo m2{102u, 2u, 52u, "Bob",   12.0f, 22.0f, 1u};
+    const PartyMemberInfo m3{103u, 3u, 54u, "Carol", 14.0f, 24.0f, 1u};
+    const PartyMemberInfo m4{104u, 4u, 56u, "Dave",  16.0f, 26.0f, 1u};
+    const PartyMemberInfo m5{105u, 5u, 58u, "Eve",   18.0f, 28.0f, 1u};
+
+    auto n = pt.Invite(101u, 102u, false);
+    Check(n.size() == 1u && n[0].to_char_id == 101u && n[0].packet == Packet{0xAD, 0x27, 5, 0}, "offline invite rejected");
+
+    n = pt.Invite(101u, 102u, true);
+    Check(n.size() == 1u && n[0].to_char_id == 102u && n[0].packet == Packet{0xA7, 0x27, 101, 0, 0, 0}, "invite sends 0x27A7");
+    n = pt.Cancel(101u, 102u);
+    Check(n.size() == 1u && n[0].to_char_id == 102u && n[0].packet == Packet{0xAB, 0x27}, "cancel sends 0x27AB");
+
+    Check(pt.Invite(101u, 102u, true).size() == 1u, "re-invite succeeds");
+    n = pt.Reject(101u, 102u);
+    Check(n.size() == 1u && n[0].to_char_id == 101u && n[0].packet == Packet{0xAD, 0x27, 1, 0}, "reject sends 0x27AD");
+
+    Check(pt.Invite(101u, 102u, true).size() == 1u, "invite again");
+    n = pt.Accept(101u, 102u, {m1, m2});
+    Check(n.size() == 2u && pt.InParty(101u) && pt.InParty(102u) && pt.LeaderOf(102u) == 101u &&
+          n[0].to_char_id == 101u && n[0].packet.size() == 31u && n[0].packet[0] == 0xA4 && n[0].packet[2] == 102u &&
+          n[1].to_char_id == 102u && n[1].packet.size() == 31u && n[1].packet[0] == 0xA4 && n[1].packet[2] == 101u,
+          "accept forms 2-person party with exact 31B 0x27A4");
+
+    // Non-leader cannot invite
+    n = pt.Invite(102u, 103u, true);
+    Check(n.size() == 1u && n[0].packet == Packet{0xAD, 0x27, 2, 0}, "non-leader invite refused");
+
+    // 3rd member receives 0x27AA (7 + 3 * 35 = 112B), existing 2 receive 0x27A9 (31B)
+    Check(pt.Invite(101u, 103u, true).size() == 1u, "invite 3rd member");
+    n = pt.Accept(101u, 103u, {m1, m2, m3});
+    Check(n.size() == 3u && n[0].packet[0] == 0xA9 && n[1].packet[0] == 0xA9 &&
+          n[2].to_char_id == 103u && n[2].packet[0] == 0xAA && n[2].packet.size() == 7u + 3u * 35u &&
+          n[2].packet[6] == 3u && n[2].packet[7] == 101u,
+          "3rd member gets 0x27AA (35B stride) and members get 0x27A9");
+
+    // 4th member fills party; 5th rejected
+    Check(pt.Invite(101u, 104u, true).size() == 1u && pt.Accept(101u, 104u, {m1, m2, m3, m4}).size() == 4u, "4th member joins");
+    n = pt.Invite(101u, 105u, true);
+    Check(n.size() == 1u && n[0].packet == Packet{0xAD, 0x27, 2, 0}, "5th member refused when party full");
+
+    // Leader leaves -> leadership transfers to 102
+    n = pt.Leave(101u, true);
+    Check(!pt.InParty(101u) && pt.LeaderOf(103u) == 102u && pt.MembersOf(102u).size() == 3u &&
+          n[0].to_char_id == 101u && n[0].packet == Packet{0xB0, 0x27}, "leader leave transfers leadership");
+
+    // Leave down to 1 -> auto-disband
+    pt.Leave(102u, true);
+    pt.Leave(103u, true);
+    Check(!pt.InParty(103u) && !pt.InParty(104u) && pt.MembersOf(104u).empty(), "party disbands when < 2 remain");
+    Check(pt.Leave(104u, true)[0].packet == Packet{0xB1, 0x27, 4, 0}, "solo leave returns 0x27B1");
+}
+
 int main() {
     TestArchitectureAndWireLayouts();
     TestGeneratedOpcodeRegistry();
@@ -2184,6 +2247,7 @@ int main() {
     TestSpecialRules();
     TestBossRules();
     TestChatRules();
+    TestPartyRules();
     TestMapRules();
     TestNpcShop();
     TestGameStore();

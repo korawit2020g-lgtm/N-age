@@ -5,6 +5,7 @@
 #include "nage64/legacy_enter_world.hpp"
 #include "nage64/map_rules.hpp"
 #include "nage64/packet_framing.hpp"
+#include "nage64/party_rules.hpp"
 #include "nage64/player_rules.hpp"
 #include "nage64/spawn_world.hpp"
 
@@ -58,6 +59,7 @@ int g_probe_hold_sec = 0;         // --hold N: stay connected that long at the e
 std::string g_probe_tour;         // --tour DIR: try every portal of the tables in DIR
 uint8_t g_probe_ride_to = 0;      // --ride-to N: take a station trip from current map to map N
 std::string g_probe_chat_to;      // --chat NAME: send local, party, union and whisper packets to NAME
+bool g_probe_party = false;       // --party: invite the other online player, verify 0x0CB5 party chat, leave
 
 constexpr uint16_t kOpAuthRequest = 0xFE10u;
 constexpr uint16_t kOpAuthReply   = 0xFE11u;
@@ -1262,6 +1264,39 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         std::fflush(stdout);
         got_rep = got_rep && chat_pass;
     }
+    if (g_probe_party) {
+        const auto send = [&](const std::vector<uint8_t>& plain) {
+            std::vector<uint8_t> env;
+            return acli.SealEnvelope(plain, env) && SendFrame(as, env);
+        };
+        const auto wait_op = [&](uint16_t want1, uint16_t want2, std::vector<uint8_t>& out) {
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+            while (std::chrono::steady_clock::now() < end) {
+                if (!RecvOneFrame(as, arx, out)) return false;
+                if (out.size() < 2) continue;
+                const auto op = static_cast<uint16_t>(out[0] | (out[1] << 8));
+                if (op == want1 || op == want2) return true;
+            }
+            return false;
+        };
+        const uint32_t target_id = (char_id == 400016u) ? 400017u : 400016u;
+        std::vector<uint8_t> inv{0xA5, 0x27, 0, 0, 0, 0};
+        std::memcpy(inv.data() + 2, &target_id, 4);
+        std::vector<uint8_t> f;
+        const bool ok_inv = send(inv) && wait_op(nage64::kOpPartyCreated, nage64::kOpPartyRejected, f) &&
+                            f.size() == 31u && f[0] == 0xA4 && f[1] == 0x27;
+        const std::string pmsg = "party-yo";
+        std::vector<uint8_t> pc{0xB5, 0x0C, static_cast<uint8_t>(pmsg.size())};
+        pc.insert(pc.end(), pmsg.begin(), pmsg.end());
+        const bool ok_chat = ok_inv && send(pc) && wait_op(nage64::kOpPartyChat, 0xFFFFu, f) &&
+                             f.size() == 7u + pmsg.size();
+        const bool ok_leave = ok_inv && send({0xAF, 0x27}) &&
+                              wait_op(nage64::kOpPartyLeaveOk, nage64::kOpPartyLeaveRej, f) && f.size() == 2u;
+        const bool party_pass = ok_inv && ok_chat && ok_leave;
+        std::printf("[LEGACY-PROBE-PARTY] %s formed=%d chat=%d leave=%d\n", party_pass ? "PASS" : "FAIL", ok_inv, ok_chat, ok_leave);
+        std::fflush(stdout);
+        got_rep = got_rep && party_pass;
+    }
     if (g_probe_hold_sec > 0) {
         std::printf("[LEGACY-PROBE-HOLD] staying connected\n");
         std::fflush(stdout);
@@ -1288,6 +1323,20 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
                 std::printf("[LEGACY-PROBE-CHAT] whisper %.*s: %.*s\n",
                             static_cast<int>(std::min<uint8_t>(f[6], 16u)), reinterpret_cast<const char*>(f.data() + 8),
                             static_cast<int>(f[7]), reinterpret_cast<const char*>(f.data() + 24));
+            } else if (op == nage64::kOpPartyInquire && f.size() >= 6) {
+                uint32_t inv_id = 0;
+                std::memcpy(&inv_id, f.data() + 2, 4);
+                std::vector<uint8_t> acc{0xA8, 0x27, f[2], f[3], f[4], f[5]};
+                std::vector<uint8_t> acc_env;
+                if (acli.SealEnvelope(acc, acc_env) && SendFrame(as, acc_env)) {
+                    std::printf("[LEGACY-PROBE-PARTY] accepted %u\n", inv_id);
+                }
+            } else if (op == nage64::kOpPartyCreated && f.size() == 31u) {
+                std::printf("[LEGACY-PROBE-PARTY] joined\n");
+            } else if (op == nage64::kOpPartyChat && f.size() >= 7 && 7u + f[6] <= f.size()) {
+                std::printf("[LEGACY-PROBE-PARTY] chat %.*s\n", static_cast<int>(f[6]), reinterpret_cast<const char*>(f.data() + 7));
+            } else if (op == nage64::kOpPartyLeft && f.size() == 6u) {
+                std::printf("[LEGACY-PROBE-PARTY] left\n");
             }
             std::fflush(stdout);
         }
@@ -1329,6 +1378,7 @@ int main(int argc, char* argv[]) {
         else if (arg == "--tour" && i + 1 < argc) g_probe_tour = argv[++i]; // with --probe-full
         else if (arg == "--ride-to" && i + 1 < argc) g_probe_ride_to = static_cast<uint8_t>(std::stoul(argv[++i]));
         else if (arg == "--chat" && i + 1 < argc) g_probe_chat_to = argv[++i];
+        else if (arg == "--party") g_probe_party = true;
         else if (arg == "--state") g_probe_state = true;
         else if (arg == "--keep") g_probe_keep = true;
         else if (arg == "--delete") g_probe_delete = true;
