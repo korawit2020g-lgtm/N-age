@@ -9,6 +9,7 @@
 #include "nage64/player_rules.hpp"
 #include "nage64/spawn_world.hpp"
 #include "nage64/trade_rules.hpp"
+#include "nage64/upgrade_rules.hpp"
 #include "nage64/warehouse_rules.hpp"
 
 #include <winsock2.h>
@@ -72,6 +73,7 @@ nage64::CombatTables g_tables;                                         // g_worl
 nage64::MapTable g_maps;                                               // g_world_mu
 nage64::PartyTable g_parties;                                          // g_world_mu
 nage64::TradeTable g_trades;                                           // g_world_mu
+nage64::UpgradeTable g_upgrades;                                       // g_world_mu
 nage64::GroundItems g_ground;                                          // g_world_mu
 nage64::Rng g_rng{std::random_device{}()};                             // g_world_mu
 
@@ -431,6 +433,27 @@ bool ReloadSpawnsIfChanged(std::filesystem::file_time_type& last, std::filesyste
             std::printf("[peer-hub:world] loaded %zu npc shops, %zu items\n", g_shops.shops().size(), g_shops.item_count());
         } else {
             std::printf("[peer-hub:world] npc shops NOT loaded, keeping the old ones: %s\n", serror.c_str());
+        }
+        // Load upgrade tables beside npc_shops.tsv if present.
+        auto read_file = [](const std::filesystem::path& p) {
+            std::ifstream uf(p, std::ios::binary);
+            return uf ? std::string((std::istreambuf_iterator<char>(uf)), std::istreambuf_iterator<char>()) : std::string{};
+        };
+        const auto up_dir = shop_path.parent_path();
+        const std::string up_p = read_file(up_dir / "upgrade_probs.tsv");
+        const std::string up_c = read_file(up_dir / "upgrade_chains.tsv");
+        const std::string up_s = read_file(up_dir / "upgrade_stones.tsv");
+        if (!up_p.empty() && !up_c.empty() && !up_s.empty()) {
+            nage64::UpgradeTable ut;
+            std::string uerr;
+            if (ut.ParseProbs(up_p, uerr) && ut.ParseChains(up_c, uerr) && ut.ParseStones(up_s, uerr)) {
+                std::lock_guard<std::mutex> lock(g_world_mu);
+                g_upgrades = std::move(ut);
+                std::printf("[peer-hub:world] loaded upgrade tables: %zu probs, %zu chains, %zu stones\n",
+                            g_upgrades.prob_count(), g_upgrades.chain_count(), g_upgrades.stone_count());
+            } else {
+                std::printf("[peer-hub:world] upgrade tables NOT loaded: %s\n", uerr.c_str());
+            }
         }
         std::fflush(stdout);
     }
@@ -1438,6 +1461,41 @@ bool HandleTrade(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_
     return true;
 }
 
+// Item upgrade +1..+10 (0x29B2 -> 0x29B3 / 0x29B4 / 0x29B5).
+bool HandleUpgrade(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t> plain) {
+    if (!nage64::IsUpgradeOpcode(plain)) return false;
+    const Clients clients = OnlineClients();
+    Outbox out;
+    uint32_t me_id = 0;
+    bool changed = false;
+    {
+        std::lock_guard<std::mutex> lock(g_world_mu);
+        const auto& me = ac->self;
+        const auto live = g_chars.find(me.id);
+        if (me.id == 0 || live == g_chars.end() || live->second.owner != ac) return true;
+        me_id = me.id;
+        static std::atomic<uint32_t> s_roll_seq{0x12345678u};
+        const uint32_t seed = static_cast<uint32_t>(
+            (std::chrono::steady_clock::now().time_since_epoch().count() ^ (s_roll_seq.fetch_add(0x9E3779B9u) * 2654435761u)));
+        auto reply = nage64::HandleUpgradePacket(live->second.data.inventory, g_upgrades, me.client_name, plain, seed);
+        if (!reply) return false;
+        changed = reply->changed;
+        if (changed && live->second.stored) live->second.dirty = true;
+        if (changed) SyncSelf(*ac, live->second);
+        const uint16_t ans = reply->packet.size() >= 2 ? static_cast<uint16_t>(reply->packet[0] | (reply->packet[1] << 8)) : 0;
+        std::printf("[peer-hub:upg] char_id=%u -> 0x%04X money=%u bcast=%zu\n",
+                    me_id, ans, live->second.data.inventory.money, reply->broadcast.size());
+        std::fflush(stdout);
+        out.To(ac).push_back(std::move(reply->packet));
+        if (!reply->broadcast.empty()) {
+            for (const auto& c : clients) out.To(c).push_back(reply->broadcast);
+        }
+    }
+    if (changed) SaveChar(me_id);
+    out.Flush();
+    return true;
+}
+
 // Warehouse item slots (0x2872/0x2875) and Bank/ATM money (0x2832..0x284A).
 bool HandleWarehouse(const std::shared_ptr<ActiveClient>& ac, std::span<const uint8_t> plain) {
     if (!nage64::IsWarehouseOpcode(plain)) return false;
@@ -1960,7 +2018,7 @@ void HandlePlayerClient(SOCKET cli) {
                         }
                         if (g_log_client_ops.load()) LogClientOp(char_id, plain);
                         TrackPlayerMove(*ac, plain);
-                        if (HandleChat(ac, plain) || HandleParty(ac, plain) || HandleTrade(ac, plain) || HandleTravel(ac, char_id, plain) || HandleCombat(ac, plain) || HandlePlayer(ac, plain) || HandleWarehouse(ac, plain) || HandleShop(ac, plain)) continue;
+                        if (HandleChat(ac, plain) || HandleParty(ac, plain) || HandleTrade(ac, plain) || HandleUpgrade(ac, plain) || HandleTravel(ac, char_id, plain) || HandleCombat(ac, plain) || HandlePlayer(ac, plain) || HandleWarehouse(ac, plain) || HandleShop(ac, plain)) continue;
                         if (!SendFrame(up, plain)) {
                             ::shutdown(up, SD_SEND);
                             return;

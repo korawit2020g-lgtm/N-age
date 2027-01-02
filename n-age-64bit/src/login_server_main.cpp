@@ -9,6 +9,7 @@
 #include "nage64/player_rules.hpp"
 #include "nage64/spawn_world.hpp"
 #include "nage64/trade_rules.hpp"
+#include "nage64/upgrade_rules.hpp"
 #include "nage64/warehouse_rules.hpp"
 
 #include <winsock2.h>
@@ -65,6 +66,7 @@ bool g_probe_party = false;       // --party: invite the other online player, ve
 bool g_probe_warehouse = false;   // --warehouse: test bank/ATM deposit/withdraw and TINV put/take
 bool g_probe_trade = false;       // --trade: start trade with other player, swap bag[0] + 10000 money
 bool g_probe_trade_auto = false;  // --trade-auto: in --hold loop, auto-ack and accept incoming trade
+bool g_probe_upgrade = false;     // --upgrade: attempt upgrading bag[0] with stone in bag[1]
 
 constexpr uint16_t kOpAuthRequest = 0xFE10u;
 constexpr uint16_t kOpAuthReply   = 0xFE11u;
@@ -1397,6 +1399,28 @@ int RunLegacyProbe(const std::string& host, uint16_t port, const std::string& us
         std::fflush(stdout);
         got_rep = got_rep && trade_pass;
     }
+    if (g_probe_upgrade) {
+        std::vector<uint8_t> ureq{0xB2, 0x29, 0, 0, 0, 0, 0, 1}, uenv, f;
+        bool ok_send = acli.SealEnvelope(ureq, uenv) && SendFrame(as, uenv);
+        bool ok_ans = false;
+        uint16_t ans_op = 0;
+        uint16_t ans_code = 0;
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        while (ok_send && std::chrono::steady_clock::now() < end) {
+            if (!RecvOneFrame(as, arx, f)) break;
+            if (f.size() < 4u) continue;
+            const auto op = static_cast<uint16_t>(f[0] | (f[1] << 8));
+            if (op == nage64::kOpUpgradeOk || op == nage64::kOpUpgradeRej) {
+                ans_op = op;
+                ans_code = op == nage64::kOpUpgradeOk ? f[2] : static_cast<uint16_t>(f[2] | (f[3] << 8));
+                ok_ans = (op == nage64::kOpUpgradeOk) || (ans_code == nage64::kUpgradeErrBroken);
+                break;
+            }
+        }
+        std::printf("[LEGACY-PROBE-UPGRADE] %s op=0x%04X code=%u\n", ok_ans ? "PASS" : "FAIL", ans_op, ans_code);
+        std::fflush(stdout);
+        got_rep = got_rep && ok_ans;
+    }
     if (g_probe_hold_sec > 0) {
         std::printf("[LEGACY-PROBE-HOLD] staying connected\n");
         std::fflush(stdout);
@@ -1494,6 +1518,7 @@ int main(int argc, char* argv[]) {
         else if (arg == "--warehouse") g_probe_warehouse = true;
         else if (arg == "--trade") g_probe_trade = true;
         else if (arg == "--trade-auto") g_probe_trade_auto = true;
+        else if (arg == "--upgrade") g_probe_upgrade = true;
         else if (arg == "--state") g_probe_state = true;
         else if (arg == "--keep") g_probe_keep = true;
         else if (arg == "--delete") g_probe_delete = true;

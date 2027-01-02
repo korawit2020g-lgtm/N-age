@@ -3,6 +3,7 @@
 #include "nage64/chat_rules.hpp"
 #include "nage64/party_rules.hpp"
 #include "nage64/trade_rules.hpp"
+#include "nage64/upgrade_rules.hpp"
 #include "nage64/warehouse_rules.hpp"
 #include "nage64/buff_manager.hpp"
 #include "nage64/character_store.hpp"
@@ -2333,6 +2334,57 @@ void TestTradeRules() {
           "trade disconnect returns staged items to owner");
 }
 
+void TestUpgradeRules() {
+    using namespace nage64;
+    UpgradeTable ut;
+    std::string err;
+    Check(ut.ParseProbs("level\trating\tup_min\tup_max\tsame_min\tsame_max\tlost_min\tlost_max\tcost\n"
+                        "0\t100\t0\t95\t96\t99\t100\t100\t0\n"
+                        "3\t100\t0\t60\t61\t85\t86\t100\t450000\n"
+                        "9\t100\t0\t10\t11\t38\t39\t100\t8000000\n", err), "upgrade probs parse");
+    Check(ut.ParseChains("item_id\tnext_id\tcur_level\n21001\t51501\t0\n51503\t51504\t3\n51509\t51510\t9\n", err), "upgrade chains parse");
+    Check(ut.ParseStones("item_id\tstone_type\n45501\t2\n45516\t3\n", err), "upgrade stones parse");
+
+    PlayerInventory inv{};
+    inv.money = 10000000u;
+    inv.bag[0][0] = 0x09; inv.bag[0][1] = 0x52; inv.bag[0][6] = 1; // 21001 Square Stick
+    inv.bag[1][0] = 0xC5; inv.bag[1][1] = 0xB1; inv.bag[1][6] = 2; // 45516? wait: 45501 = 0xB1BD
+    inv.bag[1][0] = 0xBD; inv.bag[1][1] = 0xB1; inv.bag[1][6] = 2; // 45501 NanoGem A (type 2)
+
+    const std::vector<uint8_t> req{0xB2, 0x29, 0, 0, 0, 0, 0, 1};
+    // +0 -> +1 success (roll 10)
+    auto r = HandleUpgradePacket(inv, ut, "Hero", req, 10u);
+    Check(r && r->changed && r->packet.size() == 68u && r->packet[0] == 0xB3 && r->packet[2] == 0 &&
+          (inv.bag[0][0] | (inv.bag[0][1] << 8)) == 51501u && inv.bag[1][6] == 1 && r->broadcast.empty(),
+          "upgrade +0->+1 replaces item ID and consumes 1 NanoGem");
+
+    // Wrong stone for +3 (NanoGem type 2 refused)
+    inv.bag[0][0] = static_cast<uint8_t>(51503u & 0xFFu); inv.bag[0][1] = static_cast<uint8_t>(51503u >> 8u);
+    r = HandleUpgradePacket(inv, ut, "Hero", req, 10u);
+    Check(r && !r->changed && r->packet[0] == 0xB4 && r->packet[2] == kUpgradeErrBadGem,
+          "NanoGem refused for +3 upgrade");
+
+    // High stone (45516 AttoGold Gem = 0xB1CC) +3 -> +4 same (roll 70)
+    inv.bag[1][0] = 0xCC; inv.bag[1][1] = 0xB1; inv.bag[1][6] = 3;
+    r = HandleUpgradePacket(inv, ut, "Hero", req, 70u);
+    Check(r && r->changed && r->packet[0] == 0xB3 && r->packet[2] == 1 &&
+          (inv.bag[0][0] | (inv.bag[0][1] << 8)) == 51503u && inv.money == 9550000u,
+          "upgrade same keeps item ID and charges money");
+
+    // +9 -> +10 success triggers 0x29B5 broadcast!
+    inv.bag[0][0] = static_cast<uint8_t>(51509u & 0xFFu); inv.bag[0][1] = static_cast<uint8_t>(51509u >> 8u);
+    r = HandleUpgradePacket(inv, ut, "Hero", req, 5u);
+    Check(r && r->changed && r->packet[0] == 0xB3 && r->packet[2] == 0 &&
+          (inv.bag[0][0] | (inv.bag[0][1] << 8)) == 51510u && !r->broadcast.empty() && r->broadcast[0] == 0xB5,
+          "upgrade +9->+10 produces 51510 and emits 0x29B5 broadcast");
+
+    // Broken (roll 90 on +3) destroys item and emits 0x29B4 reason 0x0B
+    inv.bag[0][0] = static_cast<uint8_t>(51503u & 0xFFu); inv.bag[0][1] = static_cast<uint8_t>(51503u >> 8u);
+    r = HandleUpgradePacket(inv, ut, "Hero", req, 90u);
+    Check(r && r->changed && r->packet[0] == 0xB4 && r->packet[2] == kUpgradeErrBroken && inv.bag[0][0] == 0,
+          "upgrade break destroys item and replies 0x29B4 reason 0x0B");
+}
+
 int main() {
     TestArchitectureAndWireLayouts();
     TestGeneratedOpcodeRegistry();
@@ -2362,6 +2414,7 @@ int main() {
     TestChatRules();
     TestPartyRules();
     TestTradeRules();
+    TestUpgradeRules();
     TestWarehouseRules();
     TestMapRules();
     TestNpcShop();
