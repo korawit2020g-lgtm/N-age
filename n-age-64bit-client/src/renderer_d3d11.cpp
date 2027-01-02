@@ -2,6 +2,7 @@
 #include "nage64c/world_scene.hpp"
 
 #include <windows.h>
+#include <mmsystem.h>
 #include <d3d11.h>
 #include <d3dcompiler.h>
 #include <DirectXMath.h>
@@ -787,8 +788,34 @@ bool ProjectWorldToScreen(const RendererCtx& r, float wx, float wy, float wz, in
     return true;
 }
 
+void StartMapBgm(const std::filesystem::path& asset_dir, uint8_t map_id, bool enabled) {
+    ::mciSendStringA("close nage_bgm", nullptr, 0, nullptr);
+    if (!enabled || asset_dir.empty()) return;
+    const char* mp3 = (map_id == 5 || map_id == 6) ? "LostCity_loop_master.mp3"
+                    : (map_id >= 2 && map_id <= 4) ? "island_kingdom.mp3"
+                                                   : "Burbon_loop_master.mp3";
+    const auto p = asset_dir / "music" / mp3;
+    std::error_code ec;
+    if (!std::filesystem::exists(p, ec)) return;
+    const std::string open_cmd = "open \"" + p.string() + "\" type mpegvideo alias nage_bgm";
+    if (::mciSendStringA(open_cmd.c_str(), nullptr, 0, nullptr) == 0) {
+        ::mciSendStringA("setaudio nage_bgm volume to 350", nullptr, 0, nullptr);
+        ::mciSendStringA("play nage_bgm repeat", nullptr, 0, nullptr);
+    }
+}
+
+void PlayHitSfx(const std::filesystem::path& asset_dir, bool enabled) {
+    if (!enabled || asset_dir.empty()) return;
+    const auto wav = asset_dir / "sound" / "1.wav";
+    std::error_code ec;
+    if (std::filesystem::exists(wav, ec)) {
+        ::PlaySoundA(wav.string().c_str(), nullptr, SND_FILENAME | SND_ASYNC | SND_NODEFAULT);
+    }
+}
+
 void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const std::string& chat_input,
                  bool typing, bool show_bag, bool show_stats, bool follow_cam) {
+    (void)follow_cam;
     if (!snap.connected) return;
     HFONT font = ::CreateFontA(15, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
                                DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
@@ -1011,9 +1038,9 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         }
     }
 
-    // Character Stats Panel (toggle C)
+    // Character Stats Panel (toggle C) with live +STR/+DEX/+ESP/+SPT allocation hints!
     if (show_stats) {
-        const int pw = 230, ph = 205;
+        const int pw = 250, ph = 224;
         const int px0 = 12, py0 = 132;
         RECT pr{px0, py0, px0 + pw, py0 + ph};
         HBRUSH pbg = ::CreateSolidBrush(RGB(14, 18, 28));
@@ -1021,18 +1048,20 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::FillRect(hdc, &pr, pbg);
         ::FrameRect(hdc, &pr, pbd);
         ::DeleteObject(pbg); ::DeleteObject(pbd);
+        const bool can = (snap.lv_points > 0u);
         const std::string rows[] = {
             "Character Stats [C]",
-            "STR : " + std::to_string(snap.stat_str),
-            "DEX : " + std::to_string(snap.stat_dex),
+            "STR : " + std::to_string(snap.stat_str) + (can ? "   [U +1]" : ""),
+            "DEX : " + std::to_string(snap.stat_dex) + (can ? "   [J +1]" : ""),
             "INT : " + std::to_string(snap.stat_int),
-            "ESP : " + std::to_string(snap.stat_esp),
-            "SPT : " + std::to_string(snap.stat_spt),
+            "ESP : " + std::to_string(snap.stat_esp) + (can ? "   [K +1]" : ""),
+            "SPT : " + std::to_string(snap.stat_spt) + (can ? "   [L +1]" : ""),
             "Stat Pts  : " + std::to_string(snap.lv_points),
             "Skill Pts : " + std::to_string(snap.sk_points),
             "Trade Lv  : " + std::to_string(snap.ec_level),
             "License   : " + std::to_string(snap.license),
             "EXP : " + std::to_string(snap.self_exp),
+            "Hospital Heal : [H]",
         };
         for (size_t i = 0; i < std::size(rows); ++i) {
             ::SetTextColor(hdc, i == 0 ? RGB(255, 224, 96) : (i >= 6 && i <= 7 ? RGB(130, 245, 150) : RGB(225, 232, 244)));
@@ -1040,12 +1069,69 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         }
     }
 
+    // NPC Shop Panel (open with N near NPC)
+    if (snap.shop_npc_id != 0u) {
+        const int pw = 290, ph = 250;
+        const int px0 = static_cast<int>(r.width) / 2 - pw / 2;
+        const int py0 = 86;
+        RECT pr{px0, py0, px0 + pw, py0 + ph};
+        HBRUSH pbg = ::CreateSolidBrush(RGB(16, 20, 32));
+        HBRUSH pbd = ::CreateSolidBrush(RGB(90, 220, 255));
+        ::FillRect(hdc, &pr, pbg);
+        ::FrameRect(hdc, &pr, pbd);
+        ::DeleteObject(pbg); ::DeleteObject(pbd);
+        const std::string shdr = "Shop: " + snap.shop_npc_name + " [N close]";
+        ::SetTextColor(hdc, RGB(120, 235, 255));
+        ::TextOutA(hdc, px0 + 10, py0 + 8, shdr.c_str(), static_cast<int>(shdr.size()));
+        int sy = py0 + 30;
+        if (snap.shop_items.empty()) {
+            ::SetTextColor(hdc, RGB(180, 190, 205));
+            ::TextOutA(hdc, px0 + 12, sy, "(no stock / out of range 12m)", 29);
+        } else {
+            for (size_t i = 0; i < snap.shop_items.size() && sy + 16 < py0 + ph - 8; ++i) {
+                const auto& si = snap.shop_items[i];
+                const std::string ln = std::to_string(i + 1) + ". " + resolve_item_name(si.id) +
+                                       "  $" + std::to_string(si.price);
+                ::SetTextColor(hdc, RGB(245, 240, 200));
+                ::TextOutA(hdc, px0 + 12, sy, ln.c_str(), static_cast<int>(ln.size()));
+                sy += 17;
+            }
+        }
+    }
+
+    // Floating 3D-projected damage / EXP / stat / level-up numbers!
+    if (!snap.floats.empty()) {
+        HFONT float_font = ::CreateFontA(26, 0, 0, 0, FW_EXTRABOLD, FALSE, FALSE, FALSE,
+                                         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                                         NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_SWISS, "Segoe UI");
+        HGDIOBJ prev_f = ::SelectObject(hdc, float_font);
+        const int prev_bk = ::SetBkMode(hdc, TRANSPARENT);
+        for (const auto& ft : snap.floats) {
+            const float rise = 5.6f + (ft.age / std::max(0.1f, ft.duration)) * 4.5f;
+            int sx = 0, sy = 0;
+            if (!ProjectWorldToScreen(r, ft.x - r.map_half_w, rise, ft.z - r.map_half_h, sx, sy)) continue;
+            const int len = static_cast<int>(ft.text.size());
+            const int dx = sx - len * 6;
+            ::SetTextColor(hdc, RGB(8, 8, 12));
+            ::TextOutA(hdc, dx - 1, sy, ft.text.c_str(), len);
+            ::TextOutA(hdc, dx + 1, sy, ft.text.c_str(), len);
+            ::TextOutA(hdc, dx, sy - 1, ft.text.c_str(), len);
+            ::TextOutA(hdc, dx, sy + 1, ft.text.c_str(), len);
+            ::TextOutA(hdc, dx + 1, sy + 1, ft.text.c_str(), len);
+            const COLORREF c = RGB((ft.rgb >> 16) & 0xFF, (ft.rgb >> 8) & 0xFF, ft.rgb & 0xFF);
+            ::SetTextColor(hdc, c);
+            ::TextOutA(hdc, dx, sy, ft.text.c_str(), len);
+        }
+        ::SetBkMode(hdc, prev_bk);
+        ::SelectObject(hdc, prev_f);
+        ::DeleteObject(float_font);
+    }
+
     // Bottom-left live chat & combat status panel
     int cy = static_cast<int>(r.height) - 26;
     const std::string footer = typing ? ("> " + chat_input + "_")
-                                      : ("LMB=Walk F=Atk 1-5=Sk Tab=Tgt I=Bag C=Stat V=Cam:" +
-                                         std::string(follow_cam ? "ON" : "OFF") +
-                                         (snap.last_combat.empty() ? "" : (" | " + snap.last_combat)));
+                                      : ("LMB=Walk F=Atk N=Shop I=Bag C=Stat M=BGM" +
+                                         (snap.last_combat.empty() ? std::string("") : (" | " + snap.last_combat)));
     ::SetTextColor(hdc, typing ? RGB(255, 240, 120) : RGB(210, 220, 235));
     ::TextOutA(hdc, 12, cy, footer.c_str(), static_cast<int>(footer.size()));
     cy -= 19;
@@ -1159,6 +1245,7 @@ struct WindowData {
     bool show_bag = false;
     bool show_stats = false;
     bool follow_cam = false;
+    bool audio_on = true;
     std::string chat_buf;
     POINT last_pt{};
     CameraState cam{};
@@ -1246,6 +1333,30 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (wp == 'I') wd->show_bag = !wd->show_bag;
             else if (wp == 'C') wd->show_stats = !wd->show_stats;
             else if (wp == 'V') wd->follow_cam = !wd->follow_cam;
+            else if (wp == 'M' && wd->r) {
+                wd->audio_on = !wd->audio_on;
+                StartMapBgm(wd->r->asset_dir, wd->r->loaded_map_id, wd->audio_on);
+            } else if (wp == 'H') {
+                wd->live->SendHospitalHeal();
+            } else if (wp == 'N') {
+                const auto snap = wd->live->Snapshot();
+                if (snap.shop_npc_id != 0u) {
+                    wd->live->CloseShop();
+                } else {
+                    uint32_t best = 0;
+                    float best_d2 = 1e9f;
+                    for (const auto& e : snap.entities) {
+                        if (e.kind != LiveEntityKind::Npc) continue;
+                        const float dx = e.x - snap.self_x, dz = e.z - snap.self_z;
+                        const float d2 = dx * dx + dz * dz;
+                        if (d2 < best_d2) { best_d2 = d2; best = e.id; }
+                    }
+                    if (best != 0u) wd->live->SendOpenShop(best);
+                }
+            } else if (wd->show_stats && wp == 'U') wd->live->SendAddStat(0);
+            else if (wd->show_stats && wp == 'J') wd->live->SendAddStat(1);
+            else if (wd->show_stats && wp == 'K') wd->live->SendAddStat(2);
+            else if (wd->show_stats && wp == 'L') wd->live->SendAddStat(3);
             else if (wp == VK_TAB) {
                 const auto snap = wd->live->Snapshot();
                 uint32_t next_id = 0;
@@ -1320,10 +1431,12 @@ int RunD3D11Window(
     }
     LoadScene(r, map_path, mesh_paths);
     InitActorModels(r, asset_dir);
+    StartMapBgm(asset_dir, r.loaded_map_id, wd.audio_on);
 
     auto prev = std::chrono::steady_clock::now();
     auto fps_t = prev;
     int frames = 0;
+    uint32_t last_hits = 0;
     bool cam_snapped = false;
     MSG msg{};
     bool running = true;
@@ -1364,6 +1477,10 @@ int RunD3D11Window(
 
         size_t draws = 0, tris = 0;
         const LiveSnapshot snap = live ? live->Snapshot() : LiveSnapshot{};
+        if (snap.hit_events > last_hits) {
+            last_hits = snap.hit_events;
+            PlayHitSfx(asset_dir, wd.audio_on);
+        }
         if (live && snap.connected && snap.self_map != 0u && snap.self_map != r.loaded_map_id) {
             const auto new_map = asset_dir / "map" / MapIdToFilename(snap.self_map);
             std::error_code ec;
@@ -1372,6 +1489,7 @@ int RunD3D11Window(
                 r.minimap_bgra.clear();
                 LoadScene(r, new_map, {});
                 r.loaded_map_id = snap.self_map;
+                StartMapBgm(asset_dir, r.loaded_map_id, wd.audio_on);
                 cam_snapped = false;
             }
         }
@@ -1409,6 +1527,7 @@ int RunD3D11Window(
             fps_t = now;
         }
     }
+    ::mciSendStringA("close nage_bgm", nullptr, 0, nullptr);
     return 0;
 }
 

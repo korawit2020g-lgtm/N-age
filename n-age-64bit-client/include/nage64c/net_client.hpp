@@ -166,6 +166,20 @@ struct ItemSlotView {
     uint16_t count = 0;
 };
 
+struct FloatingText {
+    float x = 0.0f;
+    float z = 0.0f;
+    std::string text;
+    uint32_t rgb = 0xFFD840u;
+    float age = 0.0f;
+    float duration = 1.4f;
+};
+
+struct ShopItemView {
+    uint16_t id = 0;
+    uint32_t price = 0;
+};
+
 struct LiveSnapshot {
     bool connected = false;
     uint32_t self_id = 0;
@@ -198,18 +212,23 @@ struct LiveSnapshot {
     float self_tz = 0.0f;
     bool self_moving = false;
     uint32_t target_id = 0;
+    uint32_t shop_npc_id = 0;
+    std::string shop_npc_name;
+    std::vector<ShopItemView> shop_items;
+    std::vector<FloatingText> floats;
     std::vector<LiveEntity> entities;
     std::vector<std::string> recent_chat;
     std::string last_combat;
     uint32_t walk_sent = 0;
     uint32_t chat_sent = 0;
     uint32_t hit_sent = 0;
+    uint32_t hit_events = 0;
     std::string status;
 };
 
 // Connects asynchronously to n-age-64bit (login -> agent -> 0x0C32 enter-world) and tracks
 // live AOI entities (0x0BE5 appear, 0x0D7E walk, 0x0BF5 stop, 0x0BE6 remove), local chat (0x0BF9),
-// and combat results (0x291C/0x291D). Supports thread-safe C2S Walk/Stop/Chat/Attack commands.
+// combat results (0x291C/0x291D/0x291F), progression (0x28A3/0x0BFD/0x0C38), and NPC shops (0x27DD/0x28EB).
 class LiveWorldClient {
 public:
     LiveWorldClient() = default;
@@ -223,6 +242,10 @@ public:
     void SendStop(uint8_t dir = 0);
     void SendChat(const std::string& text);
     void SendAttack(uint32_t target_id, uint16_t act_no = 0);
+    void SendAddStat(uint8_t which); // 0=STR, 1=DEX, 2=ESP, 3=SPT
+    void SendOpenShop(uint32_t npc_id);
+    void SendHospitalHeal();
+    void CloseShop();
     void SelectTarget(uint32_t target_id);
     void CastSkillSlot(int slot_1to5);
     void TickMovement(float dt_sec);

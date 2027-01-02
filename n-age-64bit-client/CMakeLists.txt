@@ -39,7 +39,7 @@ target_include_directories(nage64c_core PUBLIC
 )
 target_link_libraries(nage64c_core PUBLIC nage64c_options)
 if(WIN32)
-    target_link_libraries(nage64c_core PUBLIC ws2_32 d3d11 d3dcompiler dxgi)
+    target_link_libraries(nage64c_core PUBLIC ws2_32 d3d11 d3dcompiler dxgi winmm)
 endif()
 
 add_executable(nage64_client

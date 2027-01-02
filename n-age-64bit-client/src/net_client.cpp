@@ -871,6 +871,11 @@ struct LiveWorldClient::Impl {
             snap.recent_chat.erase(snap.recent_chat.begin());
         }
     }
+
+    void PushFloat(float x, float z, std::string text, uint32_t rgb) {
+        snap.floats.push_back(FloatingText{x, z, std::move(text), rgb, 0.0f, 1.5f});
+        if (snap.floats.size() > 16u) snap.floats.erase(snap.floats.begin());
+    }
 };
 
 LiveWorldClient::~LiveWorldClient() {
@@ -915,6 +920,62 @@ void LiveWorldClient::SendWalk(float tx, float tz) {
     ++impl_->snap.walk_sent;
 }
 
+void LiveWorldClient::SendAddStat(uint8_t which) {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected || impl_->snap.lv_points == 0u) return;
+    static constexpr uint16_t kOps[4] = {0x2790u, 0x2793u, 0x2A24u, 0x2A2Au}; // STR, DEX, ESP, SPT
+    if (which >= 4u) return;
+    PacketWriter w(2);
+    w.WriteU16(kOps[which]);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+    --impl_->snap.lv_points;
+    if (which == 0) ++impl_->snap.stat_str;
+    else if (which == 1) ++impl_->snap.stat_dex;
+    else if (which == 2) ++impl_->snap.stat_esp;
+    else ++impl_->snap.stat_spt;
+    impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "+1 STAT", 0x60FF80u);
+}
+
+void LiveWorldClient::SendOpenShop(uint32_t npc_id) {
+    if (!impl_ || npc_id == 0u) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    impl_->snap.shop_npc_id = npc_id;
+    impl_->snap.shop_items.clear();
+    if (auto it = impl_->by_id.find(npc_id); it != impl_->by_id.end()) {
+        impl_->snap.shop_npc_name = it->second.name;
+    } else {
+        impl_->snap.shop_npc_name = "NPC #" + std::to_string(npc_id);
+    }
+    PacketWriter w(6);
+    w.WriteU16(0x27DDu);
+    w.WriteU32(npc_id);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::SendHospitalHeal() {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (!impl_->snap.connected) return;
+    PacketWriter w(2);
+    w.WriteU16(0x292Cu);
+    impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+}
+
+void LiveWorldClient::CloseShop() {
+    if (!impl_) return;
+    std::lock_guard<std::mutex> lock(impl_->mu);
+    if (impl_->snap.shop_npc_id != 0u) {
+        PacketWriter w(6);
+        w.WriteU16(0x27E0u);
+        w.WriteU32(impl_->snap.shop_npc_id);
+        impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
+    }
+    impl_->snap.shop_npc_id = 0u;
+    impl_->snap.shop_items.clear();
+}
+
 void LiveWorldClient::SelectTarget(uint32_t target_id) {
     if (!impl_) return;
     std::lock_guard<std::mutex> lock(impl_->mu);
@@ -947,6 +1008,11 @@ void LiveWorldClient::TickMovement(float dt_sec) {
     };
     step_toward(impl_->snap.self_x, impl_->snap.self_z, impl_->snap.self_tx, impl_->snap.self_tz,
                 6.5f, impl_->snap.self_moving);
+    for (auto it = impl_->snap.floats.begin(); it != impl_->snap.floats.end();) {
+        it->age += dt_sec;
+        if (it->age >= it->duration) it = impl_->snap.floats.erase(it);
+        else ++it;
+    }
     bool any = false;
     for (auto& [_, e] : impl_->by_id) {
         if (!e.moving) continue;
@@ -1264,13 +1330,56 @@ bool LiveWorldClient::Start(ConnectConfig cfg, std::string& error) {
                 const uint32_t tid = ReadU32Le(pkt.data() + 2u);
                 const uint32_t rem_hp = ReadU32Le(pkt.data() + 17u);
                 const bool crit = (pkt[25u] != 0u);
+                float fx = impl_->snap.self_x, fz = impl_->snap.self_z;
+                uint32_t dmg = 0;
                 if (auto it = impl_->by_id.find(tid); it != impl_->by_id.end()) {
+                    if (it->second.hp > rem_hp) dmg = it->second.hp - rem_hp;
                     it->second.hp = rem_hp;
+                    fx = it->second.x; fz = it->second.z;
                     impl_->Publish();
                 }
-                impl_->snap.last_combat = "HIT hp=" + std::to_string(rem_hp) + (crit ? " CRIT!" : "");
+                ++impl_->snap.hit_events;
+                std::string msg = dmg > 0 ? ("-" + std::to_string(dmg) + (crit ? " CRIT!" : "")) : ("HP " + std::to_string(rem_hp));
+                impl_->PushFloat(fx, fz, msg, crit ? 0xFFE040u : 0xFF6040u);
+                impl_->snap.last_combat = (dmg > 0 ? ("HIT -" + std::to_string(dmg)) : ("HIT hp=" + std::to_string(rem_hp))) +
+                                          (crit ? " CRIT!" : "");
             } else if (op == 0x291Du) {
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "MISS", 0xC8C8C8u);
                 impl_->snap.last_combat = "MISS";
+            } else if (op == 0x291Fu && pkt.size() >= 12u) {
+                const uint32_t hp_left = ReadU32Le(pkt.data() + 8u);
+                if (hp_left < impl_->snap.self_hp) {
+                    impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z,
+                                     "-" + std::to_string(impl_->snap.self_hp - hp_left), 0xFF4040u);
+                }
+                impl_->snap.self_hp = hp_left;
+            } else if (op == 0x28A3u && pkt.size() >= 10u) {
+                uint64_t gain = 0;
+                std::memcpy(&gain, pkt.data() + 2u, 8u);
+                impl_->snap.self_exp += gain;
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "EXP +" + std::to_string(gain), 0x80E0FFu);
+            } else if (op == 0x0BFDu) {
+                ++impl_->snap.self_lv;
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "LEVEL UP!", 0xFFE840u);
+            } else if (op == 0x0C38u && pkt.size() >= 10u) {
+                uint32_t gained = ReadU32Le(pkt.data() + 6u);
+                impl_->snap.self_money += gained;
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "+$" + std::to_string(gained), 0xFFD840u);
+            } else if (op == 0x27DEu && impl_->snap.shop_npc_id != 0u) {
+                PacketWriter lr(8);
+                lr.WriteU16(0x28EBu);
+                lr.WriteU32(impl_->snap.shop_npc_id);
+                lr.WriteU16(0u);
+                impl_->tx_queue.emplace_back(lr.payload().begin(), lr.payload().end());
+            } else if (op == 0x28ECu && pkt.size() >= 3u) {
+                const uint8_t cnt = pkt[2u];
+                for (uint8_t i = 0; i < cnt && 3u + static_cast<size_t>(i + 1u) * 9u <= pkt.size(); ++i) {
+                    const size_t o = 3u + static_cast<size_t>(i) * 9u;
+                    ShopItemView si{};
+                    si.id = ReadU16Le(pkt.data() + o);
+                    si.price = ReadU32Le(pkt.data() + o + 2u);
+                    impl_->snap.shop_items.push_back(si);
+                }
             }
         }
         std::lock_guard<std::mutex> lock(impl_->mu);
