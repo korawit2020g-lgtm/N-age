@@ -882,6 +882,7 @@ struct LiveWorldClient::Impl {
     ItemSlotView hand_item{};
     uint32_t pending_bank_delta = 0;
     int8_t pending_bank_sign = 0;
+    uint32_t pending_trade_target = 0;
     std::vector<std::vector<uint8_t>> tx_queue;
 
     void KickHandQueue() {
@@ -1332,6 +1333,7 @@ void LiveWorldClient::SendTradeStart(uint32_t target_id) {
     if (!impl_ || target_id == 0u) return;
     std::lock_guard<std::mutex> lock(impl_->mu);
     if (!impl_->snap.connected) return;
+    impl_->pending_trade_target = target_id;
     PacketWriter w(6); w.WriteU16(0x2771u); w.WriteU32(target_id);
     impl_->tx_queue.emplace_back(w.payload().begin(), w.payload().end());
 }
@@ -2143,6 +2145,16 @@ bool LiveWorldClient::Start(ConnectConfig cfg, std::string& error) {
             } else if (op == 0x29B4u && pkt.size() >= 8u) {
                 impl_->snap.self_money = ReadU32Le(pkt.data() + 4u);
                 impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "UPGRADE FAIL", 0xFF6040u);
+            } else if (op == 0x2772u) {
+                impl_->snap.trade_peer_id = impl_->pending_trade_target;
+                impl_->pending_trade_target = 0u;
+                impl_->snap.trade_peer_items.clear();
+                impl_->snap.trade_peer_money = 0u;
+                impl_->snap.trade_my_ready = impl_->snap.trade_peer_ready = false;
+                impl_->PushChat("[trade] session opened");
+            } else if (op == 0x2773u) {
+                impl_->pending_trade_target = 0u;
+                impl_->PushFloat(impl_->snap.self_x, impl_->snap.self_z, "TRADE FAIL", 0xFF9060u);
             } else if (op == 0x276Eu && pkt.size() >= 6u) {
                 impl_->snap.trade_peer_id = ReadU32Le(pkt.data() + 2u);
                 impl_->snap.trade_peer_items.clear();

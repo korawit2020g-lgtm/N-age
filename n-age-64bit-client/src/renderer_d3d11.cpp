@@ -117,6 +117,8 @@ struct RendererCtx {
     std::vector<PortalBox> portals;
     std::vector<StationDef> stations;
     std::vector<SpecialDef> specials;
+    TextureImage skill_icon_atlas;
+    TextureImage item_icon_atlas;
     mutable std::vector<RECT> shop_row_rects;
     mutable std::vector<RECT> station_row_rects;
     mutable std::vector<RECT> skill_row_rects;
@@ -252,6 +254,23 @@ void InitActorModels(RendererCtx& r, const std::filesystem::path& asset_dir) {
             break;
         }
     }
+    // Load real N-Age 9.0 .ntt icon sprite sheets (256x256 BGRA32 = 8x8 grid of 32x32 icons)!
+    auto load_atlas = [&](const std::filesystem::path& rel, TextureImage& dst, const char* tag) {
+        std::vector<uint8_t> bytes;
+        std::string err;
+        std::error_code ec;
+        const auto p = asset_dir / rel;
+        if (!std::filesystem::exists(p, ec)) return;
+        std::ifstream f(p, std::ios::binary);
+        if (!f) return;
+        bytes.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+        if (ParseNttFile(bytes, dst, err, true) && !dst.bgra32.empty()) {
+            std::printf("[ICONS] loaded %s (%ux%u)\n", tag, dst.width, dst.height);
+            std::fflush(stdout);
+        }
+    };
+    load_atlas("interface\\UI\\Info\\Skill\\skill_icon.ntt", r.skill_icon_atlas, "skill_icon.ntt");
+    load_atlas("item\\item00.ntt", r.item_icon_atlas, "item00.ntt");
     // Load full-body .hel-skinned default models (with real animated keyframes on hero/NPC/mob!).
     UploadPhyModel(r, asset_dir, "n03300h.phy", "n00900h.hel", r.player_model, true);
     if (r.player_model.parts.empty()) UploadPhyModel(r, asset_dir, "n04700h.phy", "n04700h.hel", r.player_model, true);
@@ -860,6 +879,51 @@ void PlayHitSfx(const std::filesystem::path& asset_dir, bool enabled) {
     }
 }
 
+void BlitIconCell(HDC hdc, const TextureImage& atlas, int cell_idx, int dx, int dy, int dst_size) {
+    if (atlas.bgra32.empty() || atlas.width < 32u || atlas.height < 32u) return;
+    const int cols = static_cast<int>(atlas.width / 32u);
+    const int rows = static_cast<int>(atlas.height / 32u);
+    const int total = std::max(1, cols * rows);
+    const int idx = ((cell_idx % total) + total) % total;
+    const int sx = (idx % cols) * 32;
+    const int sy = (idx / cols) * 32;
+    BITMAPINFO bmi{};
+    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bmi.bmiHeader.biWidth = static_cast<LONG>(atlas.width);
+    bmi.bmiHeader.biHeight = -static_cast<LONG>(atlas.height);
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+    ::StretchDIBits(hdc, dx, dy, dst_size, dst_size, sx, static_cast<int>(atlas.height) - sy - 32, 32, 32,
+                    atlas.bgra32.data(), &bmi, DIB_RGB_COLORS, SRCCOPY);
+}
+
+const char* SkillDisplayName(uint8_t skill_type, uint8_t no) noexcept {
+    static const char* kMartial[] = {
+        "", "Power Up", "Iron Guard", "Haste", "Palm Wave", "Rapid Punch",
+        "Critical Strike", "Binding Fist", "Spin Kick", "Tiger Roar", "Dragon Fury"
+    };
+    static const char* kBrandish[] = {
+        "", "Focus Edge", "Shield Stance", "Quick Step", "Straight Slash", "Double Slash",
+        "Heavy Cleave", "Shock Cut", "Whirlwind", "Sword Dance", "Sky Breaker"
+    };
+    static const char* kChakra[] = {
+        "", "Chakra Boost", "Mind Guard", "Spirit Walk", "Shock Orb", "Thunder Bolt",
+        "Storm Pulse", "Paralyze", "Heal Touch", "Purify", "Righteous Aura"
+    };
+    static const char* kPrana[] = {
+        "", "Prana Surge", "Soul Ward", "Wind Step", "Ice Needle", "Flame Lance",
+        "Frost Nova", "Drain Soul", "Sanctuary", "Revival", "Sky Guard Aura"
+    };
+    if (no >= 1u && no <= 10u) {
+        if (skill_type == 0u) return kMartial[no];
+        if (skill_type == 2u) return kBrandish[no];
+        if (skill_type == 5u) return kChakra[no];
+        if (skill_type == 6u) return kPrana[no];
+    }
+    return nullptr;
+}
+
 struct HudFlags {
     bool typing = false;
     bool show_bag = false;
@@ -873,6 +937,8 @@ struct HudFlags {
     bool show_union = false;
     bool show_esc = false;
     bool audio_on = true;
+    int modal_kind = 0; // 0=none,1=BankDep,2=BankWdr,3=TradeGold,4=PShopTitle,5=PShopPrice,6=UnionCreate
+    std::string modal_buf;
 };
 
 void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const std::string& chat_input,
@@ -1009,9 +1075,12 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             ::FillRect(hdc, &sr, sbg);
             ::FrameRect(hdc, &sr, sbd);
             ::DeleteObject(sbg); ::DeleteObject(sbd);
+            if (sk != 0u && !r.skill_icon_atlas.bgra32.empty()) {
+                BlitIconCell(hdc, r.skill_icon_atlas, static_cast<int>(sk - 1u), sr.left + 2, sr.top + 2, 30);
+            }
             const std::string lbl = "F" + std::to_string(i + 1) + (sk ? (":" + std::to_string(sk)) : "");
             ::SetTextColor(hdc, sk ? RGB(255, 232, 130) : RGB(130, 145, 165));
-            ::TextOutA(hdc, sr.left + 6, sr.top + 9, lbl.c_str(), static_cast<int>(lbl.size()));
+            ::TextOutA(hdc, sr.left + (sk ? 34 : 6), sr.top + 9, lbl.c_str(), static_cast<int>(lbl.size()));
         }
     }
 
@@ -1111,14 +1180,15 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             }
             if (sl.id != 0u) {
                 r.bag_row_rects[i] = rr;
+                BlitIconCell(hdc, r.item_icon_atlas, static_cast<int>(sl.id % 64u), px0 + 10, y + 1, 13);
                 const bool us = r.item_usable.count(sl.id) && r.item_usable.at(sl.id);
                 const bool eq = r.item_body_slot.count(sl.id) > 0u;
                 const std::string tag = eq ? " [EQ]" : (us ? " [R]" : "");
-                const std::string line = (sel ? "> " : "  ") + std::to_string(i + 1) + ". " +
+                const std::string line = (sel ? "> " : "") + std::to_string(i + 1) + ". " +
                                          resolve_item_name(sl.id) +
                                          (sl.count > 1 ? (" x" + std::to_string(sl.count)) : "") + tag;
                 ::SetTextColor(hdc, sel ? RGB(255, 240, 130) : RGB(240, 240, 210));
-                ::TextOutA(hdc, px0 + 12, y, line.c_str(), static_cast<int>(line.size()));
+                ::TextOutA(hdc, px0 + 26, y, line.c_str(), static_cast<int>(line.size()));
             }
             y += 15;
         }
@@ -1319,10 +1389,13 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             const RECT rr{px0 + 8, sy, px0 + pw - 8, sy + 15};
             r.skill_row_rects.push_back(rr);
             r.skill_row_nos.push_back(sp.no);
-            const std::string ln = "Skill #" + std::to_string(sp.no) + " (Lv" + std::to_string(sp.need_level) +
+            BlitIconCell(hdc, r.skill_icon_atlas, static_cast<int>((sp.no > 0 ? sp.no - 1 : 0) % 8u), px0 + 10, sy + 1, 14);
+            const char* sn = SkillDisplayName(sp.skill, sp.no);
+            const std::string nm = sn ? std::string(sn) : ("Skill #" + std::to_string(sp.no));
+            const std::string ln = nm + " (Lv" + std::to_string(sp.need_level) +
                                    " SP:" + std::to_string(sp.sp) + (sp.kind == 4 ? " AURA" : "") + ")";
             ::SetTextColor(hdc, RGB(230, 220, 255));
-            ::TextOutA(hdc, px0 + 12, sy, ln.c_str(), static_cast<int>(ln.size()));
+            ::TextOutA(hdc, px0 + 28, sy, ln.c_str(), static_cast<int>(ln.size()));
             sy += 16;
         }
         ::SetTextColor(hdc, RGB(190, 170, 240));
@@ -1410,8 +1483,8 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             ::TextOutA(hdc, bx + 6, by + 3, txt, static_cast<int>(std::strlen(txt)));
             ::SetBkColor(hdc, RGB(14, 18, 26));
         };
-        draw_b(r.btn_bank_dep, px0 + 10, py0 + ph - 27, 82, 21, "+$1000", RGB(40, 110, 65));
-        draw_b(r.btn_bank_wdr, px0 + 98, py0 + ph - 27, 82, 21, "-$1000", RGB(125, 85, 35));
+        draw_b(r.btn_bank_dep, px0 + 10, py0 + ph - 27, 82, 21, "Deposit", RGB(40, 110, 65));
+        draw_b(r.btn_bank_wdr, px0 + 98, py0 + ph - 27, 82, 21, "Withdraw", RGB(125, 85, 35));
         draw_b(r.btn_wh_put, px0 + 186, py0 + ph - 27, 102, 21, "Put Bag Sel", RGB(45, 78, 120));
     }
 
@@ -1439,6 +1512,39 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         ::SetBkColor(hdc, RGB(145, 38, 48));
         ::SetTextColor(hdc, RGB(255, 250, 250));
         ::TextOutA(hdc, dx0 + 102, dy0 + 87, "Revive in Town [Space]", 22);
+        ::SetBkColor(hdc, RGB(14, 18, 26));
+    }
+
+    // Modal Input Prompt (custom gold / shop title / price / union name)
+    if (hf.modal_kind != 0) {
+        static const char* kTitles[7] = {
+            "", "Bank Deposit Amount:", "Bank Withdraw Amount:",
+            "Trade Gold Amount:", "Personal Shop Title:",
+            "Personal Shop Price:", "New Union / Guild Name:"
+        };
+        const char* title = (hf.modal_kind >= 1 && hf.modal_kind <= 6) ? kTitles[hf.modal_kind] : "Enter value:";
+        const int iw = 320, ih = 88;
+        const int ix0 = static_cast<int>(r.width) / 2 - iw / 2;
+        const int iy0 = static_cast<int>(r.height) / 2 - ih / 2;
+        RECT ir{ix0, iy0, ix0 + iw, iy0 + ih};
+        HBRUSH ibg = ::CreateSolidBrush(RGB(18, 22, 36));
+        HBRUSH ibd = ::CreateSolidBrush(RGB(255, 215, 90));
+        ::FillRect(hdc, &ir, ibg); ::FrameRect(hdc, &ir, ibd);
+        ::DeleteObject(ibg); ::DeleteObject(ibd);
+        ::SetBkColor(hdc, RGB(18, 22, 36));
+        ::SetTextColor(hdc, RGB(255, 230, 120));
+        ::TextOutA(hdc, ix0 + 14, iy0 + 12, title, static_cast<int>(std::strlen(title)));
+        RECT bx{ix0 + 14, iy0 + 36, ix0 + iw - 14, iy0 + 58};
+        HBRUSH bb = ::CreateSolidBrush(RGB(10, 12, 20));
+        ::FillRect(hdc, &bx, bb); ::FrameRect(hdc, &bx, ibd);
+        ::DeleteObject(bb);
+        ::SetBkColor(hdc, RGB(10, 12, 20));
+        ::SetTextColor(hdc, RGB(255, 255, 255));
+        const std::string val = hf.modal_buf + "_";
+        ::TextOutA(hdc, ix0 + 20, iy0 + 40, val.c_str(), static_cast<int>(val.size()));
+        ::SetBkColor(hdc, RGB(18, 22, 36));
+        ::SetTextColor(hdc, RGB(170, 190, 220));
+        ::TextOutA(hdc, ix0 + 14, iy0 + 64, "Enter = Confirm   |   Esc = Cancel", 34);
         ::SetBkColor(hdc, RGB(14, 18, 26));
     }
 
@@ -1520,7 +1626,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
         };
         tbtn(r.btn_trade_start, px0 + 10, py0 + ph - 54, 128, "Request Trade", RGB(45, 92, 130));
         tbtn(r.btn_trade_add, px0 + 148, py0 + ph - 54, 130, "Offer Bag Sel", RGB(60, 105, 75));
-        tbtn(r.btn_trade_money, px0 + 10, py0 + ph - 28, 86, "+$1000", RGB(125, 90, 35));
+        tbtn(r.btn_trade_money, px0 + 10, py0 + ph - 28, 86, "Set Gold", RGB(125, 90, 35));
         tbtn(r.btn_trade_ready, px0 + 104, py0 + ph - 28, 86, snap.trade_my_ready ? "Unready" : "Ready", RGB(40, 120, 70));
         tbtn(r.btn_trade_cancel, px0 + 198, py0 + ph - 28, 80, "Cancel", RGB(130, 45, 45));
     }
@@ -1560,7 +1666,7 @@ void DrawHudToDC(HDC hdc, const RendererCtx& r, const LiveSnapshot& snap, const 
             ::TextOutA(hdc, bx + 6, by + 3, txt, static_cast<int>(std::strlen(txt)));
             ::SetBkColor(hdc, RGB(14, 18, 26));
         };
-        pbtn(r.btn_pshop_open, px0 + 10, py0 + ph - 28, 92, "Open Bag1", RGB(40, 110, 85));
+        pbtn(r.btn_pshop_open, px0 + 10, py0 + ph - 28, 92, "Open Stall", RGB(40, 110, 85));
         pbtn(r.btn_pshop_close, px0 + 108, py0 + ph - 28, 86, "Close", RGB(130, 50, 50));
         pbtn(r.btn_pshop_view, px0 + 200, py0 + ph - 28, 90, "View Near", RGB(45, 85, 130));
     }
@@ -1796,6 +1902,9 @@ struct WindowData {
     bool follow_cam = false;
     bool audio_on = true;
     uint8_t last_learned_skill = 0;
+    int modal_kind = 0;
+    std::string modal_buf;
+    std::string pending_pshop_title;
     std::string chat_buf;
     POINT last_pt{};
     CameraState cam{};
@@ -1883,7 +1992,7 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 } else if (::PtInRect(&wd->r->btn_trade_add, pt)) {
                     wd->live->SendTradeAddItem(static_cast<uint8_t>(std::clamp(snap.bag_selected, 0, 17))); handled = true;
                 } else if (::PtInRect(&wd->r->btn_trade_money, pt)) {
-                    wd->live->SendTradeSetMoney(1000u); handled = true;
+                    wd->modal_kind = 3; wd->modal_buf = "1000"; handled = true;
                 } else if (::PtInRect(&wd->r->btn_trade_ready, pt)) {
                     wd->live->SendTradeReady(!snap.trade_my_ready); handled = true;
                 } else if (::PtInRect(&wd->r->btn_trade_cancel, pt)) {
@@ -1892,8 +2001,7 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             }
             if (!handled && wd->r && (wd->show_pshop || snap.pshop_view_seller != 0u)) {
                 if (::PtInRect(&wd->r->btn_pshop_open, pt)) {
-                    wd->live->SendPShopOpen("N-Age 64 Shop", static_cast<uint8_t>(std::clamp(snap.bag_selected, 0, 17)), 1000u);
-                    handled = true;
+                    wd->modal_kind = 4; wd->modal_buf = "N-Age 64 Shop"; handled = true;
                 } else if (::PtInRect(&wd->r->btn_pshop_close, pt)) {
                     if (snap.pshop_view_seller) wd->live->ClosePShopView();
                     else wd->live->SendPShopClose();
@@ -1925,7 +2033,7 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 handled = true;
             }
             if (!handled && wd->r && wd->show_union) {
-                if (::PtInRect(&wd->r->btn_union_create, pt)) { wd->live->SendUnionCreate("Nage64"); handled = true; }
+                if (::PtInRect(&wd->r->btn_union_create, pt)) { wd->modal_kind = 6; wd->modal_buf = "Nage64"; handled = true; }
                 else if (::PtInRect(&wd->r->btn_union_leave, pt)) { wd->live->SendUnionLeave(); handled = true; }
                 else if (::PtInRect(&wd->r->btn_union_refresh, pt)) { wd->live->SendUnionRefresh(); handled = true; }
             }
@@ -1986,8 +2094,8 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
             }
             if (!handled && wd->r && wd->show_bank) {
-                if (::PtInRect(&wd->r->btn_bank_dep, pt)) { wd->live->SendBankDeposit(1000u); handled = true; }
-                else if (::PtInRect(&wd->r->btn_bank_wdr, pt)) { wd->live->SendBankWithdraw(1000u); handled = true; }
+                if (::PtInRect(&wd->r->btn_bank_dep, pt)) { wd->modal_kind = 1; wd->modal_buf = "1000"; handled = true; }
+                else if (::PtInRect(&wd->r->btn_bank_wdr, pt)) { wd->modal_kind = 2; wd->modal_buf = "1000"; handled = true; }
                 else if (::PtInRect(&wd->r->btn_wh_put, pt)) {
                     for (uint8_t s = 0; s < 12u; ++s) {
                         if (snap.storage[s].id == 0u) {
@@ -2048,6 +2156,36 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
     case WM_CHAR:
+        if (wd && wd->modal_kind != 0) {
+            if (wp == '\r') {
+                const uint32_t amt = static_cast<uint32_t>(std::strtoul(wd->modal_buf.c_str(), nullptr, 10));
+                if (wd->live) {
+                    if (wd->modal_kind == 1 && amt > 0) { wd->live->SendBankDeposit(amt); wd->modal_kind = 0; }
+                    else if (wd->modal_kind == 2 && amt > 0) { wd->live->SendBankWithdraw(amt); wd->modal_kind = 0; }
+                    else if (wd->modal_kind == 3) { wd->live->SendTradeSetMoney(amt); wd->modal_kind = 0; }
+                    else if (wd->modal_kind == 4 && !wd->modal_buf.empty()) {
+                        wd->pending_pshop_title = wd->modal_buf;
+                        wd->modal_kind = 5;
+                        wd->modal_buf = "1000";
+                    } else if (wd->modal_kind == 5 && amt > 0) {
+                        const auto snap = wd->live->Snapshot();
+                        wd->live->SendPShopOpen(wd->pending_pshop_title,
+                                                static_cast<uint8_t>(std::clamp(snap.bag_selected, 0, 17)), amt);
+                        wd->modal_kind = 0;
+                    } else if (wd->modal_kind == 6 && !wd->modal_buf.empty()) {
+                        wd->live->SendUnionCreate(wd->modal_buf);
+                        wd->modal_kind = 0;
+                    } else { wd->modal_kind = 0; }
+                } else { wd->modal_kind = 0; }
+            } else if (wp == '\b') {
+                if (!wd->modal_buf.empty()) wd->modal_buf.pop_back();
+            } else if (wp == 27) { // Esc
+                wd->modal_kind = 0;
+            } else if (wp >= 32 && wp < 127 && wd->modal_buf.size() < 40u) {
+                wd->modal_buf.push_back(static_cast<char>(wp));
+            }
+            return 0;
+        }
         if (wd && wd->typing_chat) {
             if (wp == '\r') {
                 if (!wd->chat_buf.empty() && wd->live) wd->live->SendChat(wd->chat_buf);
@@ -2063,7 +2201,8 @@ LRESULT CALLBACK D3DWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_KEYDOWN:
         if (wp == VK_ESCAPE) {
-            if (wd && wd->typing_chat) { wd->typing_chat = false; wd->chat_buf.clear(); }
+            if (wd && wd->modal_kind != 0) { wd->modal_kind = 0; }
+            else if (wd && wd->typing_chat) { wd->typing_chat = false; wd->chat_buf.clear(); }
             else if (wd && wd->show_bag) wd->show_bag = false;
             else if (wd && wd->show_stats) wd->show_stats = false;
             else if (wd && wd->show_skills) wd->show_skills = false;
@@ -2318,7 +2457,8 @@ int RunD3D11Window(
         if (live && snap.connected) {
             const HudFlags hf{wd.typing_chat, wd.show_bag, wd.show_stats, wd.show_skills,
                               wd.show_party, wd.show_bank, wd.show_trade, wd.show_pshop,
-                              wd.show_upgrade, wd.show_union, wd.show_esc, wd.audio_on};
+                              wd.show_upgrade, wd.show_union, wd.show_esc, wd.audio_on,
+                              wd.modal_kind, wd.modal_buf};
             CompositeHudD3D11(r, snap, wd.chat_buf, hf);
         }
         r.swap->Present(1, 0);
@@ -2396,7 +2536,7 @@ RenderTestResult RunD3D11OffscreenTest(
     RenderFrame(r, cam, res.draw_calls, res.triangles, live_snap);
     if (live_snap != nullptr && live_snap->connected) {
         const HudFlags hf{false, show_panels, show_panels, show_panels, show_panels, show_panels,
-                          show_panels, show_panels, show_panels, show_panels, false, true};
+                          show_panels, show_panels, show_panels, show_panels, false, true, 0, ""};
         CompositeHudD3D11(r, *live_snap, "", hf);
     }
 

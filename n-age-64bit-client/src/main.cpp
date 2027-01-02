@@ -424,6 +424,91 @@ int main(int argc, char** argv) {
                     res.textures_uploaded, out_bmp.string().c_str());
         return 0;
     }
+    if (mode == "--two-player-test" && argc >= 9) {
+        nage64c::ConnectConfig cfgA{}, cfgB{};
+        cfgA.host = cfgB.host = argv[2];
+        cfgA.login_port = cfgB.login_port = static_cast<uint16_t>(std::atoi(argv[3]));
+        cfgA.agent_port = cfgB.agent_port = static_cast<uint16_t>(std::atoi(argv[4]));
+        cfgA.user = cfgB.user = argv[5];
+        cfgA.password = cfgB.password = argv[6];
+        cfgA.slot = static_cast<uint8_t>(std::atoi(argv[7]));
+        cfgB.slot = static_cast<uint8_t>(std::atoi(argv[8]));
+        if (argv[6] != nullptr) ::SecureZeroMemory(argv[6], std::strlen(argv[6]));
+        nage64c::LiveWorldClient a, b;
+        std::string errA, errB;
+        if (!a.Start(cfgA, errA) || !b.Start(cfgB, errB)) {
+            std::fprintf(stderr, "[2P-TEST] FAIL start: %s %s\n", errA.c_str(), errB.c_str());
+            return 1;
+        }
+        nage64c::LiveSnapshot sa{}, sb{};
+        for (int i = 0; i < 40; ++i) {
+            ::Sleep(200);
+            sa = a.Snapshot(); sb = b.Snapshot();
+            if (sa.connected && sb.connected) break;
+        }
+        if (!sa.connected || !sb.connected) {
+            std::fprintf(stderr, "[2P-TEST] FAIL connect A=%d(%s) B=%d(%s)\n",
+                         sa.connected, sa.status.c_str(), sb.connected, sb.status.c_str());
+            return 1;
+        }
+        ::Sleep(800);
+        sa = a.Snapshot(); sb = b.Snapshot();
+        // 1. Whisper A -> B
+        a.SendChat("/w " + sb.self_name + " hi-whisper");
+        // 2. Party Invite A -> B -> Accept -> Party Chat -> Leave
+        a.SendPartyInvite(sb.self_id);
+        ::Sleep(400);
+        b.SendPartyAccept();
+        ::Sleep(400);
+        a.SendChat("/p hi-party");
+        ::Sleep(400);
+        // 3. Union Create + Info + Union Chat + Leave
+        a.SendUnionCreate("Tst64U");
+        ::Sleep(400);
+        a.SendUnionRefresh();
+        ::Sleep(300);
+        a.SendChat("/g hi-union");
+        ::Sleep(300);
+        // 4. Trade Start A -> B -> Set Money -> Cancel
+        a.SendTradeStart(sb.self_id);
+        ::Sleep(400);
+        a.SendTradeSetMoney(500u);
+        ::Sleep(300);
+        const auto s_trade = b.Snapshot();
+        a.SendTradeCancel();
+        ::Sleep(300);
+        // 5. Personal Shop Open (if bag slot 0 has item) -> Inspect -> Close
+        bool pshop_ok = false;
+        if (sa.bag[0].id != 0u) {
+            a.SendPShopOpen("TestStall", 0u, 1000u);
+            ::Sleep(400);
+            b.SendPShopInspect(sa.self_id);
+            ::Sleep(400);
+            pshop_ok = !b.Snapshot().pshop_view_items.empty();
+            b.ClosePShopView();
+            a.SendPShopClose();
+            ::Sleep(200);
+        }
+        a.SendPartyLeave();
+        a.SendUnionLeave();
+        ::Sleep(300);
+        sa = a.Snapshot(); sb = b.Snapshot();
+        auto has_chat = [](const std::vector<std::string>& lines, const std::string& sub) {
+            for (const auto& l : lines) if (l.find(sub) != std::string::npos) return true;
+            return false;
+        };
+        const bool ok_w = has_chat(sb.recent_chat, "hi-whisper");
+        const bool ok_p = has_chat(sb.recent_chat, "hi-party");
+        const bool ok_t = (s_trade.trade_peer_id == sa.self_id && s_trade.trade_peer_money == 500u);
+        const bool ok_u = !sa.union_name.empty() || has_chat(sa.recent_chat, "[G]");
+        std::printf("[2P-TEST] A=%s B=%s whisper=%d party=%d trade=%d(peer=%u,money=%u) pshop=%d union=%d\n",
+                    sa.self_name.c_str(), sb.self_name.c_str(),
+                    ok_w ? 1 : 0, ok_p ? 1 : 0, ok_t ? 1 : 0,
+                    s_trade.trade_peer_id, s_trade.trade_peer_money,
+                    pshop_ok ? 1 : 0, ok_u ? 1 : 0);
+        a.Stop(); b.Stop();
+        return (ok_w && ok_p && ok_t && ok_u) ? 0 : 1;
+    }
     if (mode == "--render-test" && argc >= 4) {
         const std::filesystem::path dir = argv[2];
         const std::filesystem::path out_bmp = argv[3];
